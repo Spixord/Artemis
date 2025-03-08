@@ -2,12 +2,16 @@ import { Injectable } from '@angular/core';
 import * as THREE from 'three';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class ThreeSceneService {
-  public scene!: THREE.Scene;
+  private scene!: THREE.Scene;
 
   constructor() {
+    this.initScene();
+  }
+
+  private initScene(): void {
     this.scene = new THREE.Scene();
   }
 
