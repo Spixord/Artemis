@@ -1,14 +1,12 @@
 <div class="w-full min-h-screen flex flex-col relative">
-  <!-- Menu Bar -->
-<!--  <div class="fixed top-0 left-0 w-full z-20">-->
-<!--    <app-menu-bar></app-menu-bar>-->
-<!--  </div>-->
   <div class="h-10 bg-white w-full fixed z-10 left-0 top-0">
-  <app-obj-uploader></app-obj-uploader>
-
+    <app-obj-uploader></app-obj-uploader>
   </div>
   <!-- Three.js Canvas -->
-  <div class="h-screen">
+  <div class="w-full h-screen">
     <app-three-canvas></app-three-canvas>
   </div>
+  <span class="fixed z-10 left-0 top-20">
+    <app-gizmo></app-gizmo>
+  </span>
 </div>

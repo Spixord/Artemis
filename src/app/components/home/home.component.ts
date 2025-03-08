@@ -1,18 +1,12 @@
 import { Component } from '@angular/core';
-import {ThreeCanvasComponent} from '../../three-canvas/three-canvas.component';
-import {MenuBarComponent} from '../menu-bar/menu-bar.component';
-import {ObjUploaderComponent} from '../obj-uploader/obj-uploader.component';
+import { ThreeCanvasComponent } from '../../three-canvas/three-canvas.component';
+import { ObjUploaderComponent } from '../obj-uploader/obj-uploader.component';
+import { GizmoComponent } from '../gizmo/gizmo.component';
 
 @Component({
   selector: 'app-home',
-  imports: [
-    ThreeCanvasComponent,
-    MenuBarComponent,
-    ObjUploaderComponent
-  ],
+  imports: [ThreeCanvasComponent, ObjUploaderComponent, GizmoComponent],
   templateUrl: './home.component.html',
-  styleUrl: './home.component.css'
+  styleUrl: './home.component.css',
 })
-export class HomeComponent {
-
-}
+export class HomeComponent {}

@@ -2,7 +2,6 @@ import { Component } from '@angular/core';
 import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { ThreeSceneService } from '../../services/three-scene.service';
-import { ThreeCanvasComponent } from '../../three-canvas/three-canvas.component';
 
 @Component({
   selector: 'app-obj-uploader',
@@ -23,33 +22,38 @@ export class ObjUploaderComponent {
 
       const objLoader = new OBJLoader();
       const scene = this.sceneService.getScene();
-      const object = objLoader.parse(content as string);
 
-      // Rotate model to align with the XY plane
-      object.rotation.x = Math.PI / 2; // Rotate 90 degrees around X-axis
+      try {
+        const object = objLoader.parse(content as string);
 
-      // Compute model size AFTER rotation
-      const boundingBox = new THREE.Box3().setFromObject(object);
-      const size = boundingBox.getSize(new THREE.Vector3());
-      const maxSize = Math.max(size.x, size.y, size.z);
+        // Rotate model to align with the XY plane
+        object.rotation.x = Math.PI / 2; // Rotate 90 degrees around X-axis
 
-      // Adjust grid and axis size based on model
-      const threeCanvasComponent = new ThreeCanvasComponent(this.sceneService);
-      threeCanvasComponent.updateGrid(scene, maxSize);
+        // Compute model size AFTER rotation
+        const boundingBox = new THREE.Box3().setFromObject(object);
+        const size = boundingBox.getSize(new THREE.Vector3());
+        const maxSize = Math.max(size.x, size.y, size.z);
 
-      object.position.set(0, 0, 0); // Keep object at origin
-      scene.add(object);
+        // ✅ Call `updateGrid` from ThreeSceneService instead of ThreeCanvasComponent
+        this.sceneService.updateGrid(maxSize);
 
-      // Add XYZ Axis markers
-      this.addAxisMarkers(scene, maxSize);
+        object.position.set(0, 0, 0); // Keep object at origin
+        scene.add(object);
+
+        // Add XYZ Axis markers
+        this.addAxisMarkers(maxSize);
+      } catch (error) {
+        console.error('Error parsing OBJ file:', error);
+      }
     };
     reader.readAsText(file);
   }
 
-  private addAxisMarkers(scene: THREE.Scene, size: number): void {
+  private addAxisMarkers(size: number): void {
+    const scene = this.sceneService.getScene();
     const axisGroup = new THREE.Group();
 
-    // X-Axis (Red) -> Left/Right
+    // X-Axis (Red)
     const xMaterial = new THREE.LineBasicMaterial({ color: 0xff0000 });
     const xGeometry = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-size, 0, 0),
@@ -58,7 +62,7 @@ export class ObjUploaderComponent {
     const xLine = new THREE.Line(xGeometry, xMaterial);
     axisGroup.add(xLine);
 
-    // Y-Axis (Green) -> Up/Down
+    // Y-Axis (Green)
     const yMaterial = new THREE.LineBasicMaterial({ color: 0x00ff00 });
     const yGeometry = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, -size, 0),
@@ -67,7 +71,7 @@ export class ObjUploaderComponent {
     const yLine = new THREE.Line(yGeometry, yMaterial);
     axisGroup.add(yLine);
 
-    // Z-Axis (Blue) -> Front/Back
+    // Z-Axis (Blue)
     const zMaterial = new THREE.LineBasicMaterial({ color: 0x0000ff });
     const zGeometry = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0, -size),
