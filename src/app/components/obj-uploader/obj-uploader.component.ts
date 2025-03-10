@@ -26,19 +26,36 @@ export class ObjUploaderComponent {
       try {
         const object = objLoader.parse(content as string);
 
+        // Apply material if not present
+        object.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const mesh = child as THREE.Mesh;
+            if (!mesh.material) {
+              mesh.material = new THREE.MeshStandardMaterial({
+                color: 0xaaaaaa, // Default gray color
+                metalness: 0.3,
+                roughness: 0.8,
+              });
+            }
+          }
+        });
+
         // Rotate model to align with the XY plane
-        object.rotation.x = Math.PI / 2; // Rotate 90 degrees around X-axis
+        object.rotation.x = Math.PI / 2;
 
         // Compute model size AFTER rotation
         const boundingBox = new THREE.Box3().setFromObject(object);
         const size = boundingBox.getSize(new THREE.Vector3());
         const maxSize = Math.max(size.x, size.y, size.z);
 
-        // ✅ Call `updateGrid` from ThreeSceneService instead of ThreeCanvasComponent
+        // ✅ Update grid size
         this.sceneService.updateGrid(maxSize);
 
-        object.position.set(0, 0, 0); // Keep object at origin
+        object.position.set(0, 0, 0);
         scene.add(object);
+
+        // Add lights for better shading
+        this.addLights(scene);
 
         // Add XYZ Axis markers
         this.addAxisMarkers(maxSize);
@@ -47,6 +64,21 @@ export class ObjUploaderComponent {
       }
     };
     reader.readAsText(file);
+  }
+
+  private addLights(scene: THREE.Scene): void {
+    // Remove existing lights
+    scene.children = scene.children.filter((obj) => !(obj instanceof THREE.Light));
+
+    // Ambient Light for soft illumination
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.add(ambientLight);
+
+    // Directional Light for shadows and highlights
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+    dirLight.position.set(5, 5, 5);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
   }
 
   private addAxisMarkers(size: number): void {
@@ -59,8 +91,7 @@ export class ObjUploaderComponent {
       new THREE.Vector3(-size, 0, 0),
       new THREE.Vector3(size, 0, 0),
     ]);
-    const xLine = new THREE.Line(xGeometry, xMaterial);
-    axisGroup.add(xLine);
+    axisGroup.add(new THREE.Line(xGeometry, xMaterial));
 
     // Y-Axis (Green)
     const yMaterial = new THREE.LineBasicMaterial({ color: 0x00ff00 });
@@ -68,8 +99,7 @@ export class ObjUploaderComponent {
       new THREE.Vector3(0, -size, 0),
       new THREE.Vector3(0, size, 0),
     ]);
-    const yLine = new THREE.Line(yGeometry, yMaterial);
-    axisGroup.add(yLine);
+    axisGroup.add(new THREE.Line(yGeometry, yMaterial));
 
     // Z-Axis (Blue)
     const zMaterial = new THREE.LineBasicMaterial({ color: 0x0000ff });
@@ -77,8 +107,7 @@ export class ObjUploaderComponent {
       new THREE.Vector3(0, 0, -size),
       new THREE.Vector3(0, 0, size),
     ]);
-    const zLine = new THREE.Line(zGeometry, zMaterial);
-    axisGroup.add(zLine);
+    axisGroup.add(new THREE.Line(zGeometry, zMaterial));
 
     scene.add(axisGroup);
   }
