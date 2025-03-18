@@ -10,3 +10,7 @@ html, body {
   height: 100%;
   /*background-color: black;*/
 }
+.responsive-gizmo {
+  /*margin-top: 100px !important;*/
+  top: 80px !important;
+}

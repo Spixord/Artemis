@@ -7,7 +7,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
-
+import { ViewportGizmo } from 'three-viewport-gizmo';
 @Injectable({
   providedIn: 'root',
 })
@@ -18,6 +18,7 @@ export class ThreeSceneService {
   private controls!: OrbitControls;
   private gridHelper!: THREE.GridHelper;
   private axesHelper!: THREE.Group;
+  private gizmo!: ViewportGizmo;
 
   // Post-processing
   private composer!: EffectComposer;
@@ -76,7 +77,10 @@ export class ThreeSceneService {
     this.controls.addEventListener('change', () => {
       this.cameraChanged.emit();
     });
-
+    this.gizmo = new ViewportGizmo(this.camera, this.renderer, {
+  className: "responsive-gizmo",
+});
+    this.gizmo.attachControls(this.controls);
     // Handle window resize
     window.addEventListener('resize', () => this.onWindowResize());
 
@@ -291,6 +295,7 @@ export class ThreeSceneService {
     if (fxaaPass) {
       fxaaPass.uniforms['resolution'].value.set(1 / width, 1 / height);
     }
+    this.gizmo.update();
   }
 
   /** Starts the rendering loop */
@@ -300,6 +305,7 @@ export class ThreeSceneService {
       this.controls.update();
       //this.renderer.render(this.scene, this.camera);
       this.composer.render();
+      this.gizmo.render();
     };
     animate();
   }
