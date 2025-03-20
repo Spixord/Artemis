@@ -7,8 +7,6 @@ import {
   ViewChild,
 } from '@angular/core';
 import { ThreeSceneService } from '../services/three-scene.service';
-import { Subscription } from 'rxjs';
-// import { GizmoComponent } from '../components/gizmo/gizmo.component';
 
 @Component({
   selector: 'app-three-canvas',

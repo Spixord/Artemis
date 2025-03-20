@@ -87,7 +87,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     if (this.currentMode === mode) return;
 
     this.currentMode = mode;
-    const scene = this.sceneService.getScene();
+    const scene = this.sceneService.scene;
 
     // Apply the selected shading mode to all meshes in the scene
     scene.traverse((object) => {
@@ -181,7 +181,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   }
 
   private updateLighting(mode: ShadingMode) {
-    const scene = this.sceneService.getScene();
+    const scene = this.sceneService.scene;
 
     // Remove existing lights
     scene.children = scene.children.filter(obj => !(obj instanceof THREE.Light));
@@ -235,7 +235,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
 
         // If current mode is material preview, update all materials
         if (this.currentMode === 'material') {
-          const scene = this.sceneService.getScene();
+          const scene = this.sceneService.scene;
           scene.traverse((object) => {
             if (object instanceof THREE.Mesh) {
               const material = object.material;

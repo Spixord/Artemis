@@ -12,37 +12,53 @@ import { ViewportGizmo } from 'three-viewport-gizmo';
   providedIn: 'root',
 })
 export class ThreeSceneService {
-  private scene: THREE.Scene;
-  private camera!: THREE.PerspectiveCamera;
-  private renderer!: THREE.WebGLRenderer;
-  private controls!: OrbitControls;
-  private gridHelper!: THREE.GridHelper;
-  private axesHelper!: THREE.Group;
-  private gizmo!: ViewportGizmo;
+  private _scene: THREE.Scene;
+  private _camera!: THREE.PerspectiveCamera;
+  private _renderer!: THREE.WebGLRenderer;
+  private _controls!: OrbitControls;
+  private _gridHelper!: THREE.GridHelper;
+  private _axesHelper!: THREE.Group;
+  private _gizmo!: ViewportGizmo;
 
   // Post-processing
-  private composer!: EffectComposer;
-  private outlinePass!: OutlinePass;
+  private _composer!: EffectComposer;
+  private _outlinePass!: OutlinePass;
 
   // Scene readiness tracker
   private sceneReady = new BehaviorSubject<boolean>(false);
   public sceneReady$ = this.sceneReady.asObservable(); // Observable for components
-
-  // Event emitter for camera movements to notify the gizmo
-  public cameraChanged = new EventEmitter<void>();
 
   // Selection properties
   private raycaster = new THREE.Raycaster();
   private mouse = new THREE.Vector2();
   private selectedObject: THREE.Object3D | null = null;
 
-
-
   // Event emitter for object selection
   public objectSelected = new EventEmitter<THREE.Object3D | null>();
 
+  // Event emitter for camera movements to notify the gizmo
+  public cameraChanged = new EventEmitter<void>();
+
+
   constructor() {
-    this.scene = new THREE.Scene();
+    this._scene = new THREE.Scene();
+  }
+
+  /** Public getters for essential scene objects */
+  public get scene(): THREE.Scene {
+    return this._scene;
+  }
+
+  public get camera(): THREE.PerspectiveCamera {
+    return this._camera;
+  }
+
+  public get renderer(): THREE.WebGLRenderer {
+    return this._renderer;
+  }
+
+  public get controls(): OrbitControls {
+    return this._controls;
   }
 
   /** Initializes the scene, camera, and renderer */
@@ -51,41 +67,46 @@ export class ThreeSceneService {
     const height = container.clientHeight;
 
     // Create camera
-    this.camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000);
-    this.camera.position.set(10, 10, 5);
-    this.camera.lookAt(0, 0, 10);
-    this.camera.up.set(0, 0, 1);
+    this._camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000);
+    this._camera.position.set(10, 10, 5);
+    this._camera.lookAt(0, 0, 10);
+    this._camera.up.set(0, 0, 1);
 
     // Create renderer
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(window.devicePixelRatio);
-    this.renderer.shadowMap.enabled = true;
-    container.appendChild(this.renderer.domElement);
+    this._renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    this._renderer.setSize(width, height);
+    this._renderer.setPixelRatio(window.devicePixelRatio);
+    this._renderer.shadowMap.enabled = true;
+    container.appendChild(this._renderer.domElement);
 
     // Setup post-processing
     this.setupPostProcessing(width, height);
 
     // Add orbit controls
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.1;
-    this.controls.screenSpacePanning = false;
-    this.controls.maxPolarAngle = Math.PI;
+    this._controls = new OrbitControls(this._camera, this._renderer.domElement);
+    this._controls.enableDamping = true;
+    this._controls.dampingFactor = 0.1;
+    this._controls.screenSpacePanning = false;
+    this._controls.maxPolarAngle = Math.PI;
 
-    // Add event listener to controls to notify when camera moves
-    this.controls.addEventListener('change', () => {
+    // Notify on camera changes
+    this._controls.addEventListener('change', () => {
       this.cameraChanged.emit();
     });
-    this.gizmo = new ViewportGizmo(this.camera, this.renderer, {
-  className: "responsive-gizmo",
-});
-    this.gizmo.attachControls(this.controls);
+
+    // Setup viewport gizmo
+    this._gizmo = new ViewportGizmo(this._camera, this._renderer, {
+      className: 'responsive-gizmo',
+    });
+    this._gizmo.attachControls(this._controls);
+
     // Handle window resize
     window.addEventListener('resize', () => this.onWindowResize());
 
     // Add click listener for object selection
-    this.renderer.domElement.addEventListener('click', (event) => this.onMouseClick(event));
+    this._renderer.domElement.addEventListener('click', (event) =>
+      this.onMouseClick(event)
+    );
 
     // Initialize grid and axis helpers
     this.updateGrid(10);
@@ -99,56 +120,33 @@ export class ThreeSceneService {
 
   private setupPostProcessing(width: number, height: number): void {
     // Create effect composer
-    this.composer = new EffectComposer(this.renderer);
+    this._composer = new EffectComposer(this._renderer);
 
     // Add render pass
-    const renderPass = new RenderPass(this.scene, this.camera);
-    this.composer.addPass(renderPass);
+    const renderPass = new RenderPass(this._scene, this._camera);
+    this._composer.addPass(renderPass);
 
     // Add outline pass
-    this.outlinePass = new OutlinePass(
+    this._outlinePass = new OutlinePass(
       new THREE.Vector2(width, height),
-      this.scene,
-      this.camera
+      this._scene,
+      this._camera
     );
-
-    // Configure outline pass
-    this.outlinePass.edgeStrength = 3.0;
-    this.outlinePass.edgeGlow = 0.0;
-    this.outlinePass.edgeThickness = 1.0;
-    this.outlinePass.pulsePeriod = 0;
-    this.outlinePass.visibleEdgeColor.set(new THREE.Color(0x8A2BE2)); // Purple color (BlueViolet)
-    this.outlinePass.hiddenEdgeColor.set(new THREE.Color(0x190280));
-
-    this.composer.addPass(this.outlinePass);
+    this._outlinePass.edgeStrength = 3.0;
+    this._outlinePass.edgeGlow = 0.0;
+    this._outlinePass.edgeThickness = 1.0;
+    this._outlinePass.pulsePeriod = 0;
+    this._outlinePass.visibleEdgeColor.set(new THREE.Color(0x8A2BE2)); // Purple (BlueViolet)
+    this._outlinePass.hiddenEdgeColor.set(new THREE.Color(0x190280));
+    this._composer.addPass(this._outlinePass);
 
     // Add FXAA shader pass for anti-aliasing
     const fxaaPass = new ShaderPass(FXAAShader);
     fxaaPass.uniforms['resolution'].value.set(1 / width, 1 / height);
     fxaaPass.renderToScreen = true;
-    this.composer.addPass(fxaaPass);
+    this._composer.addPass(fxaaPass);
   }
 
-
-  /** Returns the scene */
-  public getScene(): THREE.Scene {
-    return this.scene;
-  }
-
-  /** Returns the camera */
-  public getCamera(): THREE.PerspectiveCamera {
-    return this.camera;
-  }
-
-  /** Returns the renderer */
-  public getRenderer(): THREE.WebGLRenderer {
-    return this.renderer;
-  }
-
-  /** Returns the controls */
-  public getControls(): OrbitControls {
-    return this.controls;
-  }
 
   /** Manually trigger camera changed event */
   public triggerCameraChanged(): void {
@@ -157,104 +155,86 @@ export class ThreeSceneService {
 
   /** Handle mouse click for object selection */
   private onMouseClick(event: MouseEvent): void {
-    // Calculate mouse position in normalized device coordinates
-    const rect = this.renderer.domElement.getBoundingClientRect();
+    const rect = this._renderer.domElement.getBoundingClientRect();
     this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.mouse, this._camera);
 
-    // Update the picking ray with the camera and mouse position
-    this.raycaster.setFromCamera(this.mouse, this.camera);
-
-    // Calculate objects intersecting the picking ray
-    const intersects = this.raycaster.intersectObjects(this.scene.children, true);
-
-    // Clear previous selection
+    const intersects = this.raycaster.intersectObjects(
+      this._scene.children,
+      true
+    );
     this.clearSelection();
 
-    // Select new object if there's an intersection
     if (intersects.length > 0) {
-      // Find the first intersected mesh (not grid or axes)
-      const selectedObject = intersects.find(obj => {
-        // Skip grid and axes helper objects
-        return obj.object.type === 'Mesh' &&
-               obj.object.parent?.name !== 'gridHelper' &&
-               obj.object.parent?.name !== 'axesHelper';
+      const selectedObject = intersects.find((obj) => {
+        return (
+          obj.object.type === 'Mesh' &&
+          obj.object.parent?.name !== 'gridHelper' &&
+          obj.object.parent?.name !== 'axesHelper'
+        );
       });
 
       if (selectedObject) {
-        // Find the topmost parent object that's not the scene
         let topObject = selectedObject.object;
-        while (topObject.parent && topObject.parent !== this.scene) {
+        while (topObject.parent && topObject.parent !== this._scene) {
           topObject = topObject.parent;
         }
-
         this.selectObject(topObject);
       }
     }
-
-    // Emit selection event
     this.objectSelected.emit(this.selectedObject);
   }
 
-  /** Select an object and create an outline for it */
+   /** Select an object and set its outline */
   private selectObject(object: THREE.Object3D): void {
     this.selectedObject = object;
-
-    // Set selected objects for the outline pass
-    if (this.outlinePass) {
-      this.outlinePass.selectedObjects = [object];
+    if (this._outlinePass) {
+      this._outlinePass.selectedObjects = [object];
     }
-
   }
 
 
 
 
 
-  /** Clear current selection */
+  /** Clear the current selection */
   public clearSelection(): void {
     this.selectedObject = null;
-
-    // Clear selected objects from the outline pass
-    if (this.outlinePass) {
-      this.outlinePass.selectedObjects = [];
+    if (this._outlinePass) {
+      this._outlinePass.selectedObjects = [];
     }
   }
 
-  /** Get currently selected object */
+  /** Get the currently selected object */
   public getSelectedObject(): THREE.Object3D | null {
     return this.selectedObject;
   }
 
-  /** Updates the grid and axes */
+  /** Updates the grid and axes based on model size */
   public updateGrid(modelSize: number): void {
-    if (!this.scene) return;
+    if (!this._scene) return;
 
-    // Remove existing grid and axes
-    const oldGrid = this.scene.getObjectByName('gridHelper');
-    if (oldGrid) this.scene.remove(oldGrid);
+    const oldGrid = this._scene.getObjectByName('gridHelper');
+    if (oldGrid) this._scene.remove(oldGrid);
+    const oldAxes = this._scene.getObjectByName('axesHelper');
+    if (oldAxes) this._scene.remove(oldAxes);
 
-    const oldAxes = this.scene.getObjectByName('axesHelper');
-    if (oldAxes) this.scene.remove(oldAxes);
-
-    // Adjust grid size dynamically
     const gridSize = Math.max(100, modelSize * 2);
     const divisions = Math.max(50, gridSize / 10);
 
-    // Create GridHelper
-    this.gridHelper = new THREE.GridHelper(
+    this._gridHelper = new THREE.GridHelper(
       gridSize,
       divisions,
       0xffffff,
-      0xA9A9A9,
+      0xA9A9A9
     );
-    this.gridHelper.name = 'gridHelper';
-    this.gridHelper.rotation.x = Math.PI / 2;
-    this.scene.add(this.gridHelper);
+    this._gridHelper.name = 'gridHelper';
+    this._gridHelper.rotation.x = Math.PI / 2;
+    this._scene.add(this._gridHelper);
 
-    // Create custom AxesHelper
-    this.axesHelper = new THREE.Group();
-    this.axesHelper.name = 'axesHelper';
+    this._axesHelper = new THREE.Group();
+    this._axesHelper.name = 'axesHelper';
 
     const xAxisMaterial = new THREE.LineBasicMaterial({ color: 0xff0000 });
     const xAxisGeometry = new THREE.BufferGeometry().setFromPoints([
@@ -262,7 +242,7 @@ export class ThreeSceneService {
       new THREE.Vector3(gridSize / 2, 0, 0),
     ]);
     const xAxis = new THREE.Line(xAxisGeometry, xAxisMaterial);
-    this.axesHelper.add(xAxis);
+    this._axesHelper.add(xAxis);
 
     const yAxisMaterial = new THREE.LineBasicMaterial({ color: 0x00ff00 });
     const yAxisGeometry = new THREE.BufferGeometry().setFromPoints([
@@ -270,42 +250,41 @@ export class ThreeSceneService {
       new THREE.Vector3(0, gridSize / 2, 0),
     ]);
     const yAxis = new THREE.Line(yAxisGeometry, yAxisMaterial);
-    this.axesHelper.add(yAxis);
+    this._axesHelper.add(yAxis);
 
-    this.scene.add(this.axesHelper);
+    this._scene.add(this._axesHelper);
   }
 
-  /** Handles window resize */
-   private onWindowResize(): void {
-    const container = this.renderer.domElement.parentElement;
+   /** Handles window resize events */
+  private onWindowResize(): void {
+    const container = this._renderer.domElement.parentElement;
     if (!container) return;
 
     const width = container.clientWidth;
     const height = container.clientHeight;
+    this._camera.aspect = width / height;
+    this._camera.updateProjectionMatrix();
+    this._renderer.setSize(width, height);
+    this._composer.setSize(width, height);
 
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
-
-    // Update composer size
-    this.composer.setSize(width, height);
-
-    // Update FXAA shader uniforms
-    const fxaaPass = this.composer.passes.find(pass => pass instanceof ShaderPass && pass.material.uniforms['resolution']) as ShaderPass;
+    const fxaaPass = this._composer.passes.find(
+      (pass) =>
+        pass instanceof ShaderPass &&
+        pass.material.uniforms['resolution']
+    ) as ShaderPass;
     if (fxaaPass) {
       fxaaPass.uniforms['resolution'].value.set(1 / width, 1 / height);
     }
-    this.gizmo.update();
+    this._gizmo.update();
   }
 
-  /** Starts the rendering loop */
+  /** Starts the animation loop */
   private startRendering(): void {
     const animate = () => {
       requestAnimationFrame(animate);
-      this.controls.update();
-      //this.renderer.render(this.scene, this.camera);
-      this.composer.render();
-      this.gizmo.render();
+      this._controls.update();
+      this._composer.render();
+      this._gizmo.render();
     };
     animate();
   }

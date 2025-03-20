@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { ThreeSceneService } from '../../services/three-scene.service';
+import {TransformControls} from 'three/examples/jsm/controls/TransformControls.js';
 
 @Component({
   selector: 'app-obj-uploader',
@@ -21,7 +22,7 @@ export class ObjUploaderComponent {
       if (!content) return;
 
       const objLoader = new OBJLoader();
-      const scene = this.sceneService.getScene();
+      const scene = this.sceneService.scene;
 
       try {
         const object = objLoader.parse(content as string);
@@ -59,9 +60,23 @@ export class ObjUploaderComponent {
 
         // Add XYZ Axis markers
         this.addAxisMarkers(maxSize);
+
+        // ✅ Add TransformControls
+      const controls = new TransformControls(this.sceneService.camera, this.sceneService.renderer.domElement);
+      controls.attach(object);
+
+      const gizmo = controls.getHelper();
+      scene.add( gizmo );
+
+      // Enable interaction only when user is dragging
+      controls.addEventListener('dragging-changed', (event) => {
+        this.sceneService.controls.enabled = !event.value;
+      });
+
       } catch (error) {
         console.error('Error parsing OBJ file:', error);
       }
+
     };
     reader.readAsText(file);
   }
@@ -82,7 +97,7 @@ export class ObjUploaderComponent {
   }
 
   private addAxisMarkers(size: number): void {
-    const scene = this.sceneService.getScene();
+    const scene = this.sceneService.scene;
     const axisGroup = new THREE.Group();
 
     // X-Axis (Red)
