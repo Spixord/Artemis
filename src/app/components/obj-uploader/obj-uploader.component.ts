@@ -1,8 +1,10 @@
 import { Component } from '@angular/core';
 import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { ThreeSceneService } from '../../services/three-scene.service';
-import {TransformControls} from 'three/examples/jsm/controls/TransformControls.js';
+import { SceneCoreService } from '../../services/scene-core.service';
+import { SceneHelpersService } from '../../services/scene-helpers.service';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { SceneFacadeService } from '../../services/scene-facade.service';
 
 @Component({
   selector: 'app-obj-uploader',
@@ -10,7 +12,11 @@ import {TransformControls} from 'three/examples/jsm/controls/TransformControls.j
   styleUrls: ['./obj-uploader.component.css'],
 })
 export class ObjUploaderComponent {
-  constructor(private sceneService: ThreeSceneService) {}
+  constructor(
+    private sceneCoreService: SceneCoreService,
+    private sceneHelpersService: SceneHelpersService,
+    private sceneFacadeService: SceneFacadeService,
+  ) {}
 
   onFileSelected(event: any): void {
     const file = event.target.files[0];
@@ -22,38 +28,68 @@ export class ObjUploaderComponent {
       if (!content) return;
 
       const objLoader = new OBJLoader();
-      const scene = this.sceneService.scene;
+      const scene = this.sceneCoreService.scene;
 
       try {
-        const object = objLoader.parse(content as string);
+        const loadedObject = objLoader.parse(content as string);
 
-        // Apply material if not present
-        object.traverse((child) => {
+        // Separate meshes into individual objects
+        const individualObjects: THREE.Object3D[] = [];
+
+        loadedObject.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
             const mesh = child as THREE.Mesh;
-            if (!mesh.material) {
-              mesh.material = new THREE.MeshStandardMaterial({
-                color: 0xaaaaaa, // Default gray color
-                metalness: 0.3,
-                roughness: 0.8,
-              });
-            }
+
+            // Create a new object for each mesh
+            const individualObject = new THREE.Group();
+            individualObject.add(mesh.clone());
+
+            // Set individual name
+            individualObject.name = `${file.name.replace('.obj', '')}_${mesh.name || 'object'}`;
+
+            // Apply default material if not present
+            individualObject.traverse((childMesh) => {
+              if ((childMesh as THREE.Mesh).isMesh) {
+                const currentMesh = childMesh as THREE.Mesh;
+                if (!currentMesh.material) {
+                  currentMesh.material = new THREE.MeshStandardMaterial({
+                    color: 0xaaaaaa, // Default gray color
+                    metalness: 0.3,
+                    roughness: 0.8,
+                  });
+                }
+              }
+            });
+
+            individualObjects.push(individualObject);
           }
         });
 
-        // Rotate model to align with the XY plane
-        object.rotation.x = Math.PI / 2;
+        // Position objects to avoid overlap
+        const gridSize = 5; // Space between objects
+        individualObjects.forEach((obj, index) => {
+          const x = (index % 3) * gridSize - gridSize;
+          const z = Math.floor(index / 3) * gridSize;
 
-        // Compute model size AFTER rotation
-        const boundingBox = new THREE.Box3().setFromObject(object);
+          // Rotate to align with XY plane
+          obj.rotation.x = Math.PI / 2;
+
+          // Position the object
+          obj.position.set(x, 0, z);
+
+          // Add to scene
+          scene.add(obj);
+        });
+
+        // Compute overall model size for grid and helpers
+        const boundingBox = new THREE.Box3();
+        individualObjects.forEach((obj) => boundingBox.expandByObject(obj));
+
         const size = boundingBox.getSize(new THREE.Vector3());
         const maxSize = Math.max(size.x, size.y, size.z);
 
-        // ✅ Update grid size
-        this.sceneService.updateGrid(maxSize);
-
-        object.position.set(0, 0, 0);
-        scene.add(object);
+        // Update grid size
+        this.sceneHelpersService.updateGrid(maxSize);
 
         // Add lights for better shading
         this.addLights(scene);
@@ -61,29 +97,20 @@ export class ObjUploaderComponent {
         // Add XYZ Axis markers
         this.addAxisMarkers(maxSize);
 
-        // ✅ Add TransformControls
-      const controls = new TransformControls(this.sceneService.camera, this.sceneService.renderer.domElement);
-      controls.attach(object);
-
-      const gizmo = controls.getHelper();
-      scene.add( gizmo );
-
-      // Enable interaction only when user is dragging
-      controls.addEventListener('dragging-changed', (event) => {
-        this.sceneService.controls.enabled = !event.value;
-      });
-
+        // Trigger scene tree update
+        this.sceneFacadeService.updateSceneTree();
       } catch (error) {
         console.error('Error parsing OBJ file:', error);
       }
-
     };
     reader.readAsText(file);
   }
 
   private addLights(scene: THREE.Scene): void {
     // Remove existing lights
-    scene.children = scene.children.filter((obj) => !(obj instanceof THREE.Light));
+    scene.children = scene.children.filter(
+      (obj) => !(obj instanceof THREE.Light),
+    );
 
     // Ambient Light for soft illumination
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
@@ -97,7 +124,7 @@ export class ObjUploaderComponent {
   }
 
   private addAxisMarkers(size: number): void {
-    const scene = this.sceneService.scene;
+    const scene = this.sceneCoreService.scene;
     const axisGroup = new THREE.Group();
 
     // X-Axis (Red)
