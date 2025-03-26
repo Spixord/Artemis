@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { SceneCoreService } from '../../services/scene-core.service';
 import { SceneHelpersService } from '../../services/scene-helpers.service';
-import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { SceneFacadeService } from '../../services/scene-facade.service';
 
 @Component({
@@ -65,30 +64,38 @@ export class ObjUploaderComponent {
           }
         });
 
-        // Position objects to avoid overlap
-        const gridSize = 5; // Space between objects
-        individualObjects.forEach((obj, index) => {
-          const x = (index % 3) * gridSize - gridSize;
-          const z = Math.floor(index / 3) * gridSize;
-
-          // Rotate to align with XY plane
-          obj.rotation.x = Math.PI / 2;
-
-          // Position the object
-          obj.position.set(x, 0, z);
-
-          // Add to scene
-          scene.add(obj);
-        });
-
-        // Compute overall model size for grid and helpers
+        // Compute bounding box to center objects
         const boundingBox = new THREE.Box3();
         individualObjects.forEach((obj) => boundingBox.expandByObject(obj));
-
+        const center = boundingBox.getCenter(new THREE.Vector3());
         const size = boundingBox.getSize(new THREE.Vector3());
-        const maxSize = Math.max(size.x, size.y, size.z);
 
-        // Update grid size
+        // Position logic for single vs multiple objects
+        if (individualObjects.length === 1) {
+          // For single object, center at origin
+          individualObjects[0].position.sub(center);
+          individualObjects[0].rotation.x = Math.PI / 2;
+          scene.add(individualObjects[0]);
+        } else {
+          // For multiple objects, spread out
+          const gridSize = 5; // Space between objects
+          individualObjects.forEach((obj, index) => {
+            const x = (index % 3) * gridSize - gridSize;
+            const z = Math.floor(index / 3) * gridSize;
+
+            // Rotate to align with XY plane
+            obj.rotation.x = Math.PI / 2;
+
+            // Position the object
+            obj.position.set(x, 0, z);
+
+            // Add to scene
+            scene.add(obj);
+          });
+        }
+
+        // Update grid size based on overall model size
+        const maxSize = Math.max(size.x, size.y, size.z);
         this.sceneHelpersService.updateGrid(maxSize);
 
         // Add lights for better shading
