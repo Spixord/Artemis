@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { SceneCoreService } from './scene-core.service';
 
@@ -8,8 +8,7 @@ import { SceneCoreService } from './scene-core.service';
 export class SceneHelpersService {
   private _gridHelper!: THREE.GridHelper;
   private _axesHelper!: THREE.Group;
-
-  constructor(private sceneCore: SceneCoreService) {}
+  private sceneCore = inject(SceneCoreService);
 
   /** Updates the grid and axes based on model size */
   public updateGrid(modelSize: number): void {

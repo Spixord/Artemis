@@ -194,12 +194,10 @@
 //           if (Array.isArray(child.material)) {
 //             // Handle multi-material objects
 //             child.material = child.material.map((mat) =>
-//               mat
-//                 .clone()
-//                 .setValues({
-//                   emissive: new THREE.Color(0x8a2be2),
-//                   emissiveIntensity: 0.5,
-//                 }),
+//               mat.clone().setValues({
+//                 emissive: new THREE.Color(0x8a2be2),
+//                 emissiveIntensity: 0.5,
+//               }),
 //             );
 //           } else {
 //             // Single material

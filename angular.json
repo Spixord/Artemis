@@ -3,7 +3,7 @@
   "version": 1,
   "newProjectRoot": "projects",
   "projects": {
-    "VulkanUI": {
+    "Playground": {
       "projectType": "application",
       "schematics": {},
       "root": "",
@@ -13,7 +13,7 @@
         "build": {
           "builder": "@angular-devkit/build-angular:application",
           "options": {
-            "outputPath": "dist/vulkan-ui",
+            "outputPath": "dist/playground",
             "index": "src/index.html",
             "browser": "src/main.ts",
             "polyfills": [
@@ -59,10 +59,10 @@
           "builder": "@angular-devkit/build-angular:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "VulkanUI:build:production"
+              "buildTarget": "Playground:build:production"
             },
             "development": {
-              "buildTarget": "VulkanUI:build:development"
+              "buildTarget": "Playground:build:development"
             }
           },
           "defaultConfiguration": "development"

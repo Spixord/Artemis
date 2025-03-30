@@ -1,4 +1,4 @@
-import { EventEmitter, Injectable } from '@angular/core';
+import { EventEmitter, inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { Observable } from 'rxjs';
 import { SceneCoreService } from './scene-core.service';
@@ -11,13 +11,11 @@ import { SceneOutlinerService } from './scene-outliner.service';
   providedIn: 'root',
 })
 export class SceneFacadeService {
-  constructor(
-    private sceneCore: SceneCoreService,
-    private cameraControls: CameraControlsService,
-    private sceneHelpers: SceneHelpersService,
-    private objectSelection: ObjectSelectionService,
-    private outlinerService: SceneOutlinerService,
-  ) {}
+  private sceneCore = inject(SceneCoreService);
+  private cameraControls = inject(CameraControlsService);
+  private sceneHelpers = inject(SceneHelpersService);
+  private objectSelection = inject(ObjectSelectionService);
+  private outlinerService = inject(SceneOutlinerService);
 
   // Expose key properties from individual services
   public get scene(): THREE.Scene {

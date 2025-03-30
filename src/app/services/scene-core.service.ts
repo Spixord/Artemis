@@ -1,7 +1,6 @@
-import { inject, Injectable } from '@angular/core';
+import { Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { BehaviorSubject } from 'rxjs';
-import { CameraControlsService } from './camera-controls.service';
 
 @Injectable({
   providedIn: 'root',
@@ -35,6 +34,8 @@ export class SceneCoreService {
 
   /** Initializes the scene, camera, and renderer */
   public initScene(container: HTMLElement): void {
+    // Set default up direction to Z-up
+    THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
     const width = container.clientWidth;
     const height = container.clientHeight;
 

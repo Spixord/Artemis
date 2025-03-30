@@ -1,5 +1,4 @@
 import { EventEmitter, Injectable } from '@angular/core';
-import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ViewportGizmo } from 'three-viewport-gizmo';
 import { SceneCoreService } from './scene-core.service';
@@ -27,6 +26,7 @@ export class CameraControlsService {
       this.sceneCore.camera,
       this.sceneCore.renderer.domElement,
     );
+
     this._controls.enableDamping = true;
     this._controls.dampingFactor = 0.1;
     this._controls.screenSpacePanning = false;
@@ -43,11 +43,10 @@ export class CameraControlsService {
       this.sceneCore.camera,
       this.sceneCore.renderer,
       {
-        className: 'responsive-gizmo',
+        className: '!top-20',
       },
     );
     this._gizmo.attachControls(this._controls);
-
     // Start rendering loop
     this.startRendering();
   }

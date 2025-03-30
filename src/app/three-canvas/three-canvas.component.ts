@@ -2,6 +2,7 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
+  inject,
   OnDestroy,
   OnInit,
   ViewChild,
@@ -13,16 +14,12 @@ import { SceneCoreService } from '../services/scene-core.service';
 @Component({
   selector: 'app-three-canvas',
   templateUrl: './three-canvas.component.html',
-  styleUrls: ['./three-canvas.component.css'],
 })
 export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('canvasContainer', { static: true }) canvasContainer!: ElementRef;
   private subscriptions: Subscription[] = [];
-
-  constructor(
-    private sceneFacadeService: SceneFacadeService,
-    private sceneCoreService: SceneCoreService,
-  ) {}
+  private sceneFacadeService = inject(SceneFacadeService);
+  private sceneCoreService = inject(SceneCoreService);
 
   ngOnInit(): void {}
 
