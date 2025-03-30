@@ -111,39 +111,13 @@ export class ObjectSelectionService {
   }
 
   /** Select an object and highlight it */
-  private selectObject(object: THREE.Object3D): void {
+  public selectObject(object: THREE.Object3D): void {
     this.selectedObject = object;
 
-    // Store original transform values
+    //Store original transform values
     this.originalPosition.copy(object.position);
     this.originalRotation.copy(object.rotation);
     this.originalScale.copy(object.scale);
-
-    // Highlight the selected object
-    object.traverse((child) => {
-      if (child instanceof THREE.Mesh && child.material) {
-        // Store original material if not already stored
-        if (!this.originalMaterials.has(child.uuid)) {
-          this.originalMaterials.set(child.uuid, child.material);
-
-          // Create a highlighted material
-          if (Array.isArray(child.material)) {
-            // Handle multi-material objects
-            child.material = child.material.map((mat) =>
-              mat.clone().setValues({
-                emissive: new THREE.Color(0x8a2be2),
-                emissiveIntensity: 0.5,
-              }),
-            );
-          } else {
-            // Single material
-            child.material = child.material.clone();
-            child.material.emissive = new THREE.Color(0x8a2be2);
-            child.material.emissiveIntensity = 0.5;
-          }
-        }
-      }
-    });
 
     this.updateTransformControls();
     this.sceneCore.render();

@@ -5,77 +5,45 @@ import {
 } from '../../services/scene-outliner.service';
 import { SceneFacadeService } from '../../services/scene-facade.service';
 import { Subscription } from 'rxjs';
-import { NgForOf, NgTemplateOutlet } from '@angular/common';
+import { NgForOf } from '@angular/common';
 
 @Component({
   selector: 'app-scene-outliner',
   template: `
     <div class="scene-outliner">
-      <h3>Scene Hierarchy</h3>
-      <ul class="node-list">
-        <ng-container *ngFor="let node of sceneNodes">
-          <li
-            *ngTemplateOutlet="nodeTemplate; context: { $implicit: node }"
-          ></li>
-        </ng-container>
-      </ul>
-    </div>
-
-    <ng-template #nodeTemplate let-node>
-      <div
-        class="node-item"
-        [style.paddingLeft.px]="node.depth * 20"
-        (click)="selectObject(node)"
-      >
-        <span
-          class="visibility-toggle"
-          (click)="toggleVisibility($event, node)"
+      <ng-container *ngFor="let node of sceneNodes">
+        <div
+          class="outliner-node"
+          [class.selected]="node.selectable"
+          [style.padding-left.px]="node.depth * 20"
+          (click)="onNodeSelect(node.id)"
         >
-          {{ node.visible ? '👁️' : '🙈' }}
-        </span>
-        <span class="node-name" [class.selected]="node.id === selectedNodeId">
-          {{ node.name }} ({{ node.type }})
-        </span>
-      </div>
-
-      @if (node.children.length) {
-        <ul class="node-children">
-          <li *ngFor="let childNode of node.children">
-            <ng-container
-              *ngTemplateOutlet="
-                nodeTemplate;
-                context: { $implicit: childNode }
-              "
-            ></ng-container>
-          </li>
-        </ul>
-      }
-    </ng-template>
+          <span class="node-name" [class.selected]="node.id === selectedNodeId"
+            >{{ node.name }} ({{ node.type }})</span
+          >
+          <button
+            class="visibility-toggle"
+            (click)="toggleVisibility(node.id, $event)"
+          >
+            {{ node.visible ? '👁️' : '🙈' }}
+          </button>
+        </div>
+      </ng-container>
+    </div>
   `,
   styles: [
     `
-      .scene-outliner {
-        background-color: #f4f4f4;
-        border: 1px solid #ddd;
-        padding: 10px;
-        max-height: 300px;
-        overflow-y: auto;
-      }
-
-      .node-item {
+      .outliner-node {
         cursor: pointer;
         padding: 5px;
         display: flex;
+        justify-content: space-between;
         align-items: center;
+        background-color: white;
       }
 
-      .node-item:hover {
-        background-color: #e0e0e0;
-      }
-
-      .visibility-toggle {
-        margin-right: 10px;
-        cursor: pointer;
+      .outliner-node:hover {
+        background-color: #f0f0f0;
       }
 
       .node-name.selected {
@@ -83,19 +51,13 @@ import { NgForOf, NgTemplateOutlet } from '@angular/common';
         color: #8a2be2;
       }
 
-      .node-list {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-      }
-
-      .node-children {
-        list-style: none;
-        padding-left: 20px;
+      .outliner-node.selected {
+        background-color: #e0e0e0;
+        font-weight: bold;
       }
     `,
   ],
-  imports: [NgTemplateOutlet, NgForOf],
+  imports: [NgForOf],
 })
 export class SceneOutlinerComponent implements OnInit, OnDestroy {
   sceneNodes: SceneNode[] = [];
@@ -123,23 +85,26 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
     );
   }
 
-  ngOnDestroy(): void {
-    this.subscriptions.forEach((sub) => sub.unsubscribe());
-  }
-
-  selectObject(node: SceneNode): void {
-    if (node.selectable) {
-      this.sceneFacadeService.scene.getObjectByProperty('uuid', node.id);
-      this.sceneFacadeService.objectSelected.emit(node.object);
-    }
-  }
-
-  toggleVisibility(event: MouseEvent, node: SceneNode): void {
-    event.stopPropagation(); // Prevent object selection
-    this.outlinerService.toggleVisibility(
-      node.id,
+  onNodeSelect(nodeId: string): void {
+    // Select the node in the outliner and scene
+    this.outlinerService.selectNodeFromOutliner(
+      nodeId,
       this.sceneFacadeService.scene,
     );
-    this.sceneFacadeService.render();
+  }
+
+  toggleVisibility(nodeId: string, event: MouseEvent): void {
+    // Prevent node selection when toggling visibility
+    event.stopPropagation();
+
+    this.outlinerService.toggleVisibility(
+      nodeId,
+      this.sceneFacadeService.scene,
+    );
+  }
+
+  ngOnDestroy(): void {
+    // Clean up subscriptions
+    this.subscriptions.forEach((sub) => sub.unsubscribe());
   }
 }

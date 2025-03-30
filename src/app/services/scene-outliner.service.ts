@@ -1,6 +1,8 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { BehaviorSubject } from 'rxjs';
+import { ObjectSelectionService } from './object-selection.service';
+import { SceneCoreService } from './scene-core.service';
 
 export interface SceneNode {
   id: string;
@@ -20,7 +22,13 @@ export class SceneOutlinerService {
   private _sceneNodes = new BehaviorSubject<SceneNode[]>([]);
   public sceneNodes$ = this._sceneNodes.asObservable();
 
-  constructor() {}
+  private _selectedNodeId = new BehaviorSubject<string | null>(null);
+  public selectedNodeId$ = this._selectedNodeId.asObservable();
+
+  constructor(
+    private sceneCore: SceneCoreService,
+    private objectSelectionService: ObjectSelectionService,
+  ) {}
 
   /**
    * Build a hierarchical representation of scene objects
@@ -70,6 +78,31 @@ export class SceneOutlinerService {
    * @param nodeId UUID of the object
    * @param scene The scene to modify
    */
+
+  public selectNodeFromOutliner(nodeId: string, scene: THREE.Scene): void {
+    // Find the object in the scene
+    const targetObject = scene.getObjectByProperty('uuid', nodeId);
+
+    if (targetObject) {
+      // Use existing object selection mechanism
+      this.objectSelectionService.selectObject(targetObject);
+
+      // Update selected node ID
+      this._selectedNodeId.next(nodeId);
+
+      // Fix: Explicitly annotate the return type
+      const updateSelection = (nodes: SceneNode[]): SceneNode[] => {
+        return nodes.map((node) => ({
+          ...node,
+          selected: node.id === nodeId,
+          children: updateSelection(node.children), // Recursive call
+        }));
+      };
+
+      this._sceneNodes.next(updateSelection(this._sceneNodes.value));
+    }
+  }
+
   public toggleVisibility(nodeId: string, scene: THREE.Scene): void {
     const updateVisibility = (nodes: SceneNode[]) => {
       return nodes.map((node) => {
