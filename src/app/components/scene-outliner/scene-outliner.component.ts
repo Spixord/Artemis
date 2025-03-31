@@ -1,36 +1,14 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import {
-  SceneOutlinerService,
   SceneNode,
+  SceneOutlinerService,
 } from '../../services/scene-outliner.service';
 import { SceneFacadeService } from '../../services/scene-facade.service';
 import { Subscription } from 'rxjs';
-import { NgForOf } from '@angular/common';
 
 @Component({
   selector: 'app-scene-outliner',
-  template: `
-    <div class="scene-outliner">
-      <ng-container *ngFor="let node of sceneNodes">
-        <div
-          class="outliner-node"
-          [class.selected]="node.selectable"
-          [style.padding-left.px]="node.depth * 20"
-          (click)="onNodeSelect(node.id)"
-        >
-          <span class="node-name" [class.selected]="node.id === selectedNodeId"
-            >{{ node.name }} ({{ node.type }})</span
-          >
-          <button
-            class="visibility-toggle"
-            (click)="toggleVisibility(node.id, $event)"
-          >
-            {{ node.visible ? '👁️' : '🙈' }}
-          </button>
-        </div>
-      </ng-container>
-    </div>
-  `,
+  templateUrl: './scene-outliner.component.html',
   styles: [
     `
       .outliner-node {
@@ -57,7 +35,7 @@ import { NgForOf } from '@angular/common';
       }
     `,
   ],
-  imports: [NgForOf],
+  imports: [],
 })
 export class SceneOutlinerComponent implements OnInit, OnDestroy {
   sceneNodes: SceneNode[] = [];

@@ -1,1 +1,20 @@
-<p>scene-outliner works!</p>
+<div class="scene-outliner">
+  <ng-container *ngFor="let node of sceneNodes">
+    <div
+      class="outliner-node"
+      [class.selected]="node.selectable"
+      [style.padding-left.px]="node.depth * 20"
+      (click)="onNodeSelect(node.id)"
+    >
+      <span class="node-name" [class.selected]="node.id === selectedNodeId"
+        >{{ node.name }} ({{ node.type }})</span
+      >
+      <button
+        class="visibility-toggle"
+        (click)="toggleVisibility(node.id, $event)"
+      >
+        {{ node.visible ? "👁️" : "🙈" }}
+      </button>
+    </div>
+  </ng-container>
+</div>
