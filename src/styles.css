@@ -1,7 +1,6 @@
 @import "tailwindcss";
 
 
-
 html, body {
   margin: 0;
   padding: 0;
@@ -10,7 +9,27 @@ html, body {
   height: 100%;
   /*background-color: black;*/
 }
-.responsive-gizmo {
-  /*margin-top: 100px !important;*/
-  top: 80px !important;
+
+.hide-scrollbar {
+  overflow-y: auto;
 }
+
+.hide-scrollbar::-webkit-scrollbar {
+  width: 8px; /* Adjust scrollbar width */
+}
+
+.hide-scrollbar::-webkit-scrollbar-track {
+  background: transparent; /* Hides the track */
+}
+
+.hide-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(100, 100, 100, 0.5); /* Customize the thumb */
+  border-radius: 4px;
+}
+
+/* For Firefox */
+.hide-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 100, 100, 0.5) transparent;
+}
+

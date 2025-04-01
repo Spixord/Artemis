@@ -1,51 +1,23 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import {
   SceneNode,
   SceneOutlinerService,
 } from '../../services/scene-outliner.service';
 import { SceneFacadeService } from '../../services/scene-facade.service';
 import { Subscription } from 'rxjs';
+import { NgClass } from '@angular/common';
 
 @Component({
   selector: 'app-scene-outliner',
   templateUrl: './scene-outliner.component.html',
-  styles: [
-    `
-      .outliner-node {
-        cursor: pointer;
-        padding: 5px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        background-color: white;
-      }
-
-      .outliner-node:hover {
-        background-color: #f0f0f0;
-      }
-
-      .node-name.selected {
-        font-weight: bold;
-        color: #8a2be2;
-      }
-
-      .outliner-node.selected {
-        background-color: #e0e0e0;
-        font-weight: bold;
-      }
-    `,
-  ],
-  imports: [],
+  imports: [NgClass],
 })
 export class SceneOutlinerComponent implements OnInit, OnDestroy {
   sceneNodes: SceneNode[] = [];
   selectedNodeId: string | null = null;
   private subscriptions: Subscription[] = [];
-
-  constructor(
-    private outlinerService: SceneOutlinerService,
-    private sceneFacadeService: SceneFacadeService,
-  ) {}
+  private outlinerService = inject(SceneOutlinerService);
+  private sceneFacadeService = inject(SceneFacadeService);
 
   ngOnInit(): void {
     // Subscribe to scene nodes
