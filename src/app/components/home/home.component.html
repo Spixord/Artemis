@@ -4,27 +4,18 @@
     <app-three-canvas></app-three-canvas>
   </div>
   <div
-    class="h-screen group flex fixed text-white top-0 z-[9999] ease-in-out duration-500"
-    [ngClass]="
-      visibilityService.isVisible('leftSideBar')
-        ? 'w-1/5 bg-black/10 backdrop-blur-xs'
-        : 'w-10'
-    "
+    #targetDiv
+    class="h-screen group flex fixed text-white top-0 z-[9999] w-[2%]"
   >
-    <div
-      class="h-full w-[90%] flex flex-col delay-500 duration-500"
-      [ngClass]="
-        visibilityService.isVisible('leftSideBar') ? 'opacity-100' : 'opacity-0'
-      "
-    >
+    <div #content class="h-full w-[90%] flex flex-col p-3">
       @if (visibilityService.isVisible("leftSideBar")) {
-        <div class="w-full p-3">
+        <div class="w-full">
           <app-search-bar></app-search-bar>
         </div>
-        <div class="w-full p-3 h-full overflow-hidden">
+        <div class="w-full h-full overflow-hidden">
           <app-scene-outliner></app-scene-outliner>
         </div>
-        <div class="flex flex-col gap-2 p-3 cursor-default w-full">
+        <div class="flex flex-col gap-2 cursor-default w-full">
           <div class="flex gap-2 hover:bg-purple-800 p-2 rounded-xl">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -86,14 +77,9 @@
         </div>
       }
     </div>
-    <div
-      class="h-full w-[10%] flex items-center justify-end"
-      [ngClass]="
-        visibilityService.isVisible('leftSideBar') ? 'w-[10%]' : 'w-full'
-      "
-    >
+    <div class="h-full flex items-center justify-end">
       <svg
-        (click)="visibilityService.toggle('leftSideBar')"
+        (click)="toggleLeftBar()"
         xmlns="http://www.w3.org/2000/svg"
         fill="none"
         viewBox="0 0 24 24"

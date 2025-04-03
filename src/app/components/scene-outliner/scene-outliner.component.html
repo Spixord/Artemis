@@ -1,13 +1,16 @@
 <div
-  class="flex flex-col gap-3 justify-between w-full max-h-full overflow-y-auto hide-scrollbar cursor-default"
+  class="flex flex-col gap-3 items-center justify-between w-full max-h-full overflow-y-auto hide-scrollbar cursor-default"
 >
+  <span class="p-3 text-lg">Scene Collection</span>
   @for (node of sceneNodes; track node.id) {
     <div
-      class="w-full p-2 rounded-xl flex items-center justify-between hover:bg-purple-800"
+      class="w-full p-2 rounded-xl flex gap-2 items-center justify-between hover:bg-purple-800 text-slate-300"
       [ngClass]="{ 'bg-purple-800': node.id === selectedNodeId }"
       (click)="onNodeSelect(node.id)"
     >
-      <span>{{ node.name }} ({{ node.type }})</span>
+      <span class="max-w-56 truncate" title="{{ node.name }} ({{ node.type }})">
+        {{ node.name }} ({{ node.type }})
+      </span>
       <button (click)="toggleVisibility(node.id, $event)">
         @if (node.visible) {
           <svg
@@ -47,5 +50,7 @@
         }
       </button>
     </div>
+  } @empty {
+    <span class="text-slate-300">Import an object for scene graph</span>
   }
 </div>
