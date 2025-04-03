@@ -12,15 +12,13 @@ export class ObjectSelectionService {
   private raycaster = new THREE.Raycaster();
   private mouse = new THREE.Vector2();
   private selectedObject: THREE.Object3D | null = null;
-  private originalMaterials = new Map(); // Store original materials
+  private originalMaterials = new Map();
   private transformControls!: TransformControls;
 
-  // Store original transforms when object is selected
   private originalPosition: THREE.Vector3 = new THREE.Vector3();
   private originalRotation: THREE.Euler = new THREE.Euler();
   private originalScale: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
 
-  // Event emitter for object selection
   public objectSelected = new EventEmitter<THREE.Object3D | null>();
 
   constructor(
@@ -29,11 +27,27 @@ export class ObjectSelectionService {
   ) {}
 
   public initialize(): void {
-    // Initialize transform controls
     this.transformControls = new TransformControls(
       this.sceneCore.camera,
       this.sceneCore.renderer.domElement,
     );
+
+    const helper = this.transformControls.getHelper();
+    if (helper) {
+      let depth = 0;
+      const originalUpdateMatrixWorld = helper.updateMatrixWorld.bind(helper);
+      helper.updateMatrixWorld = (force?: boolean) => {
+        depth++;
+        try {
+          if (depth > 20) {
+            return;
+          }
+          originalUpdateMatrixWorld(force);
+        } finally {
+          depth--;
+        }
+      };
+    }
 
     this.transformControls.addEventListener('change', () => {
       this.sceneCore.render();
@@ -114,7 +128,6 @@ export class ObjectSelectionService {
   public selectObject(object: THREE.Object3D): void {
     this.selectedObject = object;
 
-    //Store original transform values
     this.originalPosition.copy(object.position);
     this.originalRotation.copy(object.rotation);
     this.originalScale.copy(object.scale);
@@ -146,18 +159,14 @@ export class ObjectSelectionService {
   /** Update transform controls to attach to selected object */
   private updateTransformControls(): void {
     if (this.selectedObject) {
-      // Attach the transform controls to the selected object
       this.transformControls.attach(this.selectedObject);
 
-      // Add the helper to the scene if not already added
       const helper = this.transformControls.getHelper();
       if (!this.sceneCore.scene.children.includes(helper)) {
         this.sceneCore.scene.add(helper);
       }
     } else {
       this.transformControls.detach();
-
-      // Optionally remove the helper from the scene when not in use
       const helper = this.transformControls.getHelper();
       this.sceneCore.scene.remove(helper);
     }
