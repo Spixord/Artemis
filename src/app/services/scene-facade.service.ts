@@ -47,7 +47,7 @@ export class SceneFacadeService {
 
     this.cameraControls.initControls();
 
-    this.sceneHelpers.updateGrid(modelSize);
+    this.sceneHelpers.updateGrid();
 
     this.objectSelection.initialize();
 
@@ -66,8 +66,8 @@ export class SceneFacadeService {
     this.cameraControls.updateGizmo();
   }
 
-  public updateGrid(modelSize: number): void {
-    this.sceneHelpers.updateGrid(modelSize);
+  public updateGridForNewModel(model: THREE.Object3D): void {
+    this.sceneHelpers.updateGridForNewModel(model);
   }
 
   public clearSelection(): void {
@@ -80,6 +80,7 @@ export class SceneFacadeService {
 
   public addObject(object: THREE.Object3D): void {
     this.scene.add(object);
+    this.updateGridForNewModel(object);
     this.render();
     this.updateSceneTree();
   }

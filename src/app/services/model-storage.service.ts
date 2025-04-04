@@ -306,8 +306,9 @@ export class ModelStorageService {
 
       // Update grid size based on overall model size
       const maxSize = Math.max(size.x, size.y, size.z);
-      this.sceneHelpersService.updateGrid(maxSize);
-
+      individualObjects.forEach((obj) => {
+        this.sceneHelpersService.updateGridForNewModel(obj);
+      });
       // Add lights for better shading
       this.addLights(scene);
 
@@ -410,7 +411,7 @@ export class ModelStorageService {
 
       // Re-add any default scene elements
       this.addLights(this.sceneCoreService.scene);
-      this.sceneHelpersService.updateGrid(10); // Default grid size
+      this.sceneHelpersService.updateGrid();
 
       // Update scene tree and models list
       this.sceneFacadeService.updateSceneTree();
