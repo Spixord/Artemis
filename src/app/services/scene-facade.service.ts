@@ -42,7 +42,7 @@ export class SceneFacadeService {
     return this.cameraControls.cameraChanged;
   }
 
-  public initializeAll(container: HTMLElement, modelSize: number = 10): void {
+  public initializeAll(container: HTMLElement): void {
     this.sceneCore.initScene(container);
 
     this.cameraControls.initControls();
