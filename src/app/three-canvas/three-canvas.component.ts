@@ -24,10 +24,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnInit(): void {}
 
   ngAfterViewInit(): void {
-    // Initialize the 3D scene
     this.sceneFacadeService.initializeAll(this.canvasContainer.nativeElement);
 
-    // Subscribe to scene events if needed
     this.subscriptions.push(
       this.sceneFacadeService.objectSelected.subscribe((obj) => {
         console.log('Object selected:', obj ? obj.name : 'None');
@@ -36,10 +34,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    // Clean up subscriptions
     this.subscriptions.forEach((sub) => sub.unsubscribe());
 
-    // Dispose of Three.js resources
     this.sceneCoreService.dispose();
   }
 }

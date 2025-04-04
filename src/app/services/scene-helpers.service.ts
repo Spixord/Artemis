@@ -10,7 +10,6 @@ export class SceneHelpersService {
   private _axesHelper!: THREE.Group;
   private sceneCore = inject(SceneCoreService);
 
-  /** Updates the grid and axes based on model size */
   public updateGrid(modelSize: number): void {
     if (!this.sceneCore.scene) return;
 
