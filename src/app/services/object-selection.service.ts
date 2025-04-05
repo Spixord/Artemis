@@ -5,6 +5,7 @@ import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
 import { TransformMode } from '../components/tool-shelf/tool-shelf.component';
 import {debounceTime, Subject} from 'rxjs';
+import {LineSegments} from 'three';
 
 @Injectable({
   providedIn: 'root',
@@ -39,6 +40,11 @@ export class ObjectSelectionService {
 
     const helper = this.transformControls.getHelper();
     if (helper) {
+      helper.traverse((child) => {
+        if (child instanceof LineSegments) {
+          child.visible = false;
+        }
+      });
       let depth = 0;
       const originalUpdateMatrixWorld = helper.updateMatrixWorld.bind(helper);
       helper.updateMatrixWorld = (force?: boolean) => {

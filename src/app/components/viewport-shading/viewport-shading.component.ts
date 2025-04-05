@@ -170,10 +170,8 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   ) {
     if (!originalMaterial) return;
 
-    // Create a simple flat shaded material that preserves the original color
     let color = new THREE.Color(0xaaaaaa);
 
-    // Try to extract color from original material
     if (Array.isArray(originalMaterial)) {
       // For multi-materials, use the first material's color
       if (originalMaterial.length > 0 && 'color' in originalMaterial[0]) {
