@@ -41,9 +41,7 @@ export class HomeComponent implements OnInit {
     this.visibilityService.register('rightSideBar');
   }
 
-  toggleLeftBar(
-    toggle: boolean = !this.visibilityService.isVisible('leftSideBar'),
-  ): void {
+  toggleSideBar(toggle: boolean): void {
     const target = this.targetDiv.nativeElement;
     const content = this.contents.nativeElement;
     const tlLeftSideBar = gsap.timeline();
@@ -51,17 +49,11 @@ export class HomeComponent implements OnInit {
     let contentConfig;
     if (toggle) {
       targetConfig = {
-        duration: 0.5,
         width: '350px',
-        ease: 'power2.out',
-        backgroundColor: 'rgba(0, 0, 0, 0.1)', // Equivalent to bg-black/10
-        backdropFilter: 'blur(2px)', // Equivalent to backdrop-blur-xs
       };
 
       contentConfig = {
-        duration: 0.5, // Ensure content fades in smoothly
         opacity: 1,
-        ease: 'power2.out',
       };
 
       // Clear the timeline to avoid overlapping animations
@@ -74,17 +66,11 @@ export class HomeComponent implements OnInit {
         .to(content, contentConfig);
     } else {
       targetConfig = {
-        duration: 0.5,
         width: '0px',
-        ease: 'power2.out',
-        backgroundColor: 'transparent', // Equivalent to bg-black/10
-        backdropFilter: 'none', // Equivalent to backdrop-blur-xs
       };
 
       contentConfig = {
         opacity: 0,
-        duration: 0.5, // Ensure content fades in smoothly
-        ease: 'power2.out',
       };
 
       // Clear the timeline to avoid overlapping animations

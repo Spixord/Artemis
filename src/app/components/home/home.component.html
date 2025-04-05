@@ -3,12 +3,31 @@
   <div class="w-full h-screen">
     <app-three-canvas></app-three-canvas>
   </div>
+  <svg
+    (click)="toggleSideBar(!visibilityService.isVisible('leftSideBar'))"
+    xmlns="http://www.w3.org/2000/svg"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke-width="1.5"
+    stroke="currentColor"
+    class="size-8 fixed top-0 left-0 m-2 text-white z-20 duration-500 ease-in-out"
+    [ngClass]="{
+      'rotate-180': visibilityService.isVisible('leftSideBar'),
+    }"
+  >
+    <path
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      d="m8.25 4.5 7.5 7.5-7.5 7.5"
+    />
+  </svg>
   <div
     #targetDiv
-    class="h-screen group flex fixed text-white top-0 z-[9999] w-[2%]"
+    class="h-screen group flex fixed text-white left-0 top-0 z-10 w-0 backdrop-blur-xs bg-black/10"
   >
-    <div #content class="h-full w-[90%] flex flex-col p-3">
+    <div #content class="h-full w-full flex flex-col p-3 items-center">
       @if (visibilityService.isVisible("leftSideBar")) {
+        <span class="m-3 text-lg">Playground</span>
         <div class="w-full">
           <app-search-bar></app-search-bar>
         </div>
@@ -76,24 +95,6 @@
           </div>
         </div>
       }
-    </div>
-    <div class="h-full flex items-center justify-end">
-      <svg
-        (click)="toggleLeftBar()"
-        xmlns="http://www.w3.org/2000/svg"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke-width="1.5"
-        stroke="currentColor"
-        class="size-8"
-        [ngClass]="{ 'rotate-180': visibilityService.isVisible('leftSideBar') }"
-      >
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          d="m8.25 4.5 7.5 7.5-7.5 7.5"
-        />
-      </svg>
     </div>
   </div>
   <div
