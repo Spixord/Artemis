@@ -4,6 +4,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
 import { TransformMode } from '../components/tool-shelf/tool-shelf.component';
+import {debounceTime, Subject} from 'rxjs';
 
 @Injectable({
   providedIn: 'root',
@@ -12,16 +13,18 @@ export class ObjectSelectionService {
   private raycaster = new THREE.Raycaster();
   private mouse = new THREE.Vector2();
   private selectedObject: THREE.Object3D | null = null;
-  private originalMaterials = new Map(); // Store original materials
+  private originalMaterials = new Map();
   private transformControls!: TransformControls;
 
-  // Store original transforms when object is selected
   private originalPosition: THREE.Vector3 = new THREE.Vector3();
   private originalRotation: THREE.Euler = new THREE.Euler();
   private originalScale: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
 
-  // Event emitter for object selection
   public objectSelected = new EventEmitter<THREE.Object3D | null>();
+
+  private draggingChangedSubject = new Subject<boolean>();
+  private isDragging = false;
+  private lockSelection = false;
 
   constructor(
     private sceneCore: SceneCoreService,
@@ -29,24 +32,53 @@ export class ObjectSelectionService {
   ) {}
 
   public initialize(): void {
-    // Initialize transform controls
     this.transformControls = new TransformControls(
       this.sceneCore.camera,
       this.sceneCore.renderer.domElement,
     );
+
+    const helper = this.transformControls.getHelper();
+    if (helper) {
+      let depth = 0;
+      const originalUpdateMatrixWorld = helper.updateMatrixWorld.bind(helper);
+      helper.updateMatrixWorld = (force?: boolean) => {
+        depth++;
+        try {
+          if (depth > 20) {
+            return;
+          }
+          originalUpdateMatrixWorld(force);
+        } finally {
+          depth--;
+        }
+      };
+    }
+
+    this.draggingChangedSubject.pipe(debounceTime(200)).subscribe((dragging) => {
+      if (!dragging) {
+        this.lockSelection = false;
+      }
+    });
 
     this.transformControls.addEventListener('change', () => {
       this.sceneCore.render();
     });
 
     this.transformControls.addEventListener('dragging-changed', (event) => {
+      const dragEvent = event as { value: boolean };
+      this.isDragging = dragEvent.value;
+
+      if (event.value) {
+        this.lockSelection = true;
+      }
+
+      this.draggingChangedSubject.next(this.isDragging);
+
       this.cameraControls.controls.enabled = !event.value;
     });
 
-    // Set default mode
     this.transformControls.setMode('translate');
 
-    // Add click listener for object selection
     this.sceneCore.renderer.domElement.addEventListener('click', (event) =>
       this.onMouseClick(event),
     );
@@ -79,6 +111,8 @@ export class ObjectSelectionService {
 
   /** Handle mouse click for object selection */
   private onMouseClick(event: MouseEvent): void {
+    if (this.isDragging || this.lockSelection) return;
+
     const rect = this.sceneCore.renderer.domElement.getBoundingClientRect();
     this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -88,6 +122,7 @@ export class ObjectSelectionService {
       this.sceneCore.scene.children,
       true,
     );
+
     this.clearSelection();
 
     if (intersects.length > 0) {
@@ -105,6 +140,8 @@ export class ObjectSelectionService {
           topObject = topObject.parent;
         }
         this.selectObject(topObject);
+      } else {
+        this.clearSelection();
       }
     }
     this.objectSelected.emit(this.selectedObject);
@@ -112,9 +149,10 @@ export class ObjectSelectionService {
 
   /** Select an object and highlight it */
   public selectObject(object: THREE.Object3D): void {
+    if (this.selectedObject === object) return;
+
     this.selectedObject = object;
 
-    //Store original transform values
     this.originalPosition.copy(object.position);
     this.originalRotation.copy(object.rotation);
     this.originalScale.copy(object.scale);
@@ -126,7 +164,6 @@ export class ObjectSelectionService {
   /** Clear the current selection */
   public clearSelection(): void {
     if (this.selectedObject) {
-      // Restore original materials
       this.selectedObject.traverse((child) => {
         if (
           child instanceof THREE.Mesh &&
@@ -146,18 +183,14 @@ export class ObjectSelectionService {
   /** Update transform controls to attach to selected object */
   private updateTransformControls(): void {
     if (this.selectedObject) {
-      // Attach the transform controls to the selected object
       this.transformControls.attach(this.selectedObject);
 
-      // Add the helper to the scene if not already added
       const helper = this.transformControls.getHelper();
       if (!this.sceneCore.scene.children.includes(helper)) {
         this.sceneCore.scene.add(helper);
       }
     } else {
       this.transformControls.detach();
-
-      // Optionally remove the helper from the scene when not in use
       const helper = this.transformControls.getHelper();
       this.sceneCore.scene.remove(helper);
     }

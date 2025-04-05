@@ -11,7 +11,6 @@ export class SceneCoreService {
   private _renderer!: THREE.WebGLRenderer;
   private _container!: HTMLElement;
 
-  // Scene readiness tracker
   private sceneReady = new BehaviorSubject<boolean>(false);
   public sceneReady$ = this.sceneReady.asObservable();
 
@@ -34,28 +33,23 @@ export class SceneCoreService {
 
   /** Initializes the scene, camera, and renderer */
   public initScene(container: HTMLElement): void {
-    // Set default up direction to Z-up
     THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
     const width = container.clientWidth;
     const height = container.clientHeight;
 
-    // Create camera
     this._camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000);
     this._camera.position.set(10, 10, 5);
     this._camera.lookAt(0, 0, 10);
     this._camera.up.set(0, 0, 1);
 
-    // Create renderer
     this._renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this._renderer.setSize(width, height);
     this._renderer.setPixelRatio(window.devicePixelRatio);
     this._renderer.shadowMap.enabled = true;
     container.appendChild(this._renderer.domElement);
 
-    // Handle window resize
     window.addEventListener('resize', () => this.onWindowResize());
 
-    // Notify components that the scene is ready
     this.sceneReady.next(true);
   }
 

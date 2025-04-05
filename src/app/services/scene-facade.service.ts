@@ -42,18 +42,13 @@ export class SceneFacadeService {
     return this.cameraControls.cameraChanged;
   }
 
-  // Initialize the entire 3D environment
-  public initializeAll(container: HTMLElement, modelSize: number = 10): void {
-    // Initialize core scene components
+  public initializeAll(container: HTMLElement): void {
     this.sceneCore.initScene(container);
 
-    // Initialize camera controls
     this.cameraControls.initControls();
 
-    // Initialize helpers
-    this.sceneHelpers.updateGrid(modelSize);
+    this.sceneHelpers.updateGrid();
 
-    // Initialize selection service
     this.objectSelection.initialize();
 
     this.sceneReady$.subscribe(() => {
@@ -71,8 +66,8 @@ export class SceneFacadeService {
     this.cameraControls.updateGizmo();
   }
 
-  public updateGrid(modelSize: number): void {
-    this.sceneHelpers.updateGrid(modelSize);
+  public updateGridForNewModel(model: THREE.Object3D): void {
+    this.sceneHelpers.updateGridForNewModel(model);
   }
 
   public clearSelection(): void {
@@ -85,6 +80,7 @@ export class SceneFacadeService {
 
   public addObject(object: THREE.Object3D): void {
     this.scene.add(object);
+    this.updateGridForNewModel(object);
     this.render();
     this.updateSceneTree();
   }

@@ -10,23 +10,40 @@ export class SceneHelpersService {
   private _axesHelper!: THREE.Group;
   private sceneCore = inject(SceneCoreService);
 
-  /** Updates the grid and axes based on model size */
-  public updateGrid(modelSize: number): void {
-    if (!this.sceneCore.scene) return;
+  private currentGridSize: number = 100;
+  private currentMaxDimension: number = 0;
 
+  public updateGridForNewModel(model: THREE.Object3D): void {
+    const boundingBox = new THREE.Box3().setFromObject(model);
+    const size = boundingBox.getSize(new THREE.Vector3());
+    const modelMaxDimension = Math.max(size.x, size.y, size.z);
+
+    if (modelMaxDimension > this.currentMaxDimension) {
+      this.currentMaxDimension = modelMaxDimension;
+      this.updateGrid();
+    }
+  }
+
+  public updateGrid(): void {
     const scene = this.sceneCore.scene;
+    if (!scene) return;
+
+    const desiredGridSize = Math.max(100, this.currentMaxDimension * 2);
 
     const oldGrid = scene.getObjectByName('gridHelper');
-    if (oldGrid) scene.remove(oldGrid);
+    if (oldGrid && desiredGridSize <= this.currentGridSize) {
+      return;
+    }
+    this.currentGridSize = desiredGridSize;
 
+    if (oldGrid) scene.remove(oldGrid);
     const oldAxes = scene.getObjectByName('axesHelper');
     if (oldAxes) scene.remove(oldAxes);
 
-    const gridSize = Math.max(100, modelSize * 2);
-    const divisions = Math.max(50, gridSize / 10);
+    const divisions = Math.max(50, desiredGridSize / 10);
 
     this._gridHelper = new THREE.GridHelper(
-      gridSize,
+      desiredGridSize,
       divisions,
       0xffffff,
       0xa9a9a9,
@@ -40,16 +57,16 @@ export class SceneHelpersService {
 
     const xAxisMaterial = new THREE.LineBasicMaterial({ color: 0xff0000 });
     const xAxisGeometry = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-gridSize / 2, 0, 0),
-      new THREE.Vector3(gridSize / 2, 0, 0),
+      new THREE.Vector3(-desiredGridSize / 2, 0, 0),
+      new THREE.Vector3(desiredGridSize / 2, 0, 0),
     ]);
     const xAxis = new THREE.Line(xAxisGeometry, xAxisMaterial);
     this._axesHelper.add(xAxis);
 
     const yAxisMaterial = new THREE.LineBasicMaterial({ color: 0x00ff00 });
     const yAxisGeometry = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, -gridSize / 2, 0),
-      new THREE.Vector3(0, gridSize / 2, 0),
+      new THREE.Vector3(0, -desiredGridSize / 2, 0),
+      new THREE.Vector3(0, desiredGridSize / 2, 0),
     ]);
     const yAxis = new THREE.Line(yAxisGeometry, yAxisMaterial);
     this._axesHelper.add(yAxis);
