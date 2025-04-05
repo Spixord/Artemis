@@ -3,36 +3,41 @@ import {
   SceneNode,
   SceneOutlinerService,
 } from '../../services/scene-outliner.service';
-import { SceneFacadeService } from '../../services/scene-facade.service';
 import { Subscription } from 'rxjs';
-import { NgClass } from '@angular/common';
+import { NgClass, NgStyle } from '@angular/common';
+import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
+import { SceneFacadeService } from '../../services/scene-facade.service';
 
 @Component({
   selector: 'app-scene-outliner',
   templateUrl: './scene-outliner.component.html',
-  imports: [NgClass],
+  standalone: true,
+  imports: [NgClass, NgStyle, DragDropModule],
 })
 export class SceneOutlinerComponent implements OnInit, OnDestroy {
-  sceneNodes: SceneNode[] = [];
+  flattenedNodes: SceneNode[] = [];
   selectedNodeId: string | null = null;
   private subscriptions: Subscription[] = [];
   private outlinerService = inject(SceneOutlinerService);
   private sceneFacadeService = inject(SceneFacadeService);
 
   ngOnInit(): void {
-    // Subscribe to scene nodes
+    // Subscribe to flattened nodes for display
     this.subscriptions.push(
-      this.outlinerService.sceneNodes$.subscribe((nodes) => {
-        this.sceneNodes = nodes;
+      this.outlinerService.flattenedNodes$.subscribe((nodes) => {
+        this.flattenedNodes = nodes;
       }),
     );
 
-    // Subscribe to object selection
+    // Subscribe to selected node ID
     this.subscriptions.push(
       this.sceneFacadeService.objectSelected.subscribe((obj) => {
         this.selectedNodeId = obj ? obj.uuid : null;
       }),
     );
+
+    // Initial scene tree build
+    this.outlinerService.buildSceneTree(this.sceneFacadeService.scene);
   }
 
   onNodeSelect(nodeId: string): void {
@@ -51,6 +56,67 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
       nodeId,
       this.sceneFacadeService.scene,
     );
+  }
+
+  toggleExpand(nodeId: string, event: MouseEvent): void {
+    // Prevent node selection when toggling expansion
+    event.stopPropagation();
+
+    this.outlinerService.toggleNodeExpanded(nodeId);
+  }
+
+  expandAll(): void {
+    this.outlinerService.expandAllNodes();
+  }
+
+  collapseAll(): void {
+    this.outlinerService.collapseAllNodes();
+  }
+
+  onDrop(event: CdkDragDrop<SceneNode[]>): void {
+    if (event.previousIndex === event.currentIndex) return;
+
+    const movedNode = this.flattenedNodes[event.previousIndex];
+    const targetNode =
+      event.currentIndex < this.flattenedNodes.length
+        ? this.flattenedNodes[event.currentIndex]
+        : null;
+
+    // Don't allow dropping on self
+    if (targetNode && movedNode.id === targetNode.id) return;
+
+    // Get new parent ID based on drop target
+    let newParentId: string | null = null;
+
+    if (targetNode) {
+      // If dropping on a node with children and it's expanded, make it a child of that node
+      if (targetNode.children.length > 0 && targetNode.expanded) {
+        newParentId = targetNode.id;
+      } else {
+        // Otherwise, make it a sibling (same parent)
+        newParentId = targetNode.parentId || null;
+      }
+    }
+
+    // Rearrange nodes
+    this.outlinerService.rearrangeNodes(
+      movedNode.id,
+      newParentId,
+      this.sceneFacadeService.scene,
+    );
+  }
+
+  // Get node icon based on type
+  getNodeIcon(node: SceneNode): string {
+    const type = node.type.toLowerCase();
+
+    if (type.includes('mesh')) return 'cube';
+    if (type.includes('light')) return 'lightbulb';
+    if (type.includes('camera')) return 'camera';
+    if (type.includes('group')) return 'folder';
+    if (type === 'material') return 'palette';
+
+    return 'shape';
   }
 
   ngOnDestroy(): void {
