@@ -4,7 +4,7 @@
     <app-three-canvas></app-three-canvas>
   </div>
   <svg
-    (click)="toggleSideBar(!visibilityService.isVisible('leftSideBar'))"
+    (click)="toggleSideBar(sideBar.left)"
     xmlns="http://www.w3.org/2000/svg"
     fill="none"
     viewBox="0 0 24 24"
@@ -12,7 +12,7 @@
     stroke="currentColor"
     class="size-8 fixed top-0 left-0 m-2 text-white z-20 duration-500 ease-in-out"
     [ngClass]="{
-      'rotate-180': visibilityService.isVisible('leftSideBar'),
+      'rotate-180': visibilityService.isVisible(sideBar.left),
     }"
   >
     <path
@@ -22,11 +22,11 @@
     />
   </svg>
   <div
-    #targetDiv
+    #leftTargetDiv
     class="h-screen group flex fixed text-white left-0 top-0 z-10 w-0 backdrop-blur-xs bg-black/10"
   >
-    <div #content class="h-full w-full flex flex-col p-3 items-center">
-      @if (visibilityService.isVisible("leftSideBar")) {
+    <div #leftContents class="h-full w-full flex flex-col p-3 items-center">
+      @if (visibilityService.isVisible(sideBar.left)) {
         <span class="m-3 text-lg">Playground</span>
         <div class="w-full">
           <app-search-bar></app-search-bar>
@@ -97,26 +97,41 @@
       }
     </div>
   </div>
-  <div
-    class="h-full group fixed -right-64 hover:right-0 top-0 z-[9999] w-1/6 bg-black/10 backdrop-blur-xs ease-in-out duration-500"
+  <svg
+    (click)="toggleSideBar(sideBar.right)"
+    xmlns="http://www.w3.org/2000/svg"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke-width="1.5"
+    stroke="currentColor"
+    class="size-8 fixed top-0 right-0 m-2 text-white z-[99999] duration-500 ease-in-out"
+    [ngClass]="{
+      'rotate-180': visibilityService.isVisible(sideBar.right),
+    }"
   >
-    <div
-      class="h-full flex items-center fixed -left-5 animate-pulse group-hover:hidden"
-    >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke-width="1.5"
-        stroke="currentColor"
-        class="size-6 text-white"
-      >
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          d="M15.75 19.5 8.25 12l7.5-7.5"
-        />
-      </svg>
+    <path
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      d="M15.75 19.5 8.25 12l7.5-7.5"
+    />
+  </svg>
+  <div
+    #rightTargetDiv
+    class="h-screen group flex fixed text-white right-0 top-0 z-[9999] w-0 backdrop-blur-xs bg-black/10"
+  >
+    <div #rightContents class="h-full w-full flex flex-col p-3 items-center">
+      @if (visibilityService.isVisible(sideBar.right)) {
+        <span class="m-3 text-lg">Playground</span>
+        <div class="w-full">
+          <app-search-bar></app-search-bar>
+        </div>
+        <div class="w-full h-full">
+          <app-tool-shelf></app-tool-shelf>
+        </div>
+      }
     </div>
   </div>
+  <span class="fixed bottom-5 left-0 right-0 z-[9999] text-white">
+    <app-tool-shelf></app-tool-shelf>
+  </span>
 </div>

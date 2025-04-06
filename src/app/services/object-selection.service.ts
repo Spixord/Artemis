@@ -1,11 +1,11 @@
-import { EventEmitter, Injectable } from '@angular/core';
+import { EventEmitter, inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
+import { LineSegments } from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
 import { TransformMode } from '../components/tool-shelf/tool-shelf.component';
-import {debounceTime, Subject} from 'rxjs';
-import {LineSegments} from 'three';
+import { debounceTime, Subject } from 'rxjs';
 
 @Injectable({
   providedIn: 'root',
@@ -27,15 +27,13 @@ export class ObjectSelectionService {
   private isDragging = false;
   private lockSelection = false;
 
-  constructor(
-    private sceneCore: SceneCoreService,
-    private cameraControls: CameraControlsService,
-  ) {}
+  private sceneCoreService = inject(SceneCoreService);
+  private cameraControlsService = inject(CameraControlsService);
 
   public initialize(): void {
     this.transformControls = new TransformControls(
-      this.sceneCore.camera,
-      this.sceneCore.renderer.domElement,
+      this.sceneCoreService.camera,
+      this.sceneCoreService.renderer.domElement,
     );
 
     const helper = this.transformControls.getHelper();
@@ -60,14 +58,16 @@ export class ObjectSelectionService {
       };
     }
 
-    this.draggingChangedSubject.pipe(debounceTime(200)).subscribe((dragging) => {
-      if (!dragging) {
-        this.lockSelection = false;
-      }
-    });
+    this.draggingChangedSubject
+      .pipe(debounceTime(200))
+      .subscribe((dragging) => {
+        if (!dragging) {
+          this.lockSelection = false;
+        }
+      });
 
     this.transformControls.addEventListener('change', () => {
-      this.sceneCore.render();
+      this.sceneCoreService.render();
     });
 
     this.transformControls.addEventListener('dragging-changed', (event) => {
@@ -80,15 +80,17 @@ export class ObjectSelectionService {
 
       this.draggingChangedSubject.next(this.isDragging);
 
-      this.cameraControls.controls.enabled = !event.value;
+      this.cameraControlsService.controls.enabled = !event.value;
     });
 
     this.transformControls.setMode('translate');
 
-    this.sceneCore.renderer.domElement.addEventListener('click', (event) =>
-      this.onMouseClick(event),
+    this.sceneCoreService.renderer.domElement.addEventListener(
+      'click',
+      (event) => this.onMouseClick(event),
     );
   }
+
   /** Set the transform control mode */
   public setTransformMode(mode: TransformMode): void {
     if (this.transformControls) {
@@ -112,20 +114,23 @@ export class ObjectSelectionService {
         break;
     }
 
-    this.sceneCore.render();
+    this.sceneCoreService.render();
   }
 
   /** Handle mouse click for object selection */
   private onMouseClick(event: MouseEvent): void {
-    if (this.isDragging || this.lockSelection) return;
+    if (this.isDragging || this.lockSelection) {
+      return;
+    }
 
-    const rect = this.sceneCore.renderer.domElement.getBoundingClientRect();
+    const rect =
+      this.sceneCoreService.renderer.domElement.getBoundingClientRect();
     this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(this.mouse, this.sceneCore.camera);
+    this.raycaster.setFromCamera(this.mouse, this.sceneCoreService.camera);
 
     const intersects = this.raycaster.intersectObjects(
-      this.sceneCore.scene.children,
+      this.sceneCoreService.scene.children,
       true,
     );
 
@@ -142,7 +147,10 @@ export class ObjectSelectionService {
 
       if (selectedObject) {
         let topObject = selectedObject.object;
-        while (topObject.parent && topObject.parent !== this.sceneCore.scene) {
+        while (
+          topObject.parent &&
+          topObject.parent !== this.sceneCoreService.scene
+        ) {
           topObject = topObject.parent;
         }
         this.selectObject(topObject);
@@ -164,7 +172,7 @@ export class ObjectSelectionService {
     this.originalScale.copy(object.scale);
 
     this.updateTransformControls();
-    this.sceneCore.render();
+    this.sceneCoreService.render();
   }
 
   /** Clear the current selection */
@@ -183,7 +191,7 @@ export class ObjectSelectionService {
 
     this.selectedObject = null;
     this.updateTransformControls();
-    this.sceneCore.render();
+    this.sceneCoreService.render();
   }
 
   /** Update transform controls to attach to selected object */
@@ -192,16 +200,16 @@ export class ObjectSelectionService {
       this.transformControls.attach(this.selectedObject);
 
       const helper = this.transformControls.getHelper();
-      if (!this.sceneCore.scene.children.includes(helper)) {
-        this.sceneCore.scene.add(helper);
+      if (!this.sceneCoreService.scene.children.includes(helper)) {
+        this.sceneCoreService.scene.add(helper);
       }
     } else {
       this.transformControls.detach();
       const helper = this.transformControls.getHelper();
-      this.sceneCore.scene.remove(helper);
+      this.sceneCoreService.scene.remove(helper);
     }
 
-    this.sceneCore.render();
+    this.sceneCoreService.render();
   }
 
   /** Get the currently selected object */
