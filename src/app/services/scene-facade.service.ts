@@ -13,17 +13,13 @@ import { OutlineEffectService } from './outline-effect.service';
   providedIn: 'root',
 })
 export class SceneFacadeService {
-  // inject all your services here
   private sceneCore = inject(SceneCoreService);
   private cameraControls = inject(CameraControlsService);
   private sceneHelpers = inject(SceneHelpersService);
   private objectSelection = inject(ObjectSelectionService);
   private outlinerService = inject(SceneOutlinerService);
-
-  // now public so components can reach it
   public outlineEffect = inject(OutlineEffectService);
 
-  /** Expose key bits */
   public get scene(): THREE.Scene {
     return this.sceneCore.scene;
   }
@@ -43,14 +39,12 @@ export class SceneFacadeService {
     return this.cameraControls.cameraChanged;
   }
 
-  /** bootstrap everything */
   public initializeAll(container: HTMLElement): void {
     this.sceneCore.initScene(container);
     this.cameraControls.initControls();
     this.sceneHelpers.updateGrid();
     this.objectSelection.initialize();
 
-    // once the core scene is up, wire in the outline composer
     this.sceneReady$.subscribe((ready) => {
       if (ready) {
         this.outlineEffect.init(
@@ -65,12 +59,10 @@ export class SceneFacadeService {
     });
   }
 
-  /** build your tree UI */
   public updateSceneTree(): void {
     this.outlinerService.buildSceneTree(this.scene);
   }
 
-  /** your unified render loop now includes the outline pass */
   public render(): void {
     this.cameraControls.update();
     this.sceneCore.render();
