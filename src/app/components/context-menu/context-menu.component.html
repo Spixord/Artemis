@@ -1,0 +1,6 @@
+<div class="context-menu">
+  <button *ngFor="let item of items" (click)="onClick(item)" [disabled]="item.disabled">
+    <i *ngIf="item.icon" class="{{ item.icon }}"></i>
+    {{ item.label }}
+  </button>
+</div>

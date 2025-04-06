@@ -37,7 +37,7 @@ export class CameraControlsService {
     this._gizmo = new ViewportGizmo(
       this.sceneCore.camera,
       this.sceneCore.renderer,
-      { className: '!top-20' }
+      { className: '!top-10' }
     );
     this._gizmo.attachControls(this._controls);
   }
