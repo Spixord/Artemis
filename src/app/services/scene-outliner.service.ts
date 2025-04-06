@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { BehaviorSubject } from 'rxjs';
 import { ObjectSelectionService } from './object-selection.service';
@@ -31,7 +31,7 @@ export class SceneOutlinerService {
   private _flattenedNodes = new BehaviorSubject<SceneNode[]>([]);
   public flattenedNodes$ = this._flattenedNodes.asObservable();
 
-  constructor(private objectSelectionService: ObjectSelectionService) {}
+  private objectSelectionService = inject(ObjectSelectionService);
 
   /**
    * Build a hierarchical representation of scene objects

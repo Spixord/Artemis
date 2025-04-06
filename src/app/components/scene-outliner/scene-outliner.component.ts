@@ -18,13 +18,13 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
   flattenedNodes: SceneNode[] = [];
   selectedNodeId: string | null = null;
   private subscriptions: Subscription[] = [];
-  private outlinerService = inject(SceneOutlinerService);
+  private sceneOutlinerService = inject(SceneOutlinerService);
   private sceneFacadeService = inject(SceneFacadeService);
 
   ngOnInit(): void {
     // Subscribe to flattened nodes for display
     this.subscriptions.push(
-      this.outlinerService.flattenedNodes$.subscribe((nodes) => {
+      this.sceneOutlinerService.flattenedNodes$.subscribe((nodes) => {
         this.flattenedNodes = nodes;
       }),
     );
@@ -37,12 +37,12 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
     );
 
     // Initial scene tree build
-    this.outlinerService.buildSceneTree(this.sceneFacadeService.scene);
+    this.sceneOutlinerService.buildSceneTree(this.sceneFacadeService.scene);
   }
 
   onNodeSelect(nodeId: string): void {
     // Select the node in the outliner and scene
-    this.outlinerService.selectNodeFromOutliner(
+    this.sceneOutlinerService.selectNodeFromOutliner(
       nodeId,
       this.sceneFacadeService.scene,
     );
@@ -52,7 +52,7 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
     // Prevent node selection when toggling visibility
     event.stopPropagation();
 
-    this.outlinerService.toggleVisibility(
+    this.sceneOutlinerService.toggleVisibility(
       nodeId,
       this.sceneFacadeService.scene,
     );
@@ -62,15 +62,15 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
     // Prevent node selection when toggling expansion
     event.stopPropagation();
 
-    this.outlinerService.toggleNodeExpanded(nodeId);
+    this.sceneOutlinerService.toggleNodeExpanded(nodeId);
   }
 
   expandAll(): void {
-    this.outlinerService.expandAllNodes();
+    this.sceneOutlinerService.expandAllNodes();
   }
 
   collapseAll(): void {
-    this.outlinerService.collapseAllNodes();
+    this.sceneOutlinerService.collapseAllNodes();
   }
 
   onDrop(event: CdkDragDrop<SceneNode[]>): void {
@@ -99,7 +99,7 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
     }
 
     // Rearrange nodes
-    this.outlinerService.rearrangeNodes(
+    this.sceneOutlinerService.rearrangeNodes(
       movedNode.id,
       newParentId,
       this.sceneFacadeService.scene,
