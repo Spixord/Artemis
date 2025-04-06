@@ -1,20 +1,23 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { ObjectSelectionService } from '../../services/object-selection.service';
 import { SceneFacadeService } from '../../services/scene-facade.service';
-import { NgClass } from '@angular/common';
+import { NgSwitch } from '@angular/common';
 
 export type TransformMode = 'translate' | 'rotate' | 'scale';
 
 @Component({
   selector: 'app-tool-shelf',
   templateUrl: './tool-shelf.component.html',
-  imports: [NgClass],
+  styleUrls: ['./tool-shelf.component.css'],
 })
 export class ToolShelfComponent implements OnInit {
   activeMode: TransformMode = 'translate';
   hasSelectedObject = false;
-  private objectSelectionService = inject(ObjectSelectionService);
-  private sceneFacadeService = inject(SceneFacadeService);
+
+  constructor(
+    private objectSelectionService: ObjectSelectionService,
+    private sceneFacadeService: SceneFacadeService,
+  ) {}
 
   ngOnInit(): void {
     // Subscribe to object selection events to enable/disable the toolbar
