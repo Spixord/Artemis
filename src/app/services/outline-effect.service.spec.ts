@@ -1,13 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 
-import { ThreeSceneService } from './three-scene.service';
+import { OutlineEffectService } from './outline-effect.service';
 
-describe('ThreeSceneService', () => {
-  let service: ThreeSceneService;
+describe('OutlineEffectService', () => {
+  let service: OutlineEffectService;
 
   beforeEach(() => {
     TestBed.configureTestingModule({});
-    service = TestBed.inject(ThreeSceneService);
+    service = TestBed.inject(OutlineEffectService);
   });
 
   it('should be created', () => {

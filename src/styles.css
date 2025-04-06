@@ -33,3 +33,6 @@ html, body {
   scrollbar-color: rgba(100, 100, 100, 0.5) transparent;
 }
 
+
+html, body { height: 100%; }
+body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }

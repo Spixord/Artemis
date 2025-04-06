@@ -13,6 +13,7 @@ import { VisibilityService } from '../../services/visibility-service';
 import { NgClass } from '@angular/common';
 import gsap from 'gsap';
 import { ModelStorageService } from '../../services/model-storage.service';
+import { ToolShelfComponent } from '../tool-shelf/tool-shelf.component';
 
 @Component({
   selector: 'app-home',
@@ -22,12 +23,19 @@ import { ModelStorageService } from '../../services/model-storage.service';
     SceneOutlinerComponent,
     SearchBarComponent,
     NgClass,
+    ToolShelfComponent,
   ],
   templateUrl: './home.component.html',
 })
 export class HomeComponent implements OnInit {
-  @ViewChild('targetDiv') targetDiv!: ElementRef;
-  @ViewChild('content') contents!: ElementRef;
+  @ViewChild('leftTargetDiv') leftTargetDiv!: ElementRef;
+  @ViewChild('leftContents') leftContents!: ElementRef;
+  @ViewChild('rightTargetDiv') rightTargetDiv!: ElementRef;
+  @ViewChild('rightContents') rightContents!: ElementRef;
+  sideBar = {
+    left: 'leftSideBar',
+    right: 'rightSideBar',
+  };
   visibilityService = new VisibilityService();
   modelStorageService = inject(ModelStorageService);
 
@@ -37,64 +45,40 @@ export class HomeComponent implements OnInit {
   }
 
   registerVisibility(): void {
-    this.visibilityService.register('leftSideBar');
-    this.visibilityService.register('rightSideBar');
+    this.visibilityService.register(this.sideBar.left);
+    this.visibilityService.register(this.sideBar.right);
   }
 
-  toggleLeftBar(
-    toggle: boolean = !this.visibilityService.isVisible('leftSideBar'),
-  ): void {
-    const target = this.targetDiv.nativeElement;
-    const content = this.contents.nativeElement;
-    const tlLeftSideBar = gsap.timeline();
-    let targetConfig;
-    let contentConfig;
-    if (toggle) {
-      targetConfig = {
-        duration: 0.5,
-        width: '350px',
-        ease: 'power2.out',
-        backgroundColor: 'rgba(0, 0, 0, 0.1)', // Equivalent to bg-black/10
-        backdropFilter: 'blur(2px)', // Equivalent to backdrop-blur-xs
-      };
+  toggleSideBar(type: string): void {
+    const toggle = !this.visibilityService.isVisible(type);
+    const target =
+      type === this.sideBar.left
+        ? this.leftTargetDiv.nativeElement
+        : this.rightTargetDiv.nativeElement;
+    const content =
+      type === this.sideBar.left
+        ? this.leftContents.nativeElement
+        : this.rightContents.nativeElement;
+    const SideBar = gsap.timeline();
 
-      contentConfig = {
-        duration: 0.5, // Ensure content fades in smoothly
-        opacity: 1,
-        ease: 'power2.out',
-      };
+    const targetConfig = {
+      width: toggle ? '350px' : '0px',
+    };
 
-      // Clear the timeline to avoid overlapping animations
-      tlLeftSideBar.clear();
+    const contentConfig = {
+      opacity: toggle ? 1 : 0,
+    };
 
-      // First, expand width, then toggle visibility, then fade in content
-      tlLeftSideBar
-        .to(target, targetConfig)
-        .add(() => this.visibilityService.toggle('leftSideBar')) // Toggle only after width animation completes
-        .to(content, contentConfig);
-    } else {
-      targetConfig = {
-        duration: 0.5,
-        width: '0px',
-        ease: 'power2.out',
-        backgroundColor: 'transparent', // Equivalent to bg-black/10
-        backdropFilter: 'none', // Equivalent to backdrop-blur-xs
-      };
+    // Clear the timeline to avoid overlapping animations
+    SideBar.clear();
 
-      contentConfig = {
-        opacity: 0,
-        duration: 0.5, // Ensure content fades in smoothly
-        ease: 'power2.out',
-      };
-
-      // Clear the timeline to avoid overlapping animations
-      tlLeftSideBar.clear();
-
-      // First, expand width, then toggle visibility, then fade in content
-      tlLeftSideBar
-        .to(content, contentConfig)
-        .add(() => this.visibilityService.toggle('leftSideBar')) // Toggle only after width animation completes
-        .to(target, targetConfig);
-    }
+    // First, expand width, then toggle visibility, then fade in content
+    SideBar.to(toggle ? target : content, toggle ? targetConfig : contentConfig)
+      .add(() => {
+        type === this.sideBar.left
+          ? this.visibilityService.toggle(this.sideBar.left)
+          : this.visibilityService.toggle(this.sideBar.right);
+      }) // Toggle only after width animation completes
+      .to(toggle ? content : target, toggle ? contentConfig : targetConfig);
   }
 }

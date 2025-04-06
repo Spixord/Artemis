@@ -2,44 +2,65 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
-  inject,
+  HostListener,
   OnDestroy,
-  OnInit,
   ViewChild,
 } from '@angular/core';
-import { SceneFacadeService } from '../services/scene-facade.service';
 import { Subscription } from 'rxjs';
+
+import { SceneFacadeService } from '../services/scene-facade.service';
 import { SceneCoreService } from '../services/scene-core.service';
 
 @Component({
   selector: 'app-three-canvas',
   templateUrl: './three-canvas.component.html',
 })
-export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
-  @ViewChild('canvasContainer', { static: true }) canvasContainer!: ElementRef;
-  private subscriptions: Subscription[] = [];
-  private sceneFacadeService = inject(SceneFacadeService);
-  private sceneCoreService = inject(SceneCoreService);
+export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
+  @ViewChild('canvasContainer', { static: true })
+  canvasContainer!: ElementRef<HTMLDivElement>;
 
-  ngOnInit(): void {}
+  private subs: Subscription[] = [];
+
+  constructor(
+    private sceneFacade: SceneFacadeService,
+    private sceneCore: SceneCoreService
+  ) {}
 
   ngAfterViewInit(): void {
-    // Initialize the 3D scene
-    this.sceneFacadeService.initializeAll(this.canvasContainer.nativeElement);
+    const container = this.canvasContainer.nativeElement;
+    this.sceneFacade.initializeAll(container);
 
-    // Subscribe to scene events if needed
-    this.subscriptions.push(
-      this.sceneFacadeService.objectSelected.subscribe((obj) => {
-        console.log('Object selected:', obj ? obj.name : 'None');
-      }),
+    this.subs.push(
+      this.sceneFacade.objectSelected.subscribe((sel) => {
+        this.sceneFacade.outlineEffect.setSelectedObjects(
+          sel ? [sel] : []
+        );
+      })
     );
+
+    this.animate();
+  }
+
+  private animate(): void {
+    requestAnimationFrame(() => this.animate());
+    this.sceneFacade.render();
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    const c = this.canvasContainer.nativeElement;
+    const w = c.clientWidth;
+    const h = c.clientHeight;
+
+    this.sceneCore.renderer.setSize(w, h);
+    this.sceneCore.camera.aspect = w / h;
+    this.sceneCore.camera.updateProjectionMatrix();
+
+    this.sceneFacade.outlineEffect.onWindowResize(w, h);
   }
 
   ngOnDestroy(): void {
-    // Clean up subscriptions
-    this.subscriptions.forEach((sub) => sub.unsubscribe());
-
-    // Dispose of Three.js resources
-    this.sceneCoreService.dispose();
+    this.subs.forEach((s) => s.unsubscribe());
+    this.sceneCore.dispose();
   }
 }
