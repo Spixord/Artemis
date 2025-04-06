@@ -1,11 +1,10 @@
-import { EventEmitter, Injectable } from '@angular/core';
+import {EventEmitter, inject, Injectable} from '@angular/core';
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
 import { TransformMode } from '../components/tool-shelf/tool-shelf.component';
 import {debounceTime, Subject} from 'rxjs';
-import {LineSegments} from 'three';
 
 @Injectable({
   providedIn: 'root',
@@ -27,10 +26,8 @@ export class ObjectSelectionService {
   private isDragging = false;
   private lockSelection = false;
 
-  constructor(
-    private sceneCore: SceneCoreService,
-    private cameraControls: CameraControlsService,
-  ) {}
+  private sceneCore = inject(SceneCoreService);
+  private cameraControls = inject(CameraControlsService);
 
   public initialize(): void {
     this.transformControls = new TransformControls(
@@ -38,13 +35,21 @@ export class ObjectSelectionService {
       this.sceneCore.renderer.domElement,
     );
 
+    // Remove gizmo extension lines to avoid clipping
+    const tc: any = this.transformControls;
+    const helperMap: Record<string, THREE.Object3D> = tc._gizmo.helper;
+    Object.values(helperMap).forEach((group: any) => {
+      if (typeof group.clear === 'function') {
+        group.clear();
+      } else {
+        while (group.children.length) {
+          group.remove(group.children[0]);
+        }
+      }
+    });
+
     const helper = this.transformControls.getHelper();
     if (helper) {
-      helper.traverse((child) => {
-        if (child instanceof LineSegments) {
-          child.visible = false;
-        }
-      });
       let depth = 0;
       const originalUpdateMatrixWorld = helper.updateMatrixWorld.bind(helper);
       helper.updateMatrixWorld = (force?: boolean) => {
