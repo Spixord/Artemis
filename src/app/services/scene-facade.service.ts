@@ -8,6 +8,7 @@ import { SceneHelpersService } from './scene-helpers.service';
 import { ObjectSelectionService } from './object-selection.service';
 import { SceneOutlinerService } from './scene-outliner.service';
 import { OutlineEffectService } from './outline-effect.service';
+import {ModelStorageService} from './model-storage.service';
 
 @Injectable({
   providedIn: 'root',
@@ -19,6 +20,7 @@ export class SceneFacadeService {
   private objectSelection = inject(ObjectSelectionService);
   private outlinerService = inject(SceneOutlinerService);
   public outlineEffect = inject(OutlineEffectService);
+  private modelStorageService = inject(ModelStorageService);
 
   public get scene(): THREE.Scene {
     return this.sceneCore.scene;
@@ -44,6 +46,13 @@ export class SceneFacadeService {
     this.cameraControls.initControls();
     this.sceneHelpers.updateGrid();
     this.objectSelection.initialize();
+
+    this.objectSelection.deleteRequested.subscribe(obj => {
+      this.removeObject(obj);
+      const modelName = obj.name.split('_')[0] + '.obj';
+      this.modelStorageService.deleteModelByName(modelName);
+    });
+
 
     this.sceneReady$.subscribe((ready) => {
       if (ready) {

@@ -21,7 +21,7 @@ export class CameraControlsService {
   public initControls(): void {
     this._controls = new OrbitControls(
       this.sceneCore.camera,
-      this.sceneCore.renderer.domElement
+      this.sceneCore.renderer.domElement,
     );
     this._controls.enableDamping = true;
     this._controls.dampingFactor = 0.1;
@@ -34,7 +34,7 @@ export class CameraControlsService {
     this._gizmo = new ViewportGizmo(
       this.sceneCore.camera,
       this.sceneCore.renderer,
-      { className: '!top-10' }
+      { className: '!top-4 !w-24 !h-24' },
     );
     this._gizmo.attachControls(this._controls);
   }
@@ -44,7 +44,6 @@ export class CameraControlsService {
     this._controls.update();
   }
 
-  /** Call after your scene+outline render to draw the gizmo on top */
   public renderGizmo(): void {
     this._gizmo.update();
     this._gizmo.render();

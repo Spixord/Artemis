@@ -1,10 +1,13 @@
-import {EventEmitter, inject, Injectable} from '@angular/core';
+import { EventEmitter, inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
 import { TransformMode } from '../components/tool-shelf/tool-shelf.component';
-import {debounceTime, Subject} from 'rxjs';
+import { debounceTime, Subject } from 'rxjs';
+import { ContextMenuService } from './context-menu.service';
+import { OutlineEffectService } from './outline-effect.service';
+import { ContextMenuItem } from '../components/context-menu/context-menu.component';
 
 @Injectable({
   providedIn: 'root',
@@ -21,6 +24,7 @@ export class ObjectSelectionService {
   private originalScale: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
 
   public objectSelected = new EventEmitter<THREE.Object3D | null>();
+  public deleteRequested = new EventEmitter<THREE.Object3D>();
 
   private draggingChangedSubject = new Subject<boolean>();
   private isDragging = false;
@@ -28,6 +32,8 @@ export class ObjectSelectionService {
 
   private sceneCore = inject(SceneCoreService);
   private cameraControls = inject(CameraControlsService);
+  private contextMenu = inject(ContextMenuService);
+  private outlineEffect = inject(OutlineEffectService);
 
   public initialize(): void {
     this.transformControls = new TransformControls(
@@ -65,11 +71,13 @@ export class ObjectSelectionService {
       };
     }
 
-    this.draggingChangedSubject.pipe(debounceTime(200)).subscribe((dragging) => {
-      if (!dragging) {
-        this.lockSelection = false;
-      }
-    });
+    this.draggingChangedSubject
+      .pipe(debounceTime(200))
+      .subscribe((dragging) => {
+        if (!dragging) {
+          this.lockSelection = false;
+        }
+      });
 
     this.transformControls.addEventListener('change', () => {
       this.sceneCore.render();
@@ -93,6 +101,14 @@ export class ObjectSelectionService {
     this.sceneCore.renderer.domElement.addEventListener('click', (event) =>
       this.onMouseClick(event),
     );
+
+    this.sceneCore.renderer.domElement.addEventListener('contextmenu', (e) =>
+      this.onMouseRightClick(e),
+    );
+
+    this.contextMenu.menuClosed.subscribe(() => {
+      this.clearSelection();
+    });
   }
   /** Set the transform control mode */
   public setTransformMode(mode: TransformMode): void {
@@ -156,6 +172,51 @@ export class ObjectSelectionService {
       }
     }
     this.objectSelected.emit(this.selectedObject);
+  }
+
+  private onMouseRightClick(event: MouseEvent): void {
+    event.preventDefault();
+
+    this.contextMenu.close();
+
+    const rect = this.sceneCore.renderer.domElement.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.mouse, this.sceneCore.camera);
+
+    const hits = this.raycaster.intersectObjects(
+      this.sceneCore.scene.children,
+      true,
+    );
+    const pick = hits.find(
+      (i) =>
+        i.object.type === 'Mesh' &&
+        i.object.parent?.name !== 'gridHelper' &&
+        i.object.parent?.name !== 'axesHelper',
+    );
+
+    if (!pick) {
+      return;
+    }
+
+    let top = pick.object as THREE.Object3D;
+    while (top.parent && top.parent !== this.sceneCore.scene) {
+      top = top.parent;
+    }
+
+    this.outlineEffect.setSelectedObjects([top]);
+
+    const items: ContextMenuItem[] = [
+      {
+        label: 'Delete',
+        action: () => {
+          this.deleteRequested.emit(top);
+          this.contextMenu.close();
+        },
+      },
+    ];
+
+    this.contextMenu.openContextMenu(event, items);
   }
 
   /** Select an object and highlight it */

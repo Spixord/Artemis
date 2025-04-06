@@ -2,12 +2,14 @@ import { Injectable, Injector, ComponentRef, ApplicationRef } from '@angular/cor
 import { Overlay, OverlayRef, OverlayPositionBuilder } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
 import {ContextMenuComponent, ContextMenuItem} from '../components/context-menu/context-menu.component';
+import {Subject} from 'rxjs';
 
 @Injectable({
   providedIn: 'root'
 })
 export class ContextMenuService {
   private overlayRef!: OverlayRef;
+  public menuClosed = new Subject<void>();
 
   constructor(
     private overlay: Overlay,
@@ -38,7 +40,14 @@ export class ContextMenuService {
       backdropClass: 'cdk-overlay-transparent-backdrop'
     });
 
-    this.overlayRef.backdropClick().subscribe(() => this.close());
+    this.overlayRef.backdropClick().subscribe(() => {
+      this.close();
+      this.menuClosed.next();
+    });
+
+    this.overlayRef.detachments().subscribe(() => {
+      this.menuClosed.next();
+    });
 
     const contextMenuPortal = new ComponentPortal(ContextMenuComponent);
     const componentRef: ComponentRef<ContextMenuComponent> = this.overlayRef.attach(contextMenuPortal);
