@@ -1,5 +1,6 @@
 import { EventEmitter, inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
+import { LineSegments } from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
@@ -110,6 +111,7 @@ export class ObjectSelectionService {
       this.clearSelection();
     });
   }
+
   /** Set the transform control mode */
   public setTransformMode(mode: TransformMode): void {
     if (this.transformControls) {
