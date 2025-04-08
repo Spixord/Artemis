@@ -30,16 +30,18 @@ export class ObjectSelectionService {
   private draggingChangedSubject = new Subject<boolean>();
   private isDragging = false;
   private lockSelection = false;
+  private ignoreNextClick = false;
+  private mouseDownPosition: { x: number; y: number } | null = null;
 
-  private sceneCore = inject(SceneCoreService);
-  private cameraControls = inject(CameraControlsService);
-  private contextMenu = inject(ContextMenuService);
-  private outlineEffect = inject(OutlineEffectService);
+  private sceneCoreService = inject(SceneCoreService);
+  private cameraControlsService = inject(CameraControlsService);
+  private contextMenuService = inject(ContextMenuService);
+  private outlineEffectService = inject(OutlineEffectService);
 
   public initialize(): void {
     this.transformControls = new TransformControls(
-      this.sceneCore.camera,
-      this.sceneCore.renderer.domElement,
+      this.sceneCoreService.camera,
+      this.sceneCoreService.renderer.domElement,
     );
 
     // Remove gizmo extension lines to avoid clipping
@@ -81,7 +83,7 @@ export class ObjectSelectionService {
       });
 
     this.transformControls.addEventListener('change', () => {
-      this.sceneCore.render();
+      this.sceneCoreService.render();
     });
 
     this.transformControls.addEventListener('dragging-changed', (event) => {
@@ -94,20 +96,32 @@ export class ObjectSelectionService {
 
       this.draggingChangedSubject.next(this.isDragging);
 
-      this.cameraControls.controls.enabled = !event.value;
+      this.cameraControlsService.controls.enabled = !event.value;
     });
 
     this.transformControls.setMode('translate');
 
-    this.sceneCore.renderer.domElement.addEventListener('click', (event) =>
-      this.onMouseClick(event),
+    this.sceneCoreService.renderer.domElement.addEventListener(
+      'mousedown',
+      (event) => this.onMouseDown(event),
     );
 
-    this.sceneCore.renderer.domElement.addEventListener('contextmenu', (e) =>
-      this.onMouseRightClick(e),
+    this.sceneCoreService.renderer.domElement.addEventListener(
+      'mouseup',
+      (event) => this.onMouseUp(event),
     );
 
-    this.contextMenu.menuClosed.subscribe(() => {
+    this.sceneCoreService.renderer.domElement.addEventListener(
+      'click',
+      (event) => this.onMouseClick(event),
+    );
+
+    this.sceneCoreService.renderer.domElement.addEventListener(
+      'contextmenu',
+      (e) => this.onMouseRightClick(e),
+    );
+
+    this.contextMenuService.menuClosed.subscribe(() => {
       this.clearSelection();
     });
   }
@@ -135,20 +149,43 @@ export class ObjectSelectionService {
         break;
     }
 
-    this.sceneCore.render();
+    this.sceneCoreService.render();
+  }
+
+  private onMouseDown(event: MouseEvent): void {
+    this.mouseDownPosition = { x: event.clientX, y: event.clientY };
+  }
+
+  private onMouseUp(event: MouseEvent): void {
+    if (!this.mouseDownPosition) return;
+
+    const dx = event.clientX - this.mouseDownPosition.x;
+    const dy = event.clientY - this.mouseDownPosition.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+
+    // Consider it a drag if movement exceeds 5 pixels
+    if (distance > 5) {
+      this.ignoreNextClick = true;
+    }
+
+    this.mouseDownPosition = null;
   }
 
   /** Handle mouse click for object selection */
   private onMouseClick(event: MouseEvent): void {
-    if (this.isDragging || this.lockSelection) return;
+    if (this.isDragging || this.lockSelection || this.ignoreNextClick) {
+      this.ignoreNextClick = false;
+      return;
+    }
 
-    const rect = this.sceneCore.renderer.domElement.getBoundingClientRect();
+    const rect =
+      this.sceneCoreService.renderer.domElement.getBoundingClientRect();
     this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(this.mouse, this.sceneCore.camera);
+    this.raycaster.setFromCamera(this.mouse, this.sceneCoreService.camera);
 
     const intersects = this.raycaster.intersectObjects(
-      this.sceneCore.scene.children,
+      this.sceneCoreService.scene.children,
       true,
     );
 
@@ -165,7 +202,10 @@ export class ObjectSelectionService {
 
       if (selectedObject) {
         let topObject = selectedObject.object;
-        while (topObject.parent && topObject.parent !== this.sceneCore.scene) {
+        while (
+          topObject.parent &&
+          topObject.parent !== this.sceneCoreService.scene
+        ) {
           topObject = topObject.parent;
         }
         this.selectObject(topObject);
@@ -179,15 +219,16 @@ export class ObjectSelectionService {
   private onMouseRightClick(event: MouseEvent): void {
     event.preventDefault();
 
-    this.contextMenu.close();
+    this.contextMenuService.close();
 
-    const rect = this.sceneCore.renderer.domElement.getBoundingClientRect();
+    const rect =
+      this.sceneCoreService.renderer.domElement.getBoundingClientRect();
     this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(this.mouse, this.sceneCore.camera);
+    this.raycaster.setFromCamera(this.mouse, this.sceneCoreService.camera);
 
     const hits = this.raycaster.intersectObjects(
-      this.sceneCore.scene.children,
+      this.sceneCoreService.scene.children,
       true,
     );
     const pick = hits.find(
@@ -202,23 +243,23 @@ export class ObjectSelectionService {
     }
 
     let top = pick.object as THREE.Object3D;
-    while (top.parent && top.parent !== this.sceneCore.scene) {
+    while (top.parent && top.parent !== this.sceneCoreService.scene) {
       top = top.parent;
     }
 
-    this.outlineEffect.setSelectedObjects([top]);
+    this.outlineEffectService.setSelectedObjects([top]);
 
     const items: ContextMenuItem[] = [
       {
         label: 'Delete',
         action: () => {
           this.deleteRequested.emit(top);
-          this.contextMenu.close();
+          this.contextMenuService.close();
         },
       },
     ];
 
-    this.contextMenu.openContextMenu(event, items);
+    this.contextMenuService.openContextMenu(event, items);
   }
 
   /** Select an object and highlight it */
@@ -232,7 +273,7 @@ export class ObjectSelectionService {
     this.originalScale.copy(object.scale);
 
     this.updateTransformControls();
-    this.sceneCore.render();
+    this.sceneCoreService.render();
   }
 
   /** Clear the current selection */
@@ -251,7 +292,7 @@ export class ObjectSelectionService {
 
     this.selectedObject = null;
     this.updateTransformControls();
-    this.sceneCore.render();
+    this.sceneCoreService.render();
   }
 
   /** Update transform controls to attach to selected object */
@@ -260,16 +301,16 @@ export class ObjectSelectionService {
       this.transformControls.attach(this.selectedObject);
 
       const helper = this.transformControls.getHelper();
-      if (!this.sceneCore.scene.children.includes(helper)) {
-        this.sceneCore.scene.add(helper);
+      if (!this.sceneCoreService.scene.children.includes(helper)) {
+        this.sceneCoreService.scene.add(helper);
       }
     } else {
       this.transformControls.detach();
       const helper = this.transformControls.getHelper();
-      this.sceneCore.scene.remove(helper);
+      this.sceneCoreService.scene.remove(helper);
     }
 
-    this.sceneCore.render();
+    this.sceneCoreService.render();
   }
 
   /** Get the currently selected object */
