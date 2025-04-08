@@ -9,9 +9,6 @@ export class OutlineEffectService {
   private composer!: EffectComposer;
   private outlinePass!: OutlinePass;
 
-  /**
-   * Call once after your scene, camera & renderer are ready.
-   */
   init(
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
@@ -32,7 +29,7 @@ export class OutlineEffectService {
     );
     this.outlinePass.edgeStrength = 3;
     this.outlinePass.edgeThickness = 1;
-    this.outlinePass.visibleEdgeColor.set('#ffffff');
+    this.outlinePass.visibleEdgeColor.set('#a100ff');
     this.outlinePass.hiddenEdgeColor.set('#190a05');
     this.composer.addPass(this.outlinePass);
   }
@@ -44,9 +41,7 @@ export class OutlineEffectService {
   }
 
   /**
-   * Render the outline pass *on top* of whatever your renderer already drew.
-   * We temporarily disable the renderer’s autoClear so the composer quad
-   * just overlays the edges.
+   * Render the outline pass on top of renderer.
    */
   render() {
     if (!this.composer) return;
@@ -58,7 +53,6 @@ export class OutlineEffectService {
     renderer.autoClear = prev;
   }
 
-  /** Call on window‐resize to keep your outline pass in sync */
   onWindowResize(width: number, height: number) {
     if (!this.composer || !this.outlinePass) return;
     this.composer.setSize(width, height);

@@ -1,10 +1,11 @@
-import { Injectable } from '@angular/core';
+import {inject, Injectable} from '@angular/core';
 import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { BehaviorSubject } from 'rxjs';
 import { SceneCoreService } from './scene-core.service';
 import { SceneHelpersService } from './scene-helpers.service';
 import { SceneFacadeService } from './scene-facade.service';
+import {SceneOutlinerService} from './scene-outliner.service';
 
 export interface SavedObject {
   id?: number;
@@ -26,23 +27,20 @@ export class ModelStorageService {
   private db!: IDBDatabase;
   private dbInitialized = false;
 
-  // Observable to track model list changes
   private modelsSubject = new BehaviorSubject<SavedObject[]>([]);
   public models$ = this.modelsSubject.asObservable();
 
-  // Observable to track when models are loaded into scene
   private modelsLoadedSubject = new BehaviorSubject<boolean>(false);
   public modelsLoaded$ = this.modelsLoadedSubject.asObservable();
 
-  constructor(
-    private sceneCoreService: SceneCoreService,
-    private sceneHelpersService: SceneHelpersService,
-    private sceneFacadeService: SceneFacadeService,
-  ) {
+  private sceneCoreService = inject(SceneCoreService);
+  private sceneHelpersService = inject(SceneHelpersService);
+  private sceneOutlinerService = inject(SceneOutlinerService);
+
+  constructor() {
     this.initIndexedDB()
       .then(() => {
         this.dbInitialized = true;
-        // Load initial list of models
         this.refreshModelsList();
       })
       .catch((error) => {
@@ -189,13 +187,11 @@ export class ModelStorageService {
 
       if (savedObjects.length === 0) {
         this.modelsLoadedSubject.next(true);
-        return; // No saved models
+        return;
       }
 
-      // Clear existing scene
       this.clearScene();
 
-      // Load each saved object into the scene
       savedObjects.forEach((savedObj) => {
         const objects = this.loadObjIntoScene(
           savedObj.objContent,
@@ -224,8 +220,8 @@ export class ModelStorageService {
         }
       });
 
+      this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
       this.modelsLoadedSubject.next(true);
-      this.sceneFacadeService.updateSceneTree();
     };
 
     request.onerror = (event) => {
@@ -312,11 +308,9 @@ export class ModelStorageService {
       // Add lights for better shading
       this.addLights(scene);
 
-      // Add XYZ Axis markers
       this.addAxisMarkers(maxSize);
 
-      // Trigger scene tree update
-      this.sceneFacadeService.updateSceneTree();
+      this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
 
       return individualObjects;
     } catch (error) {
@@ -391,8 +385,7 @@ export class ModelStorageService {
 
     objectsToRemove.forEach((obj) => scene.remove(obj));
 
-    // Trigger scene tree update
-    this.sceneFacadeService.updateSceneTree();
+    this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
   }
 
   /**
@@ -409,12 +402,10 @@ export class ModelStorageService {
       console.log('All saved models cleared');
       this.clearScene();
 
-      // Re-add any default scene elements
       this.addLights(this.sceneCoreService.scene);
       this.sceneHelpersService.updateGrid();
 
-      // Update scene tree and models list
-      this.sceneFacadeService.updateSceneTree();
+      this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
       this.refreshModelsList();
     };
 

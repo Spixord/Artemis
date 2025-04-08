@@ -10,7 +10,6 @@ export class CameraControlsService {
   private _controls!: OrbitControls;
   private _gizmo!: ViewportGizmo;
 
-  /** Fires on user‐driven camera moves */
   public cameraChanged = new EventEmitter<void>();
 
   constructor(private sceneCore: SceneCoreService) {}
@@ -20,10 +19,9 @@ export class CameraControlsService {
   }
 
   public initControls(): void {
-    // 1) OrbitControls
     this._controls = new OrbitControls(
       this.sceneCore.camera,
-      this.sceneCore.renderer.domElement
+      this.sceneCore.renderer.domElement,
     );
     this._controls.enableDamping = true;
     this._controls.dampingFactor = 0.1;
@@ -33,11 +31,10 @@ export class CameraControlsService {
       this.cameraChanged.emit();
     });
 
-    // 2) Viewport Gizmo
     this._gizmo = new ViewportGizmo(
       this.sceneCore.camera,
       this.sceneCore.renderer,
-      { className: '!top-20' }
+      { className: '!top-4 !w-24 !h-24' },
     );
     this._gizmo.attachControls(this._controls);
   }
@@ -47,7 +44,6 @@ export class CameraControlsService {
     this._controls.update();
   }
 
-  /** Call after your scene+outline render to draw the gizmo on top */
   public renderGizmo(): void {
     this._gizmo.update();
     this._gizmo.render();
@@ -55,6 +51,5 @@ export class CameraControlsService {
 
   public dispose(): void {
     this._controls.dispose();
-    // if gizmo needs cleanup, do it here
   }
 }

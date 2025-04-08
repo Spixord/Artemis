@@ -6,6 +6,9 @@ import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
 import { TransformMode } from '../components/tool-shelf/tool-shelf.component';
 import { debounceTime, Subject } from 'rxjs';
+import { ContextMenuService } from './context-menu.service';
+import { OutlineEffectService } from './outline-effect.service';
+import { ContextMenuItem } from '../components/context-menu/context-menu.component';
 
 @Injectable({
   providedIn: 'root',
@@ -22,13 +25,18 @@ export class ObjectSelectionService {
   private originalScale: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
 
   public objectSelected = new EventEmitter<THREE.Object3D | null>();
+  public deleteRequested = new EventEmitter<THREE.Object3D>();
 
   private draggingChangedSubject = new Subject<boolean>();
   private isDragging = false;
   private lockSelection = false;
+  private ignoreNextClick = false;
+  private mouseDownPosition: { x: number; y: number } | null = null;
 
   private sceneCoreService = inject(SceneCoreService);
   private cameraControlsService = inject(CameraControlsService);
+  private contextMenuService = inject(ContextMenuService);
+  private outlineEffectService = inject(OutlineEffectService);
 
   public initialize(): void {
     this.transformControls = new TransformControls(
@@ -36,13 +44,21 @@ export class ObjectSelectionService {
       this.sceneCoreService.renderer.domElement,
     );
 
+    // Remove gizmo extension lines to avoid clipping
+    const tc: any = this.transformControls;
+    const helperMap: Record<string, THREE.Object3D> = tc._gizmo.helper;
+    Object.values(helperMap).forEach((group: any) => {
+      if (typeof group.clear === 'function') {
+        group.clear();
+      } else {
+        while (group.children.length) {
+          group.remove(group.children[0]);
+        }
+      }
+    });
+
     const helper = this.transformControls.getHelper();
     if (helper) {
-      helper.traverse((child) => {
-        if (child instanceof LineSegments) {
-          child.visible = false;
-        }
-      });
       let depth = 0;
       const originalUpdateMatrixWorld = helper.updateMatrixWorld.bind(helper);
       helper.updateMatrixWorld = (force?: boolean) => {
@@ -86,9 +102,28 @@ export class ObjectSelectionService {
     this.transformControls.setMode('translate');
 
     this.sceneCoreService.renderer.domElement.addEventListener(
+      'mousedown',
+      (event) => this.onMouseDown(event),
+    );
+
+    this.sceneCoreService.renderer.domElement.addEventListener(
+      'mouseup',
+      (event) => this.onMouseUp(event),
+    );
+
+    this.sceneCoreService.renderer.domElement.addEventListener(
       'click',
       (event) => this.onMouseClick(event),
     );
+
+    this.sceneCoreService.renderer.domElement.addEventListener(
+      'contextmenu',
+      (e) => this.onMouseRightClick(e),
+    );
+
+    this.contextMenuService.menuClosed.subscribe(() => {
+      this.clearSelection();
+    });
   }
 
   /** Set the transform control mode */
@@ -117,9 +152,29 @@ export class ObjectSelectionService {
     this.sceneCoreService.render();
   }
 
+  private onMouseDown(event: MouseEvent): void {
+    this.mouseDownPosition = { x: event.clientX, y: event.clientY };
+  }
+
+  private onMouseUp(event: MouseEvent): void {
+    if (!this.mouseDownPosition) return;
+
+    const dx = event.clientX - this.mouseDownPosition.x;
+    const dy = event.clientY - this.mouseDownPosition.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+
+    // Consider it a drag if movement exceeds 5 pixels
+    if (distance > 5) {
+      this.ignoreNextClick = true;
+    }
+
+    this.mouseDownPosition = null;
+  }
+
   /** Handle mouse click for object selection */
   private onMouseClick(event: MouseEvent): void {
-    if (this.isDragging || this.lockSelection) {
+    if (this.isDragging || this.lockSelection || this.ignoreNextClick) {
+      this.ignoreNextClick = false;
       return;
     }
 
@@ -159,6 +214,52 @@ export class ObjectSelectionService {
       }
     }
     this.objectSelected.emit(this.selectedObject);
+  }
+
+  private onMouseRightClick(event: MouseEvent): void {
+    event.preventDefault();
+
+    this.contextMenuService.close();
+
+    const rect =
+      this.sceneCoreService.renderer.domElement.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.mouse, this.sceneCoreService.camera);
+
+    const hits = this.raycaster.intersectObjects(
+      this.sceneCoreService.scene.children,
+      true,
+    );
+    const pick = hits.find(
+      (i) =>
+        i.object.type === 'Mesh' &&
+        i.object.parent?.name !== 'gridHelper' &&
+        i.object.parent?.name !== 'axesHelper',
+    );
+
+    if (!pick) {
+      return;
+    }
+
+    let top = pick.object as THREE.Object3D;
+    while (top.parent && top.parent !== this.sceneCoreService.scene) {
+      top = top.parent;
+    }
+
+    this.outlineEffectService.setSelectedObjects([top]);
+
+    const items: ContextMenuItem[] = [
+      {
+        label: 'Delete',
+        action: () => {
+          this.deleteRequested.emit(top);
+          this.contextMenuService.close();
+        },
+      },
+    ];
+
+    this.contextMenuService.openContextMenu(event, items);
   }
 
   /** Select an object and highlight it */
