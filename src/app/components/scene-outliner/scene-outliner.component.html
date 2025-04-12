@@ -54,7 +54,7 @@
       <div
         class="w-full py-1 px-2 rounded-lg flex gap-2 items-center justify-between hover:bg-purple-800 text-slate-300 my-1"
         [ngClass]="{
-          'bg-purple-800': node?.id === selectedNodeId,
+          'bg-purple-800': node?.id === (sceneFacadeService.selectedNodeId$ | async),
         }"
         [ngStyle]="{ 'padding-left': node.depth * 16 + 'px' }"
         (click)="onNodeSelect(node.id)"

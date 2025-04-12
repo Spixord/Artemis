@@ -1,6 +1,6 @@
 import { EventEmitter, Injectable, inject } from '@angular/core';
 import * as THREE from 'three';
-import { Observable } from 'rxjs';
+import {BehaviorSubject, Observable} from 'rxjs';
 
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
@@ -14,6 +14,8 @@ import {ModelStorageService} from './model-storage.service';
   providedIn: 'root',
 })
 export class SceneFacadeService {
+  selectedNodeId = new BehaviorSubject<string | null>(null);
+  selectedNodeId$ = this.selectedNodeId.asObservable();
   private sceneCore = inject(SceneCoreService);
   private cameraControls = inject(CameraControlsService);
   private sceneHelpers = inject(SceneHelpersService);
@@ -21,6 +23,11 @@ export class SceneFacadeService {
   private outlinerService = inject(SceneOutlinerService);
   public outlineEffect = inject(OutlineEffectService);
   private modelStorageService = inject(ModelStorageService);
+  constructor() {
+      this.objectSelected.subscribe((obj) => {
+        this.selectedNodeId.next(obj ? obj.uuid : null);
+      })
+  }
 
   public get scene(): THREE.Scene {
     return this.sceneCore.scene;
