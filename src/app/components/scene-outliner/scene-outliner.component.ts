@@ -58,8 +58,11 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
     this.sceneOutlinerService.toggleNodeExpanded(nodeId);
   }
 
-  toggleAllCollections(toggleAll: boolean): void {
-    toggleAll ? this.sceneOutlinerService.expandAllNodes() : this.sceneOutlinerService.collapseAllNodes();
+  toggleAllCollections(): void {
+    this.toggleAll = !this.toggleAll;
+    this.toggleAll
+      ? this.sceneOutlinerService.expandAllNodes()
+      : this.sceneOutlinerService.collapseAllNodes();
   }
 
   onDrop(event: CdkDragDrop<SceneNode[]>): void {
