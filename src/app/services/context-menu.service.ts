@@ -1,8 +1,6 @@
 import {
   Injectable,
-  Injector,
   ComponentRef,
-  ApplicationRef,
   NgZone,
 } from '@angular/core';
 import {
@@ -22,15 +20,12 @@ import { Subject } from 'rxjs';
 })
 export class ContextMenuService {
   private overlayRef!: OverlayRef;
-  private documentClickListener: Function | null = null;
   public menuClosed = new Subject<void>();
   public isMenuOpen = false;
 
   constructor(
     private overlay: Overlay,
-    private injector: Injector,
     private positionBuilder: OverlayPositionBuilder,
-    private appRef: ApplicationRef,
     private ngZone: NgZone,
   ) {
     this.setupGlobalRightClickListener();

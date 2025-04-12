@@ -1,66 +1,17 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import * as THREE from 'three';
 import { SceneFacadeService } from '../../services/scene-facade.service';
 import { Subscription } from 'rxjs';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { NgClass } from '@angular/common';
 
 // Define available shading modes
-export type ShadingMode = 'solid' | 'wireframe' | 'material';
+export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
 
 @Component({
   selector: 'app-viewport-shading',
-  template: `
-    <div class="shading-controls">
-      <button
-        [class.active]="currentMode === 'solid'"
-        (click)="setMode('solid')"
-      >
-        Solid
-      </button>
-      <button
-        [class.active]="currentMode === 'wireframe'"
-        (click)="setMode('wireframe')"
-      >
-        Wireframe
-      </button>
-      <button
-        [class.active]="currentMode === 'material'"
-        (click)="setMode('material')"
-      >
-        Material Preview
-      </button>
-    </div>
-  `,
-  styles: [
-    `
-      .shading-controls {
-        display: flex;
-        gap: 8px;
-        padding: 8px;
-        background-color: #2a2a2a;
-        border-radius: 4px;
-      }
-
-      button {
-        padding: 6px 12px;
-        border: none;
-        background-color: #444;
-        color: #ddd;
-        border-radius: 3px;
-        cursor: pointer;
-        transition: all 0.2s;
-      }
-
-      button:hover {
-        background-color: #555;
-      }
-
-      button.active {
-        background-color: #0088ff;
-        color: white;
-      }
-    `,
-  ],
+  templateUrl: './viewport-shading.component.html',
+  imports: [NgClass],
 })
 export class ViewportShadingComponent implements OnInit, OnDestroy {
   currentMode: ShadingMode = 'solid';
@@ -70,12 +21,11 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     THREE.Material | THREE.Material[]
   >();
   private envMap: THREE.Texture | null = null;
-
-  constructor(private sceneService: SceneFacadeService) {}
+  private sceneFacadeService = inject(SceneFacadeService);
 
   ngOnInit() {
     // Wait for the scene to be ready before initializing
-    this.sceneReadySubscription = this.sceneService.sceneReady$.subscribe(
+    this.sceneReadySubscription = this.sceneFacadeService.sceneReady$.subscribe(
       (ready) => {
         if (ready) {
           // Apply default solid mode
@@ -98,7 +48,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     if (this.currentMode === mode) return;
 
     this.currentMode = mode;
-    const scene = this.sceneService.scene;
+    const scene = this.sceneFacadeService.scene;
 
     // Apply the selected shading mode to all meshes in the scene
     scene.traverse((object) => {
@@ -228,7 +178,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   }
 
   private updateLighting(mode: ShadingMode) {
-    const scene = this.sceneService.scene;
+    const scene = this.sceneFacadeService.scene;
 
     // Remove existing lights
     scene.children = scene.children.filter(
@@ -284,7 +234,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
 
         // If current mode is material preview, update all materials
         if (this.currentMode === 'material') {
-          const scene = this.sceneService.scene;
+          const scene = this.sceneFacadeService.scene;
           scene.traverse((object) => {
             if (
               object instanceof THREE.Mesh &&

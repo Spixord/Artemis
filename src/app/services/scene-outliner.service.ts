@@ -307,7 +307,7 @@ export class SceneOutlinerService {
       this.objectSelectionService.selectObject(targetObject);
 
       // Update selected node ID
-      this.objectSelectionService.objectSelected.emit(targetObject);
+      this.objectSelectionService.setSelectedObject(targetObject);
 
       // Update node selection state
       this._sceneNodes.next(
