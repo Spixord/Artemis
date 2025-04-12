@@ -23,7 +23,7 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
 
   constructor(
     private sceneFacade: SceneFacadeService,
-    private sceneCore: SceneCoreService
+    private sceneCore: SceneCoreService,
   ) {}
 
   ngAfterViewInit(): void {
@@ -31,11 +31,9 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
     this.sceneFacade.initializeAll(container);
 
     this.subs.push(
-      this.sceneFacade.objectSelected.subscribe((sel) => {
-        this.sceneFacade.outlineEffect.setSelectedObjects(
-          sel ? [sel] : []
-        );
-      })
+      this.sceneFacade.getSelectedObject$.subscribe((sel) => {
+        this.sceneFacade.outlineEffect.setSelectedObjects(sel ? [sel] : []);
+      }),
     );
 
     this.animate();

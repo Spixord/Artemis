@@ -1,6 +1,6 @@
-import { EventEmitter, Injectable, inject } from '@angular/core';
+import { EventEmitter, inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
-import {BehaviorSubject, Observable} from 'rxjs';
+import { Observable } from 'rxjs';
 
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
@@ -8,14 +8,12 @@ import { SceneHelpersService } from './scene-helpers.service';
 import { ObjectSelectionService } from './object-selection.service';
 import { SceneOutlinerService } from './scene-outliner.service';
 import { OutlineEffectService } from './outline-effect.service';
-import {ModelStorageService} from './model-storage.service';
+import { ModelStorageService } from './model-storage.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class SceneFacadeService {
-  selectedNodeId = new BehaviorSubject<string | null>(null);
-  selectedNodeId$ = this.selectedNodeId.asObservable();
   private sceneCore = inject(SceneCoreService);
   private cameraControls = inject(CameraControlsService);
   private sceneHelpers = inject(SceneHelpersService);
@@ -23,27 +21,27 @@ export class SceneFacadeService {
   private outlinerService = inject(SceneOutlinerService);
   public outlineEffect = inject(OutlineEffectService);
   private modelStorageService = inject(ModelStorageService);
-  constructor() {
-      this.objectSelected.subscribe((obj) => {
-        this.selectedNodeId.next(obj ? obj.uuid : null);
-      })
-  }
 
   public get scene(): THREE.Scene {
     return this.sceneCore.scene;
   }
+
   public get camera(): THREE.PerspectiveCamera {
     return this.sceneCore.camera;
   }
+
   public get renderer(): THREE.WebGLRenderer {
     return this.sceneCore.renderer;
   }
+
   public get sceneReady$(): Observable<boolean> {
     return this.sceneCore.sceneReady$;
   }
-  public get objectSelected(): EventEmitter<THREE.Object3D | null> {
-    return this.objectSelection.objectSelected;
+
+  public get getSelectedObject$() {
+    return this.objectSelection.getSelectedObject$();
   }
+
   public get cameraChanged(): EventEmitter<void> {
     return this.cameraControls.cameraChanged;
   }
@@ -54,12 +52,11 @@ export class SceneFacadeService {
     this.sceneHelpers.updateGrid();
     this.objectSelection.initialize();
 
-    this.objectSelection.deleteRequested.subscribe(obj => {
+    this.objectSelection.deleteRequested.subscribe((obj) => {
       this.removeObject(obj);
       const modelName = obj.name.split('_')[0] + '.obj';
       this.modelStorageService.deleteModelByName(modelName);
     });
-
 
     this.sceneReady$.subscribe((ready) => {
       if (ready) {
@@ -68,7 +65,7 @@ export class SceneFacadeService {
           this.scene,
           this.camera,
           container.clientWidth,
-          container.clientHeight
+          container.clientHeight,
         );
         this.updateSceneTree();
       }

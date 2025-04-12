@@ -1,4 +1,4 @@
-import { EventEmitter, Injectable } from '@angular/core';
+import { EventEmitter, inject, Injectable } from '@angular/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ViewportGizmo } from 'three-viewport-gizmo';
 import { SceneCoreService } from './scene-core.service';
@@ -11,8 +11,7 @@ export class CameraControlsService {
   private _gizmo!: ViewportGizmo;
 
   public cameraChanged = new EventEmitter<void>();
-
-  constructor(private sceneCore: SceneCoreService) {}
+  private sceneCoreService = inject(SceneCoreService);
 
   public get controls(): OrbitControls {
     return this._controls;
@@ -20,8 +19,8 @@ export class CameraControlsService {
 
   public initControls(): void {
     this._controls = new OrbitControls(
-      this.sceneCore.camera,
-      this.sceneCore.renderer.domElement,
+      this.sceneCoreService.camera,
+      this.sceneCoreService.renderer.domElement,
     );
     this._controls.enableDamping = true;
     this._controls.dampingFactor = 0.1;
@@ -32,8 +31,8 @@ export class CameraControlsService {
     });
 
     this._gizmo = new ViewportGizmo(
-      this.sceneCore.camera,
-      this.sceneCore.renderer,
+      this.sceneCoreService.camera,
+      this.sceneCoreService.renderer,
       { className: '!top-5 !right-5 !w-24 !h-24' },
     );
     this._gizmo.attachControls(this._controls);

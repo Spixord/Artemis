@@ -3,8 +3,8 @@ import {
   SceneNode,
   SceneOutlinerService,
 } from '../../services/scene-outliner.service';
-import {BehaviorSubject, Subscription} from 'rxjs';
-import {AsyncPipe, NgClass, NgStyle} from '@angular/common';
+import { Subscription } from 'rxjs';
+import { AsyncPipe, NgClass, NgStyle } from '@angular/common';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { SceneFacadeService } from '../../services/scene-facade.service';
 
@@ -15,6 +15,7 @@ import { SceneFacadeService } from '../../services/scene-facade.service';
   imports: [NgClass, NgStyle, DragDropModule, AsyncPipe],
 })
 export class SceneOutlinerComponent implements OnInit, OnDestroy {
+  toggleAll: boolean = true;
   flattenedNodes: SceneNode[] = [];
   private subscriptions: Subscription[] = [];
   private sceneOutlinerService = inject(SceneOutlinerService);
@@ -25,13 +26,6 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
     this.subscriptions.push(
       this.sceneOutlinerService.flattenedNodes$.subscribe((nodes) => {
         this.flattenedNodes = nodes;
-      }),
-    );
-
-    // Subscribe to selected node ID
-    this.subscriptions.push(
-      this.sceneFacadeService.objectSelected.subscribe((obj) => {
-        this.sceneFacadeService.selectedNodeId.next(obj ? obj.uuid : null);
       }),
     );
 
@@ -64,12 +58,8 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
     this.sceneOutlinerService.toggleNodeExpanded(nodeId);
   }
 
-  expandAll(): void {
-    this.sceneOutlinerService.expandAllNodes();
-  }
-
-  collapseAll(): void {
-    this.sceneOutlinerService.collapseAllNodes();
+  toggleAllCollections(toggleAll: boolean): void {
+    toggleAll ? this.sceneOutlinerService.expandAllNodes() : this.sceneOutlinerService.collapseAllNodes();
   }
 
   onDrop(event: CdkDragDrop<SceneNode[]>): void {

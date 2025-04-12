@@ -1,11 +1,10 @@
 import { EventEmitter, inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
-import { LineSegments } from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
 import { TransformMode } from '../components/tool-shelf/tool-shelf.component';
-import { debounceTime, Subject } from 'rxjs';
+import { BehaviorSubject, debounceTime, Subject } from 'rxjs';
 import { ContextMenuService } from './context-menu.service';
 import { OutlineEffectService } from './outline-effect.service';
 import { ContextMenuItem } from '../components/context-menu/context-menu.component';
@@ -16,7 +15,7 @@ import { ContextMenuItem } from '../components/context-menu/context-menu.compone
 export class ObjectSelectionService {
   private raycaster = new THREE.Raycaster();
   private mouse = new THREE.Vector2();
-  private selectedObject: THREE.Object3D | null = null;
+  private selectedObject = new BehaviorSubject<THREE.Object3D | null>(null);
   private originalMaterials = new Map();
   private transformControls!: TransformControls;
 
@@ -24,7 +23,6 @@ export class ObjectSelectionService {
   private originalRotation: THREE.Euler = new THREE.Euler();
   private originalScale: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
 
-  public objectSelected = new EventEmitter<THREE.Object3D | null>();
   public deleteRequested = new EventEmitter<THREE.Object3D>();
 
   private draggingChangedSubject = new Subject<boolean>();
@@ -135,17 +133,18 @@ export class ObjectSelectionService {
 
   /** Reset the current transform based on mode */
   public resetTransform(mode: TransformMode): void {
-    if (!this.selectedObject) return;
+    const object = this.getSelectedObject();
+    if (!object) return;
 
     switch (mode) {
       case 'translate':
-        this.selectedObject.position.copy(this.originalPosition);
+        object.position.copy(this.originalPosition);
         break;
       case 'rotate':
-        this.selectedObject.rotation.copy(this.originalRotation);
+        object.rotation.copy(this.originalRotation);
         break;
       case 'scale':
-        this.selectedObject.scale.copy(this.originalScale);
+        object.scale.copy(this.originalScale);
         break;
     }
 
@@ -213,7 +212,6 @@ export class ObjectSelectionService {
         this.clearSelection();
       }
     }
-    this.objectSelected.emit(this.selectedObject);
   }
 
   private onMouseRightClick(event: MouseEvent): void {
@@ -264,9 +262,9 @@ export class ObjectSelectionService {
 
   /** Select an object and highlight it */
   public selectObject(object: THREE.Object3D): void {
-    if (this.selectedObject === object) return;
+    if (this.getSelectedObject() === object) return;
 
-    this.selectedObject = object;
+    this.setSelectedObject(object);
 
     this.originalPosition.copy(object.position);
     this.originalRotation.copy(object.rotation);
@@ -278,8 +276,9 @@ export class ObjectSelectionService {
 
   /** Clear the current selection */
   public clearSelection(): void {
-    if (this.selectedObject) {
-      this.selectedObject.traverse((child) => {
+    const object = this.getSelectedObject();
+    if (object) {
+      object.traverse((child) => {
         if (
           child instanceof THREE.Mesh &&
           this.originalMaterials.has(child.uuid)
@@ -290,15 +289,15 @@ export class ObjectSelectionService {
       });
     }
 
-    this.selectedObject = null;
+    this.setSelectedObject(null);
     this.updateTransformControls();
     this.sceneCoreService.render();
   }
 
   /** Update transform controls to attach to selected object */
   private updateTransformControls(): void {
-    if (this.selectedObject) {
-      this.transformControls.attach(this.selectedObject);
+    if (this.selectedObject.value) {
+      this.transformControls.attach(this.selectedObject.value);
 
       const helper = this.transformControls.getHelper();
       if (!this.sceneCoreService.scene.children.includes(helper)) {
@@ -315,6 +314,14 @@ export class ObjectSelectionService {
 
   /** Get the currently selected object */
   public getSelectedObject(): THREE.Object3D | null {
-    return this.selectedObject;
+    return this.selectedObject.value;
+  }
+
+  public getSelectedObject$() {
+    return this.selectedObject.asObservable();
+  }
+
+  public setSelectedObject(value: THREE.Object3D | null): void {
+    this.selectedObject.next(value);
   }
 }
