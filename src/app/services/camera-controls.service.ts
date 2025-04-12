@@ -34,7 +34,7 @@ export class CameraControlsService {
     this._gizmo = new ViewportGizmo(
       this.sceneCore.camera,
       this.sceneCore.renderer,
-      { className: '!top-4 !w-24 !h-24' },
+      { className: '!top-5 !right-5 !w-24 !h-24' },
     );
     this._gizmo.attachControls(this._controls);
   }

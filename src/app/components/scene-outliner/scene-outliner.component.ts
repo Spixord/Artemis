@@ -3,8 +3,8 @@ import {
   SceneNode,
   SceneOutlinerService,
 } from '../../services/scene-outliner.service';
-import { Subscription } from 'rxjs';
-import { NgClass, NgStyle } from '@angular/common';
+import {BehaviorSubject, Subscription} from 'rxjs';
+import {AsyncPipe, NgClass, NgStyle} from '@angular/common';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { SceneFacadeService } from '../../services/scene-facade.service';
 
@@ -12,14 +12,13 @@ import { SceneFacadeService } from '../../services/scene-facade.service';
   selector: 'app-scene-outliner',
   templateUrl: './scene-outliner.component.html',
   standalone: true,
-  imports: [NgClass, NgStyle, DragDropModule],
+  imports: [NgClass, NgStyle, DragDropModule, AsyncPipe],
 })
 export class SceneOutlinerComponent implements OnInit, OnDestroy {
   flattenedNodes: SceneNode[] = [];
-  selectedNodeId: string | null = null;
   private subscriptions: Subscription[] = [];
   private sceneOutlinerService = inject(SceneOutlinerService);
-  private sceneFacadeService = inject(SceneFacadeService);
+  sceneFacadeService = inject(SceneFacadeService);
 
   ngOnInit(): void {
     // Subscribe to flattened nodes for display
@@ -32,7 +31,7 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
     // Subscribe to selected node ID
     this.subscriptions.push(
       this.sceneFacadeService.objectSelected.subscribe((obj) => {
-        this.selectedNodeId = obj ? obj.uuid : null;
+        this.sceneFacadeService.selectedNodeId.next(obj ? obj.uuid : null);
       }),
     );
 
