@@ -62,8 +62,8 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   }
 
   private applyModeToMesh(mesh: THREE.Mesh, mode: ShadingMode) {
-    // Skip transform controls / gizmo elements
-    if (this.isTransformControlElement(mesh)) {
+    // Skip transform controls / gizmo elements AND scene helpers
+    if (this.isTransformControlElement(mesh) || this.isSceneHelper(mesh)) {
       return;
     }
 
@@ -85,6 +85,36 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
         this.applyMaterialPreviewMode(mesh, originalMaterial);
         break;
     }
+  }
+
+  // Add this new method to check for scene helpers
+  private isSceneHelper(object: THREE.Object3D): boolean | null {
+    // Check if the object is part of scene helpers (grid, axes, etc.)
+    let parent = object.parent;
+    while (parent) {
+      if (
+        parent.name === 'gridHelper' ||
+        parent.name === 'axesHelper' ||
+        parent.name === 'axisMarkers' ||
+        parent.type === 'GridHelper' ||
+        parent.type === 'AxesHelper'
+      ) {
+        return true;
+      }
+      parent = parent.parent;
+    }
+
+    // Also check object's own properties
+    return (
+      object.name === 'gridHelper' ||
+      object.name === 'axesHelper' ||
+      object.name === 'axisMarkers' ||
+      object.type === 'GridHelper' ||
+      object.type === 'AxesHelper' ||
+      (object.parent && object.parent.name === 'gridHelper') ||
+      (object.parent && object.parent.name === 'axesHelper') ||
+      (object.parent && object.parent.name === 'axisMarkers')
+    );
   }
 
   // Check if the mesh is part of the transform controls
@@ -180,12 +210,20 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   private updateLighting(mode: ShadingMode) {
     const scene = this.sceneFacadeService.scene;
 
-    // Remove existing lights
-    scene.children = scene.children.filter(
-      (obj) => !(obj instanceof THREE.Light),
-    );
+    // Remove existing lights but keep ambient light for solid mode
+    const lightsToRemove: THREE.Light[] = [];
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.Light) {
+        lightsToRemove.push(obj);
+      }
+    });
+    lightsToRemove.forEach((light) => scene.remove(light));
 
-    if (mode === 'material') {
+    if (mode === 'wireframe') {
+      // Wireframe doesn't need much lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+      scene.add(ambientLight);
+    } else if (mode === 'material') {
       // Studio lighting setup for material preview
       const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
       scene.add(ambientLight);
@@ -209,8 +247,8 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
       rimLight.position.set(0, -10, 0);
       scene.add(rimLight);
     } else {
-      // Basic lighting for solid and wireframe modes
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+      // Solid mode - needs good lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
       scene.add(ambientLight);
 
       const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
