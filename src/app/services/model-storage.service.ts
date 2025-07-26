@@ -1,11 +1,11 @@
-import {inject, Injectable} from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { BehaviorSubject } from 'rxjs';
 import { SceneCoreService } from './scene-core.service';
 import { SceneHelpersService } from './scene-helpers.service';
 import { SceneFacadeService } from './scene-facade.service';
-import {SceneOutlinerService} from './scene-outliner.service';
+import { SceneOutlinerService } from './scene-outliner.service';
 
 export interface SavedObject {
   id?: number;
@@ -377,6 +377,9 @@ export class ModelStorageService {
         !(object instanceof THREE.Light) &&
         !(object instanceof THREE.GridHelper) &&
         !(object instanceof THREE.AxesHelper) &&
+        object.name !== 'gridHelper' &&
+        object.name !== 'axisMarkers' &&
+        object.name !== 'axesHelper' &&
         object !== scene
       ) {
         objectsToRemove.push(object);

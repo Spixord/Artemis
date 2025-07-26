@@ -194,8 +194,9 @@ export class ObjectSelectionService {
       const selectedObject = intersects.find((obj) => {
         return (
           obj.object.type === 'Mesh' &&
-          obj.object.parent?.name !== 'gridHelper' &&
-          obj.object.parent?.name !== 'axesHelper'
+          obj.object.name !== 'gridHelper' &&
+          obj.object.name !== 'axisMarkers' &&
+          obj.object.name !== 'axesHelper'
         );
       });
 
@@ -232,8 +233,9 @@ export class ObjectSelectionService {
     const pick = hits.find(
       (i) =>
         i.object.type === 'Mesh' &&
-        i.object.parent?.name !== 'gridHelper' &&
-        i.object.parent?.name !== 'axesHelper',
+        i.object.name !== 'gridHelper' &&
+        i.object.name !== 'axisMarkers' &&
+        i.object.name !== 'axesHelper',
     );
 
     if (!pick) {
