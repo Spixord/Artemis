@@ -46,7 +46,7 @@ export class SceneHelpersService {
     ]);
 
     // Remove old grid and axes
-    const oldGrid = scene.getObjectByName('infiniteGrid');
+    const oldGrid = scene.getObjectByName('gridHelper');
     if (oldGrid) scene.remove(oldGrid);
     const oldAxes = scene.getObjectByName('axesHelper');
     if (oldAxes) scene.remove(oldAxes);
@@ -65,6 +65,7 @@ export class SceneHelpersService {
       },
       transparent: true,
       depthWrite: false,
+      depthTest: false,
       side: THREE.DoubleSide,
       blending: THREE.NormalBlending,
     });
@@ -74,9 +75,10 @@ export class SceneHelpersService {
     const gridGeometry = new THREE.PlaneGeometry(gridSize, gridSize);
 
     this._gridMesh = new THREE.Mesh(gridGeometry, gridMaterial);
-    this._gridMesh.name = 'infiniteGrid';
+    this._gridMesh.name = 'gridHelper';
     this._gridMesh.rotation.x = 0;
     this._gridMesh.position.y = 0;
+    this._gridMesh.renderOrder = -1;
 
     scene.add(this._gridMesh);
 

@@ -46,7 +46,11 @@ export class SceneOutlinerService {
       parentId?: string,
     ): SceneNode | null => {
       // Skip certain system objects or helpers
-      if (obj.name.includes('gridHelper') || obj.name.includes('axesHelper')) {
+      if (
+        obj.name.includes('gridHelper') ||
+        obj.name.includes('axesHelper') ||
+        obj.name.includes('axisMarkers')
+      ) {
         return null;
       }
 
