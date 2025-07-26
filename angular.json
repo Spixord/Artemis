@@ -24,7 +24,14 @@
               {
                 "glob": "**/*",
                 "input": "public"
-              }
+              },
+              {
+                "glob": "**/*.glsl",
+                "input": "src/assets/shaders",
+                "output": "/assets/shaders"
+              },
+              "src/favicon.ico",
+              "src/assets"
             ],
             "styles": [
               "src/custom-theme.scss",
@@ -83,7 +90,14 @@
               {
                 "glob": "**/*",
                 "input": "public"
-              }
+              },
+              {
+                "glob": "**/*.glsl",
+                "input": "src/assets/shaders",
+                "output": "/assets/shaders"
+              },
+              "src/favicon.ico",
+              "src/assets"
             ],
             "styles": [
               "src/styles.css"
