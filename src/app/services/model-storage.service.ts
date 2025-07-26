@@ -266,9 +266,11 @@ export class ModelStorageService {
               const currentMesh = childMesh as THREE.Mesh;
               if (!currentMesh.material) {
                 currentMesh.material = new THREE.MeshStandardMaterial({
-                  color: 0xaaaaaa, // Default gray color
+                  color: 0xaaaaaa,
                   metalness: 0.3,
                   roughness: 0.8,
+                  transparent: false,
+                  opacity: 1.0,
                 });
               }
             }
