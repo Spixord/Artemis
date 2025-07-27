@@ -46,6 +46,11 @@ export class SceneCoreService {
     this._renderer.setSize(width, height);
     this._renderer.setPixelRatio(window.devicePixelRatio);
     this._renderer.shadowMap.enabled = true;
+    this._renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this._renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this._renderer.toneMappingExposure = 1.0;
+    this._renderer.shadowMap.enabled = true;
+    this._renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this._renderer.domElement);
 
     window.addEventListener('resize', () => this.onWindowResize());

@@ -259,18 +259,21 @@ export class ModelStorageService {
 
           // Set individual name
           individualObject.name = `${fileName.replace('.obj', '')}_${mesh.name || 'object'}`;
-
+          (individualObject as any).isUserModel = true; // Add this line
           // Apply default material if not present
           individualObject.traverse((childMesh) => {
             if ((childMesh as THREE.Mesh).isMesh) {
               const currentMesh = childMesh as THREE.Mesh;
               if (!currentMesh.material) {
                 currentMesh.material = new THREE.MeshStandardMaterial({
-                  color: 0xaaaaaa,
-                  metalness: 0.3,
-                  roughness: 0.8,
+                  color: 0xffffff,
+                  metalness: 0.0,
+                  roughness: 0.5,
                   transparent: false,
                   opacity: 1.0,
+                  emissive: 0x000000,
+                  emissiveIntensity: 0,
+                  flatShading: false,
                 });
               }
             }
@@ -309,8 +312,6 @@ export class ModelStorageService {
       });
       // Add lights for better shading
       this.addLights(scene);
-
-      this.addAxisMarkers(maxSize);
 
       this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
 
@@ -373,17 +374,7 @@ export class ModelStorageService {
     // Remove all objects except camera, lights, and helpers
     const objectsToRemove: THREE.Object3D[] = [];
     scene.traverse((object) => {
-      // Keep only essential objects
-      if (
-        !(object instanceof THREE.Camera) &&
-        !(object instanceof THREE.Light) &&
-        !(object instanceof THREE.GridHelper) &&
-        !(object instanceof THREE.AxesHelper) &&
-        object.name !== 'gridHelper' &&
-        object.name !== 'axisMarkers' &&
-        object.name !== 'axesHelper' &&
-        object !== scene
-      ) {
+      if ((object as any).isUserModel === true) {
         objectsToRemove.push(object);
       }
     });
@@ -478,55 +469,28 @@ export class ModelStorageService {
     });
     lightsToRemove.forEach((light) => scene.remove(light));
 
-    // Ambient Light for soft illumination
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    // Higher intensity ambient light for overall brightness
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
     scene.add(ambientLight);
 
-    // Directional Light for shadows and highlights
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1);
-    dirLight.position.set(5, 5, 5);
-    dirLight.castShadow = true;
-    scene.add(dirLight);
-  }
+    // Main directional light (key light)
+    const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    mainLight.position.set(5, 10, 5);
+    mainLight.castShadow = true;
+    scene.add(mainLight);
 
-  /**
-   * Add axis markers to the scene
-   */
-  private addAxisMarkers(size: number): void {
-    const scene = this.sceneCoreService.scene;
+    // Fill light from opposite side
+    const fillLight = new THREE.DirectionalLight(0xffffff, 0.6);
+    fillLight.position.set(-5, 5, -5);
+    scene.add(fillLight);
 
-    // Remove existing axis markers
-    scene.children = scene.children.filter(
-      (obj) => !(obj instanceof THREE.Group && obj.name === 'axisMarkers'),
-    );
+    // Top light for even illumination
+    const topLight = new THREE.DirectionalLight(0xffffff, 0.4);
+    topLight.position.set(0, 10, 0);
+    scene.add(topLight);
 
-    const axisGroup = new THREE.Group();
-    axisGroup.name = 'axisMarkers';
-
-    // X-Axis (Red)
-    const xMaterial = new THREE.LineBasicMaterial({ color: 0xff0000 });
-    const xGeometry = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-size, 0, 0),
-      new THREE.Vector3(size, 0, 0),
-    ]);
-    axisGroup.add(new THREE.Line(xGeometry, xMaterial));
-
-    // Y-Axis (Green)
-    const yMaterial = new THREE.LineBasicMaterial({ color: 0x00ff00 });
-    const yGeometry = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, -size, 0),
-      new THREE.Vector3(0, size, 0),
-    ]);
-    axisGroup.add(new THREE.Line(yGeometry, yMaterial));
-
-    // Z-Axis (Blue)
-    const zMaterial = new THREE.LineBasicMaterial({ color: 0x0000ff });
-    const zGeometry = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0, -size),
-      new THREE.Vector3(0, 0, size),
-    ]);
-    axisGroup.add(new THREE.Line(zGeometry, zMaterial));
-
-    scene.add(axisGroup);
+    // Hemisphere light for more natural lighting
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.3);
+    scene.add(hemiLight);
   }
 }
