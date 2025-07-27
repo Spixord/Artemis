@@ -47,9 +47,10 @@ export class SceneOutlinerService {
     ): SceneNode | null => {
       // Skip certain system objects or helpers
       if (
-        obj.name.includes('gridHelper') ||
-        obj.name.includes('axesHelper') ||
-        obj.name.includes('axisMarkers')
+        !(obj as any).isUserModel &&
+        !(obj instanceof THREE.Light) &&
+        !(obj instanceof THREE.Camera) &&
+        obj !== scene
       ) {
         return null;
       }

@@ -192,11 +192,16 @@ export class ObjectSelectionService {
 
     if (intersects.length > 0) {
       const selectedObject = intersects.find((obj) => {
+        // Find the top-level parent to check if it's a user model
+        let topParent = obj.object;
+        while (
+          topParent.parent &&
+          topParent.parent !== this.sceneCoreService.scene
+        ) {
+          topParent = topParent.parent;
+        }
         return (
-          obj.object.type === 'Mesh' &&
-          obj.object.name !== 'gridHelper' &&
-          obj.object.name !== 'axisMarkers' &&
-          obj.object.name !== 'axesHelper'
+          obj.object.type === 'Mesh' && (topParent as any).isUserModel === true
         );
       });
 
@@ -230,13 +235,19 @@ export class ObjectSelectionService {
       this.sceneCoreService.scene.children,
       true,
     );
-    const pick = hits.find(
-      (i) =>
-        i.object.type === 'Mesh' &&
-        i.object.name !== 'gridHelper' &&
-        i.object.name !== 'axisMarkers' &&
-        i.object.name !== 'axesHelper',
-    );
+    const pick = hits.find((i) => {
+      // Find the top-level parent to check if it's a user model
+      let topParent = i.object;
+      while (
+        topParent.parent &&
+        topParent.parent !== this.sceneCoreService.scene
+      ) {
+        topParent = topParent.parent;
+      }
+      return (
+        i.object.type === 'Mesh' && (topParent as any).isUserModel === true
+      );
+    });
 
     if (!pick) {
       return;

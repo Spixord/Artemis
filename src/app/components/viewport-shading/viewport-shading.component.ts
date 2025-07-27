@@ -33,9 +33,6 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
         }
       },
     );
-
-    // Load environment map for material preview
-    this.loadEnvironmentMap();
   }
 
   ngOnDestroy() {
@@ -256,42 +253,5 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
       dirLight.castShadow = true;
       scene.add(dirLight);
     }
-  }
-
-  private loadEnvironmentMap() {
-    // Create a texture loader
-    const textureLoader = new THREE.TextureLoader();
-
-    // Load an HDR-like environment map
-    // You'll need to add this to your assets folder
-    textureLoader.load(
-      'assets/environment/studio_small.jpg', // Path to environment map
-      (texture) => {
-        texture.mapping = THREE.EquirectangularReflectionMapping;
-        this.envMap = texture;
-
-        // If current mode is material preview, update all materials
-        if (this.currentMode === 'material') {
-          const scene = this.sceneFacadeService.scene;
-          scene.traverse((object) => {
-            if (
-              object instanceof THREE.Mesh &&
-              !this.isTransformControlElement(object)
-            ) {
-              const material = object.material;
-              if (Array.isArray(material)) {
-                material.forEach((mat) => this.applyEnvMapToMaterial(mat));
-              } else {
-                this.applyEnvMapToMaterial(material);
-              }
-            }
-          });
-        }
-      },
-      undefined,
-      (error) => {
-        console.error('Error loading environment map:', error);
-      },
-    );
   }
 }
