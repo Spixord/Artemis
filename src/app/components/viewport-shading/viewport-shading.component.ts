@@ -1,9 +1,17 @@
-import { Component, inject, OnDestroy, OnInit } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  inject,
+  OnDestroy,
+  OnInit,
+  Output,
+} from '@angular/core';
 import * as THREE from 'three';
 import { SceneFacadeService } from '../../services/scene-facade.service';
 import { Subscription } from 'rxjs';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { NgClass } from '@angular/common';
+import { ViewportService } from '../../services/viewport.service';
 
 // Define available shading modes
 export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
@@ -22,14 +30,15 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   >();
   private envMap: THREE.Texture | null = null;
   private sceneFacadeService = inject(SceneFacadeService);
+  private viewportService = inject(ViewportService);
 
   ngOnInit() {
-    // Wait for the scene to be ready before initializing
+    this.currentMode = this.viewportService.getCurrentShadingMode();
     this.sceneReadySubscription = this.sceneFacadeService.sceneReady$.subscribe(
       (ready) => {
         if (ready) {
-          // Apply default solid mode
-          this.setMode('solid');
+          // Apply the current mode (not defaulting to solid)
+          this.setMode(this.currentMode);
         }
       },
     );
@@ -45,6 +54,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     if (this.currentMode === mode) return;
 
     this.currentMode = mode;
+    this.viewportService.setShadingMode(mode);
     const scene = this.sceneFacadeService.scene;
 
     // Apply the selected shading mode to all meshes in the scene
@@ -86,31 +96,10 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
 
   // Add this new method to check for scene helpers
   private isSceneHelper(object: THREE.Object3D): boolean | null {
-    // Check if the object is part of scene helpers (grid, axes, etc.)
-    let parent = object.parent;
-    while (parent) {
-      if (
-        parent.name === 'gridHelper' ||
-        parent.name === 'axesHelper' ||
-        parent.name === 'axisMarkers' ||
-        parent.type === 'GridHelper' ||
-        parent.type === 'AxesHelper'
-      ) {
-        return true;
-      }
-      parent = parent.parent;
-    }
-
-    // Also check object's own properties
     return (
-      object.name === 'gridHelper' ||
-      object.name === 'axesHelper' ||
-      object.name === 'axisMarkers' ||
-      object.type === 'GridHelper' ||
-      object.type === 'AxesHelper' ||
-      (object.parent && object.parent.name === 'gridHelper') ||
-      (object.parent && object.parent.name === 'axesHelper') ||
-      (object.parent && object.parent.name === 'axisMarkers')
+      !(object as any).isUserModel &&
+      !(object instanceof THREE.Light) &&
+      !(object instanceof THREE.Camera)
     );
   }
 

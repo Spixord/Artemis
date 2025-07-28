@@ -101,12 +101,19 @@ export class SceneHelpersService {
     }
   }
 
-  // Method to update grid parameters dynamically
+  // Add this method to your SceneHelpersService
   public updateGridParameters(camera: THREE.Camera): void {
     if (!this._gridMesh) return;
 
     const material = this._gridMesh.material as THREE.ShaderMaterial;
     const cameraPosition = camera.position;
+
+    // Make the grid follow the camera (keep it centered on camera XZ position)
+    this._gridMesh.position.x = cameraPosition.x;
+    this._gridMesh.position.z = cameraPosition.z;
+    // Keep Y at 0 for ground plane
+    this._gridMesh.position.y = 0;
+
     const distanceFromOrigin = Math.sqrt(
       cameraPosition.x * cameraPosition.x + cameraPosition.y * cameraPosition.y,
     );
@@ -115,9 +122,9 @@ export class SceneHelpersService {
     const baseScale = Math.max(0.1, Math.min(10, distanceFromOrigin / 50));
     material.uniforms['gridScale'].value = baseScale;
 
-    // Adjust fade distances
+    // Adjust fade distances - remove or increase farDistance to avoid premature fading
     const nearDist = Math.max(20, distanceFromOrigin * 0.5);
-    const farDist = Math.max(100, distanceFromOrigin * 2);
+    const farDist = Math.max(1000, distanceFromOrigin * 10); // Increased multiplier
 
     material.uniforms['nearDistance'].value = nearDist;
     material.uniforms['farDistance'].value = farDist;

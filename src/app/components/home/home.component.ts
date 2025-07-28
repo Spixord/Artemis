@@ -14,6 +14,7 @@ import { NgClass } from '@angular/common';
 import gsap from 'gsap';
 import { ModelStorageService } from '../../services/model-storage.service';
 import { ToolShelfComponent } from '../tool-shelf/tool-shelf.component';
+import { MaterialPropertiesComponent } from '../material-properties/material-properties.component';
 
 @Component({
   selector: 'app-home',
@@ -24,6 +25,7 @@ import { ToolShelfComponent } from '../tool-shelf/tool-shelf.component';
     SearchBarComponent,
     NgClass,
     ToolShelfComponent,
+    MaterialPropertiesComponent,
   ],
   templateUrl: './home.component.html',
 })

@@ -177,19 +177,21 @@ export class OutlineEffectService {
 
     const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-    // Disable depth testing for the composite pass
+    // **FIX: Preserve depth testing state**
+    const gl = this.renderer.getContext();
+    const depthTestEnabled = gl.isEnabled(gl.DEPTH_TEST);
+
     this.renderer.autoClear = false;
     this.renderer.clear();
 
-    const oldDepthTest = this.renderer
-      .getContext()
-      .isEnabled(this.renderer.getContext().DEPTH_TEST);
-    this.renderer.getContext().disable(this.renderer.getContext().DEPTH_TEST);
+    // Disable depth testing for composite pass
+    gl.disable(gl.DEPTH_TEST);
 
     this.renderer.render(orthoScene, orthoCamera);
 
-    if (oldDepthTest) {
-      this.renderer.getContext().enable(this.renderer.getContext().DEPTH_TEST);
+    // **FIX: Restore original depth test state**
+    if (depthTestEnabled) {
+      gl.enable(gl.DEPTH_TEST);
     }
 
     // Cleanup
