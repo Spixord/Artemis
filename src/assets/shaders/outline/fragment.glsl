@@ -33,8 +33,8 @@ void main() {
   // Get original color
   vec4 originalColor = texture2D(tDiffuse, vUv);
 
-  // Mix outline color with original
-  vec3 finalColor = mix(originalColor.rgb, outlineColor, outline);
+  // Only apply outline effect where outline > 0, otherwise keep original color unchanged
+  vec3 finalColor = outline > 0.0 ? outlineColor : originalColor.rgb;
 
   gl_FragColor = vec4(finalColor, originalColor.a);
 }
