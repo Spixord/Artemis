@@ -136,7 +136,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   ) {
     if (!originalMaterial) return;
 
-    let color = new THREE.Color(0xaaaaaa);
+    let color = new THREE.Color(0xffffff);
 
     if (Array.isArray(originalMaterial)) {
       // For multi-materials, use the first material's color
@@ -149,10 +149,13 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
 
     mesh.material = new THREE.MeshStandardMaterial({
       color: color,
-      flatShading: true,
-      wireframe: false,
-      metalness: 0.1,
-      roughness: 0.8,
+      metalness: 0.0,
+      roughness: 0.5,
+      transparent: false,
+      opacity: 1.0,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+      flatShading: false,
     });
   }
 

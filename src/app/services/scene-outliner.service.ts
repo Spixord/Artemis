@@ -45,13 +45,8 @@ export class SceneOutlinerService {
       depth: number = 0,
       parentId?: string,
     ): SceneNode | null => {
-      // Skip certain system objects or helpers
-      if (
-        !(obj as any).isUserModel &&
-        !(obj instanceof THREE.Light) &&
-        !(obj instanceof THREE.Camera) &&
-        obj !== scene
-      ) {
+      // Skip objects that are not user models at the root level
+      if (depth === 0 && !(obj as any).isUserModel) {
         return null;
       }
 
@@ -64,37 +59,46 @@ export class SceneOutlinerService {
         }
       });
 
+      // Determine if this object should be shown
+      const isUserModel = (obj as any).isUserModel === true;
+      const isImportantSystemObject = this.isImportantSystemObject(obj);
+
+      if (!isUserModel && !isImportantSystemObject && depth > 0) {
+        // For non-user objects that aren't important, only show if they have user model children
+        if (childNodes.length === 0) {
+          return null;
+        }
+      }
+
       // Create the node for this object
       const node: SceneNode = {
         id: obj.uuid,
-        name: obj.name || obj.type,
+        name: this.getObjectDisplayName(obj),
         type: this.getObjectType(obj),
         children: childNodes,
         visible: obj.visible,
-        selectable:
-          obj instanceof THREE.Mesh ||
-          obj instanceof THREE.Light ||
-          obj instanceof THREE.Camera,
+        selectable: this.isObjectSelectable(obj),
         depth: depth,
         object: obj,
-        expanded: true, // Default to expanded
+        expanded: true, // Default to expanded for better UX
         parentId: parentId,
       };
 
       // Add material info for meshes
       if (obj instanceof THREE.Mesh && obj.material) {
-        // Add material nodes as children
         this.addMaterialNodes(node, obj);
       }
 
       return node;
     };
 
-    // Process scene children
+    // Process only user models and important system objects at root level
     scene.children.forEach((child) => {
-      const node = processObject(child);
-      if (node) {
-        rootNodes.push(node);
+      if ((child as any).isUserModel || this.isImportantSystemObject(child)) {
+        const node = processObject(child);
+        if (node) {
+          rootNodes.push(node);
+        }
       }
     });
 
@@ -103,17 +107,67 @@ export class SceneOutlinerService {
   }
 
   /**
+   * Check if an object is an important system object that should be shown
+   */
+  private isImportantSystemObject(obj: THREE.Object3D): string | boolean {
+    return (
+      obj instanceof THREE.Light ||
+      obj instanceof THREE.Camera ||
+      (obj.name && (obj.name.includes('Helper') || obj.name.includes('Grid')))
+    );
+  }
+
+  /**
+   * Check if an object is selectable
+   */
+  private isObjectSelectable(obj: THREE.Object3D): boolean {
+    return (
+      (obj as any).isUserModel === true ||
+      obj instanceof THREE.Light ||
+      obj instanceof THREE.Camera ||
+      (obj instanceof THREE.Mesh && (obj.parent as any)?.isUserModel === true)
+    );
+  }
+
+  /**
+   * Get display name for an object
+   */
+  private getObjectDisplayName(obj: THREE.Object3D): string {
+    if (obj.name && obj.name.trim() !== '') {
+      return obj.name;
+    }
+
+    // For user models without names, use more descriptive names
+    if ((obj as any).isUserModel) {
+      if (obj instanceof THREE.Group) {
+        return 'Model Group';
+      } else if (obj instanceof THREE.Mesh) {
+        return 'Model Mesh';
+      }
+    }
+
+    return obj.type;
+  }
+
+  /**
    * Get a more descriptive object type
    */
   private getObjectType(obj: THREE.Object3D): string {
     if (obj instanceof THREE.Mesh) return 'Mesh';
-    if (obj instanceof THREE.Group) return 'Group';
+    if (obj instanceof THREE.Group) {
+      // Distinguish between user model groups and regular groups
+      if ((obj as any).isUserModel) {
+        return 'Model';
+      }
+      return 'Group';
+    }
     if (obj instanceof THREE.PerspectiveCamera) return 'PerspectiveCamera';
     if (obj instanceof THREE.OrthographicCamera) return 'OrthographicCamera';
     if (obj instanceof THREE.DirectionalLight) return 'DirectionalLight';
     if (obj instanceof THREE.AmbientLight) return 'AmbientLight';
     if (obj instanceof THREE.PointLight) return 'PointLight';
     if (obj instanceof THREE.SpotLight) return 'SpotLight';
+    if (obj instanceof THREE.HemisphereLight) return 'HemisphereLight';
     return obj.type;
   }
 
@@ -303,16 +357,49 @@ export class SceneOutlinerService {
   /**
    * Select a node from the outliner
    */
+  // Updated selectNodeFromOutliner method in SceneOutlinerService
   public selectNodeFromOutliner(nodeId: string, scene: THREE.Scene): void {
     // Find the object in the scene
     const targetObject = scene.getObjectByProperty('uuid', nodeId);
 
     if (targetObject) {
+      console.log(
+        'Selected object from outliner:',
+        targetObject.name,
+        targetObject.type,
+        targetObject,
+      );
+
+      // Check if it's a user model or a child of a user model
+      let selectableObject = targetObject;
+
+      // If it's not a user model itself, find the parent user model
+      if (!(targetObject as any).isUserModel) {
+        let current = targetObject.parent;
+        while (current && current !== scene) {
+          if ((current as any).isUserModel) {
+            selectableObject = current;
+            break;
+          }
+          current = current.parent;
+        }
+      }
+
+      // For individual mesh selection within a model, we want to select the specific mesh
+      // but we need to make sure the outline effect can handle it
+      if (
+        targetObject instanceof THREE.Mesh &&
+        (targetObject.parent as any)?.isUserModel
+      ) {
+        // This is a mesh within a user model - select the specific mesh
+        selectableObject = targetObject;
+      }
+
       // Use existing object selection mechanism
-      this.objectSelectionService.selectObject(targetObject);
+      this.objectSelectionService.selectObject(selectableObject);
 
       // Update selected node ID
-      this.objectSelectionService.setSelectedObject(targetObject);
+      this.objectSelectionService.setSelectedObject(selectableObject);
 
       // Update node selection state
       this._sceneNodes.next(

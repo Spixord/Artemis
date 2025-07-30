@@ -1,6 +1,12 @@
 import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
+import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
+import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
+import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { BehaviorSubject } from 'rxjs';
 import { SceneCoreService } from './scene-core.service';
 import { SceneHelpersService } from './scene-helpers.service';
@@ -10,11 +16,22 @@ import { SceneOutlinerService } from './scene-outliner.service';
 export interface SavedObject {
   id?: number;
   name: string;
-  objContent: string;
+  fileContent: string;
+  fileType: string;
   dateAdded: number;
   position?: { x: number; y: number; z: number };
   rotation?: { x: number; y: number; z: number };
   scale?: { x: number; y: number; z: number };
+}
+
+export enum SupportedFormats {
+  OBJ = 'obj',
+  GLTF = 'gltf',
+  GLB = 'glb',
+  FBX = 'fbx',
+  PLY = 'ply',
+  STL = 'stl',
+  DAE = 'dae', // Collada
 }
 
 @Injectable({
@@ -22,8 +39,8 @@ export interface SavedObject {
 })
 export class ModelStorageService {
   private readonly DB_NAME = '3d-models-db';
-  private readonly DB_VERSION = 1;
-  private readonly STORE_NAME = 'obj-models';
+  private readonly DB_VERSION = 2; // Updated version for new schema
+  private readonly STORE_NAME = 'models-store'; // Updated store name
   private db!: IDBDatabase;
   private dbInitialized = false;
 
@@ -36,6 +53,17 @@ export class ModelStorageService {
   private sceneCoreService = inject(SceneCoreService);
   private sceneHelpersService = inject(SceneHelpersService);
   private sceneOutlinerService = inject(SceneOutlinerService);
+
+  // Supported file extensions
+  private readonly SUPPORTED_EXTENSIONS = [
+    '.obj',
+    '.gltf',
+    '.glb',
+    '.fbx',
+    '.ply',
+    '.stl',
+    '.dae',
+  ];
 
   constructor() {
     this.initIndexedDB()
@@ -67,7 +95,12 @@ export class ModelStorageService {
       request.onupgradeneeded = (event) => {
         const db = (event.target as IDBOpenDBRequest).result;
 
-        // Create object store for OBJ models if it doesn't exist
+        // Remove old store if it exists
+        if (db.objectStoreNames.contains('obj-models')) {
+          db.deleteObjectStore('obj-models');
+        }
+
+        // Create new object store for all model types
         if (!db.objectStoreNames.contains(this.STORE_NAME)) {
           db.createObjectStore(this.STORE_NAME, {
             keyPath: 'id',
@@ -76,6 +109,28 @@ export class ModelStorageService {
         }
       };
     });
+  }
+
+  /**
+   * Get file extension from filename
+   */
+  private getFileExtension(filename: string): string {
+    return filename.toLowerCase().split('.').pop() || '';
+  }
+
+  /**
+   * Check if file format is supported
+   */
+  public isSupportedFormat(filename: string): boolean {
+    const extension = '.' + this.getFileExtension(filename);
+    return this.SUPPORTED_EXTENSIONS.includes(extension);
+  }
+
+  /**
+   * Get supported formats list
+   */
+  public getSupportedFormats(): string[] {
+    return this.SUPPORTED_EXTENSIONS;
   }
 
   /**
@@ -111,21 +166,32 @@ export class ModelStorageService {
   }
 
   /**
-   * Save OBJ content to IndexedDB
+   * Save model content to IndexedDB
    */
-  public async saveObjToIndexedDB(
-    objContent: string,
+  public async saveModelToIndexedDB(
+    fileContent: string | ArrayBuffer,
     fileName: string,
   ): Promise<void> {
     await this.ensureDbInitialized();
 
     const transaction = this.db.transaction([this.STORE_NAME], 'readwrite');
     const store = transaction.objectStore(this.STORE_NAME);
+    const fileType = this.getFileExtension(fileName);
+
+    // Convert ArrayBuffer to base64 for binary files
+    let contentToStore: string;
+    if (fileContent instanceof ArrayBuffer) {
+      const bytes = new Uint8Array(fileContent);
+      contentToStore = btoa(String.fromCharCode(...bytes));
+    } else {
+      contentToStore = fileContent;
+    }
 
     // Create new saved object entry
     const newSavedObject: SavedObject = {
       name: fileName,
-      objContent: objContent,
+      fileContent: contentToStore,
+      fileType: fileType,
       dateAdded: Date.now(),
     };
 
@@ -150,7 +216,18 @@ export class ModelStorageService {
    */
   public handleFileUpload(file: File): Promise<void> {
     return new Promise((resolve, reject) => {
+      if (!this.isSupportedFormat(file.name)) {
+        reject(
+          `Unsupported file format. Supported formats: ${this.SUPPORTED_EXTENSIONS.join(', ')}`,
+        );
+        return;
+      }
+
+      const fileType = this.getFileExtension(file.name);
+      const isBinaryFormat = ['glb', 'fbx', 'ply', 'stl'].includes(fileType);
+
       const reader = new FileReader();
+
       reader.onload = (e) => {
         const content = e.target?.result;
         if (!content) {
@@ -159,16 +236,23 @@ export class ModelStorageService {
         }
 
         // Load the object into scene
-        this.loadObjIntoScene(content as string, file.name);
-
-        // Save the object data for persistence
-        this.saveObjToIndexedDB(content as string, file.name)
+        this.loadModelIntoScene(content, file.name, fileType)
+          .then(() => {
+            // Save the model data for persistence
+            return this.saveModelToIndexedDB(content, file.name);
+          })
           .then(() => resolve())
           .catch((err) => reject(err));
       };
 
       reader.onerror = () => reject('Error reading file');
-      reader.readAsText(file);
+
+      // Read as ArrayBuffer for binary formats, text for others
+      if (isBinaryFormat) {
+        reader.readAsArrayBuffer(file);
+      } else {
+        reader.readAsText(file);
+      }
     });
   }
 
@@ -182,7 +266,7 @@ export class ModelStorageService {
     const store = transaction.objectStore(this.STORE_NAME);
     const request = store.getAll();
 
-    request.onsuccess = () => {
+    request.onsuccess = async () => {
       const savedObjects: SavedObject[] = request.result;
 
       if (savedObjects.length === 0) {
@@ -192,36 +276,59 @@ export class ModelStorageService {
 
       this.clearScene();
 
-      savedObjects.forEach((savedObj) => {
-        const objects = this.loadObjIntoScene(
-          savedObj.objContent,
-          savedObj.name,
-        );
+      try {
+        for (const savedObj of savedObjects) {
+          let content: string | ArrayBuffer;
 
-        // Apply saved transform if available
-        if (savedObj.position && savedObj.rotation && savedObj.scale) {
-          objects.forEach((obj) => {
-            obj.position.set(
-              savedObj.position!.x,
-              savedObj.position!.y,
-              savedObj.position!.z,
-            );
-            obj.rotation.set(
-              savedObj.rotation!.x,
-              savedObj.rotation!.y,
-              savedObj.rotation!.z,
-            );
-            obj.scale.set(
-              savedObj.scale!.x,
-              savedObj.scale!.y,
-              savedObj.scale!.z,
-            );
-          });
+          // Convert base64 back to ArrayBuffer for binary files
+          const isBinaryFormat = ['glb', 'fbx', 'ply', 'stl'].includes(
+            savedObj.fileType,
+          );
+          if (isBinaryFormat) {
+            const binaryString = atob(savedObj.fileContent);
+            const bytes = new Uint8Array(binaryString.length);
+            for (let i = 0; i < binaryString.length; i++) {
+              bytes[i] = binaryString.charCodeAt(i);
+            }
+            content = bytes.buffer;
+          } else {
+            content = savedObj.fileContent;
+          }
+
+          const objects = await this.loadModelIntoScene(
+            content,
+            savedObj.name,
+            savedObj.fileType,
+          );
+
+          // Apply saved transform if available
+          if (savedObj.position && savedObj.rotation && savedObj.scale) {
+            objects.forEach((obj) => {
+              obj.position.set(
+                savedObj.position!.x,
+                savedObj.position!.y,
+                savedObj.position!.z,
+              );
+              obj.rotation.set(
+                savedObj.rotation!.x,
+                savedObj.rotation!.y,
+                savedObj.rotation!.z,
+              );
+              obj.scale.set(
+                savedObj.scale!.x,
+                savedObj.scale!.y,
+                savedObj.scale!.z,
+              );
+            });
+          }
         }
-      });
 
-      this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
-      this.modelsLoadedSubject.next(true);
+        this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
+        this.modelsLoadedSubject.next(true);
+      } catch (error) {
+        console.error('Error loading saved models:', error);
+        this.modelsLoadedSubject.next(false);
+      }
     };
 
     request.onerror = (event) => {
@@ -234,91 +341,272 @@ export class ModelStorageService {
   }
 
   /**
-   * Load OBJ content into the scene and return the created objects
+   * Load model content into the scene using appropriate loader
    */
-  private loadObjIntoScene(
-    objContent: string,
+  private async loadModelIntoScene(
+    content: string | ArrayBuffer,
     fileName: string,
-  ): THREE.Object3D[] {
-    const objLoader = new OBJLoader();
+    fileType: string,
+  ): Promise<THREE.Object3D[]> {
     const scene = this.sceneCoreService.scene;
+    const individualObjects: THREE.Object3D[] = [];
 
     try {
-      const loadedObject = objLoader.parse(objContent);
+      let loadedObject: THREE.Object3D | THREE.Group;
 
-      // Process object
-      const individualObjects: THREE.Object3D[] = [];
-
-      loadedObject.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const mesh = child as THREE.Mesh;
-
-          // Create a new object for each mesh
-          const individualObject = new THREE.Group();
-          individualObject.add(mesh.clone());
-
-          // Set individual name
-          individualObject.name = `${fileName.replace('.obj', '')}_${mesh.name || 'object'}`;
-          (individualObject as any).isUserModel = true; // Add this line
-          // Apply default material if not present
-          individualObject.traverse((childMesh) => {
-            if ((childMesh as THREE.Mesh).isMesh) {
-              const currentMesh = childMesh as THREE.Mesh;
-              if (!currentMesh.material) {
-                currentMesh.material = new THREE.MeshStandardMaterial({
-                  color: 0xffffff,
-                  metalness: 0.0,
-                  roughness: 0.5,
-                  transparent: false,
-                  opacity: 1.0,
-                  emissive: 0x000000,
-                  emissiveIntensity: 0,
-                  flatShading: false,
-                });
-              }
-            }
-          });
-
-          individualObjects.push(individualObject);
-        }
-      });
-
-      // Compute bounding box to center objects
-      const boundingBox = new THREE.Box3();
-      individualObjects.forEach((obj) => boundingBox.expandByObject(obj));
-      const center = boundingBox.getCenter(new THREE.Vector3());
-      const size = boundingBox.getSize(new THREE.Vector3());
-
-      // Position logic for single vs multiple objects
-      if (individualObjects.length === 1) {
-        // Only apply rotation but don't reposition
-        individualObjects[0].rotation.x = Math.PI / 2;
-        scene.add(individualObjects[0]);
-      } else {
-        // For multiple objects
-        individualObjects.forEach((obj) => {
-          // Rotate to align with XY plane
-          obj.rotation.x = Math.PI / 2;
-
-          // Add to scene without repositioning
-          scene.add(obj);
-        });
+      switch (fileType) {
+        case 'obj':
+          loadedObject = await this.loadOBJ(content as string);
+          break;
+        case 'gltf':
+          loadedObject = await this.loadGLTF(content as string, fileName);
+          break;
+        case 'glb':
+          loadedObject = await this.loadGLB(content as ArrayBuffer);
+          break;
+        case 'fbx':
+          loadedObject = await this.loadFBX(content as ArrayBuffer);
+          break;
+        case 'ply':
+          loadedObject = await this.loadPLY(content as ArrayBuffer);
+          break;
+        case 'stl':
+          loadedObject = await this.loadSTL(content as ArrayBuffer);
+          break;
+        case 'dae':
+          loadedObject = await this.loadCollada(content as string);
+          break;
+        default:
+          throw new Error(`Unsupported file format: ${fileType}`);
       }
 
-      // Update grid size based on overall model size
-      const maxSize = Math.max(size.x, size.y, size.z);
+      // Process the loaded object
+      this.processLoadedObject(loadedObject, fileName, individualObjects);
+
+      // Position and add objects to scene
+      this.positionAndAddToScene(individualObjects, scene);
+
+      // Update grid and add lights
       individualObjects.forEach((obj) => {
         this.sceneHelpersService.updateGridForNewModel(obj);
       });
-      // Add lights for better shading
       this.addLights(scene);
 
       this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
 
       return individualObjects;
     } catch (error) {
-      console.error('Error parsing OBJ file:', error);
+      console.error(`Error loading ${fileType.toUpperCase()} file:`, error);
       return [];
+    }
+  }
+
+  /**
+   * Load OBJ file
+   */
+  private async loadOBJ(content: string): Promise<THREE.Group> {
+    const loader = new OBJLoader();
+    return loader.parse(content);
+  }
+
+  /**
+   * Load GLTF file
+   */
+  private async loadGLTF(
+    content: string,
+    fileName: string,
+  ): Promise<THREE.Group> {
+    return new Promise((resolve, reject) => {
+      const loader = new GLTFLoader();
+      loader.parse(
+        content,
+        '',
+        (gltf) => {
+          resolve(gltf.scene);
+        },
+        reject,
+      );
+    });
+  }
+
+  /**
+   * Load GLB file
+   */
+  private async loadGLB(content: ArrayBuffer): Promise<THREE.Group> {
+    return new Promise((resolve, reject) => {
+      const loader = new GLTFLoader();
+      loader.parse(
+        content,
+        '',
+        (gltf) => {
+          resolve(gltf.scene);
+        },
+        reject,
+      );
+    });
+  }
+
+  /**
+   * Load FBX file
+   */
+  private async loadFBX(content: ArrayBuffer): Promise<THREE.Group> {
+    const loader = new FBXLoader();
+    return loader.parse(content, '');
+  }
+
+  /**
+   * Load PLY file
+   */
+  private async loadPLY(content: ArrayBuffer): Promise<THREE.Mesh> {
+    const loader = new PLYLoader();
+    const geometry = loader.parse(content);
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    return new THREE.Mesh(geometry, material);
+  }
+
+  /**
+   * Load STL file
+   */
+  private async loadSTL(content: ArrayBuffer): Promise<THREE.Mesh> {
+    const loader = new STLLoader();
+    const geometry = loader.parse(content);
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    return new THREE.Mesh(geometry, material);
+  }
+
+  /**
+   * Load Collada (DAE) file
+   */
+  private async loadCollada(content: string): Promise<THREE.Group> {
+    return new Promise((resolve, reject) => {
+      const loader = new ColladaLoader();
+      try {
+        const collada = loader.parse(content, '');
+        // Convert Scene to Group
+        const group = new THREE.Group();
+        // Copy all children from scene to group
+        while (collada.scene.children.length > 0) {
+          group.add(collada.scene.children[0]);
+        }
+        resolve(group);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  /**
+   * Process loaded object and extract individual meshes
+   */
+  private processLoadedObject(
+    loadedObject: THREE.Object3D,
+    fileName: string,
+    individualObjects: THREE.Object3D[],
+  ): void {
+    // Instead of breaking down into individual meshes, keep the original structure
+    const baseName = fileName.replace(/\.[^/.]+$/, ''); // Remove extension
+
+    // Create a wrapper group for the entire model
+    const modelGroup = new THREE.Group();
+    modelGroup.name = baseName;
+    (modelGroup as any).isUserModel = true;
+
+    // Add the loaded object to the model group
+    if (
+      loadedObject instanceof THREE.Group ||
+      loadedObject.children.length > 0
+    ) {
+      // If it's already a group or has children, add all children to our model group
+      while (loadedObject.children.length > 0) {
+        const child = loadedObject.children[0];
+        modelGroup.add(child);
+      }
+    } else {
+      // If it's a single object, add it directly
+      modelGroup.add(loadedObject);
+    }
+
+    // Mark all descendants as user models and apply materials
+    modelGroup.traverse((child) => {
+      (child as any).isUserModel = true;
+
+      // Apply default material if needed
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        if (
+          !mesh.material ||
+          (Array.isArray(mesh.material) && mesh.material.length === 0)
+        ) {
+          mesh.material = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            metalness: 0.0,
+            roughness: 0.5,
+            transparent: false,
+            opacity: 1.0,
+            emissive: 0x000000,
+            emissiveIntensity: 0,
+            flatShading: false,
+          });
+        }
+      }
+    });
+
+    individualObjects.push(modelGroup);
+  }
+
+  /**
+   * Apply default material to object
+   */
+  private applyDefaultMaterial(object: THREE.Object3D): void {
+    object.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        if (
+          !mesh.material ||
+          (Array.isArray(mesh.material) && mesh.material.length === 0)
+        ) {
+          mesh.material = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            metalness: 0.0,
+            roughness: 0.5,
+            transparent: false,
+            opacity: 1.0,
+            emissive: 0x000000,
+            emissiveIntensity: 0,
+            flatShading: false,
+          });
+        }
+      }
+    });
+  }
+
+  /**
+   * Position and add objects to scene
+   */
+  private positionAndAddToScene(
+    objects: THREE.Object3D[],
+    scene: THREE.Scene,
+  ): void {
+    if (objects.length === 0) return;
+
+    // Compute bounding box to center objects
+    const boundingBox = new THREE.Box3();
+    objects.forEach((obj) => boundingBox.expandByObject(obj));
+    const center = boundingBox.getCenter(new THREE.Vector3());
+    const size = boundingBox.getSize(new THREE.Vector3());
+
+    // Position logic for single vs multiple objects
+    if (objects.length === 1) {
+      // Only apply rotation but don't reposition
+      objects[0].rotation.x = Math.PI / 2;
+      scene.add(objects[0]);
+    } else {
+      // For multiple objects
+      objects.forEach((obj) => {
+        // Rotate to align with XY plane
+        obj.rotation.x = Math.PI / 2;
+        scene.add(obj);
+      });
     }
   }
 
@@ -341,8 +629,9 @@ export class ModelStorageService {
 
     request.onsuccess = () => {
       const savedObjects: SavedObject[] = request.result;
+      const baseObjectName = objectName.split('_')[0];
       const objectToUpdate = savedObjects.find(
-        (obj) => obj.name === objectName.split('_')[0] + '.obj',
+        (obj) => obj.name.replace(/\.[^/.]+$/, '') === baseObjectName,
       );
 
       if (objectToUpdate && objectToUpdate.id) {
