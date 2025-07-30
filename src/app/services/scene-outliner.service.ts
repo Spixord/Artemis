@@ -363,13 +363,6 @@ export class SceneOutlinerService {
     const targetObject = scene.getObjectByProperty('uuid', nodeId);
 
     if (targetObject) {
-      console.log(
-        'Selected object from outliner:',
-        targetObject.name,
-        targetObject.type,
-        targetObject,
-      );
-
       // Check if it's a user model or a child of a user model
       let selectableObject = targetObject;
 
