@@ -102,6 +102,7 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
   getNodeIcon(node: SceneNode): string {
     const type = node.type.toLowerCase();
 
+    if (type === 'model') return 'model';
     if (type.includes('mesh')) return 'cube';
     if (type.includes('light')) return 'lightbulb';
     if (type.includes('camera')) return 'camera';

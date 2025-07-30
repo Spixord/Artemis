@@ -6,7 +6,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import { ThreeCanvasComponent } from '../../three-canvas/three-canvas.component';
-import { ObjUploaderComponent } from '../obj-uploader/obj-uploader.component';
+import { ModelUploaderComponent } from '../model-uploader/model-uploader.component';
 import { SceneOutlinerComponent } from '../scene-outliner/scene-outliner.component';
 import { SearchBarComponent } from '../search-bar/search-bar.component';
 import { VisibilityService } from '../../services/visibility-service';
@@ -20,7 +20,7 @@ import { MaterialPropertiesComponent } from '../material-properties/material-pro
   selector: 'app-home',
   imports: [
     ThreeCanvasComponent,
-    ObjUploaderComponent,
+    ModelUploaderComponent,
     SceneOutlinerComponent,
     SearchBarComponent,
     NgClass,

@@ -121,8 +121,11 @@ export class OutlineEffectService {
     this.renderer.clear();
 
     // Store original materials and visibility
-    const originalMaterials = new Map();
-    const originalVisibility = new Map();
+    const originalMaterials = new Map<
+      THREE.Mesh,
+      THREE.Material | THREE.Material[]
+    >();
+    const originalVisibility = new Map<THREE.Object3D, boolean>();
 
     // Hide all objects first
     this.scene.traverse((child) => {
@@ -132,16 +135,12 @@ export class OutlineEffectService {
       }
     });
 
-    // Show and apply white material to selected objects only
+    // Show and apply white material to selected objects and their children
     this.selectedObjects.forEach((obj) => {
-      obj.visible = true;
-      obj.traverse((child) => {
-        if (child instanceof THREE.Mesh) {
-          child.visible = true;
-          originalMaterials.set(child, child.material);
-          child.material = this.outlineMaterial;
-        }
-      });
+      // First, make sure the object's parent hierarchy is visible
+      this.makeParentHierarchyVisible(obj, originalVisibility);
+      // Then make the object and its children visible with outline material
+      this.makeObjectAndChildrenVisible(obj, originalMaterials);
     });
 
     // Render the mask
@@ -197,6 +196,44 @@ export class OutlineEffectService {
     // Cleanup
     quadGeometry.dispose();
     orthoScene.remove(quadMesh);
+  }
+
+  /**
+   * Make parent hierarchy visible (but don't apply outline material to parents)
+   */
+  private makeParentHierarchyVisible(
+    obj: THREE.Object3D,
+    originalVisibility: Map<THREE.Object3D, boolean>,
+  ): void {
+    let current = obj.parent;
+    while (current && current !== this.scene) {
+      if (!originalVisibility.has(current)) {
+        originalVisibility.set(current, current.visible);
+      }
+      current.visible = true;
+      current = current.parent;
+    }
+  }
+
+  /**
+   * NEW METHOD: Make an object and all its children visible and apply outline material
+   */
+  private makeObjectAndChildrenVisible(
+    obj: THREE.Object3D,
+    originalMaterials: Map<THREE.Mesh, THREE.Material | THREE.Material[]>,
+  ): void {
+    obj.visible = true;
+
+    // If it's a mesh, apply the outline material
+    if (obj instanceof THREE.Mesh) {
+      originalMaterials.set(obj, obj.material);
+      obj.material = this.outlineMaterial;
+    }
+
+    // Recursively process all children
+    obj.children.forEach((child) => {
+      this.makeObjectAndChildrenVisible(child, originalMaterials);
+    });
   }
 
   setOutlineColor(color: string | number) {

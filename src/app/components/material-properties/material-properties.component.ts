@@ -5,6 +5,7 @@ import { Subscription } from 'rxjs';
 import * as THREE from 'three';
 import { SceneFacadeService } from '../../services/scene-facade.service';
 import { ViewportService } from '../../services/viewport.service';
+import { SceneOutlinerService } from '../../services/scene-outliner.service'; // Add this import
 
 interface MaterialProperty {
   label: string;
@@ -66,6 +67,7 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
   private editingMesh: THREE.Mesh | null = null;
   private viewportService = inject(ViewportService);
   private sceneFacadeService = inject(SceneFacadeService);
+  private sceneOutlinerService = inject(SceneOutlinerService); // Add this
 
   isVisible = false;
   selectedObject: THREE.Object3D | null = null;
@@ -106,6 +108,12 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
 
   toggleMaterialProperties() {
     this.toggleProperties = !this.toggleProperties;
+  }
+
+  // Add this helper method to rebuild scene tree when materials change
+  private rebuildSceneTree() {
+    // Rebuild the scene tree to reflect material changes
+    this.sceneOutlinerService.buildSceneTree(this.sceneFacadeService.scene);
   }
 
   private updateMaterialProperties() {
@@ -329,6 +337,7 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
       (material as any)[key] = color;
       material.needsUpdate = true;
       this.updateMaterialProperties();
+      this.rebuildSceneTree(); // Add this line
     }
   }
 
@@ -349,6 +358,7 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
       }
       material.needsUpdate = true;
       this.updateMaterialProperties();
+      this.rebuildSceneTree(); // Add this line
     }
   }
 
@@ -364,6 +374,7 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
       (material as any)[key] = value;
       material.needsUpdate = true;
       this.updateMaterialProperties();
+      this.rebuildSceneTree(); // Add this line
     }
   }
 
@@ -405,6 +416,7 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
 
     this.editingMesh.material = newMaterial;
     this.updateMaterialProperties();
+    this.rebuildSceneTree(); // Add this line
   }
 
   resetMaterial() {
@@ -412,12 +424,18 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
 
     // Reset to default standard material
     this.editingMesh.material = new THREE.MeshStandardMaterial({
-      color: 0xaaaaaa,
+      color: 0xffffff,
       metalness: 0.0,
       roughness: 0.5,
+      transparent: false,
+      opacity: 1.0,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+      flatShading: false,
     });
 
     this.updateMaterialProperties();
+    this.rebuildSceneTree(); // Add this line
   }
 
   getColorHex(color: THREE.Color): string {
