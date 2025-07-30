@@ -302,6 +302,7 @@ export class ObjectSelectionService {
     }
 
     this.outlineEffectService.setSelectedObjects([objectToSelect]);
+    this.selectObject(objectToSelect);
 
     const items: ContextMenuItem[] = [
       {
@@ -406,19 +407,9 @@ export class ObjectSelectionService {
       // If selecting an individual mesh, we need to pass the mesh itself
       // but also ensure its parent hierarchy is considered
       objectsToOutline = [object];
-      console.log(
-        'Selecting individual mesh for outline:',
-        object.name,
-        object,
-      );
     } else if ((object as any).isUserModel) {
       // If selecting a user model group, pass the entire group
       objectsToOutline = [object];
-      console.log(
-        'Selecting user model group for outline:',
-        object.name,
-        object,
-      );
     } else {
       // Default case
       objectsToOutline = [object];
