@@ -38,12 +38,6 @@ export enum SupportedFormats {
   providedIn: 'root',
 })
 export class ModelStorageService {
-  private readonly DB_NAME = '3d-models-db';
-  private readonly DB_VERSION = 2; // Updated version for new schema
-  private readonly STORE_NAME = 'models-store'; // Updated store name
-  private db!: IDBDatabase;
-  private dbInitialized = false;
-
   private modelsSubject = new BehaviorSubject<SavedObject[]>([]);
   public models$ = this.modelsSubject.asObservable();
 
@@ -65,52 +59,6 @@ export class ModelStorageService {
     '.dae',
   ];
 
-  constructor() {
-    this.initIndexedDB()
-      .then(() => {
-        this.dbInitialized = true;
-        this.refreshModelsList();
-      })
-      .catch((error) => {
-        console.error('Failed to initialize IndexedDB:', error);
-      });
-  }
-
-  /**
-   * Initialize the IndexedDB
-   */
-  private initIndexedDB(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.DB_NAME, this.DB_VERSION);
-
-      request.onerror = (event) => {
-        reject('IndexedDB error: ' + (event.target as IDBOpenDBRequest).error);
-      };
-
-      request.onsuccess = (event) => {
-        this.db = (event.target as IDBOpenDBRequest).result;
-        resolve();
-      };
-
-      request.onupgradeneeded = (event) => {
-        const db = (event.target as IDBOpenDBRequest).result;
-
-        // Remove old store if it exists
-        if (db.objectStoreNames.contains('obj-models')) {
-          db.deleteObjectStore('obj-models');
-        }
-
-        // Create new object store for all model types
-        if (!db.objectStoreNames.contains(this.STORE_NAME)) {
-          db.createObjectStore(this.STORE_NAME, {
-            keyPath: 'id',
-            autoIncrement: true,
-          });
-        }
-      };
-    });
-  }
-
   /**
    * Get file extension from filename
    */
@@ -131,84 +79,6 @@ export class ModelStorageService {
    */
   public getSupportedFormats(): string[] {
     return this.SUPPORTED_EXTENSIONS;
-  }
-
-  /**
-   * Ensure database is initialized
-   */
-  private async ensureDbInitialized(): Promise<void> {
-    if (!this.dbInitialized) {
-      await this.initIndexedDB();
-    }
-  }
-
-  /**
-   * Refresh the models list from IndexedDB
-   */
-  public async refreshModelsList(): Promise<void> {
-    await this.ensureDbInitialized();
-
-    const transaction = this.db.transaction([this.STORE_NAME], 'readonly');
-    const store = transaction.objectStore(this.STORE_NAME);
-    const request = store.getAll();
-
-    request.onsuccess = () => {
-      const savedObjects: SavedObject[] = request.result;
-      this.modelsSubject.next(savedObjects);
-    };
-
-    request.onerror = (event) => {
-      console.error(
-        'Error loading models list from IndexedDB:',
-        (event.target as IDBRequest).error,
-      );
-    };
-  }
-
-  /**
-   * Save model content to IndexedDB
-   */
-  public async saveModelToIndexedDB(
-    fileContent: string | ArrayBuffer,
-    fileName: string,
-  ): Promise<void> {
-    await this.ensureDbInitialized();
-
-    const transaction = this.db.transaction([this.STORE_NAME], 'readwrite');
-    const store = transaction.objectStore(this.STORE_NAME);
-    const fileType = this.getFileExtension(fileName);
-
-    // Convert ArrayBuffer to base64 for binary files
-    let contentToStore: string;
-    if (fileContent instanceof ArrayBuffer) {
-      const bytes = new Uint8Array(fileContent);
-      contentToStore = btoa(String.fromCharCode(...bytes));
-    } else {
-      contentToStore = fileContent;
-    }
-
-    // Create new saved object entry
-    const newSavedObject: SavedObject = {
-      name: fileName,
-      fileContent: contentToStore,
-      fileType: fileType,
-      dateAdded: Date.now(),
-    };
-
-    // Add to IndexedDB
-    const request = store.add(newSavedObject);
-
-    request.onsuccess = () => {
-      console.log('Model saved successfully to IndexedDB');
-      this.refreshModelsList();
-    };
-
-    request.onerror = (event) => {
-      console.error(
-        'Error saving model to IndexedDB:',
-        (event.target as IDBRequest).error,
-      );
-    };
   }
 
   /**
@@ -236,13 +106,7 @@ export class ModelStorageService {
         }
 
         // Load the object into scene
-        this.loadModelIntoScene(content, file.name, fileType)
-          .then(() => {
-            // Save the model data for persistence
-            return this.saveModelToIndexedDB(content, file.name);
-          })
-          .then(() => resolve())
-          .catch((err) => reject(err));
+        this.loadModelIntoScene(content, file.name, fileType);
       };
 
       reader.onerror = () => reject('Error reading file');
@@ -254,90 +118,6 @@ export class ModelStorageService {
         reader.readAsText(file);
       }
     });
-  }
-
-  /**
-   * Load all saved models into the scene
-   */
-  public async loadSavedModels(): Promise<void> {
-    await this.ensureDbInitialized();
-
-    const transaction = this.db.transaction([this.STORE_NAME], 'readonly');
-    const store = transaction.objectStore(this.STORE_NAME);
-    const request = store.getAll();
-
-    request.onsuccess = async () => {
-      const savedObjects: SavedObject[] = request.result;
-
-      if (savedObjects.length === 0) {
-        this.modelsLoadedSubject.next(true);
-        return;
-      }
-
-      this.clearScene();
-
-      try {
-        for (const savedObj of savedObjects) {
-          let content: string | ArrayBuffer;
-
-          // Convert base64 back to ArrayBuffer for binary files
-          const isBinaryFormat = ['glb', 'fbx', 'ply', 'stl'].includes(
-            savedObj.fileType,
-          );
-          if (isBinaryFormat) {
-            const binaryString = atob(savedObj.fileContent);
-            const bytes = new Uint8Array(binaryString.length);
-            for (let i = 0; i < binaryString.length; i++) {
-              bytes[i] = binaryString.charCodeAt(i);
-            }
-            content = bytes.buffer;
-          } else {
-            content = savedObj.fileContent;
-          }
-
-          const objects = await this.loadModelIntoScene(
-            content,
-            savedObj.name,
-            savedObj.fileType,
-          );
-
-          // Apply saved transform if available
-          if (savedObj.position && savedObj.rotation && savedObj.scale) {
-            objects.forEach((obj) => {
-              obj.position.set(
-                savedObj.position!.x,
-                savedObj.position!.y,
-                savedObj.position!.z,
-              );
-              obj.rotation.set(
-                savedObj.rotation!.x,
-                savedObj.rotation!.y,
-                savedObj.rotation!.z,
-              );
-              obj.scale.set(
-                savedObj.scale!.x,
-                savedObj.scale!.y,
-                savedObj.scale!.z,
-              );
-            });
-          }
-        }
-
-        this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
-        this.modelsLoadedSubject.next(true);
-      } catch (error) {
-        console.error('Error loading saved models:', error);
-        this.modelsLoadedSubject.next(false);
-      }
-    };
-
-    request.onerror = (event) => {
-      console.error(
-        'Error loading models from IndexedDB:',
-        (event.target as IDBRequest).error,
-      );
-      this.modelsLoadedSubject.next(false);
-    };
   }
 
   /**
@@ -555,32 +335,6 @@ export class ModelStorageService {
   }
 
   /**
-   * Apply default material to object
-   */
-  private applyDefaultMaterial(object: THREE.Object3D): void {
-    object.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        const mesh = child as THREE.Mesh;
-        if (
-          !mesh.material ||
-          (Array.isArray(mesh.material) && mesh.material.length === 0)
-        ) {
-          mesh.material = new THREE.MeshStandardMaterial({
-            color: 0xffffff,
-            metalness: 0.0,
-            roughness: 0.5,
-            transparent: false,
-            opacity: 1.0,
-            emissive: 0x000000,
-            emissiveIntensity: 0,
-            flatShading: false,
-          });
-        }
-      }
-    });
-  }
-
-  /**
    * Position and add objects to scene
    */
   private positionAndAddToScene(
@@ -592,8 +346,6 @@ export class ModelStorageService {
     // Compute bounding box to center objects
     const boundingBox = new THREE.Box3();
     objects.forEach((obj) => boundingBox.expandByObject(obj));
-    const center = boundingBox.getCenter(new THREE.Vector3());
-    const size = boundingBox.getSize(new THREE.Vector3());
 
     // Position logic for single vs multiple objects
     if (objects.length === 1) {
@@ -608,50 +360,6 @@ export class ModelStorageService {
         scene.add(obj);
       });
     }
-  }
-
-  /**
-   * Update an object's transform in the database
-   */
-  public async updateObjectTransform(
-    objectName: string,
-    position: THREE.Vector3,
-    rotation: THREE.Euler,
-    scale: THREE.Vector3,
-  ): Promise<void> {
-    await this.ensureDbInitialized();
-
-    const transaction = this.db.transaction([this.STORE_NAME], 'readwrite');
-    const store = transaction.objectStore(this.STORE_NAME);
-
-    // First get all objects
-    const request = store.getAll();
-
-    request.onsuccess = () => {
-      const savedObjects: SavedObject[] = request.result;
-      const baseObjectName = objectName.split('_')[0];
-      const objectToUpdate = savedObjects.find(
-        (obj) => obj.name.replace(/\.[^/.]+$/, '') === baseObjectName,
-      );
-
-      if (objectToUpdate && objectToUpdate.id) {
-        // Update transform data
-        objectToUpdate.position = {
-          x: position.x,
-          y: position.y,
-          z: position.z,
-        };
-        objectToUpdate.rotation = {
-          x: rotation.x,
-          y: rotation.y,
-          z: rotation.z,
-        };
-        objectToUpdate.scale = { x: scale.x, y: scale.y, z: scale.z };
-
-        // Save updated object
-        store.put(objectToUpdate);
-      }
-    };
   }
 
   /**
@@ -674,112 +382,35 @@ export class ModelStorageService {
   }
 
   /**
-   * Clear all saved models from IndexedDB and scene
-   */
-  public async clearSavedModels(): Promise<void> {
-    await this.ensureDbInitialized();
-
-    const transaction = this.db.transaction([this.STORE_NAME], 'readwrite');
-    const store = transaction.objectStore(this.STORE_NAME);
-    const request = store.clear();
-
-    request.onsuccess = () => {
-      console.log('All saved models cleared');
-      this.clearScene();
-
-      this.addLights(this.sceneCoreService.scene);
-      this.sceneHelpersService.updateGrid();
-
-      this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
-      this.refreshModelsList();
-    };
-
-    request.onerror = (event) => {
-      console.error(
-        'Error clearing saved models:',
-        (event.target as IDBRequest).error,
-      );
-    };
-  }
-
-  /**
-   * Delete a specific model by ID
-   */
-  public async deleteModel(modelId: number): Promise<void> {
-    await this.ensureDbInitialized();
-
-    const transaction = this.db.transaction([this.STORE_NAME], 'readwrite');
-    const store = transaction.objectStore(this.STORE_NAME);
-    const request = store.delete(modelId);
-
-    request.onsuccess = () => {
-      console.log(`Model with ID ${modelId} deleted`);
-      // Reload the scene to reflect changes
-      this.clearScene();
-      this.loadSavedModels();
-      this.refreshModelsList();
-    };
-  }
-
-  /**
-   * Delete a specific model by name
-   */
-  public async deleteModelByName(modelName: string): Promise<void> {
-    await this.ensureDbInitialized();
-
-    const transaction = this.db.transaction([this.STORE_NAME], 'readwrite');
-    const store = transaction.objectStore(this.STORE_NAME);
-    const request = store.getAll();
-
-    request.onsuccess = () => {
-      const savedObjects: SavedObject[] = request.result;
-      const objectToDelete = savedObjects.find((obj) => obj.name === modelName);
-
-      if (objectToDelete && objectToDelete.id) {
-        store.delete(objectToDelete.id);
-        console.log(`Model ${modelName} deleted`);
-        this.clearScene();
-        this.loadSavedModels();
-        this.refreshModelsList();
-      }
-    };
-  }
-
-  /**
    * Add standard lighting to the scene
    */
+  // More professional lighting setup
   private addLights(scene: THREE.Scene): void {
-    // Remove existing lights
-    const lightsToRemove: THREE.Light[] = [];
-    scene.traverse((obj) => {
-      if (obj instanceof THREE.Light) {
-        lightsToRemove.push(obj);
-      }
-    });
-    lightsToRemove.forEach((light) => scene.remove(light));
+    // Remove existing lights first (good practice you already follow)
 
-    // Higher intensity ambient light for overall brightness
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
-    scene.add(ambientLight);
+    // IBL (Image-Based Lighting) approach
+    const ambientLight = new THREE.AmbientLight(0x404040, 0.4); // Reduced intensity
 
-    // Main directional light (key light)
-    const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
-    mainLight.position.set(5, 10, 5);
-    mainLight.castShadow = true;
-    scene.add(mainLight);
+    // Three-point lighting system
+    // Key light (main directional)
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.0);
+    keyLight.position.set(5, 10, 5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.setScalar(2048); // Higher resolution shadows
+    keyLight.shadow.camera.near = 0.1;
+    keyLight.shadow.camera.far = 50;
 
-    // Fill light from opposite side
-    const fillLight = new THREE.DirectionalLight(0xffffff, 0.6);
-    fillLight.position.set(-5, 5, -5);
-    scene.add(fillLight);
+    // Fill light (softer, opposite side)
+    const fillLight = new THREE.DirectionalLight(0xffffff, 0.3);
+    fillLight.position.set(-5, 5, -2);
 
-    // Top light for even illumination
-    const topLight = new THREE.DirectionalLight(0xffffff, 0.4);
-    topLight.position.set(0, 10, 0);
-    scene.add(topLight);
+    // Rim/back light for edge definition
+    const rimLight = new THREE.DirectionalLight(0xffffff, 0.6);
+    rimLight.position.set(0, 0, -10);
 
-    // Hemisphere light for more natural lighting
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.3);
-    scene.add(hemiLight);
+    // Environment lighting for realism
+    const hemiLight = new THREE.HemisphereLight(0x87ceeb, 0x362203, 0.5);
+
+    scene.add(ambientLight, keyLight, fillLight, rimLight, hemiLight);
   }
 }

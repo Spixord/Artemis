@@ -5,7 +5,8 @@ import { Subscription } from 'rxjs';
 import * as THREE from 'three';
 import { SceneFacadeService } from '../../services/scene-facade.service';
 import { ViewportService } from '../../services/viewport.service';
-import { SceneOutlinerService } from '../../services/scene-outliner.service'; // Add this import
+import { SceneOutlinerService } from '../../services/scene-outliner.service';
+import { ObjectSelectionService } from '../../services/object-selection.service';
 
 interface MaterialProperty {
   label: string;
@@ -22,53 +23,16 @@ interface MaterialProperty {
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './material-properties.component.html',
-  styles: [
-    `
-      .slider::-webkit-slider-thumb {
-        appearance: none;
-        height: 12px;
-        width: 12px;
-        border-radius: 50%;
-        background: #9810fa;
-        cursor: pointer;
-        border: 2px solid #ffffff;
-      }
-
-      .slider::-moz-range-thumb {
-        height: 12px;
-        width: 12px;
-        border-radius: 50%;
-        background: #9810fa;
-        cursor: pointer;
-        border: 2px solid #ffffff;
-      }
-
-      input[type='color'] {
-        -webkit-appearance: none;
-        border: none;
-        cursor: pointer;
-      }
-
-      input[type='color']::-webkit-color-swatch-wrapper {
-        padding: 0;
-      }
-
-      input[type='color']::-webkit-color-swatch {
-        border: 1px solid #9810fa;
-        border-radius: 4px;
-      }
-    `,
-  ],
 })
 export class MaterialPropertiesComponent implements OnInit, OnDestroy {
-  toggleProperties: boolean = false;
   private selectedObjectSubscription: Subscription | null = null;
   private shadingModeSubscription: Subscription | null = null;
-  private editingMesh: THREE.Mesh | null = null;
+  private editingMeshes: THREE.Mesh[] = [];
   private viewportService = inject(ViewportService);
   private sceneFacadeService = inject(SceneFacadeService);
-  private sceneOutlinerService = inject(SceneOutlinerService); // Add this
-
+  private objectSelection = inject(ObjectSelectionService);
+  private sceneOutlinerService = inject(SceneOutlinerService);
+  toggleProperties: boolean = false;
   isVisible = false;
   selectedObject: THREE.Object3D | null = null;
   materialProperties: MaterialProperty[] = [];
@@ -77,19 +41,28 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
   showAdvanced = false;
 
   ngOnInit() {
-    // Subscribe to selected object changes
+    // **FIX: Subscribe to selected objects changes (not just single object)**
     this.selectedObjectSubscription =
       this.sceneFacadeService.getSelectedObject$.subscribe((object) => {
         this.selectedObject = object;
         this.updateMaterialProperties();
       });
+
+    // **FIX: Also listen to the full selection changes for multi-select**
+    const multiSelectSubscription = this.objectSelection
+      .getSelectedObjects$()
+      .subscribe(() => {
+        this.updateMaterialProperties();
+      });
+
+    // Add this subscription to cleanup
+    this.selectedObjectSubscription.add(multiSelectSubscription);
+
     this.shadingModeSubscription = this.viewportService.shadingMode$.subscribe(
       (mode) => {
         this.isVisible = mode === 'material';
       },
     );
-    // Listen for shading mode changes (you'll need to modify viewport-shading component to emit this)
-    // For now, we'll check periodically or you can implement an EventEmitter in ViewportShadingComponent
   }
 
   ngOnDestroy() {
@@ -99,11 +72,6 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
     if (this.shadingModeSubscription) {
       this.shadingModeSubscription.unsubscribe();
     }
-  }
-
-  // Method to be called from parent component or viewport shading component
-  updateVisibility(shadingMode: string) {
-    this.isVisible = shadingMode === 'material';
   }
 
   toggleMaterialProperties() {
@@ -116,54 +84,84 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
     this.sceneOutlinerService.buildSceneTree(this.sceneFacadeService.scene);
   }
 
-  private updateMaterialProperties() {
-    this.materialProperties = [];
-    this.advancedProperties = [];
+  /**
+   * Get all meshes from the selected object
+   */
+  private getAllMeshes(object: THREE.Object3D): THREE.Mesh[] {
+    const meshes: THREE.Mesh[] = [];
 
-    if (!this.selectedObject) {
-      return;
-    }
+    object.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        meshes.push(child);
+      }
+    });
 
-    // **FIX: Find the first mesh in the selected object (handles Groups)**
-    let targetMesh: THREE.Mesh | null = null;
+    return meshes;
+  }
 
-    if (this.selectedObject instanceof THREE.Mesh) {
-      // Direct mesh selection
-      targetMesh = this.selectedObject;
-    } else {
-      // Search for first mesh in children (for Groups/OBJ files)
-      this.selectedObject.traverse((child) => {
-        if (child instanceof THREE.Mesh && !targetMesh) {
-          targetMesh = child;
-        }
-      });
-    }
+  /**
+   * Get the representative material from all meshes (uses first material as reference)
+   */
+  private getRepresentativeMaterial(): THREE.Material | null {
+    if (this.editingMeshes.length === 0) return null;
 
-    if (!targetMesh) {
-      // No mesh found in the selected object
-      return;
-    }
-
-    let material = targetMesh.material;
+    let material = this.editingMeshes[0].material;
 
     // Handle array of materials - use first material for editing
     if (Array.isArray(material)) {
       material = material[0];
     }
 
-    // Create default material if none exists
-    if (!material) {
+    return material;
+  }
+
+  private updateMaterialProperties() {
+    this.materialProperties = [];
+    this.advancedProperties = [];
+    this.editingMeshes = [];
+
+    // **FIX: Get ALL selected objects, not just the first one**
+    const selectedObjects = this.sceneFacadeService.getSelectedObjects() || [];
+
+    if (selectedObjects.length === 0) {
+      return;
+    }
+
+    // Collect all meshes from all selected objects
+    selectedObjects.forEach((obj: THREE.Object3D) => {
+      if (obj instanceof THREE.Mesh) {
+        // If it's already a mesh, add it directly
+        this.editingMeshes.push(obj);
+      } else {
+        // If it's a group/model, get all meshes from it
+        this.editingMeshes.push(...this.getAllMeshes(obj));
+      }
+    });
+
+    if (this.editingMeshes.length === 0) {
+      // No meshes found in the selected object(s)
+      return;
+    }
+
+    // Use the first mesh's material as the representative material for the UI
+    const representativeMaterial = this.getRepresentativeMaterial();
+
+    // Create default material for all meshes if none exists
+    if (!representativeMaterial) {
       const defaultMaterial = new THREE.MeshStandardMaterial({
-        color: 0xaaaaaa,
+        color: 0xffffff,
         metalness: 0.0,
         roughness: 0.5,
       });
-      targetMesh.material = defaultMaterial;
-      material = defaultMaterial;
+
+      // Apply default material to all meshes
+      this.editingMeshes.forEach((mesh) => {
+        mesh.material = defaultMaterial.clone();
+      });
     }
 
-    // Store reference to the actual mesh we're editing
-    this.editingMesh = targetMesh;
+    const material = this.getRepresentativeMaterial();
+    if (!material) return;
 
     // Update material type
     this.materialType = material.constructor.name;
@@ -324,122 +322,166 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * Apply property update to all meshes in the selected object
+   */
+  private applyPropertyToAllMeshes(key: string, value: any) {
+    this.editingMeshes.forEach((mesh) => {
+      let material = mesh.material;
+
+      if (Array.isArray(material)) {
+        // Apply to all materials in the array
+        material.forEach((mat) => {
+          if (mat && key in mat) {
+            this.setMaterialProperty(mat, key, value);
+            mat.needsUpdate = true;
+          }
+        });
+      } else {
+        // Apply to single material
+        if (material && key in material) {
+          this.setMaterialProperty(material, key, value);
+          material.needsUpdate = true;
+        }
+      }
+    });
+  }
+
+  /**
+   * Helper method to set material property with proper handling for special cases
+   */
+  private setMaterialProperty(
+    material: THREE.Material,
+    key: string,
+    value: any,
+  ) {
+    if (key === 'normalScale' && 'normalScale' in material) {
+      // Handle Vector2 property
+      (material as any).normalScale.set(value, value);
+    } else {
+      (material as any)[key] = value;
+    }
+  }
+
   updateColorProperty(key: string, colorHex: string) {
-    if (!this.editingMesh) return;
-    let material = this.editingMesh.material;
+    if (this.editingMeshes.length === 0) return;
 
-    if (Array.isArray(material)) {
-      material = material[0];
-    }
-
-    if (material && key in material) {
-      const color = new THREE.Color(colorHex);
-      (material as any)[key] = color;
-      material.needsUpdate = true;
-      this.updateMaterialProperties();
-      this.rebuildSceneTree(); // Add this line
-    }
+    const color = new THREE.Color(colorHex);
+    this.applyPropertyToAllMeshes(key, color);
+    this.updateMaterialProperties();
+    this.rebuildSceneTree();
   }
 
   updateNumberProperty(key: string, value: number) {
-    if (!this.editingMesh) return;
-    let material = this.editingMesh.material;
+    if (this.editingMeshes.length === 0) return;
 
-    if (Array.isArray(material)) {
-      material = material[0];
-    }
-
-    if (material && key in material) {
-      if (key === 'normalScale' && 'normalScale' in material) {
-        // Handle Vector2 property
-        (material as any).normalScale.set(value, value);
-      } else {
-        (material as any)[key] = value;
-      }
-      material.needsUpdate = true;
-      this.updateMaterialProperties();
-      this.rebuildSceneTree(); // Add this line
-    }
+    this.applyPropertyToAllMeshes(key, value);
+    this.updateMaterialProperties();
+    this.rebuildSceneTree();
   }
 
   updateBooleanProperty(key: string, value: boolean) {
-    if (!this.editingMesh) return;
-    let material = this.editingMesh.material;
+    if (this.editingMeshes.length === 0) return;
 
-    if (Array.isArray(material)) {
-      material = material[0];
-    }
-
-    if (material && key in material) {
-      (material as any)[key] = value;
-      material.needsUpdate = true;
-      this.updateMaterialProperties();
-      this.rebuildSceneTree(); // Add this line
-    }
+    this.applyPropertyToAllMeshes(key, value);
+    this.updateMaterialProperties();
+    this.rebuildSceneTree();
   }
 
   onMaterialTypeChange(newType: string) {
-    if (!this.editingMesh) return;
-    let oldMaterial = this.editingMesh.material;
+    if (this.editingMeshes.length === 0) return;
 
-    if (Array.isArray(oldMaterial)) {
-      oldMaterial = oldMaterial[0];
-    }
+    this.editingMeshes.forEach((mesh) => {
+      let oldMaterial = mesh.material;
 
-    // Create new material based on type
-    let newMaterial: THREE.Material;
-
-    switch (newType) {
-      case 'MeshStandardMaterial':
-        newMaterial = new THREE.MeshStandardMaterial();
-        break;
-      case 'MeshPhysicalMaterial':
-        newMaterial = new THREE.MeshPhysicalMaterial();
-        break;
-      case 'MeshBasicMaterial':
-        newMaterial = new THREE.MeshBasicMaterial();
-        break;
-      case 'MeshLambertMaterial':
-        newMaterial = new THREE.MeshLambertMaterial();
-        break;
-      case 'MeshPhongMaterial':
-        newMaterial = new THREE.MeshPhongMaterial();
-        break;
-      default:
-        return;
-    }
-
-    // Copy common properties from old material
-    if (oldMaterial && 'color' in oldMaterial && 'color' in newMaterial) {
-      (newMaterial as any).color.copy((oldMaterial as any).color);
-    }
-
-    this.editingMesh.material = newMaterial;
-    this.updateMaterialProperties();
-    this.rebuildSceneTree(); // Add this line
-  }
-
-  resetMaterial() {
-    if (!this.editingMesh) return;
-
-    // Reset to default standard material
-    this.editingMesh.material = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      metalness: 0.0,
-      roughness: 0.5,
-      transparent: false,
-      opacity: 1.0,
-      emissive: 0x000000,
-      emissiveIntensity: 0,
-      flatShading: false,
+      if (Array.isArray(oldMaterial)) {
+        // Handle array of materials
+        const newMaterials = oldMaterial.map((mat) => {
+          const newMat = this.createMaterialByType(newType);
+          this.copyCommonProperties(mat, newMat);
+          return newMat;
+        });
+        mesh.material = newMaterials;
+      } else {
+        // Handle single material
+        const newMaterial = this.createMaterialByType(newType);
+        this.copyCommonProperties(oldMaterial, newMaterial);
+        mesh.material = newMaterial;
+      }
     });
 
     this.updateMaterialProperties();
-    this.rebuildSceneTree(); // Add this line
+    this.rebuildSceneTree();
+  }
+
+  /**
+   * Create a new material based on type
+   */
+  private createMaterialByType(type: string): THREE.Material {
+    switch (type) {
+      case 'MeshStandardMaterial':
+        return new THREE.MeshStandardMaterial();
+      case 'MeshPhysicalMaterial':
+        return new THREE.MeshPhysicalMaterial();
+      case 'MeshBasicMaterial':
+        return new THREE.MeshBasicMaterial();
+      case 'MeshLambertMaterial':
+        return new THREE.MeshLambertMaterial();
+      case 'MeshPhongMaterial':
+        return new THREE.MeshPhongMaterial();
+      default:
+        return new THREE.MeshStandardMaterial();
+    }
+  }
+
+  /**
+   * Copy common properties from old material to new material
+   */
+  private copyCommonProperties(
+    oldMaterial: THREE.Material | null,
+    newMaterial: THREE.Material,
+  ) {
+    if (!oldMaterial) return;
+
+    // Copy common properties
+    if ('color' in oldMaterial && 'color' in newMaterial) {
+      (newMaterial as any).color.copy((oldMaterial as any).color);
+    }
+
+    if ('opacity' in oldMaterial && 'opacity' in newMaterial) {
+      (newMaterial as any).opacity = (oldMaterial as any).opacity;
+    }
+
+    if ('transparent' in oldMaterial && 'transparent' in newMaterial) {
+      (newMaterial as any).transparent = (oldMaterial as any).transparent;
+    }
+  }
+
+  resetMaterial() {
+    if (this.editingMeshes.length === 0) return;
+
+    // Reset all meshes to default standard material
+    this.editingMeshes.forEach((mesh) => {
+      const defaultMaterial = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        metalness: 0.0,
+        roughness: 0.5,
+        transparent: false,
+        opacity: 1.0,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+        flatShading: false,
+      });
+
+      mesh.material = defaultMaterial;
+    });
+
+    this.updateMaterialProperties();
+    this.rebuildSceneTree();
   }
 
   getColorHex(color: THREE.Color): string {
-    if (!color) return '#aaaaaa';
+    if (!color) return '#ffffff';
     return `#${color.getHexString()}`;
   }
 }

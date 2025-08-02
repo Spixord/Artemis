@@ -33,14 +33,11 @@
       <div
         class="w-full py-1 px-2 rounded-lg flex gap-2 items-center justify-between hover:bg-purple-800 text-slate-300 my-1"
         [ngClass]="{
-          'bg-purple-800':
-            node?.id === (sceneFacadeService.getSelectedObject$ | async)?.uuid,
-          'bg-purple-900':
-            node?.type === 'Model' &&
-            node?.id === (sceneFacadeService.getSelectedObject$ | async)?.uuid,
+          'bg-purple-800': node?.selected,
+          'bg-purple-900': node?.type === 'Model' && node?.selected,
         }"
         [ngStyle]="{ 'padding-left': node.depth * 16 + 8 + 'px' }"
-        (click)="onNodeSelect(node.id)"
+        (click)="onNodeSelect(node.id, $event)"
         cdkDrag
       >
         <div class="flex items-center gap-2 overflow-hidden">

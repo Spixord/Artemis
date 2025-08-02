@@ -4,7 +4,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
 import { TransformMode } from '../components/tool-shelf/tool-shelf.component';
-import { BehaviorSubject, debounceTime, Subject } from 'rxjs';
+import { BehaviorSubject, debounceTime, map, Subject } from 'rxjs';
 import { ContextMenuService } from './context-menu.service';
 import { OutlineEffectService } from './outline-effect.service';
 import { ContextMenuItem } from '../components/context-menu/context-menu.component';
@@ -15,13 +15,21 @@ import { ContextMenuItem } from '../components/context-menu/context-menu.compone
 export class ObjectSelectionService {
   private raycaster = new THREE.Raycaster();
   private mouse = new THREE.Vector2();
-  private selectedObject = new BehaviorSubject<THREE.Object3D | null>(null);
-  private originalMaterials = new Map();
+  private selectedObjects = new BehaviorSubject<THREE.Object3D[]>([]);
   private transformControls!: TransformControls;
-
   private originalPosition: THREE.Vector3 = new THREE.Vector3();
   private originalRotation: THREE.Euler = new THREE.Euler();
   private originalScale: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
+
+  // Store original transforms for all selected objects
+  private originalTransforms = new Map<
+    string,
+    {
+      position: THREE.Vector3;
+      rotation: THREE.Euler;
+      scale: THREE.Vector3;
+    }
+  >();
 
   public deleteRequested = new EventEmitter<THREE.Object3D>();
 
@@ -30,11 +38,14 @@ export class ObjectSelectionService {
   private lockSelection = false;
   private ignoreNextClick = false;
   private mouseDownPosition: { x: number; y: number } | null = null;
-
+  public objectsDeleted = new EventEmitter<string[]>();
   private sceneCoreService = inject(SceneCoreService);
   private cameraControlsService = inject(CameraControlsService);
   private contextMenuService = inject(ContextMenuService);
   private outlineEffectService = inject(OutlineEffectService);
+
+  // Track the primary object (the one with transform controls attached)
+  private primaryObject: THREE.Object3D | null = null;
 
   public initialize(): void {
     this.transformControls = new TransformControls(
@@ -80,7 +91,9 @@ export class ObjectSelectionService {
         }
       });
 
+    // **FIX: Enhanced change event to handle multi-select transforms**
     this.transformControls.addEventListener('change', () => {
+      this.handleTransformChange();
       this.sceneCoreService.render();
     });
 
@@ -90,10 +103,11 @@ export class ObjectSelectionService {
 
       if (event.value) {
         this.lockSelection = true;
+        // Store original positions when starting to drag
+        this.storeOriginalTransforms();
       }
 
       this.draggingChangedSubject.next(this.isDragging);
-
       this.cameraControlsService.controls.enabled = !event.value;
     });
 
@@ -119,9 +133,108 @@ export class ObjectSelectionService {
       (e) => this.onMouseRightClick(e),
     );
 
+    document.addEventListener('keydown', (event) => this.onKeyDown(event));
+
     this.contextMenuService.menuClosed.subscribe(() => {
-      this.clearSelection();
+      // Don't clear selection when context menu closes
     });
+  }
+
+  /** Store original transforms for all selected objects */
+  private storeOriginalTransforms(): void {
+    const selectedObjects = this.getSelectedObjects();
+    this.originalTransforms.clear();
+
+    selectedObjects.forEach((obj) => {
+      this.originalTransforms.set(obj.uuid, {
+        position: obj.position.clone(),
+        rotation: obj.rotation.clone(),
+        scale: obj.scale.clone(),
+      });
+    });
+  }
+
+  /** Handle transform changes for multi-select */
+  private handleTransformChange(): void {
+    if (!this.primaryObject || !this.isDragging) return;
+
+    const selectedObjects = this.getSelectedObjects();
+    if (selectedObjects.length <= 1) return;
+
+    const primaryOriginal = this.originalTransforms.get(
+      this.primaryObject.uuid,
+    );
+    if (!primaryOriginal) return;
+
+    // Calculate the delta transformation from the primary object
+    const deltaPosition = new THREE.Vector3().subVectors(
+      this.primaryObject.position,
+      primaryOriginal.position,
+    );
+
+    const deltaRotation = new THREE.Euler(
+      this.primaryObject.rotation.x - primaryOriginal.rotation.x,
+      this.primaryObject.rotation.y - primaryOriginal.rotation.y,
+      this.primaryObject.rotation.z - primaryOriginal.rotation.z,
+    );
+
+    const deltaScale = new THREE.Vector3(
+      this.primaryObject.scale.x / primaryOriginal.scale.x,
+      this.primaryObject.scale.y / primaryOriginal.scale.y,
+      this.primaryObject.scale.z / primaryOriginal.scale.z,
+    );
+
+    // Apply the same transformation to all other selected objects
+    selectedObjects.forEach((obj) => {
+      if (obj.uuid === this.primaryObject!.uuid) return; // Skip primary object
+
+      const objOriginal = this.originalTransforms.get(obj.uuid);
+      if (!objOriginal) return;
+
+      // Apply transformation based on current transform mode
+      const mode = this.transformControls.mode;
+
+      if (mode === 'translate') {
+        obj.position.copy(objOriginal.position).add(deltaPosition);
+      } else if (mode === 'rotate') {
+        obj.rotation.set(
+          objOriginal.rotation.x + deltaRotation.x,
+          objOriginal.rotation.y + deltaRotation.y,
+          objOriginal.rotation.z + deltaRotation.z,
+        );
+      } else if (mode === 'scale') {
+        obj.scale.set(
+          objOriginal.scale.x * deltaScale.x,
+          objOriginal.scale.y * deltaScale.y,
+          objOriginal.scale.z * deltaScale.z,
+        );
+      }
+    });
+  }
+
+  /** Handle keyboard events */
+  private onKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'a' || event.key === 'A') {
+      this.selectAllMeshes();
+    }
+  }
+
+  /** Select all individual meshes in the scene */
+  private selectAllMeshes(): void {
+    const allMeshes: THREE.Object3D[] = [];
+
+    this.sceneCoreService.scene.traverse((child) => {
+      if (child instanceof THREE.Mesh && (child.parent as any)?.isUserModel) {
+        allMeshes.push(child);
+      }
+    });
+
+    if (allMeshes.length > 0) {
+      this.selectedObjects.next(allMeshes);
+      this.outlineEffectService.setSelectedObjects(allMeshes);
+      this.updateTransformControls();
+      this.sceneCoreService.render();
+    }
   }
 
   /** Set the transform control mode */
@@ -133,20 +246,22 @@ export class ObjectSelectionService {
 
   /** Reset the current transform based on mode */
   public resetTransform(mode: TransformMode): void {
-    const object = this.getSelectedObject();
-    if (!object) return;
+    const objects = this.getSelectedObjects();
+    if (objects.length === 0) return;
 
-    switch (mode) {
-      case 'translate':
-        object.position.copy(this.originalPosition);
-        break;
-      case 'rotate':
-        object.rotation.copy(this.originalRotation);
-        break;
-      case 'scale':
-        object.scale.copy(this.originalScale);
-        break;
-    }
+    objects.forEach((object) => {
+      switch (mode) {
+        case 'translate':
+          object.position.copy(this.originalPosition);
+          break;
+        case 'rotate':
+          object.rotation.copy(this.originalRotation);
+          break;
+        case 'scale':
+          object.scale.copy(this.originalScale);
+          break;
+      }
+    });
 
     this.sceneCoreService.render();
   }
@@ -162,7 +277,6 @@ export class ObjectSelectionService {
     const dy = event.clientY - this.mouseDownPosition.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
 
-    // Consider it a drag if movement exceeds 5 pixels
     if (distance > 5) {
       this.ignoreNextClick = true;
     }
@@ -187,12 +301,8 @@ export class ObjectSelectionService {
       true,
     );
 
-    // Always clear selection first to avoid state issues
-    const currentSelection = this.getSelectedObject();
-
     if (intersects.length > 0) {
       const selectedObject = intersects.find((obj) => {
-        // Check if the intersected object or any of its ancestors is a user model
         let current: THREE.Object3D | null = obj.object;
         while (current) {
           if ((current as any).isUserModel === true) {
@@ -204,45 +314,20 @@ export class ObjectSelectionService {
       });
 
       if (selectedObject) {
-        let objectToSelect: THREE.Object3D;
+        const meshToSelect = selectedObject.object;
 
         if (event.shiftKey) {
-          // Shift+click: select the individual mesh
-          objectToSelect = selectedObject.object;
+          this.toggleMeshSelection(meshToSelect);
         } else {
-          // Regular click: select the top-level model
-          let topLevelModel = selectedObject.object;
-          while (
-            topLevelModel.parent &&
-            topLevelModel.parent !== this.sceneCoreService.scene
-          ) {
-            // If parent is also a user model, keep going up
-            if ((topLevelModel.parent as any).isUserModel === true) {
-              topLevelModel = topLevelModel.parent;
-            } else {
-              break;
-            }
-          }
-          objectToSelect = topLevelModel;
-        }
-
-        // Only select if it's different from current selection
-        if (currentSelection !== objectToSelect) {
-          this.clearSelection();
-          this.selectObject(objectToSelect);
-
-          // Set the outline effect for the selected object
-          this.outlineEffectService.setSelectedObjects([objectToSelect]);
+          this.selectSingleMesh(meshToSelect);
         }
       } else {
-        // No valid object found, clear selection
-        if (currentSelection) {
+        if (!event.shiftKey) {
           this.clearSelection();
         }
       }
     } else {
-      // No intersections, clear selection if there is one
-      if (currentSelection) {
+      if (!event.shiftKey) {
         this.clearSelection();
       }
     }
@@ -250,98 +335,73 @@ export class ObjectSelectionService {
 
   private onMouseRightClick(event: MouseEvent): void {
     event.preventDefault();
-
     this.contextMenuService.close();
 
-    const rect =
-      this.sceneCoreService.renderer.domElement.getBoundingClientRect();
-    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(this.mouse, this.sceneCoreService.camera);
+    const selectedObjects = this.getSelectedObjects();
 
-    const hits = this.raycaster.intersectObjects(
-      this.sceneCoreService.scene.children,
-      true,
-    );
+    if (selectedObjects.length > 0) {
+      let totalMeshCount = 0;
 
-    const pick = hits.find((i) => {
-      // Check if the intersected object or any of its ancestors is a user model
-      let current: THREE.Object3D | null = i.object;
-      while (current) {
-        if ((current as any).isUserModel === true) {
-          return i.object.type === 'Mesh';
+      selectedObjects.forEach((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          totalMeshCount++;
+        } else if ((obj as any).isUserModel) {
+          obj.traverse((child) => {
+            if (child instanceof THREE.Mesh) {
+              totalMeshCount++;
+            }
+          });
         }
-        current = current.parent;
-      }
-      return false;
-    });
+      });
 
-    if (!pick) {
-      return;
-    }
-
-    let objectToSelect: THREE.Object3D;
-
-    if (event.shiftKey) {
-      // Shift+right-click: select the individual mesh
-      objectToSelect = pick.object;
-    } else {
-      // Regular right-click: select the top-level model
-      let topLevelModel = pick.object as THREE.Object3D;
-      while (
-        topLevelModel.parent &&
-        topLevelModel.parent !== this.sceneCoreService.scene
-      ) {
-        if ((topLevelModel.parent as any).isUserModel === true) {
-          topLevelModel = topLevelModel.parent;
-        } else {
-          break;
-        }
-      }
-      objectToSelect = topLevelModel;
-    }
-
-    this.outlineEffectService.setSelectedObjects([objectToSelect]);
-    this.selectObject(objectToSelect);
-
-    const items: ContextMenuItem[] = [
-      {
-        label: 'Delete',
-        action: () => {
-          if (event.shiftKey) {
-            // Shift+right-click: delete individual mesh
-            this.deleteIndividualMesh(objectToSelect);
-          } else {
-            // Regular right-click: delete entire model
-            this.deleteRequested.emit(objectToSelect);
-          }
-          this.contextMenuService.close();
+      const items: ContextMenuItem[] = [
+        {
+          label: `Delete Selected (${totalMeshCount})`,
+          action: () => {
+            this.deleteSelectedObjects();
+            this.contextMenuService.close();
+          },
         },
-      },
-    ];
+      ];
 
-    this.contextMenuService.openContextMenu(event, items);
+      this.contextMenuService.openContextMenu(event, items);
+    }
   }
 
-  /** Delete an individual mesh from its parent */
-  private deleteIndividualMesh(mesh: THREE.Object3D): void {
-    if (mesh.parent) {
-      // Clear selection if this mesh is currently selected
-      if (this.getSelectedObject() === mesh) {
-        this.clearSelection();
-      }
+  /** Delete all selected objects */
+  private deleteSelectedObjects(): void {
+    const selectedObjects = this.getSelectedObjects();
+    const objectsToDelete: THREE.Object3D[] = [];
+    const modelsToDeleteFromDB: string[] = [];
 
-      // Remove the mesh from its parent
-      mesh.parent.remove(mesh);
-
-      // Dispose of the mesh geometry and material to free memory
-      if (mesh instanceof THREE.Mesh) {
-        if (mesh.geometry) {
-          mesh.geometry.dispose();
+    selectedObjects.forEach((obj) => {
+      if ((obj as any).isUserModel) {
+        obj.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            objectsToDelete.push(child);
+          }
+        });
+        objectsToDelete.push(obj);
+        modelsToDeleteFromDB.push(obj.name);
+      } else if (obj instanceof THREE.Mesh) {
+        objectsToDelete.push(obj);
+        let current: THREE.Object3D | null = obj.parent;
+        while (current && current.type !== 'Scene') {
+          if ((current as any).isUserModel) {
+            modelsToDeleteFromDB.push(current.name);
+            break;
+          }
+          current = current.parent;
         }
+      }
+    });
 
-        if (Array.isArray(mesh.material)) {
-          mesh.material.forEach((material) => {
+    objectsToDelete.forEach((obj) => {
+      if (obj instanceof THREE.Mesh && obj.parent) {
+        obj.parent.remove(obj);
+        if (obj.geometry) obj.geometry.dispose();
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach((material) => {
             if (material.map) material.map.dispose();
             if (material.normalMap) material.normalMap.dispose();
             if (material.roughnessMap) material.roughnessMap.dispose();
@@ -349,32 +409,81 @@ export class ObjectSelectionService {
             material.dispose();
           });
         } else {
-          if (mesh.material.map) mesh.material.map.dispose();
-          if (mesh.material.normalMap) mesh.material.normalMap.dispose();
-          if (mesh.material.roughnessMap) mesh.material.roughnessMap.dispose();
-          if (mesh.material.metalnessMap) mesh.material.metalnessMap.dispose();
-          mesh.material.dispose();
+          if (obj.material.map) obj.material.map.dispose();
+          if (obj.material.normalMap) obj.material.normalMap.dispose();
+          if (obj.material.roughnessMap) obj.material.roughnessMap.dispose();
+          if (obj.material.metalnessMap) obj.material.metalnessMap.dispose();
+          obj.material.dispose();
         }
+      } else if ((obj as any).isUserModel && obj.parent) {
+        obj.parent.remove(obj);
       }
+    });
 
-      // Trigger a re-render
-      this.sceneCoreService.render();
-    }
+    this.clearSelection();
+    this.objectsDeleted.emit([...new Set(modelsToDeleteFromDB)]);
+    this.sceneCoreService.render();
   }
 
-  /** Update transform controls to attach to selected object */
+  /** Select a single mesh (clears previous selection) */
+  private selectSingleMesh(mesh: THREE.Object3D): void {
+    this.selectedObjects.next([mesh]);
+    this.outlineEffectService.setSelectedObjects([mesh]);
+    this.updateTransformControls();
+    this.sceneCoreService.render();
+  }
+
+  /** Toggle mesh selection (for shift+click) */
+  private toggleMeshSelection(mesh: THREE.Object3D): void {
+    const currentSelection = this.getSelectedObjects();
+    const index = currentSelection.findIndex((obj) => obj.uuid === mesh.uuid);
+
+    if (index >= 0) {
+      const newSelection = currentSelection.filter(
+        (obj) => obj.uuid !== mesh.uuid,
+      );
+      this.selectedObjects.next(newSelection);
+    } else {
+      const newSelection = [...currentSelection, mesh];
+      this.selectedObjects.next(newSelection);
+    }
+
+    this.outlineEffectService.setSelectedObjects(this.getSelectedObjects());
+    this.updateTransformControls();
+    this.sceneCoreService.render();
+  }
+
+  /** **FIX: Updated transform controls handling for multi-select** */
   private updateTransformControls(): void {
-    const selectedObject = this.selectedObject.value;
+    const selectedObjects = this.getSelectedObjects();
 
-    if (selectedObject) {
-      this.transformControls.attach(selectedObject);
+    if (selectedObjects.length >= 1) {
+      // Set the primary object (first selected)
+      this.primaryObject = selectedObjects[0];
 
+      // **FIX: Always ensure transform controls are properly attached**
+      this.transformControls.attach(this.primaryObject);
+
+      // **FIX: Ensure the helper is properly added to the scene**
       const helper = this.transformControls.getHelper();
       if (helper && !this.sceneCoreService.scene.children.includes(helper)) {
         this.sceneCoreService.scene.add(helper);
       }
+
+      // Store original transform values for the primary object
+      this.originalPosition.copy(this.primaryObject.position);
+      this.originalRotation.copy(this.primaryObject.rotation);
+      this.originalScale.copy(this.primaryObject.scale);
+
+      // **FIX: Ensure transform controls are visible and interactive**
+      this.transformControls.showX = true;
+      this.transformControls.showY = true;
+      this.transformControls.showZ = true;
+      this.transformControls.enabled = true;
     } else {
-      // Safely detach transform controls
+      // No selection - clean up
+      this.primaryObject = null;
+
       try {
         this.transformControls.detach();
       } catch (error) {
@@ -390,76 +499,86 @@ export class ObjectSelectionService {
     this.sceneCoreService.render();
   }
 
-  // Updated selectObject method in ObjectSelectionService
   public selectObject(object: THREE.Object3D): void {
-    if (this.getSelectedObject() === object) return;
+    const currentSelection = this.getSelectedObjects();
+    if (currentSelection.includes(object)) return;
 
-    this.setSelectedObject(object);
+    this.selectedObjects.next([object]);
 
     this.originalPosition.copy(object.position);
     this.originalRotation.copy(object.rotation);
     this.originalScale.copy(object.scale);
 
-    // Determine what to pass to the outline effect
-    let objectsToOutline: THREE.Object3D[] = [];
-
-    if (object instanceof THREE.Mesh) {
-      // If selecting an individual mesh, we need to pass the mesh itself
-      // but also ensure its parent hierarchy is considered
-      objectsToOutline = [object];
-    } else if ((object as any).isUserModel) {
-      // If selecting a user model group, pass the entire group
-      objectsToOutline = [object];
-    } else {
-      // Default case
-      objectsToOutline = [object];
-    }
-
-    // Set the outline effect for the selected object(s)
-    this.outlineEffectService.setSelectedObjects(objectsToOutline);
-
+    this.outlineEffectService.setSelectedObjects([object]);
     this.updateTransformControls();
     this.sceneCoreService.render();
   }
 
-  // Updated clearSelection method
   public clearSelection(): void {
-    const object = this.getSelectedObject();
-    if (!object) {
-      // Already cleared, avoid unnecessary work
+    const objects = this.getSelectedObjects();
+    if (objects.length === 0) {
       return;
     }
 
-    // Restore original materials
-    object.traverse((child) => {
-      if (
-        child instanceof THREE.Mesh &&
-        this.originalMaterials.has(child.uuid)
-      ) {
-        child.material = this.originalMaterials.get(child.uuid);
-        this.originalMaterials.delete(child.uuid);
-      }
-    });
-
-    // Clear outline effect
     this.outlineEffectService.setSelectedObjects([]);
-
-    // Update selection state
-    this.setSelectedObject(null);
+    this.selectedObjects.next([]);
+    this.originalTransforms.clear(); // Clear stored transforms
     this.updateTransformControls();
     this.sceneCoreService.render();
   }
 
-  /** Get the currently selected object */
+  /** Get the currently selected objects */
+  public getSelectedObjects(): THREE.Object3D[] {
+    return this.selectedObjects.value;
+  }
+
+  /** Get the first selected object (for compatibility) */
   public getSelectedObject(): THREE.Object3D | null {
-    return this.selectedObject.value;
+    const objects = this.getSelectedObjects();
+    return objects.length > 0 ? objects[0] : null;
+  }
+
+  public getSelectedObjects$() {
+    return this.selectedObjects.asObservable();
   }
 
   public getSelectedObject$() {
-    return this.selectedObject.asObservable();
+    return this.selectedObjects
+      .asObservable()
+      .pipe(
+        map((objects: THREE.Object3D[]) =>
+          objects.length > 0 ? objects[0] : null,
+        ),
+      );
   }
 
   public setSelectedObject(value: THREE.Object3D | null): void {
-    this.selectedObject.next(value);
+    if (value) {
+      this.selectedObjects.next([value]);
+    } else {
+      this.selectedObjects.next([]);
+    }
+  }
+
+  /** Toggle object selection (for shift+click support) */
+  public toggleObjectSelection(object: THREE.Object3D): void {
+    const currentSelection = this.getSelectedObjects();
+    const index = currentSelection.findIndex((obj) => obj.uuid === object.uuid);
+
+    if (index >= 0) {
+      // Remove from selection
+      const newSelection = currentSelection.filter(
+        (obj) => obj.uuid !== object.uuid,
+      );
+      this.selectedObjects.next(newSelection);
+    } else {
+      // Add to selection
+      const newSelection = [...currentSelection, object];
+      this.selectedObjects.next(newSelection);
+    }
+
+    this.outlineEffectService.setSelectedObjects(this.getSelectedObjects());
+    this.updateTransformControls();
+    this.sceneCoreService.render();
   }
 }

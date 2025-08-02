@@ -1,6 +1,6 @@
 import { EventEmitter, inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
@@ -8,7 +8,6 @@ import { SceneHelpersService } from './scene-helpers.service';
 import { ObjectSelectionService } from './object-selection.service';
 import { SceneOutlinerService } from './scene-outliner.service';
 import { OutlineEffectService } from './outline-effect.service';
-import { ModelStorageService } from './model-storage.service';
 
 @Injectable({
   providedIn: 'root',
@@ -20,7 +19,6 @@ export class SceneFacadeService {
   private objectSelection = inject(ObjectSelectionService);
   private outlinerService = inject(SceneOutlinerService);
   public outlineEffect = inject(OutlineEffectService);
-  private modelStorageService = inject(ModelStorageService);
 
   public get scene(): THREE.Scene {
     return this.sceneCore.scene;
@@ -39,7 +37,13 @@ export class SceneFacadeService {
   }
 
   public get getSelectedObject$() {
-    return this.objectSelection.getSelectedObject$();
+    return this.objectSelection
+      .getSelectedObjects$()
+      .pipe(
+        map((objects: THREE.Object3D[]) =>
+          objects.length > 0 ? objects[0] : null,
+        ),
+      );
   }
 
   public get cameraChanged(): EventEmitter<void> {
@@ -51,13 +55,10 @@ export class SceneFacadeService {
     this.cameraControls.initControls();
     this.sceneHelpers.updateGrid();
     this.objectSelection.initialize();
+    this.initializeOutlineEffects(container);
+  }
 
-    this.objectSelection.deleteRequested.subscribe((obj) => {
-      this.removeObject(obj);
-      const modelName = obj.name.split('_')[0] + '.obj';
-      this.modelStorageService.deleteModelByName(modelName);
-    });
-
+  public initializeOutlineEffects(container: HTMLElement): void {
     this.sceneReady$.subscribe((ready) => {
       if (ready) {
         this.outlineEffect.init(
@@ -73,6 +74,7 @@ export class SceneFacadeService {
   }
 
   public updateSceneTree(): void {
+    this.outlinerService.resetGlobalStateTracking();
     this.outlinerService.buildSceneTree(this.scene);
   }
 
@@ -95,6 +97,10 @@ export class SceneFacadeService {
     return this.objectSelection.getSelectedObject();
   }
 
+  public getSelectedObjects(): THREE.Object3D[] {
+    return this.objectSelection.getSelectedObjects();
+  }
+
   public addObject(object: THREE.Object3D): void {
     this.scene.add(object);
     this.updateGridForNewModel(object);
@@ -106,6 +112,10 @@ export class SceneFacadeService {
     this.scene.remove(object);
     this.render();
     this.updateSceneTree();
+  }
+
+  public get objectsDeleted(): EventEmitter<string[]> {
+    return this.objectSelection.objectsDeleted;
   }
 
   public dispose(): void {

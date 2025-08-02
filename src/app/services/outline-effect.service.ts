@@ -184,13 +184,13 @@ export class OutlineEffectService {
     this.renderer.clear();
 
     // Disable depth testing for composite pass
-    gl.disable(gl.DEPTH_TEST);
-
     this.renderer.render(orthoScene, orthoCamera);
 
     // **FIX: Restore original depth test state**
     if (depthTestEnabled) {
       gl.enable(gl.DEPTH_TEST);
+    } else {
+      gl.disable(gl.DEPTH_TEST);
     }
 
     // Cleanup
