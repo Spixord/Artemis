@@ -13,6 +13,7 @@ export interface SceneNode {
   depth: number;
   object: THREE.Object3D;
   expanded?: boolean;
+  selected?: boolean;
   materialInfo?: {
     name: string;
     color: string;
@@ -27,10 +28,11 @@ export interface SceneNode {
 export class SceneOutlinerService {
   private _sceneNodes = new BehaviorSubject<SceneNode[]>([]);
   public sceneNodes$ = this._sceneNodes.asObservable();
-
   private _flattenedNodes = new BehaviorSubject<SceneNode[]>([]);
   public flattenedNodes$ = this._flattenedNodes.asObservable();
-
+  private _globalExpandState = new BehaviorSubject<boolean>(true);
+  public globalExpandState$ = this._globalExpandState.asObservable();
+  private _shouldRespectGlobalState = true;
   private objectSelectionService = inject(ObjectSelectionService);
 
   /**
@@ -39,6 +41,7 @@ export class SceneOutlinerService {
    */
   public buildSceneTree(scene: THREE.Scene): void {
     const rootNodes: SceneNode[] = [];
+    const currentGlobalState = this._globalExpandState.value;
 
     const processObject = (
       obj: THREE.Object3D,
@@ -70,6 +73,11 @@ export class SceneOutlinerService {
         }
       }
 
+      // **MODIFIED: Respect global expand state for new nodes**
+      const shouldExpand = this._shouldRespectGlobalState
+        ? currentGlobalState
+        : true;
+
       // Create the node for this object
       const node: SceneNode = {
         id: obj.uuid,
@@ -80,7 +88,7 @@ export class SceneOutlinerService {
         selectable: this.isObjectSelectable(obj),
         depth: depth,
         object: obj,
-        expanded: true, // Default to expanded for better UX
+        expanded: shouldExpand, // **MODIFIED: Use global state**
         parentId: parentId,
       };
 
@@ -104,6 +112,94 @@ export class SceneOutlinerService {
 
     this._sceneNodes.next(rootNodes);
     this.updateFlattenedNodes();
+  }
+
+  /**
+   * Expand all nodes and update global state
+   */
+  public expandAllNodes(): void {
+    this._globalExpandState.next(true);
+    this._shouldRespectGlobalState = true;
+
+    const expandAll = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((node) => {
+        return {
+          ...node,
+          expanded: true,
+          children:
+            node.children.length > 0 ? expandAll(node.children) : node.children,
+        };
+      });
+    };
+
+    this._sceneNodes.next(expandAll(this._sceneNodes.value));
+    this.updateFlattenedNodes();
+  }
+
+  /**
+   * Collapse all nodes and update global state
+   */
+  public collapseAllNodes(): void {
+    this._globalExpandState.next(false);
+    this._shouldRespectGlobalState = true;
+
+    const collapseAll = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((node) => {
+        return {
+          ...node,
+          expanded: false,
+          children:
+            node.children.length > 0
+              ? collapseAll(node.children)
+              : node.children,
+        };
+      });
+    };
+
+    this._sceneNodes.next(collapseAll(this._sceneNodes.value));
+    this.updateFlattenedNodes();
+  }
+
+  /**
+   * Toggle node expansion state (individual node toggle)
+   */
+  public toggleNodeExpanded(nodeId: string): void {
+    // **MODIFIED: When user manually toggles a node, stop respecting global state**
+    this._shouldRespectGlobalState = false;
+
+    const toggleExpansion = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((node) => {
+        if (node.id === nodeId) {
+          return {
+            ...node,
+            expanded: !node.expanded,
+          };
+        } else if (node.children && node.children.length > 0) {
+          return {
+            ...node,
+            children: toggleExpansion(node.children),
+          };
+        }
+        return node;
+      });
+    };
+
+    this._sceneNodes.next(toggleExpansion(this._sceneNodes.value));
+    this.updateFlattenedNodes();
+  }
+
+  /**
+   * Get current global expand state
+   */
+  public getGlobalExpandState(): boolean {
+    return this._globalExpandState.value;
+  }
+
+  /**
+   * Reset global state tracking (call this when rebuilding scene)
+   */
+  public resetGlobalStateTracking(): void {
+    this._shouldRespectGlobalState = true;
   }
 
   /**
@@ -218,68 +314,79 @@ export class SceneOutlinerService {
   }
 
   /**
-   * Toggle node expansion state
+   * Update outliner selection based on object selection service
    */
-  public toggleNodeExpanded(nodeId: string): void {
-    const toggleExpansion = (nodes: SceneNode[]): SceneNode[] => {
-      return nodes.map((node) => {
-        if (node.id === nodeId) {
-          return {
-            ...node,
-            expanded: !node.expanded,
-          };
-        } else if (node.children && node.children.length > 0) {
-          return {
-            ...node,
-            children: toggleExpansion(node.children),
-          };
+  public updateSelectionFromObjectService(
+    selectedObjects: THREE.Object3D[],
+  ): void {
+    const selectedIds = selectedObjects.map((obj) => obj.uuid);
+
+    const updateSelection = (nodes: SceneNode[]): SceneNode[] => {
+      return nodes.map((node) => ({
+        ...node,
+        selected: selectedIds.includes(node.id),
+        children: updateSelection(node.children),
+      }));
+    };
+
+    this._sceneNodes.next(updateSelection(this._sceneNodes.value));
+    this.updateFlattenedNodes();
+  }
+
+  /**
+   * Handle multi-select from outliner (with Shift+click)
+   */
+  public toggleNodeSelectionFromOutliner(
+    nodeId: string,
+    scene: THREE.Scene,
+    isShiftHeld: boolean,
+  ): void {
+    const targetObject = scene.getObjectByProperty('uuid', nodeId);
+    if (!targetObject) return;
+
+    // Get the selectable object (mesh or user model)
+    let selectableObject = this.getSelectableObject(targetObject, scene);
+    if (!selectableObject) return;
+
+    if (isShiftHeld) {
+      // Toggle selection
+      this.objectSelectionService.toggleObjectSelection(selectableObject);
+    } else {
+      // Single selection
+      this.objectSelectionService.selectObject(selectableObject);
+    }
+  }
+
+  /**
+   * Get the appropriate selectable object
+   */
+  private getSelectableObject(
+    targetObject: THREE.Object3D,
+    scene: THREE.Scene,
+  ): THREE.Object3D | null {
+    let selectableObject = targetObject;
+
+    // If it's not a user model itself, find the parent user model
+    if (!(targetObject as any).isUserModel) {
+      let current = targetObject.parent;
+      while (current && current !== scene) {
+        if ((current as any).isUserModel) {
+          selectableObject = current;
+          break;
         }
-        return node;
-      });
-    };
+        current = current.parent;
+      }
+    }
 
-    this._sceneNodes.next(toggleExpansion(this._sceneNodes.value));
-    this.updateFlattenedNodes();
-  }
+    // For individual mesh selection within a model
+    if (
+      targetObject instanceof THREE.Mesh &&
+      (targetObject.parent as any)?.isUserModel
+    ) {
+      selectableObject = targetObject;
+    }
 
-  /**
-   * Expand all nodes
-   */
-  public expandAllNodes(): void {
-    const expandAll = (nodes: SceneNode[]): SceneNode[] => {
-      return nodes.map((node) => {
-        return {
-          ...node,
-          expanded: true,
-          children:
-            node.children.length > 0 ? expandAll(node.children) : node.children,
-        };
-      });
-    };
-
-    this._sceneNodes.next(expandAll(this._sceneNodes.value));
-    this.updateFlattenedNodes();
-  }
-
-  /**
-   * Collapse all nodes
-   */
-  public collapseAllNodes(): void {
-    const collapseAll = (nodes: SceneNode[]): SceneNode[] => {
-      return nodes.map((node) => {
-        return {
-          ...node,
-          expanded: false,
-          children:
-            node.children.length > 0
-              ? collapseAll(node.children)
-              : node.children,
-        };
-      });
-    };
-
-    this._sceneNodes.next(collapseAll(this._sceneNodes.value));
-    this.updateFlattenedNodes();
+    return selectableObject;
   }
 
   /**
@@ -355,51 +462,10 @@ export class SceneOutlinerService {
   }
 
   /**
-   * Select a node from the outliner
+   * Select a node from the outliner (replace existing method)
    */
-  // Updated selectNodeFromOutliner method in SceneOutlinerService
   public selectNodeFromOutliner(nodeId: string, scene: THREE.Scene): void {
-    // Find the object in the scene
-    const targetObject = scene.getObjectByProperty('uuid', nodeId);
-
-    if (targetObject) {
-      // Check if it's a user model or a child of a user model
-      let selectableObject = targetObject;
-
-      // If it's not a user model itself, find the parent user model
-      if (!(targetObject as any).isUserModel) {
-        let current = targetObject.parent;
-        while (current && current !== scene) {
-          if ((current as any).isUserModel) {
-            selectableObject = current;
-            break;
-          }
-          current = current.parent;
-        }
-      }
-
-      // For individual mesh selection within a model, we want to select the specific mesh
-      // but we need to make sure the outline effect can handle it
-      if (
-        targetObject instanceof THREE.Mesh &&
-        (targetObject.parent as any)?.isUserModel
-      ) {
-        // This is a mesh within a user model - select the specific mesh
-        selectableObject = targetObject;
-      }
-
-      // Use existing object selection mechanism
-      this.objectSelectionService.selectObject(selectableObject);
-
-      // Update selected node ID
-      this.objectSelectionService.setSelectedObject(selectableObject);
-
-      // Update node selection state
-      this._sceneNodes.next(
-        this.updateSelectionState(this._sceneNodes.value, nodeId),
-      );
-      this.updateFlattenedNodes();
-    }
+    this.toggleNodeSelectionFromOutliner(nodeId, scene, false);
   }
 
   /**

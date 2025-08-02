@@ -12,7 +12,6 @@ import { SearchBarComponent } from '../search-bar/search-bar.component';
 import { VisibilityService } from '../../services/visibility-service';
 import { NgClass } from '@angular/common';
 import gsap from 'gsap';
-import { ModelStorageService } from '../../services/model-storage.service';
 import { ToolShelfComponent } from '../tool-shelf/tool-shelf.component';
 import { MaterialPropertiesComponent } from '../material-properties/material-properties.component';
 
@@ -39,11 +38,9 @@ export class HomeComponent implements OnInit {
     right: 'rightSideBar',
   };
   visibilityService = new VisibilityService();
-  modelStorageService = inject(ModelStorageService);
 
   ngOnInit() {
     this.registerVisibility();
-    this.modelStorageService.loadSavedModels();
   }
 
   registerVisibility(): void {
