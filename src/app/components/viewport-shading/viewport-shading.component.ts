@@ -37,7 +37,6 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     this.sceneReadySubscription = this.sceneFacadeService.sceneReady$.subscribe(
       (ready) => {
         if (ready) {
-          // Apply the current mode (not defaulting to solid)
           this.setMode(this.currentMode);
         }
       },
@@ -57,24 +56,20 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     this.viewportService.setShadingMode(mode);
     const scene = this.sceneFacadeService.scene;
 
-    // Apply the selected shading mode to all meshes in the scene
     scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         this.applyModeToMesh(object, mode);
       }
     });
 
-    // Apply lighting appropriate for the selected mode
     this.updateLighting(mode);
   }
 
   private applyModeToMesh(mesh: THREE.Mesh, mode: ShadingMode) {
-    // Skip transform controls / gizmo elements AND scene helpers
     if (this.isTransformControlElement(mesh) || this.isSceneHelper(mesh)) {
       return;
     }
 
-    // Store original material if not already stored
     if (!this.originalMaterials.has(mesh)) {
       this.originalMaterials.set(mesh, mesh.material);
     }
@@ -94,7 +89,6 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     }
   }
 
-  // Add this new method to check for scene helpers
   private isSceneHelper(object: THREE.Object3D): boolean | null {
     return (
       !(object as any).isUserModel &&
@@ -121,7 +115,6 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
       parent = parent.parent;
     }
 
-    // Also check object's own properties
     return (
       (object.userData && object.userData['isTransformControlsGizmo']) ||
       object.type === 'TransformControlsGizmo' ||
@@ -139,7 +132,6 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     let color = new THREE.Color(0xffffff);
 
     if (Array.isArray(originalMaterial)) {
-      // For multi-materials, use the first material's color
       if (originalMaterial.length > 0 && 'color' in originalMaterial[0]) {
         color = (originalMaterial[0] as THREE.MeshStandardMaterial).color;
       }
@@ -172,10 +164,8 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   ) {
     if (!originalMaterial) return;
 
-    // Restore original material for material preview
     mesh.material = originalMaterial;
 
-    // Apply environment map to PBR materials
     if (this.envMap) {
       if (Array.isArray(originalMaterial)) {
         originalMaterial.forEach((mat) => this.applyEnvMapToMaterial(mat));
@@ -199,7 +189,6 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   private updateLighting(mode: ShadingMode) {
     const scene = this.sceneFacadeService.scene;
 
-    // Remove existing lights but keep ambient light for solid mode
     const lightsToRemove: THREE.Light[] = [];
     scene.traverse((obj) => {
       if (obj instanceof THREE.Light) {
@@ -209,15 +198,12 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     lightsToRemove.forEach((light) => scene.remove(light));
 
     if (mode === 'wireframe') {
-      // Wireframe doesn't need much lighting
       const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
       scene.add(ambientLight);
     } else if (mode === 'material') {
-      // Studio lighting setup for material preview
       const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
       scene.add(ambientLight);
 
-      // Key light
       const keyLight = new THREE.DirectionalLight(0xffffff, 0.8);
       keyLight.position.set(5, 5, 5);
       keyLight.castShadow = true;
@@ -226,17 +212,14 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
       keyLight.shadow.mapSize.height = 1024;
       scene.add(keyLight);
 
-      // Fill light
       const fillLight = new THREE.DirectionalLight(0xffffff, 0.4);
       fillLight.position.set(-5, 5, -5);
       scene.add(fillLight);
 
-      // Rim light
       const rimLight = new THREE.DirectionalLight(0xffffff, 0.3);
       rimLight.position.set(0, -10, 0);
       scene.add(rimLight);
     } else {
-      // Solid mode - needs good lighting
       const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
       scene.add(ambientLight);
 

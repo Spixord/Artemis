@@ -1,6 +1,6 @@
 import { Component, inject, OnInit } from '@angular/core';
-import { ObjectSelectionService } from '../../services/object-selection.service';
-import { SceneFacadeService } from '../../services/scene-facade.service';
+import { ObjectSelectionService } from '@services/object-selection.service';
+import { SceneFacadeService } from '@services/scene-facade.service';
 import { NgClass } from '@angular/common';
 import { ViewportShadingComponent } from '../viewport-shading/viewport-shading.component';
 

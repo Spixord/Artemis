@@ -1,6 +1,6 @@
 import { Directive, HostListener, Input } from '@angular/core';
-import { ContextMenuItem } from '../components/context-menu/context-menu.component';
-import { ContextMenuService } from '../services/context-menu.service';
+import { ContextMenuItem } from '@components/context-menu/context-menu.component';
+import { ContextMenuService } from '@services/context-menu.service';
 
 @Directive({
   selector: '[appContextMenu]',

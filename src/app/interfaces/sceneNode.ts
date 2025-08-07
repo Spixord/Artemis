@@ -1,5 +1,3 @@
-// ========== BASE INTERFACES ==========
-
 export interface Metadata {
   version: number;
   type: string;

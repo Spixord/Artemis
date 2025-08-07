@@ -48,7 +48,6 @@ export class ModelStorageService {
   private sceneHelpersService = inject(SceneHelpersService);
   private sceneOutlinerService = inject(SceneOutlinerService);
 
-  // Supported file extensions
   private readonly SUPPORTED_EXTENSIONS = [
     '.obj',
     '.gltf',

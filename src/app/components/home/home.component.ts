@@ -5,26 +5,29 @@ import {
   OnInit,
   ViewChild,
 } from '@angular/core';
-import { ThreeCanvasComponent } from '../../three-canvas/three-canvas.component';
+import { ThreeCanvasComponent } from '@three-canvas/three-canvas.component';
 import { ModelUploaderComponent } from '../model-uploader/model-uploader.component';
 import { SceneOutlinerComponent } from '../scene-outliner/scene-outliner.component';
 import { SearchBarComponent } from '../search-bar/search-bar.component';
-import { VisibilityService } from '../../services/visibility-service';
+import { VisibilityService } from '@services/visibility-service';
 import { NgClass } from '@angular/common';
 import gsap from 'gsap';
 import { ToolShelfComponent } from '../tool-shelf/tool-shelf.component';
 import { MaterialPropertiesComponent } from '../material-properties/material-properties.component';
+import { MenubarComponent } from '../menubar/menubar.component';
+import { StatusbarComponent } from '@components/statusbar/statusbar.component';
 
 @Component({
   selector: 'app-home',
   imports: [
     ThreeCanvasComponent,
-    ModelUploaderComponent,
     SceneOutlinerComponent,
     SearchBarComponent,
     NgClass,
     ToolShelfComponent,
     MaterialPropertiesComponent,
+    MenubarComponent,
+    StatusbarComponent,
   ],
   templateUrl: './home.component.html',
 })
@@ -38,6 +41,8 @@ export class HomeComponent implements OnInit {
     right: 'rightSideBar',
   };
   visibilityService = new VisibilityService();
+
+  private readonly tweenDuration = 0.15;
 
   ngOnInit() {
     this.registerVisibility();
@@ -58,7 +63,9 @@ export class HomeComponent implements OnInit {
       type === this.sideBar.left
         ? this.leftContents.nativeElement
         : this.rightContents.nativeElement;
-    const SideBar = gsap.timeline();
+    const SideBar = gsap.timeline({
+      defaults: { duration: this.tweenDuration },
+    });
 
     const targetConfig = {
       width: toggle ? '350px' : '0px',
@@ -68,10 +75,8 @@ export class HomeComponent implements OnInit {
       opacity: toggle ? 1 : 0,
     };
 
-    // Clear the timeline to avoid overlapping animations
     SideBar.clear();
 
-    // First, expand width, then toggle visibility, then fade in content
     SideBar.to(toggle ? target : content, toggle ? targetConfig : contentConfig)
       .add(() => {
         type === this.sideBar.left

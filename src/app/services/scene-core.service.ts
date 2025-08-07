@@ -18,7 +18,6 @@ export class SceneCoreService {
     this._scene = new THREE.Scene();
   }
 
-  /** Public getters for essential scene objects */
   public get scene(): THREE.Scene {
     return this._scene;
   }
@@ -31,7 +30,6 @@ export class SceneCoreService {
     return this._renderer;
   }
 
-  /** Initializes the scene, camera, and renderer */
   public initScene(container: HTMLElement): void {
     THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
     const width = container.clientWidth;
@@ -58,7 +56,6 @@ export class SceneCoreService {
     this.sceneReady.next(true);
   }
 
-  /** Handles window resize events */
   private onWindowResize(): void {
     if (!this._container) return;
 
@@ -72,14 +69,12 @@ export class SceneCoreService {
     this.render();
   }
 
-  /** Direct render method */
   public render(): void {
     if (this._renderer && this._scene && this._camera) {
       this._renderer.render(this._scene, this._camera);
     }
   }
 
-  /** Clean up method */
   public dispose(): void {
     window.removeEventListener('resize', () => this.onWindowResize());
     if (this._renderer && this._renderer.domElement.parentElement) {

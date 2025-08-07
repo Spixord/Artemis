@@ -1,0 +1,52 @@
+<nav class="flex items-center space-x-1 px-2">
+  @for (tab of tabs; track $index) {
+  <ng-container>
+    @if (tab.type !== 'dropdown') {
+    <button
+      type="button"
+      role="tab"
+      [id]="'tab-' + tab.id"
+      [attr.aria-selected]="tab.id === activeTab"
+      [attr.aria-controls]="'panel-' + tab.id"
+      [disabled]="tab.disabled"
+      (click)="selectTab(tab)"
+      [class]="getTabClasses(tab)"
+    >
+      @if (tab.icon) {
+      <i [class]="tab.icon" class="mr-2"></i>
+      }
+      <span>{{ tab.label }}</span>
+      @if (tab.badge) {
+      <span [class]="getBadgeClasses()">
+        {{ tab.badge }}
+      </span>
+      }
+    </button>
+    }
+
+    @if (tab.type === 'dropdown') {
+    <button
+      type="button"
+      #dropdownButton
+      [id]="'dropdown-' + tab.id"
+      [attr.aria-haspopup]="true"
+      [attr.aria-expanded]="currentTabForDropdown?.id === tab.id"
+      [disabled]="tab.disabled"
+      (click)="toggleDropdown(tab, dropdownButton)"
+      (keydown.enter)="toggleDropdown(tab, dropdownButton)"
+      [class]="getTabClasses(tab)"
+    >
+      @if (tab.icon) {
+      <i [class]="tab.icon" class="mr-2"></i>
+      }
+      <span>{{ tab.label }}</span>
+      @if (tab.badge) {
+      <span [class]="getBadgeClasses()">
+        {{ tab.badge }}
+      </span>
+      }
+    </button>
+    }
+  </ng-container>
+  }
+</nav>
