@@ -22,8 +22,11 @@ export class SceneHelpersService {
     }
 
     try {
+      const shaderUrl = `./assets/shaders/${path}`;
       const shader = await firstValueFrom(
-        this.http.get(`/assets/shaders/${path}`, { responseType: 'text' }),
+        this.http.get(shaderUrl, {
+          responseType: 'text',
+        }),
       );
 
       this.shaderCache.set(path, shader);

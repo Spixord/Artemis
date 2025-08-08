@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   HostListener,
+  inject,
   OnDestroy,
   ViewChild,
 } from '@angular/core';
@@ -20,19 +21,17 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
   canvasContainer!: ElementRef<HTMLDivElement>;
 
   private subs: Subscription[] = [];
-
-  constructor(
-    private sceneFacade: SceneFacadeService,
-    private sceneCore: SceneCoreService,
-  ) {}
+  private sceneFacadeService = inject(SceneFacadeService);
+  private sceneCoreService = inject(SceneCoreService);
 
   ngAfterViewInit(): void {
-    const container = this.canvasContainer.nativeElement;
-    this.sceneFacade.initializeAll(container);
+    this.sceneFacadeService.initializeAll(this.canvasContainer.nativeElement);
 
     this.subs.push(
-      this.sceneFacade.getSelectedObject$.subscribe((sel) => {
-        this.sceneFacade.outlineEffect.setSelectedObjects(sel ? [sel] : []);
+      this.sceneFacadeService.getSelectedObject$.subscribe((sel) => {
+        this.sceneFacadeService.outlineEffect.setSelectedObjects(
+          sel ? [sel] : [],
+        );
       }),
     );
 
@@ -41,7 +40,7 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
 
   private animate(): void {
     requestAnimationFrame(() => this.animate());
-    this.sceneFacade.render();
+    this.sceneFacadeService.render();
   }
 
   @HostListener('window:resize')
@@ -50,15 +49,15 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
     const w = c.clientWidth;
     const h = c.clientHeight;
 
-    this.sceneCore.renderer.setSize(w, h);
-    this.sceneCore.camera.aspect = w / h;
-    this.sceneCore.camera.updateProjectionMatrix();
+    this.sceneCoreService.renderer.setSize(w, h);
+    this.sceneCoreService.camera.aspect = w / h;
+    this.sceneCoreService.camera.updateProjectionMatrix();
 
-    this.sceneFacade.outlineEffect.onWindowResize(w, h);
+    this.sceneFacadeService.outlineEffect.onWindowResize(w, h);
   }
 
   ngOnDestroy(): void {
     this.subs.forEach((s) => s.unsubscribe());
-    this.sceneCore.dispose();
+    this.sceneCoreService.dispose();
   }
 }
