@@ -4,10 +4,10 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from './camera-controls.service';
 import { TransformMode } from '../components/tool-shelf/tool-shelf.component';
-import { BehaviorSubject, debounceTime, map, Subject } from 'rxjs';
 import { ContextMenuService } from './context-menu.service';
 import { OutlineEffectService } from './outline-effect.service';
 import { ContextMenuItem } from '../components/context-menu/context-menu.component';
+import { BehaviorSubject, debounceTime, map, Subject } from 'rxjs';
 
 @Injectable({
   providedIn: 'root',
@@ -32,6 +32,7 @@ export class ObjectSelectionService {
   >();
 
   public deleteRequested = new EventEmitter<THREE.Object3D>();
+  public sceneTreeUpdateRequested = new EventEmitter<void>(); // **ADD: Event for scene tree updates**
 
   private draggingChangedSubject = new Subject<boolean>();
   private isDragging = false;
@@ -373,6 +374,7 @@ export class ObjectSelectionService {
     const selectedObjects = this.getSelectedObjects();
     const objectsToDelete: THREE.Object3D[] = [];
     const modelsToDeleteFromDB: string[] = [];
+    const parentModelsToCheck = new Set<THREE.Object3D>(); // Track parent models that might become empty
 
     selectedObjects.forEach((obj) => {
       if ((obj as any).isUserModel) {
@@ -388,6 +390,7 @@ export class ObjectSelectionService {
         let current: THREE.Object3D | null = obj.parent;
         while (current && current.type !== 'Scene') {
           if ((current as any).isUserModel) {
+            parentModelsToCheck.add(current); // Track this model for emptiness check
             modelsToDeleteFromDB.push(current.name);
             break;
           }
@@ -396,6 +399,7 @@ export class ObjectSelectionService {
       }
     });
 
+    // First, delete all the mesh objects and dispose resources
     objectsToDelete.forEach((obj) => {
       if (obj instanceof THREE.Mesh && obj.parent) {
         obj.parent.remove(obj);
@@ -420,7 +424,33 @@ export class ObjectSelectionService {
       }
     });
 
+    // **FIX: Check parent models and remove them if they're now empty**
+    parentModelsToCheck.forEach((parentModel) => {
+      // Check if the parent model has any remaining meshes
+      let hasMeshes = false;
+      parentModel.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          hasMeshes = true;
+        }
+      });
+
+      // If no meshes remain, remove the entire parent model
+      if (!hasMeshes && parentModel.parent) {
+        console.log(`Removing empty parent model: ${parentModel.name}`);
+        parentModel.parent.remove(parentModel);
+
+        // Make sure it's in the deletion list for DB cleanup
+        if (!modelsToDeleteFromDB.includes(parentModel.name)) {
+          modelsToDeleteFromDB.push(parentModel.name);
+        }
+      }
+    });
+
     this.clearSelection();
+
+    // **FIX: Emit event to trigger scene outliner rebuild**
+    this.sceneTreeUpdateRequested.emit();
+
     this.objectsDeleted.emit([...new Set(modelsToDeleteFromDB)]);
     this.sceneCoreService.render();
   }
