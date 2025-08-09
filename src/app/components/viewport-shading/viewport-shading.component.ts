@@ -1,19 +1,11 @@
-import {
-  Component,
-  EventEmitter,
-  inject,
-  OnDestroy,
-  OnInit,
-  Output,
-} from '@angular/core';
+import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import * as THREE from 'three';
-import { SceneFacadeService } from '../../services/scene-facade.service';
+import { SceneFacadeService } from '@services/scene-facade.service';
 import { Subscription } from 'rxjs';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { NgClass } from '@angular/common';
-import { ViewportService } from '../../services/viewport.service';
+import { ViewportService } from '@services/viewport.service';
 
-// Define available shading modes
 export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
 
 @Component({
@@ -29,8 +21,8 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     THREE.Material | THREE.Material[]
   >();
   private envMap: THREE.Texture | null = null;
-  private sceneFacadeService = inject(SceneFacadeService);
-  private viewportService = inject(ViewportService);
+  private readonly sceneFacadeService = inject(SceneFacadeService);
+  private readonly viewportService = inject(ViewportService);
 
   ngOnInit() {
     this.currentMode = this.viewportService.getCurrentShadingMode();
@@ -220,13 +212,13 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
       rimLight.position.set(0, -10, 0);
       scene.add(rimLight);
     } else {
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-      scene.add(ambientLight);
-
-      const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-      dirLight.position.set(5, 5, 5);
-      dirLight.castShadow = true;
-      scene.add(dirLight);
+      // const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+      // scene.add(ambientLight);
+      //
+      // const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+      // dirLight.position.set(5, 5, 5);
+      // dirLight.castShadow = true;
+      // scene.add(dirLight);
     }
   }
 }

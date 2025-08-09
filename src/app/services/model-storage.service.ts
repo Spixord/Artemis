@@ -31,7 +31,7 @@ export enum SupportedFormats {
   FBX = 'fbx',
   PLY = 'ply',
   STL = 'stl',
-  DAE = 'dae', // Collada
+  DAE = 'dae',
 }
 
 @Injectable({
@@ -169,7 +169,7 @@ export class ModelStorageService {
       individualObjects.forEach((obj) => {
         this.sceneHelpersService.updateGridForNewModel(obj);
       });
-      this.addLights(scene);
+      // this.addLights(scene);
 
       this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
 
@@ -263,7 +263,6 @@ export class ModelStorageService {
         const collada = loader.parse(content, '');
         // Convert Scene to Group
         const group = new THREE.Group();
-        // Copy all children from scene to group
         while (collada.scene.children.length > 0) {
           group.add(collada.scene.children[0]);
         }
@@ -282,26 +281,21 @@ export class ModelStorageService {
     fileName: string,
     individualObjects: THREE.Object3D[],
   ): void {
-    // Instead of breaking down into individual meshes, keep the original structure
     const baseName = fileName.replace(/\.[^/.]+$/, ''); // Remove extension
 
-    // Create a wrapper group for the entire model
     const modelGroup = new THREE.Group();
     modelGroup.name = baseName;
     (modelGroup as any).isUserModel = true;
 
-    // Add the loaded object to the model group
     if (
       loadedObject instanceof THREE.Group ||
       loadedObject.children.length > 0
     ) {
-      // If it's already a group or has children, add all children to our model group
       while (loadedObject.children.length > 0) {
         const child = loadedObject.children[0];
         modelGroup.add(child);
       }
     } else {
-      // If it's a single object, add it directly
       modelGroup.add(loadedObject);
     }
 
@@ -378,38 +372,5 @@ export class ModelStorageService {
     objectsToRemove.forEach((obj) => scene.remove(obj));
 
     this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
-  }
-
-  /**
-   * Add standard lighting to the scene
-   */
-  // More professional lighting setup
-  private addLights(scene: THREE.Scene): void {
-    // Remove existing lights first (good practice you already follow)
-
-    // IBL (Image-Based Lighting) approach
-    const ambientLight = new THREE.AmbientLight(0x404040, 0.4); // Reduced intensity
-
-    // Three-point lighting system
-    // Key light (main directional)
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.0);
-    keyLight.position.set(5, 10, 5);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.setScalar(2048); // Higher resolution shadows
-    keyLight.shadow.camera.near = 0.1;
-    keyLight.shadow.camera.far = 50;
-
-    // Fill light (softer, opposite side)
-    const fillLight = new THREE.DirectionalLight(0xffffff, 0.3);
-    fillLight.position.set(-5, 5, -2);
-
-    // Rim/back light for edge definition
-    const rimLight = new THREE.DirectionalLight(0xffffff, 0.6);
-    rimLight.position.set(0, 0, -10);
-
-    // Environment lighting for realism
-    const hemiLight = new THREE.HemisphereLight(0x87ceeb, 0x362203, 0.5);
-
-    scene.add(ambientLight, keyLight, fillLight, rimLight, hemiLight);
   }
 }

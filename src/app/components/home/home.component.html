@@ -25,7 +25,7 @@
   </svg>
   <div
     #leftTargetDiv
-    class="h-screen group flex fixed text-white left-0 top-0 z-10 w-0 backdrop-blur-xs bg-black/10"
+    class="h-screen group flex fixed text-white left-0 top-0 z-10 w-0 backdrop-blur-xs bg-neutral-900/75"
   >
     <div #leftContents class="h-full w-full flex flex-col p-3 items-center">
       @if (visibilityService.isVisible(sideBar.left)) {
@@ -83,7 +83,7 @@
     viewBox="0 0 24 24"
     stroke-width="1.5"
     stroke="currentColor"
-    class="size-4 fixed top-1/2 right-0 m-2 text-white z-50 duration-500 ease-in-out"
+    class="bg-neutral-800 border-y border-l border-neutral-700 rounded-l-md w-6 h-8 fixed top-1/2 right-0 text-white z-50 duration-500 ease-in-out"
     [ngClass]="{
       'rotate-180': visibilityService.isVisible(sideBar.right),
     }"
