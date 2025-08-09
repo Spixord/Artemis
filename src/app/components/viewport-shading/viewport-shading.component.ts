@@ -1,66 +1,25 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  inject,
+  OnDestroy,
+  OnInit,
+  Output,
+} from '@angular/core';
 import * as THREE from 'three';
 import { SceneFacadeService } from '../../services/scene-facade.service';
 import { Subscription } from 'rxjs';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { NgClass } from '@angular/common';
+import { ViewportService } from '../../services/viewport.service';
 
 // Define available shading modes
-export type ShadingMode = 'solid' | 'wireframe' | 'material';
+export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
 
 @Component({
   selector: 'app-viewport-shading',
-  template: `
-    <div class="shading-controls">
-      <button
-        [class.active]="currentMode === 'solid'"
-        (click)="setMode('solid')"
-      >
-        Solid
-      </button>
-      <button
-        [class.active]="currentMode === 'wireframe'"
-        (click)="setMode('wireframe')"
-      >
-        Wireframe
-      </button>
-      <button
-        [class.active]="currentMode === 'material'"
-        (click)="setMode('material')"
-      >
-        Material Preview
-      </button>
-    </div>
-  `,
-  styles: [
-    `
-      .shading-controls {
-        display: flex;
-        gap: 8px;
-        padding: 8px;
-        background-color: #2a2a2a;
-        border-radius: 4px;
-      }
-
-      button {
-        padding: 6px 12px;
-        border: none;
-        background-color: #444;
-        color: #ddd;
-        border-radius: 3px;
-        cursor: pointer;
-        transition: all 0.2s;
-      }
-
-      button:hover {
-        background-color: #555;
-      }
-
-      button.active {
-        background-color: #0088ff;
-        color: white;
-      }
-    `,
-  ],
+  templateUrl: './viewport-shading.component.html',
+  imports: [NgClass],
 })
 export class ViewportShadingComponent implements OnInit, OnDestroy {
   currentMode: ShadingMode = 'solid';
@@ -70,22 +29,19 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     THREE.Material | THREE.Material[]
   >();
   private envMap: THREE.Texture | null = null;
-
-  constructor(private sceneService: SceneFacadeService) {}
+  private sceneFacadeService = inject(SceneFacadeService);
+  private viewportService = inject(ViewportService);
 
   ngOnInit() {
-    // Wait for the scene to be ready before initializing
-    this.sceneReadySubscription = this.sceneService.sceneReady$.subscribe(
+    this.currentMode = this.viewportService.getCurrentShadingMode();
+    this.sceneReadySubscription = this.sceneFacadeService.sceneReady$.subscribe(
       (ready) => {
         if (ready) {
-          // Apply default solid mode
-          this.setMode('solid');
+          // Apply the current mode (not defaulting to solid)
+          this.setMode(this.currentMode);
         }
       },
     );
-
-    // Load environment map for material preview
-    this.loadEnvironmentMap();
   }
 
   ngOnDestroy() {
@@ -98,7 +54,8 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     if (this.currentMode === mode) return;
 
     this.currentMode = mode;
-    const scene = this.sceneService.scene;
+    this.viewportService.setShadingMode(mode);
+    const scene = this.sceneFacadeService.scene;
 
     // Apply the selected shading mode to all meshes in the scene
     scene.traverse((object) => {
@@ -112,8 +69,8 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   }
 
   private applyModeToMesh(mesh: THREE.Mesh, mode: ShadingMode) {
-    // Skip transform controls / gizmo elements
-    if (this.isTransformControlElement(mesh)) {
+    // Skip transform controls / gizmo elements AND scene helpers
+    if (this.isTransformControlElement(mesh) || this.isSceneHelper(mesh)) {
       return;
     }
 
@@ -135,6 +92,15 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
         this.applyMaterialPreviewMode(mesh, originalMaterial);
         break;
     }
+  }
+
+  // Add this new method to check for scene helpers
+  private isSceneHelper(object: THREE.Object3D): boolean | null {
+    return (
+      !(object as any).isUserModel &&
+      !(object instanceof THREE.Light) &&
+      !(object instanceof THREE.Camera)
+    );
   }
 
   // Check if the mesh is part of the transform controls
@@ -170,7 +136,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   ) {
     if (!originalMaterial) return;
 
-    let color = new THREE.Color(0xaaaaaa);
+    let color = new THREE.Color(0xffffff);
 
     if (Array.isArray(originalMaterial)) {
       // For multi-materials, use the first material's color
@@ -183,10 +149,13 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
 
     mesh.material = new THREE.MeshStandardMaterial({
       color: color,
-      flatShading: true,
-      wireframe: false,
-      metalness: 0.1,
-      roughness: 0.8,
+      metalness: 0.0,
+      roughness: 0.5,
+      transparent: false,
+      opacity: 1.0,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+      flatShading: false,
     });
   }
 
@@ -228,14 +197,22 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   }
 
   private updateLighting(mode: ShadingMode) {
-    const scene = this.sceneService.scene;
+    const scene = this.sceneFacadeService.scene;
 
-    // Remove existing lights
-    scene.children = scene.children.filter(
-      (obj) => !(obj instanceof THREE.Light),
-    );
+    // Remove existing lights but keep ambient light for solid mode
+    const lightsToRemove: THREE.Light[] = [];
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.Light) {
+        lightsToRemove.push(obj);
+      }
+    });
+    lightsToRemove.forEach((light) => scene.remove(light));
 
-    if (mode === 'material') {
+    if (mode === 'wireframe') {
+      // Wireframe doesn't need much lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+      scene.add(ambientLight);
+    } else if (mode === 'material') {
       // Studio lighting setup for material preview
       const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
       scene.add(ambientLight);
@@ -259,8 +236,8 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
       rimLight.position.set(0, -10, 0);
       scene.add(rimLight);
     } else {
-      // Basic lighting for solid and wireframe modes
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+      // Solid mode - needs good lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
       scene.add(ambientLight);
 
       const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
@@ -268,42 +245,5 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
       dirLight.castShadow = true;
       scene.add(dirLight);
     }
-  }
-
-  private loadEnvironmentMap() {
-    // Create a texture loader
-    const textureLoader = new THREE.TextureLoader();
-
-    // Load an HDR-like environment map
-    // You'll need to add this to your assets folder
-    textureLoader.load(
-      'assets/environment/studio_small.jpg', // Path to environment map
-      (texture) => {
-        texture.mapping = THREE.EquirectangularReflectionMapping;
-        this.envMap = texture;
-
-        // If current mode is material preview, update all materials
-        if (this.currentMode === 'material') {
-          const scene = this.sceneService.scene;
-          scene.traverse((object) => {
-            if (
-              object instanceof THREE.Mesh &&
-              !this.isTransformControlElement(object)
-            ) {
-              const material = object.material;
-              if (Array.isArray(material)) {
-                material.forEach((mat) => this.applyEnvMapToMaterial(mat));
-              } else {
-                this.applyEnvMapToMaterial(material);
-              }
-            }
-          });
-        }
-      },
-      undefined,
-      (error) => {
-        console.error('Error loading environment map:', error);
-      },
-    );
   }
 }

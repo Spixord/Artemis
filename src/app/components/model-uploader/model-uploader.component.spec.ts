@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { ObjUploaderComponent } from './obj-uploader.component';
+import { ObjUploaderComponent } from './model-uploader.component';
 
 describe('ObjUploaderComponent', () => {
   let component: ObjUploaderComponent;
@@ -8,9 +8,8 @@ describe('ObjUploaderComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ObjUploaderComponent]
-    })
-    .compileComponents();
+      imports: [ObjUploaderComponent],
+    }).compileComponents();
 
     fixture = TestBed.createComponent(ObjUploaderComponent);
     component = fixture.componentInstance;

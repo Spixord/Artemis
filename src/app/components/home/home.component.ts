@@ -6,24 +6,25 @@ import {
   ViewChild,
 } from '@angular/core';
 import { ThreeCanvasComponent } from '../../three-canvas/three-canvas.component';
-import { ObjUploaderComponent } from '../obj-uploader/obj-uploader.component';
+import { ModelUploaderComponent } from '../model-uploader/model-uploader.component';
 import { SceneOutlinerComponent } from '../scene-outliner/scene-outliner.component';
 import { SearchBarComponent } from '../search-bar/search-bar.component';
 import { VisibilityService } from '../../services/visibility-service';
 import { NgClass } from '@angular/common';
 import gsap from 'gsap';
-import { ModelStorageService } from '../../services/model-storage.service';
 import { ToolShelfComponent } from '../tool-shelf/tool-shelf.component';
+import { MaterialPropertiesComponent } from '../material-properties/material-properties.component';
 
 @Component({
   selector: 'app-home',
   imports: [
     ThreeCanvasComponent,
-    ObjUploaderComponent,
+    ModelUploaderComponent,
     SceneOutlinerComponent,
     SearchBarComponent,
     NgClass,
     ToolShelfComponent,
+    MaterialPropertiesComponent,
   ],
   templateUrl: './home.component.html',
 })
@@ -37,11 +38,9 @@ export class HomeComponent implements OnInit {
     right: 'rightSideBar',
   };
   visibilityService = new VisibilityService();
-  modelStorageService = inject(ModelStorageService);
 
   ngOnInit() {
     this.registerVisibility();
-    this.modelStorageService.loadSavedModels();
   }
 
   registerVisibility(): void {

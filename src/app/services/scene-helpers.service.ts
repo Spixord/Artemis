@@ -1,4 +1,6 @@
-import { inject, Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 import * as THREE from 'three';
 import { SceneCoreService } from './scene-core.service';
 
@@ -6,12 +8,90 @@ import { SceneCoreService } from './scene-core.service';
   providedIn: 'root',
 })
 export class SceneHelpersService {
-  private _gridHelper!: THREE.GridHelper;
-  private _axesHelper!: THREE.Group;
+  private _gridMesh!: THREE.Mesh;
   private sceneCore = inject(SceneCoreService);
-
-  private currentGridSize: number = 100;
+  private http = inject(HttpClient);
   private currentMaxDimension: number = 0;
+
+  // Cache shaders after first load
+  private shaderCache = new Map<string, string>();
+
+  private async loadShader(path: string): Promise<string> {
+    if (this.shaderCache.has(path)) {
+      return this.shaderCache.get(path)!;
+    }
+
+    try {
+      const shaderUrl = `./assets/shaders/${path}`;
+      const shader = await firstValueFrom(
+        this.http.get(shaderUrl, {
+          responseType: 'text',
+        }),
+      );
+
+      this.shaderCache.set(path, shader);
+      return shader;
+    } catch (error) {
+      console.error(`Failed to load shader: ${path}`, error);
+      throw error;
+    }
+  }
+
+  public async updateGrid(): Promise<void> {
+    const scene = this.sceneCore.scene;
+    if (!scene) return;
+
+    // Load shaders
+    const [vertexShader, fragmentShader] = await Promise.all([
+      this.loadShader('grid/vertex.glsl'),
+      this.loadShader('grid/fragment.glsl'),
+    ]);
+
+    // Remove old grid (axes are now part of the grid)
+    const oldGrid = scene.getObjectByName('gridHelper');
+    if (oldGrid) scene.remove(oldGrid);
+
+    // Remove old separate axes if they exist
+    const oldAxes = scene.getObjectByName('axesHelper');
+    if (oldAxes) scene.remove(oldAxes);
+
+    // Create shader material for infinite grid with integrated axes
+    const gridMaterial = new THREE.ShaderMaterial({
+      vertexShader,
+      fragmentShader,
+      uniforms: {
+        gridScale: { value: 1.0 },
+        gridMinPixelsBetweenCells: { value: 2.0 },
+        gridColorThin: { value: new THREE.Color(0x888888) },
+        gridColorThick: { value: new THREE.Color(0xaaaaaa) },
+        xAxisColor: { value: new THREE.Color(0xff3333) }, // Red for X-axis
+        yAxisColor: { value: new THREE.Color(0x33ff33) }, // Green for Y-axis
+        axisWidth: { value: 3.0 }, // Width of axis lines
+        nearDistance: { value: Math.max(50, this.currentMaxDimension) },
+        farDistance: { value: Math.max(200, this.currentMaxDimension * 4) },
+      },
+      transparent: true,
+      depthWrite: false, // Changed to false for better transparency handling
+      depthTest: true,
+      side: THREE.DoubleSide,
+      blending: THREE.NormalBlending,
+    });
+
+    // Create a large plane for the grid
+    const gridSize = Math.max(1000, this.currentMaxDimension * 10);
+    const gridGeometry = new THREE.PlaneGeometry(gridSize, gridSize);
+
+    this._gridMesh = new THREE.Mesh(gridGeometry, gridMaterial);
+    this._gridMesh.name = 'gridHelper';
+    this._gridMesh.rotation.x = 0;
+    this._gridMesh.position.y = 0;
+    this._gridMesh.renderOrder = -1;
+
+    scene.add(this._gridMesh);
+
+    this.sceneCore.render();
+    this.setAxisWidth(1.5);
+  }
 
   public updateGridForNewModel(model: THREE.Object3D): void {
     const boundingBox = new THREE.Box3().setFromObject(model);
@@ -24,55 +104,29 @@ export class SceneHelpersService {
     }
   }
 
-  public updateGrid(): void {
-    const scene = this.sceneCore.scene;
-    if (!scene) return;
+  // Method to customize grid colors
+  public setGridColors(thinColor: number, thickColor: number): void {
+    if (!this._gridMesh) return;
 
-    const desiredGridSize = Math.max(100, this.currentMaxDimension * 2);
+    const material = this._gridMesh.material as THREE.ShaderMaterial;
+    material.uniforms['gridColorThin'].value.setHex(thinColor);
+    material.uniforms['gridColorThick'].value.setHex(thickColor);
+  }
 
-    const oldGrid = scene.getObjectByName('gridHelper');
-    if (oldGrid && desiredGridSize <= this.currentGridSize) {
-      return;
-    }
-    this.currentGridSize = desiredGridSize;
+  // Method to customize axis colors
+  public setAxisColors(xAxisColor: number, yAxisColor: number): void {
+    if (!this._gridMesh) return;
 
-    if (oldGrid) scene.remove(oldGrid);
-    const oldAxes = scene.getObjectByName('axesHelper');
-    if (oldAxes) scene.remove(oldAxes);
+    const material = this._gridMesh.material as THREE.ShaderMaterial;
+    material.uniforms['xAxisColor'].value.setHex(xAxisColor);
+    material.uniforms['yAxisColor'].value.setHex(yAxisColor);
+  }
 
-    const divisions = Math.max(50, desiredGridSize / 10);
+  // Method to set axis line width
+  public setAxisWidth(width: number): void {
+    if (!this._gridMesh) return;
 
-    this._gridHelper = new THREE.GridHelper(
-      desiredGridSize,
-      divisions,
-      0xffffff,
-      0xa9a9a9,
-    );
-    this._gridHelper.name = 'gridHelper';
-    this._gridHelper.rotation.x = Math.PI / 2;
-    scene.add(this._gridHelper);
-
-    this._axesHelper = new THREE.Group();
-    this._axesHelper.name = 'axesHelper';
-
-    const xAxisMaterial = new THREE.LineBasicMaterial({ color: 0xff0000 });
-    const xAxisGeometry = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-desiredGridSize / 2, 0, 0),
-      new THREE.Vector3(desiredGridSize / 2, 0, 0),
-    ]);
-    const xAxis = new THREE.Line(xAxisGeometry, xAxisMaterial);
-    this._axesHelper.add(xAxis);
-
-    const yAxisMaterial = new THREE.LineBasicMaterial({ color: 0x00ff00 });
-    const yAxisGeometry = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, -desiredGridSize / 2, 0),
-      new THREE.Vector3(0, desiredGridSize / 2, 0),
-    ]);
-    const yAxis = new THREE.Line(yAxisGeometry, yAxisMaterial);
-    this._axesHelper.add(yAxis);
-
-    scene.add(this._axesHelper);
-
-    this.sceneCore.render();
+    const material = this._gridMesh.material as THREE.ShaderMaterial;
+    material.uniforms['axisWidth'].value = width;
   }
 }

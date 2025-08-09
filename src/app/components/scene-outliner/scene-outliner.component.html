@@ -5,59 +5,39 @@
     class="w-full flex justify-between items-center p-2 border-b border-purple-800"
   >
     <span class="text-lg font-medium">Scene Collection</span>
-    <div class="flex gap-2">
-      <button
-        (click)="expandAll()"
-        class="p-1 rounded hover:bg-purple-800"
-        title="Expand All"
+    <button
+      (click)="toggleAllCollections()"
+      class="p-1 rounded hover:bg-purple-800"
+      title="Expand All"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke-width="1.5"
+        stroke="currentColor"
+        class="size-5 duration-500 ease-in-out"
+        [ngClass]="{ 'rotate-90': toggleAll }"
       >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke-width="1.5"
-          stroke="currentColor"
-          class="size-5"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"
-          />
-        </svg>
-      </button>
-      <button
-        (click)="collapseAll()"
-        class="p-1 rounded hover:bg-purple-800"
-        title="Collapse All"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke-width="1.5"
-          stroke="currentColor"
-          class="size-5"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M9 9V4.5M9 9H4.5M9 9 3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5 5.25 5.25"
-          />
-        </svg>
-      </button>
-    </div>
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="m8.25 4.5 7.5 7.5-7.5 7.5"
+        />
+      </svg>
+    </button>
   </div>
 
   <div class="w-full" cdkDropList (cdkDropListDropped)="onDrop($event)">
-    @for (node of flattenedNodes; track node) {
+    @for (node of flattenedNodes; track $index) {
       <div
         class="w-full py-1 px-2 rounded-lg flex gap-2 items-center justify-between hover:bg-purple-800 text-slate-300 my-1"
         [ngClass]="{
-          'bg-purple-800': node?.id === (sceneFacadeService.selectedNodeId$ | async),
+          'bg-purple-800': node?.selected,
+          'bg-purple-900': node?.type === 'Model' && node?.selected,
         }"
-        [ngStyle]="{ 'padding-left': node.depth * 16 + 'px' }"
-        (click)="onNodeSelect(node.id)"
+        [ngStyle]="{ 'padding-left': node.depth * 16 + 8 + 'px' }"
+        (click)="onNodeSelect(node.id, $event)"
         cdkDrag
       >
         <div class="flex items-center gap-2 overflow-hidden">
@@ -67,37 +47,21 @@
               class="flex-shrink-0 size-5 flex items-center justify-center hover:bg-purple-800 rounded"
               (click)="toggleExpand(node.id, $event)"
             >
-              @if (node?.expanded) {
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke-width="1.5"
-                  stroke="currentColor"
-                  class="size-4"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="m19.5 8.25-7.5 7.5-7.5-7.5"
-                  />
-                </svg>
-              } @else {
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke-width="1.5"
-                  stroke="currentColor"
-                  class="size-4"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="m8.25 4.5 7.5 7.5-7.5 7.5"
-                  />
-                </svg>
-              }
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke-width="1.5"
+                stroke="currentColor"
+                class="size-5 duration-500 ease-in-out"
+                [ngClass]="{ 'rotate-90': node?.expanded }"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="m8.25 4.5 7.5 7.5-7.5 7.5"
+                />
+              </svg>
             </button>
           } @else {
             <div class="size-5"></div>
@@ -106,6 +70,22 @@
           <!-- Node icon based on type -->
           <div class="flex-shrink-0">
             @switch (getNodeIcon(node)) {
+              @case ("model") {
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke-width="1.5"
+                  stroke="currentColor"
+                  class="size-5 text-purple-400"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M21 7.5l-2.25-1.313M21 7.5v2.25m0-2.25l-2.25 1.313M3 7.5l2.25-1.313M3 7.5l2.25 1.313M3 7.5v2.25m18 0V18a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18V9.75m18 0V9.75"
+                  />
+                </svg>
+              }
               @case ("cube") {
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -216,8 +196,13 @@
           </div>
 
           <!-- Node name and type -->
-          <div class="truncate flex-grow">
-            <span class="font-medium">{{ node?.name }}</span>
+          <div [title]="node?.name" class="truncate flex-grow">
+            <span
+              class="font-medium"
+              [ngClass]="{ 'text-purple-400': node?.type === 'Model' }"
+            >
+              {{ node?.name }}
+            </span>
             <span class="text-xs text-slate-400"> ({{ node?.type }})</span>
 
             <!-- Show material color if available -->
@@ -232,54 +217,50 @@
             }
           </div>
         </div>
-
-        <!-- Action buttons -->
-        @if (node.depth < 1) {
-          <div class="flex gap-1">
-            <button
-              class="p-1 rounded hover:bg-purple-800"
-              (click)="toggleVisibility(node.id, $event)"
-              title="{{ node?.visible ? 'Hide' : 'Show' }}"
-            >
-              @if (node?.visible) {
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke-width="1.5"
-                  stroke="currentColor"
-                  class="size-5"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"
-                  />
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
-                  />
-                </svg>
-              } @else {
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke-width="1.5"
-                  stroke="currentColor"
-                  class="size-5"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"
-                  />
-                </svg>
-              }
-            </button>
-          </div>
-        }
+        <div class="flex gap-1">
+          <button
+            class="p-1 rounded hover:bg-purple-800"
+            (click)="toggleVisibility(node.id, $event)"
+            title="{{ node?.visible ? 'Hide' : 'Show' }}"
+          >
+            @if (node?.visible) {
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke-width="1.5"
+                stroke="currentColor"
+                class="size-5"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"
+                />
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
+                />
+              </svg>
+            } @else {
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke-width="1.5"
+                stroke="currentColor"
+                class="size-5"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88"
+                />
+              </svg>
+            }
+          </button>
+        </div>
       </div>
     } @empty {
       <div class="w-full p-4 text-center text-slate-400">
