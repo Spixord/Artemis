@@ -48,6 +48,31 @@ export class ModelStorageService {
       });
   }
 
+  public async fetchAndLoadModel(modelUrl: string): Promise<void> {
+  try {
+    // 1. Download the OBJ text
+    const response = await fetch(decodeURIComponent(modelUrl));
+    if (!response.ok) {
+      throw new Error(`Failed to fetch model: ${response.statusText}`);
+    }
+    const objText = await response.text();
+
+    // 2. Parse & add to scene
+    const objects = this.loadObjIntoScene(objText, this.extractFileName(modelUrl));
+
+    // 3. (Optional) save to IndexedDB if you want persistence
+    // await this.saveObjToIndexedDB(objText, this.extractFileName(modelUrl));
+  } catch (err) {
+    console.error('Error fetching & loading model:', err);
+  }
+}
+
+/** Helper to pull the filename (e.g. “M4A1.obj”) off a URL. */
+private extractFileName(url: string): string {
+  const parts = decodeURIComponent(url).split('/');
+  return parts[parts.length - 1].split('?')[0];
+}
+
   /**
    * Initialize the IndexedDB
    */

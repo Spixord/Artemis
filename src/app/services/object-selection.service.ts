@@ -19,6 +19,7 @@ export class ObjectSelectionService {
   private selectedObject: THREE.Object3D | null = null;
   private originalMaterials = new Map();
   private transformControls!: TransformControls;
+  private isInitialized = false; // Track if service is initialized
 
   private originalPosition: THREE.Vector3 = new THREE.Vector3();
   private originalRotation: THREE.Euler = new THREE.Euler();
@@ -39,6 +40,8 @@ export class ObjectSelectionService {
   private outlineEffectService = inject(OutlineEffectService);
 
   public initialize(): void {
+    if (this.isInitialized) return; // Prevent double initialization
+    this.isInitialized = true;
     this.transformControls = new TransformControls(
       this.sceneCoreService.camera,
       this.sceneCoreService.renderer.domElement,
@@ -128,14 +131,14 @@ export class ObjectSelectionService {
 
   /** Set the transform control mode */
   public setTransformMode(mode: TransformMode): void {
-    if (this.transformControls) {
+    if (this.transformControls && this.isInitialized) {
       this.transformControls.setMode(mode);
     }
   }
 
   /** Reset the current transform based on mode */
   public resetTransform(mode: TransformMode): void {
-    if (!this.selectedObject) return;
+    if (!this.selectedObject || !this.isInitialized) return;
 
     switch (mode) {
       case 'translate':
@@ -157,7 +160,9 @@ export class ObjectSelectionService {
   }
 
   private onMouseUp(event: MouseEvent): void {
-    if (!this.mouseDownPosition) return;
+    if (!this.isInitialized) return;
+    this.mouseDownPosition = { x: event.clientX, y: event.clientY };
+
 
     const dx = event.clientX - this.mouseDownPosition.x;
     const dy = event.clientY - this.mouseDownPosition.y;
@@ -173,7 +178,7 @@ export class ObjectSelectionService {
 
   /** Handle mouse click for object selection */
   private onMouseClick(event: MouseEvent): void {
-    if (this.isDragging || this.lockSelection || this.ignoreNextClick) {
+    if (!this.isInitialized || this.isDragging || this.lockSelection || this.ignoreNextClick) {
       this.ignoreNextClick = false;
       return;
     }
@@ -217,6 +222,7 @@ export class ObjectSelectionService {
   }
 
   private onMouseRightClick(event: MouseEvent): void {
+    if (!this.isInitialized) return;
     event.preventDefault();
 
     this.contextMenuService.close();
@@ -264,6 +270,7 @@ export class ObjectSelectionService {
 
   /** Select an object and highlight it */
   public selectObject(object: THREE.Object3D): void {
+    if (!this.isInitialized || this.selectedObject === object) return;
     if (this.selectedObject === object) return;
 
     this.selectedObject = object;
@@ -278,6 +285,7 @@ export class ObjectSelectionService {
 
   /** Clear the current selection */
   public clearSelection(): void {
+    if (!this.isInitialized) return;
     if (this.selectedObject) {
       this.selectedObject.traverse((child) => {
         if (
@@ -297,6 +305,7 @@ export class ObjectSelectionService {
 
   /** Update transform controls to attach to selected object */
   private updateTransformControls(): void {
+    if (!this.isInitialized) return;
     if (this.selectedObject) {
       this.transformControls.attach(this.selectedObject);
 
@@ -315,6 +324,6 @@ export class ObjectSelectionService {
 
   /** Get the currently selected object */
   public getSelectedObject(): THREE.Object3D | null {
-    return this.selectedObject;
+    return this.isInitialized ? this.selectedObject : null;
   }
 }

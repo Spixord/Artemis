@@ -23,6 +23,7 @@ export class SceneFacadeService {
   private outlinerService = inject(SceneOutlinerService);
   public outlineEffect = inject(OutlineEffectService);
   private modelStorageService = inject(ModelStorageService);
+  private isPreviewMode = false; // Track preview mode
   constructor() {
       this.objectSelected.subscribe((obj) => {
         this.selectedNodeId.next(obj ? obj.uuid : null);
@@ -48,17 +49,21 @@ export class SceneFacadeService {
     return this.cameraControls.cameraChanged;
   }
 
-  public initializeAll(container: HTMLElement): void {
+  public initializeAll(container: HTMLElement, previewMode: boolean = false): void {
+    this.isPreviewMode = previewMode;
     this.sceneCore.initScene(container);
     this.cameraControls.initControls();
     this.sceneHelpers.updateGrid();
-    this.objectSelection.initialize();
+    // Only initialize object selection in edit mode
+    if (!previewMode) {
+      this.objectSelection.initialize();
 
-    this.objectSelection.deleteRequested.subscribe(obj => {
-      this.removeObject(obj);
-      const modelName = obj.name.split('_')[0] + '.obj';
-      this.modelStorageService.deleteModelByName(modelName);
-    });
+      this.objectSelection.deleteRequested.subscribe(obj => {
+        this.removeObject(obj);
+        const modelName = obj.name.split('_')[0] + '.obj';
+        this.modelStorageService.deleteModelByName(modelName);
+      });
+    }
 
 
     this.sceneReady$.subscribe((ready) => {
@@ -91,7 +96,9 @@ export class SceneFacadeService {
   }
 
   public clearSelection(): void {
-    this.objectSelection.clearSelection();
+    if (!this.isPreviewMode) {
+      this.objectSelection.clearSelection();
+    }
   }
 
   public getSelectedObject(): THREE.Object3D | null {
@@ -106,14 +113,19 @@ export class SceneFacadeService {
   }
 
   public removeObject(object: THREE.Object3D): void {
-    this.scene.remove(object);
-    this.render();
-    this.updateSceneTree();
+    if (!this.isPreviewMode) {
+      this.scene.remove(object);
+      this.render();
+      this.updateSceneTree();
+    }
   }
 
   public dispose(): void {
-    this.objectSelection.clearSelection();
+    if (!this.isPreviewMode) {
+      this.objectSelection.clearSelection();
+    }
     this.cameraControls.dispose();
     this.sceneCore.dispose();
+
   }
 }

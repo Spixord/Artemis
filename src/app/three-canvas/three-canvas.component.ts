@@ -2,7 +2,7 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
-  HostListener,
+  HostListener, Input,
   OnDestroy,
   ViewChild,
 } from '@angular/core';
@@ -19,6 +19,8 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
   @ViewChild('canvasContainer', { static: true })
   canvasContainer!: ElementRef<HTMLDivElement>;
 
+  @Input() previewMode: boolean = false; // Add this input
+
   private subs: Subscription[] = [];
 
   constructor(
@@ -28,7 +30,7 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     const container = this.canvasContainer.nativeElement;
-    this.sceneFacade.initializeAll(container);
+    this.sceneFacade.initializeAll(container, this.previewMode);
 
     this.subs.push(
       this.sceneFacade.objectSelected.subscribe((sel) => {
