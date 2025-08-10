@@ -1,4 +1,3 @@
-uniform sampler2D tDiffuse;
 uniform sampler2D tMask;
 uniform vec2 resolution;
 uniform vec3 outlineColor;
@@ -7,31 +6,24 @@ uniform float outlineThickness;
 varying vec2 vUv;
 
 void main() {
-  vec2 texel = 1.0 / resolution;
+    vec2 texel = 1.0 / resolution;
 
-  // Sample the mask at current position
-  float mask = texture2D(tMask, vUv).r;
+    float mask = texture2D(tMask, vUv).r;
 
-  // DEBUG: Uncomment this line to see if mask has any data at all
-   //gl_FragColor = vec4(mask, mask, mask, 1.0); return;
+    // Edge detection
+    float maskN = texture2D(tMask, vUv + vec2(0.0, texel.y * outlineThickness)).r;
+    float maskS = texture2D(tMask, vUv + vec2(0.0, -texel.y * outlineThickness)).r;
+    float maskE = texture2D(tMask, vUv + vec2(texel.x * outlineThickness, 0.0)).r;
+    float maskW = texture2D(tMask, vUv + vec2(-texel.x * outlineThickness, 0.0)).r;
 
-  // Simplified edge detection - just check 4 cardinal directions
-  float maskN = texture2D(tMask, vUv + vec2(0.0, texel.y * outlineThickness)).r;
-  float maskS = texture2D(tMask, vUv + vec2(0.0, -texel.y * outlineThickness)).r;
-  float maskE = texture2D(tMask, vUv + vec2(texel.x * outlineThickness, 0.0)).r;
-  float maskW = texture2D(tMask, vUv + vec2(-texel.x * outlineThickness, 0.0)).r;
+    float maxMask = max(max(maskN, maskS), max(maskE, maskW));
 
-  // Find maximum mask value in neighborhood
-  float maxMask = max(max(maskN, maskS), max(maskE, maskW));
+    // Only show outline where we have neighboring mask but no mask at current pixel
+    float outline = (1.0 - mask) * maxMask;
 
-  // Outline appears where current pixel has no mask but neighbors do
-  float outline = (1.0 - mask) * maxMask;
+    // Smooth/falloff control (anti-aliasing)
+    float alpha = smoothstep(0.01, 0.9, outline);
 
-  // Get original scene color
-  vec4 originalColor = texture2D(tDiffuse, vUv);
-
-  // Mix outline color with original
-  vec3 finalColor = mix(originalColor.rgb, outlineColor, outline);
-
-  gl_FragColor = vec4(finalColor, originalColor.a);
+    // Output only outline color with alpha — composited by GPU
+    gl_FragColor = vec4(outlineColor, alpha);
 }

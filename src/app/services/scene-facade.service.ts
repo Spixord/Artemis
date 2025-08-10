@@ -13,11 +13,11 @@ import { OutlineEffectService } from './outline-effect.service';
   providedIn: 'root',
 })
 export class SceneFacadeService {
-  private sceneCore = inject(SceneCoreService);
-  private cameraControls = inject(CameraControlsService);
-  private sceneHelpers = inject(SceneHelpersService);
-  private objectSelection = inject(ObjectSelectionService);
-  private outlinerService = inject(SceneOutlinerService);
+  private readonly sceneCore = inject(SceneCoreService);
+  private readonly cameraControls = inject(CameraControlsService);
+  private readonly sceneHelpers = inject(SceneHelpersService);
+  private readonly objectSelection = inject(ObjectSelectionService);
+  private readonly outlinerService = inject(SceneOutlinerService);
   public outlineEffect = inject(OutlineEffectService);
 
   public get scene(): THREE.Scene {
@@ -69,6 +69,14 @@ export class SceneFacadeService {
           container.clientHeight,
         );
         this.updateSceneTree();
+
+        // Selection changes
+        this.objectSelection
+          .getSelectedObjects$()
+          .subscribe((selectedObjects) => {
+            this.outlineEffect.setSelectedObjects(selectedObjects);
+            this.render();
+          });
       }
     });
   }

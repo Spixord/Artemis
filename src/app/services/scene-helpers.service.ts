@@ -9,12 +9,11 @@ import { SceneCoreService } from './scene-core.service';
 })
 export class SceneHelpersService {
   private _gridMesh!: THREE.Mesh;
-  private sceneCore = inject(SceneCoreService);
-  private http = inject(HttpClient);
+  private readonly sceneCore = inject(SceneCoreService);
+  private readonly http = inject(HttpClient);
   private currentMaxDimension: number = 0;
 
-  // Cache shaders after first load
-  private shaderCache = new Map<string, string>();
+  private readonly shaderCache = new Map<string, string>();
 
   private async loadShader(path: string): Promise<string> {
     if (this.shaderCache.has(path)) {
@@ -41,21 +40,17 @@ export class SceneHelpersService {
     const scene = this.sceneCore.scene;
     if (!scene) return;
 
-    // Load shaders
     const [vertexShader, fragmentShader] = await Promise.all([
       this.loadShader('grid/vertex.glsl'),
       this.loadShader('grid/fragment.glsl'),
     ]);
 
-    // Remove old grid (axes are now part of the grid)
     const oldGrid = scene.getObjectByName('gridHelper');
     if (oldGrid) scene.remove(oldGrid);
 
-    // Remove old separate axes if they exist
     const oldAxes = scene.getObjectByName('axesHelper');
     if (oldAxes) scene.remove(oldAxes);
 
-    // Create shader material for infinite grid with integrated axes
     const gridMaterial = new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader,
@@ -64,20 +59,19 @@ export class SceneHelpersService {
         gridMinPixelsBetweenCells: { value: 2.0 },
         gridColorThin: { value: new THREE.Color(0x888888) },
         gridColorThick: { value: new THREE.Color(0xaaaaaa) },
-        xAxisColor: { value: new THREE.Color(0xff3333) }, // Red for X-axis
-        yAxisColor: { value: new THREE.Color(0x33ff33) }, // Green for Y-axis
-        axisWidth: { value: 3.0 }, // Width of axis lines
+        xAxisColor: { value: new THREE.Color(0xff3333) },
+        yAxisColor: { value: new THREE.Color(0x33ff33) },
+        axisWidth: { value: 3.0 },
         nearDistance: { value: Math.max(50, this.currentMaxDimension) },
         farDistance: { value: Math.max(200, this.currentMaxDimension * 4) },
       },
       transparent: true,
-      depthWrite: false, // Changed to false for better transparency handling
+      depthWrite: false,
       depthTest: true,
       side: THREE.DoubleSide,
       blending: THREE.NormalBlending,
     });
 
-    // Create a large plane for the grid
     const gridSize = Math.max(1000, this.currentMaxDimension * 10);
     const gridGeometry = new THREE.PlaneGeometry(gridSize, gridSize);
 
@@ -104,7 +98,6 @@ export class SceneHelpersService {
     }
   }
 
-  // Method to customize grid colors
   public setGridColors(thinColor: number, thickColor: number): void {
     if (!this._gridMesh) return;
 
@@ -113,7 +106,6 @@ export class SceneHelpersService {
     material.uniforms['gridColorThick'].value.setHex(thickColor);
   }
 
-  // Method to customize axis colors
   public setAxisColors(xAxisColor: number, yAxisColor: number): void {
     if (!this._gridMesh) return;
 
@@ -122,7 +114,6 @@ export class SceneHelpersService {
     material.uniforms['yAxisColor'].value.setHex(yAxisColor);
   }
 
-  // Method to set axis line width
   public setAxisWidth(width: number): void {
     if (!this._gridMesh) return;
 
