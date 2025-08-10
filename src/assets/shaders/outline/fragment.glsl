@@ -18,12 +18,10 @@ void main() {
 
     float maxMask = max(max(maskN, maskS), max(maskE, maskW));
 
-    // Only show outline where we have neighboring mask but no mask at current pixel
     float outline = (1.0 - mask) * maxMask;
 
     // Smooth/falloff control (anti-aliasing)
     float alpha = smoothstep(0.01, 0.9, outline);
 
-    // Output only outline color with alpha — composited by GPU
     gl_FragColor = vec4(outlineColor, alpha);
 }

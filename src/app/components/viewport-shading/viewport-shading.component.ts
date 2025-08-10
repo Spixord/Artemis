@@ -21,11 +21,18 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     THREE.Material | THREE.Material[]
   >();
   private envMap: THREE.Texture | null = null;
+
+  // MatCap resources
+  private matcapTexture: THREE.Texture | null = null;
+  private matcapMaterialCache = new Map<string, THREE.MeshMatcapMaterial>();
+
   private readonly sceneFacadeService = inject(SceneFacadeService);
   private readonly viewportService = inject(ViewportService);
 
   ngOnInit() {
     this.currentMode = this.viewportService.getCurrentShadingMode();
+    this.loadMatcapTexture();
+
     this.sceneReadySubscription = this.sceneFacadeService.sceneReady$.subscribe(
       (ready) => {
         if (ready) {
@@ -36,9 +43,106 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
-    if (this.sceneReadySubscription) {
-      this.sceneReadySubscription.unsubscribe();
+    this.sceneReadySubscription?.unsubscribe();
+    this.disposeMatcapResources();
+  }
+
+  private loadMatcapTexture() {
+    const loader = new THREE.TextureLoader();
+    const matcapUrl = 'assets/matcaps/clay-default.png';
+
+    loader.load(
+      matcapUrl,
+      (texture) => {
+        this.matcapTexture = texture;
+        if (this.currentMode === 'solid') {
+          this.refreshSolidMode();
+        }
+      },
+      undefined,
+      (error) => {
+        console.warn('Failed to load matcap texture, using fallback');
+        this.createFallbackMatcap();
+      },
+    );
+  }
+
+  private createFallbackMatcap() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+
+    const gradient = ctx.createRadialGradient(128, 96, 0, 128, 96, 128);
+    gradient.addColorStop(0, '#f5f0e1');
+    gradient.addColorStop(0.5, '#d4c4a0');
+    gradient.addColorStop(1, '#8b7355');
+
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 256, 256);
+
+    this.matcapTexture = new THREE.CanvasTexture(canvas);
+
+    if (this.currentMode === 'solid') {
+      this.refreshSolidMode();
     }
+  }
+
+  private getMatcapMaterial(
+    color: THREE.Color,
+    originalMaterial?: THREE.Material,
+  ): THREE.MeshMatcapMaterial {
+    const colorKey = color.getHexString();
+
+    if (this.matcapMaterialCache.has(colorKey)) {
+      const cached = this.matcapMaterialCache.get(colorKey)!;
+      this.copyMaterialFlags(originalMaterial, cached);
+      return cached;
+    }
+
+    const matcapMaterial = new THREE.MeshMatcapMaterial({
+      matcap: this.matcapTexture,
+      color: color,
+      transparent: false,
+      opacity: 1.0,
+    });
+
+    this.copyMaterialFlags(originalMaterial, matcapMaterial);
+    this.matcapMaterialCache.set(colorKey, matcapMaterial);
+
+    return matcapMaterial;
+  }
+
+  private copyMaterialFlags(
+    source: THREE.Material | undefined,
+    target: THREE.Material,
+  ) {
+    if (!source) return;
+
+    // Preserve animation flags for skinned/morphed meshes
+    if ('skinning' in source && 'skinning' in target) {
+      (target as any).skinning = (source as any).skinning;
+    }
+    if ('morphTargets' in source && 'morphTargets' in target) {
+      (target as any).morphTargets = (source as any).morphTargets;
+    }
+    if ('morphNormals' in source && 'morphNormals' in target) {
+      (target as any).morphNormals = (source as any).morphNormals;
+    }
+  }
+
+  private extractMaterialColor(
+    material: THREE.Material | THREE.Material[],
+  ): THREE.Color {
+    if (Array.isArray(material)) {
+      if (material.length > 0 && 'color' in material[0]) {
+        return (material[0] as any).color.clone();
+      }
+    } else if ('color' in material) {
+      return (material as any).color.clone();
+    }
+
+    return new THREE.Color(0xcccccc); // Default clay color
   }
 
   setMode(mode: ShadingMode) {
@@ -53,8 +157,17 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
         this.applyModeToMesh(object, mode);
       }
     });
+  }
 
-    this.updateLighting(mode);
+  private refreshSolidMode() {
+    if (this.currentMode !== 'solid') return;
+
+    const scene = this.sceneFacadeService.scene;
+    scene.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        this.applyModeToMesh(object, 'solid');
+      }
+    });
   }
 
   private applyModeToMesh(mesh: THREE.Mesh, mode: ShadingMode) {
@@ -81,7 +194,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     }
   }
 
-  private isSceneHelper(object: THREE.Object3D): boolean | null {
+  private isSceneHelper(object: THREE.Object3D): boolean {
     return (
       !(object as any).isUserModel &&
       !(object instanceof THREE.Light) &&
@@ -89,12 +202,9 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     );
   }
 
-  // Check if the mesh is part of the transform controls
   private isTransformControlElement(object: THREE.Object3D): boolean {
-    // Check if the object is part of transform controls by traversing up the parent chain
     let parent = object.parent;
     while (parent) {
-      // Check if any parent in the chain is a TransformControls instance or the helper gizmo
       if (
         parent instanceof TransformControls ||
         (parent.userData && parent.userData['isTransformControlsGizmo']) ||
@@ -121,26 +231,41 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   ) {
     if (!originalMaterial) return;
 
-    let color = new THREE.Color(0xffffff);
-
-    if (Array.isArray(originalMaterial)) {
-      if (originalMaterial.length > 0 && 'color' in originalMaterial[0]) {
-        color = (originalMaterial[0] as THREE.MeshStandardMaterial).color;
-      }
-    } else if ('color' in originalMaterial) {
-      color = (originalMaterial as THREE.MeshStandardMaterial).color;
+    if (this.matcapTexture) {
+      const color = this.extractMaterialColor(originalMaterial);
+      const baseMaterial = Array.isArray(originalMaterial)
+        ? originalMaterial[0]
+        : originalMaterial;
+      mesh.material = this.getMatcapMaterial(color, baseMaterial);
+    } else {
+      this.applyStandardSolidMode(mesh, originalMaterial);
     }
+  }
 
-    mesh.material = new THREE.MeshStandardMaterial({
+  private applyStandardSolidMode(
+    mesh: THREE.Mesh,
+    originalMaterial: THREE.Material | THREE.Material[] | undefined,
+  ) {
+    if (!originalMaterial) return;
+
+    const color = this.extractMaterialColor(originalMaterial);
+    const baseMaterial = Array.isArray(originalMaterial)
+      ? originalMaterial[0]
+      : originalMaterial;
+
+    const standardMaterial = new THREE.MeshStandardMaterial({
       color: color,
       metalness: 0.0,
-      roughness: 0.5,
+      roughness: 0.8,
       transparent: false,
       opacity: 1.0,
       emissive: 0x000000,
       emissiveIntensity: 0,
       flatShading: false,
     });
+
+    this.copyMaterialFlags(baseMaterial, standardMaterial);
+    mesh.material = standardMaterial;
   }
 
   private applyWireframeMode(mesh: THREE.Mesh) {
@@ -178,47 +303,40 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     }
   }
 
-  private updateLighting(mode: ShadingMode) {
-    const scene = this.sceneFacadeService.scene;
+  private disposeMatcapResources() {
+    this.matcapTexture?.dispose();
+    this.matcapMaterialCache.forEach((material) => material.dispose());
+    this.matcapMaterialCache.clear();
+  }
 
-    const lightsToRemove: THREE.Light[] = [];
-    scene.traverse((obj) => {
-      if (obj instanceof THREE.Light) {
-        lightsToRemove.push(obj);
+  // Switch matcap variants
+  public setMatcapVariant(matcapUrl: string) {
+    const loader = new THREE.TextureLoader();
+    loader.load(matcapUrl, (texture) => {
+      this.matcapTexture?.dispose();
+      this.matcapTexture = texture;
+
+      this.matcapMaterialCache.forEach((material) => material.dispose());
+      this.matcapMaterialCache.clear();
+
+      if (this.currentMode === 'solid') {
+        this.refreshSolidMode();
       }
     });
-    lightsToRemove.forEach((light) => scene.remove(light));
+  }
 
-    if (mode === 'wireframe') {
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
-      scene.add(ambientLight);
-    } else if (mode === 'material') {
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
-      scene.add(ambientLight);
+  // Tint solid mode globally
+  public setSolidTint(color: THREE.Color) {
+    if (this.currentMode !== 'solid') return;
 
-      const keyLight = new THREE.DirectionalLight(0xffffff, 0.8);
-      keyLight.position.set(5, 5, 5);
-      keyLight.castShadow = true;
-      keyLight.shadow.bias = -0.0001;
-      keyLight.shadow.mapSize.width = 1024;
-      keyLight.shadow.mapSize.height = 1024;
-      scene.add(keyLight);
-
-      const fillLight = new THREE.DirectionalLight(0xffffff, 0.4);
-      fillLight.position.set(-5, 5, -5);
-      scene.add(fillLight);
-
-      const rimLight = new THREE.DirectionalLight(0xffffff, 0.3);
-      rimLight.position.set(0, -10, 0);
-      scene.add(rimLight);
-    } else {
-      // const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-      // scene.add(ambientLight);
-      //
-      // const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-      // dirLight.position.set(5, 5, 5);
-      // dirLight.castShadow = true;
-      // scene.add(dirLight);
-    }
+    const scene = this.sceneFacadeService.scene;
+    scene.traverse((object) => {
+      if (
+        object instanceof THREE.Mesh &&
+        object.material instanceof THREE.MeshMatcapMaterial
+      ) {
+        object.material.color.copy(color);
+      }
+    });
   }
 }

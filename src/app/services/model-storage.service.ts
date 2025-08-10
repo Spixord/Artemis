@@ -58,31 +58,19 @@ export class ModelStorageService {
     '.dae',
   ];
 
-  /**
-   * Get file extension from filename
-   */
   private getFileExtension(filename: string): string {
     return filename.toLowerCase().split('.').pop() || '';
   }
 
-  /**
-   * Check if file format is supported
-   */
   public isSupportedFormat(filename: string): boolean {
     const extension = '.' + this.getFileExtension(filename);
     return this.SUPPORTED_EXTENSIONS.includes(extension);
   }
 
-  /**
-   * Get supported formats list
-   */
   public getSupportedFormats(): string[] {
     return this.SUPPORTED_EXTENSIONS;
   }
 
-  /**
-   * Process uploaded file and load it into scene
-   */
   public handleFileUpload(file: File): Promise<void> {
     return new Promise((resolve, reject) => {
       if (!this.isSupportedFormat(file.name)) {
@@ -104,13 +92,11 @@ export class ModelStorageService {
           return;
         }
 
-        // Load the object into scene
         this.loadModelIntoScene(content, file.name, fileType);
       };
 
       reader.onerror = () => reject('Error reading file');
 
-      // Read as ArrayBuffer for binary formats, text for others
       if (isBinaryFormat) {
         reader.readAsArrayBuffer(file);
       } else {
@@ -119,9 +105,6 @@ export class ModelStorageService {
     });
   }
 
-  /**
-   * Load model content into the scene using appropriate loader
-   */
   private async loadModelIntoScene(
     content: string | ArrayBuffer,
     fileName: string,
@@ -159,17 +142,13 @@ export class ModelStorageService {
           throw new Error(`Unsupported file format: ${fileType}`);
       }
 
-      // Process the loaded object
       this.processLoadedObject(loadedObject, fileName, individualObjects);
 
-      // Position and add objects to scene
       this.positionAndAddToScene(individualObjects, scene);
 
-      // Update grid and add lights
       individualObjects.forEach((obj) => {
         this.sceneHelpersService.updateGridForNewModel(obj);
       });
-      // this.addLights(scene);
 
       this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
 
@@ -180,17 +159,11 @@ export class ModelStorageService {
     }
   }
 
-  /**
-   * Load OBJ file
-   */
   private async loadOBJ(content: string): Promise<THREE.Group> {
     const loader = new OBJLoader();
     return loader.parse(content);
   }
 
-  /**
-   * Load GLTF file
-   */
   private async loadGLTF(
     content: string,
     fileName: string,
@@ -208,9 +181,6 @@ export class ModelStorageService {
     });
   }
 
-  /**
-   * Load GLB file
-   */
   private async loadGLB(content: ArrayBuffer): Promise<THREE.Group> {
     return new Promise((resolve, reject) => {
       const loader = new GLTFLoader();
@@ -225,17 +195,11 @@ export class ModelStorageService {
     });
   }
 
-  /**
-   * Load FBX file
-   */
   private async loadFBX(content: ArrayBuffer): Promise<THREE.Group> {
     const loader = new FBXLoader();
     return loader.parse(content, '');
   }
 
-  /**
-   * Load PLY file
-   */
   private async loadPLY(content: ArrayBuffer): Promise<THREE.Mesh> {
     const loader = new PLYLoader();
     const geometry = loader.parse(content);
@@ -243,9 +207,6 @@ export class ModelStorageService {
     return new THREE.Mesh(geometry, material);
   }
 
-  /**
-   * Load STL file
-   */
   private async loadSTL(content: ArrayBuffer): Promise<THREE.Mesh> {
     const loader = new STLLoader();
     const geometry = loader.parse(content);
@@ -253,9 +214,6 @@ export class ModelStorageService {
     return new THREE.Mesh(geometry, material);
   }
 
-  /**
-   * Load Collada (DAE) file
-   */
   private async loadCollada(content: string): Promise<THREE.Group> {
     return new Promise((resolve, reject) => {
       const loader = new ColladaLoader();
@@ -273,9 +231,6 @@ export class ModelStorageService {
     });
   }
 
-  /**
-   * Process loaded object and extract individual meshes
-   */
   private processLoadedObject(
     loadedObject: THREE.Object3D,
     fileName: string,
@@ -299,7 +254,6 @@ export class ModelStorageService {
       modelGroup.add(loadedObject);
     }
 
-    // Mark all descendants as user models and apply materials
     modelGroup.traverse((child) => {
       (child as any).isUserModel = true;
 
@@ -327,20 +281,15 @@ export class ModelStorageService {
     individualObjects.push(modelGroup);
   }
 
-  /**
-   * Position and add objects to scene
-   */
   private positionAndAddToScene(
     objects: THREE.Object3D[],
     scene: THREE.Scene,
   ): void {
     if (objects.length === 0) return;
 
-    // Compute bounding box to center objects
     const boundingBox = new THREE.Box3();
     objects.forEach((obj) => boundingBox.expandByObject(obj));
 
-    // Position logic for single vs multiple objects
     if (objects.length === 1) {
       // Only apply rotation but don't reposition
       objects[0].rotation.x = Math.PI / 2;
@@ -355,9 +304,6 @@ export class ModelStorageService {
     }
   }
 
-  /**
-   * Clear all objects from the scene
-   */
   public clearScene(): void {
     const scene = this.sceneCoreService.scene;
 

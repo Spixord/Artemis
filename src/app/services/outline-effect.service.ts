@@ -101,15 +101,12 @@ export class OutlineEffectService {
     const originalClearAlpha = this.renderer.getClearAlpha();
     const originalOverrideMaterial = this.scene.overrideMaterial;
 
-    // Render mask
     this.renderMaskWithLayers();
 
-    // Restore original state
     this.scene.overrideMaterial = originalOverrideMaterial;
     this.renderer.setRenderTarget(originalRenderTarget);
     this.renderer.setClearColor(originalClearColor, originalClearAlpha);
 
-    // Render outline overlay on top of existing scene
     const quadGeometry = new THREE.PlaneGeometry(2, 2);
     const quadMesh = new THREE.Mesh(quadGeometry, this.compositeMaterial);
 
@@ -118,11 +115,9 @@ export class OutlineEffectService {
 
     const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-    // Don't clear the already rendered scene
     this.renderer.autoClear = false;
     this.renderer.render(orthoScene, orthoCamera);
 
-    // Restore autoClear
     this.renderer.autoClear = originalAutoClear;
 
     quadGeometry.dispose();
