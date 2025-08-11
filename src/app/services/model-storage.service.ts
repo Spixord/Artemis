@@ -12,6 +12,7 @@ import { SceneCoreService } from './scene-core.service';
 import { SceneHelpersService } from './scene-helpers.service';
 import { SceneFacadeService } from './scene-facade.service';
 import { SceneOutlinerService } from './scene-outliner.service';
+import { ViewportShadingService } from '@services/viewport-shading.service';
 
 export interface SavedObject {
   id?: number;
@@ -44,9 +45,11 @@ export class ModelStorageService {
   private modelsLoadedSubject = new BehaviorSubject<boolean>(false);
   public modelsLoaded$ = this.modelsLoadedSubject.asObservable();
 
-  private sceneCoreService = inject(SceneCoreService);
-  private sceneHelpersService = inject(SceneHelpersService);
-  private sceneOutlinerService = inject(SceneOutlinerService);
+  private readonly sceneCoreService = inject(SceneCoreService);
+  private readonly sceneHelpersService = inject(SceneHelpersService);
+  private readonly sceneOutlinerService = inject(SceneOutlinerService);
+  private readonly sceneFacadeService = inject(SceneFacadeService);
+  private readonly viewportShadingService = inject(ViewportShadingService);
 
   private readonly SUPPORTED_EXTENSIONS = [
     '.obj',
@@ -143,8 +146,9 @@ export class ModelStorageService {
       }
 
       this.processLoadedObject(loadedObject, fileName, individualObjects);
-
       this.positionAndAddToScene(individualObjects, scene);
+
+      this.viewportShadingService.applyModeToObjects(individualObjects);
 
       individualObjects.forEach((obj) => {
         this.sceneHelpersService.updateGridForNewModel(obj);
@@ -291,14 +295,10 @@ export class ModelStorageService {
     objects.forEach((obj) => boundingBox.expandByObject(obj));
 
     if (objects.length === 1) {
-      // Only apply rotation but don't reposition
-      objects[0].rotation.x = Math.PI / 2;
       scene.add(objects[0]);
     } else {
       // For multiple objects
       objects.forEach((obj) => {
-        // Rotate to align with XY plane
-        obj.rotation.x = Math.PI / 2;
         scene.add(obj);
       });
     }
