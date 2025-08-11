@@ -90,7 +90,6 @@ export class ObjectSelectionService {
         }
       });
 
-    // Keep this render call - it's for real-time transform feedback
     this.transformControls.addEventListener('change', () => {
       this.handleTransformChange();
       this.sceneCoreService.render();

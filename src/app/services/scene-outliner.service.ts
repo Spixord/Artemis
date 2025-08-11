@@ -67,18 +67,16 @@ export class SceneOutlinerService {
       const isImportantSystemObject = this.isImportantSystemObject(obj);
 
       if (!isUserModel && !isImportantSystemObject && depth > 0) {
-        // For non-user objects that aren't important, only show if they have user model children
         if (childNodes.length === 0) {
           return null;
         }
       }
 
-      // **MODIFIED: Respect global expand state for new nodes**
+      // Respect global expand state for new nodes
       const shouldExpand = this._shouldRespectGlobalState
         ? currentGlobalState
         : true;
 
-      // Create the node for this object
       const node: SceneNode = {
         id: obj.uuid,
         name: this.getObjectDisplayName(obj),
@@ -88,7 +86,7 @@ export class SceneOutlinerService {
         selectable: this.isObjectSelectable(obj),
         depth: depth,
         object: obj,
-        expanded: shouldExpand, // **MODIFIED: Use global state**
+        expanded: shouldExpand,
         parentId: parentId,
       };
 

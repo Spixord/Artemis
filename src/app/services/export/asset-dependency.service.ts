@@ -7,16 +7,12 @@ export interface ExtractedAssets {
   geometries: THREE.BufferGeometry[];
 }
 
-/**
- * Simplified asset dependency service focused on extraction only
- * No fake URIs, no complex dependency graphs, no asset registries
- */
 @Injectable({
   providedIn: 'root',
 })
 export class AssetDependencyService {
   /**
-   * Extract assets from scene
+   * Extract assets from scene - only from user models
    */
   extractAssets(scene: THREE.Scene): ExtractedAssets {
     const textures: THREE.Texture[] = [];
@@ -28,6 +24,11 @@ export class AssetDependencyService {
     const geometrySet = new Set<string>();
 
     scene.traverse((object) => {
+      // Skip non-user model objects
+      if (!this.isExportableObject(object)) {
+        return;
+      }
+
       // Extract geometries
       if (object instanceof THREE.Mesh && object.geometry) {
         if (!geometrySet.has(object.geometry.uuid)) {
@@ -53,6 +54,23 @@ export class AssetDependencyService {
     });
 
     return { textures, materials, geometries };
+  }
+
+  /**
+   * Check if object should be included in export
+   */
+  private isExportableObject(object: THREE.Object3D): boolean {
+    // Check if this object or any ancestor is marked as user model
+    let current: THREE.Object3D | null = object;
+    while (current) {
+      if ((current as any).isUserModel === true) {
+        return true;
+      }
+      current = current.parent;
+    }
+
+    // Include important system objects like lights and cameras
+    return object instanceof THREE.Light || object instanceof THREE.Camera;
   }
 
   /**

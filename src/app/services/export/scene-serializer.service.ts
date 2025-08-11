@@ -5,7 +5,7 @@ import { computeSceneStatistics } from '@extensions/scene-utils';
 import { SerializationContext } from '@extensions/base-extension';
 
 /**
- * Sscene serializer focused on building context for GLTF exporter
+ * Scene serializer focused on building context for GLTF exporter
  */
 @Injectable({
   providedIn: 'root',
@@ -65,17 +65,13 @@ export class SceneSerializerService {
   estimateSize(context: SerializationContext): number {
     const stats = computeSceneStatistics(context.scene);
 
-    // Rough size estimation based on scene statistics
     let estimatedSize = 0;
 
-    // Estimate geometry size (vertices * 12 bytes for position + normals + UV)
     estimatedSize += stats.totalVertices * 12;
 
-    // Estimate texture size (assume average 1024x1024 RGBA)
     estimatedSize += context.textures.length * (1024 * 1024 * 4);
 
-    // Add material overhead
-    estimatedSize += context.materials.length * 1024; // ~1KB per material
+    estimatedSize += context.materials.length * 1024;
 
     return estimatedSize;
   }
@@ -94,22 +90,21 @@ export class SceneSerializerService {
   }
 
   private shouldIncludeObject(object: THREE.Object3D): boolean {
-    // Always include if marked as user model
-    if ((object as any).isUserModel) {
-      return true;
+    // Check if this object or any ancestor is marked as user model
+    let current: THREE.Object3D | null = object;
+    while (current) {
+      if ((current as any).isUserModel === true) {
+        // If inside a user model, only include visible objects
+        return object.visible;
+      }
+      current = current.parent;
     }
 
-    // Include visible meshes, lights, cameras, groups
+    // Include important system objects even if not user models
     if (!object.visible) {
       return false;
     }
 
-    return (
-      object instanceof THREE.Mesh ||
-      object instanceof THREE.Light ||
-      object instanceof THREE.Camera ||
-      object instanceof THREE.Group ||
-      object.children.length > 0 // Groups with children
-    );
+    return object instanceof THREE.Light || object instanceof THREE.Camera;
   }
 }

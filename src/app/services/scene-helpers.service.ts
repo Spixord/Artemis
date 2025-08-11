@@ -60,7 +60,7 @@ export class SceneHelpersService {
         gridColorThin: { value: new THREE.Color(0x888888) },
         gridColorThick: { value: new THREE.Color(0xaaaaaa) },
         xAxisColor: { value: new THREE.Color(0xff3333) },
-        yAxisColor: { value: new THREE.Color(0x33ff33) },
+        zAxisColor: { value: new THREE.Color(0x3333ff) },
         axisWidth: { value: 3.0 },
         nearDistance: { value: Math.max(50, this.currentMaxDimension) },
         farDistance: { value: Math.max(200, this.currentMaxDimension * 4) },
@@ -77,7 +77,7 @@ export class SceneHelpersService {
 
     this._gridMesh = new THREE.Mesh(gridGeometry, gridMaterial);
     this._gridMesh.name = 'gridHelper';
-    this._gridMesh.rotation.x = 0;
+    this._gridMesh.rotation.x = -Math.PI / 2; // Rotate to XZ plane
     this._gridMesh.position.y = 0;
     this._gridMesh.renderOrder = -1;
 
@@ -106,12 +106,12 @@ export class SceneHelpersService {
     material.uniforms['gridColorThick'].value.setHex(thickColor);
   }
 
-  public setAxisColors(xAxisColor: number, yAxisColor: number): void {
+  public setAxisColors(xAxisColor: number, zAxisColor: number): void {
     if (!this._gridMesh) return;
 
     const material = this._gridMesh.material as THREE.ShaderMaterial;
     material.uniforms['xAxisColor'].value.setHex(xAxisColor);
-    material.uniforms['yAxisColor'].value.setHex(yAxisColor);
+    material.uniforms['zAxisColor'].value.setHex(zAxisColor);
   }
 
   public setAxisWidth(width: number): void {

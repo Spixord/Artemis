@@ -34,7 +34,6 @@ export class ToolShelfComponent implements OnInit {
     this.activeMode = mode;
     this.objectSelectionService.setTransformMode(mode);
 
-    // Render the scene after changing the transform mode
     this.sceneFacadeService.render();
   }
 
