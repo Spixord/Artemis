@@ -30,7 +30,13 @@ export class GLTFExtendedExporterService {
   ): Promise<GLTFExportResult> {
     const context = this.sceneSerializer.createSerializationContext(scene);
 
-    const { gltfJson, assetBlobs } = await this.exportBaseGLTF(scene, config);
+    // Create a filtered scene for export
+    const exportScene = this.createExportScene(scene);
+
+    const { gltfJson, assetBlobs } = await this.exportBaseGLTF(
+      exportScene,
+      config,
+    );
 
     const extensions = await this.processExtensions(context, config);
 
@@ -41,6 +47,81 @@ export class GLTFExtendedExporterService {
       assetBlobs,
       extensions,
     };
+  }
+
+  /**
+   * Create a clean scene containing only user models and important objects
+   */
+  private createExportScene(originalScene: THREE.Scene): THREE.Scene {
+    const exportScene = new THREE.Scene();
+
+    // Copy scene properties
+    exportScene.name = originalScene.name;
+    exportScene.background = originalScene.background;
+    exportScene.environment = originalScene.environment;
+    exportScene.fog = originalScene.fog;
+    exportScene.overrideMaterial = originalScene.overrideMaterial;
+
+    // Only add exportable objects to the export scene
+    originalScene.children.forEach((child) => {
+      if (this.shouldExportObject(child)) {
+        const clonedObject = this.cloneObjectForExport(child);
+        if (clonedObject) {
+          exportScene.add(clonedObject);
+        }
+      }
+    });
+
+    return exportScene;
+  }
+
+  /**
+   * Check if an object should be exported
+   */
+  private shouldExportObject(object: THREE.Object3D): boolean {
+    // Export user models
+    if ((object as any).isUserModel === true) {
+      return true;
+    }
+
+    // Export important system objects
+    return object instanceof THREE.Light || object instanceof THREE.Camera;
+  }
+
+  /**
+   * Clone object for export, filtering out non-exportable children
+   */
+  private cloneObjectForExport(object: THREE.Object3D): THREE.Object3D | null {
+    if (
+      !this.shouldExportObject(object) &&
+      !this.hasExportableChildren(object)
+    ) {
+      return null;
+    }
+
+    const clone = object.clone(false); // Don't clone children yet
+
+    // Clone exportable children
+    object.children.forEach((child) => {
+      const clonedChild = this.cloneObjectForExport(child);
+      if (clonedChild) {
+        clone.add(clonedChild);
+      }
+    });
+
+    return clone;
+  }
+
+  /**
+   * Check if object has any exportable children
+   */
+  private hasExportableChildren(object: THREE.Object3D): boolean {
+    for (const child of object.children) {
+      if (this.shouldExportObject(child) || this.hasExportableChildren(child)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private async exportBaseGLTF(
