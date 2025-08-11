@@ -1,7 +1,8 @@
 <input
+  #fileInput
   type="file"
   (change)="onFileSelected($event); clearFileInput($event)"
   [accept]="acceptFormats"
-  class="w-full h-full"
+  class="hidden"
   title="Upload 3D Model"
 />

@@ -12,6 +12,7 @@ import { SceneCoreService } from './scene-core.service';
 import { SceneHelpersService } from './scene-helpers.service';
 import { SceneFacadeService } from './scene-facade.service';
 import { SceneOutlinerService } from './scene-outliner.service';
+import { ViewportShadingService } from '@services/viewport-shading.service';
 
 export interface SavedObject {
   id?: number;
@@ -31,7 +32,7 @@ export enum SupportedFormats {
   FBX = 'fbx',
   PLY = 'ply',
   STL = 'stl',
-  DAE = 'dae', // Collada
+  DAE = 'dae',
 }
 
 @Injectable({
@@ -44,11 +45,12 @@ export class ModelStorageService {
   private modelsLoadedSubject = new BehaviorSubject<boolean>(false);
   public modelsLoaded$ = this.modelsLoadedSubject.asObservable();
 
-  private sceneCoreService = inject(SceneCoreService);
-  private sceneHelpersService = inject(SceneHelpersService);
-  private sceneOutlinerService = inject(SceneOutlinerService);
+  private readonly sceneCoreService = inject(SceneCoreService);
+  private readonly sceneHelpersService = inject(SceneHelpersService);
+  private readonly sceneOutlinerService = inject(SceneOutlinerService);
+  private readonly sceneFacadeService = inject(SceneFacadeService);
+  private readonly viewportShadingService = inject(ViewportShadingService);
 
-  // Supported file extensions
   private readonly SUPPORTED_EXTENSIONS = [
     '.obj',
     '.gltf',
@@ -59,31 +61,19 @@ export class ModelStorageService {
     '.dae',
   ];
 
-  /**
-   * Get file extension from filename
-   */
   private getFileExtension(filename: string): string {
     return filename.toLowerCase().split('.').pop() || '';
   }
 
-  /**
-   * Check if file format is supported
-   */
   public isSupportedFormat(filename: string): boolean {
     const extension = '.' + this.getFileExtension(filename);
     return this.SUPPORTED_EXTENSIONS.includes(extension);
   }
 
-  /**
-   * Get supported formats list
-   */
   public getSupportedFormats(): string[] {
     return this.SUPPORTED_EXTENSIONS;
   }
 
-  /**
-   * Process uploaded file and load it into scene
-   */
   public handleFileUpload(file: File): Promise<void> {
     return new Promise((resolve, reject) => {
       if (!this.isSupportedFormat(file.name)) {
@@ -105,13 +95,11 @@ export class ModelStorageService {
           return;
         }
 
-        // Load the object into scene
         this.loadModelIntoScene(content, file.name, fileType);
       };
 
       reader.onerror = () => reject('Error reading file');
 
-      // Read as ArrayBuffer for binary formats, text for others
       if (isBinaryFormat) {
         reader.readAsArrayBuffer(file);
       } else {
@@ -120,9 +108,6 @@ export class ModelStorageService {
     });
   }
 
-  /**
-   * Load model content into the scene using appropriate loader
-   */
   private async loadModelIntoScene(
     content: string | ArrayBuffer,
     fileName: string,
@@ -160,17 +145,14 @@ export class ModelStorageService {
           throw new Error(`Unsupported file format: ${fileType}`);
       }
 
-      // Process the loaded object
       this.processLoadedObject(loadedObject, fileName, individualObjects);
-
-      // Position and add objects to scene
       this.positionAndAddToScene(individualObjects, scene);
 
-      // Update grid and add lights
+      this.viewportShadingService.applyModeToObjects(individualObjects);
+
       individualObjects.forEach((obj) => {
         this.sceneHelpersService.updateGridForNewModel(obj);
       });
-      this.addLights(scene);
 
       this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
 
@@ -181,17 +163,11 @@ export class ModelStorageService {
     }
   }
 
-  /**
-   * Load OBJ file
-   */
   private async loadOBJ(content: string): Promise<THREE.Group> {
     const loader = new OBJLoader();
     return loader.parse(content);
   }
 
-  /**
-   * Load GLTF file
-   */
   private async loadGLTF(
     content: string,
     fileName: string,
@@ -209,9 +185,6 @@ export class ModelStorageService {
     });
   }
 
-  /**
-   * Load GLB file
-   */
   private async loadGLB(content: ArrayBuffer): Promise<THREE.Group> {
     return new Promise((resolve, reject) => {
       const loader = new GLTFLoader();
@@ -226,17 +199,11 @@ export class ModelStorageService {
     });
   }
 
-  /**
-   * Load FBX file
-   */
   private async loadFBX(content: ArrayBuffer): Promise<THREE.Group> {
     const loader = new FBXLoader();
     return loader.parse(content, '');
   }
 
-  /**
-   * Load PLY file
-   */
   private async loadPLY(content: ArrayBuffer): Promise<THREE.Mesh> {
     const loader = new PLYLoader();
     const geometry = loader.parse(content);
@@ -244,9 +211,6 @@ export class ModelStorageService {
     return new THREE.Mesh(geometry, material);
   }
 
-  /**
-   * Load STL file
-   */
   private async loadSTL(content: ArrayBuffer): Promise<THREE.Mesh> {
     const loader = new STLLoader();
     const geometry = loader.parse(content);
@@ -254,9 +218,6 @@ export class ModelStorageService {
     return new THREE.Mesh(geometry, material);
   }
 
-  /**
-   * Load Collada (DAE) file
-   */
   private async loadCollada(content: string): Promise<THREE.Group> {
     return new Promise((resolve, reject) => {
       const loader = new ColladaLoader();
@@ -264,7 +225,6 @@ export class ModelStorageService {
         const collada = loader.parse(content, '');
         // Convert Scene to Group
         const group = new THREE.Group();
-        // Copy all children from scene to group
         while (collada.scene.children.length > 0) {
           group.add(collada.scene.children[0]);
         }
@@ -275,38 +235,29 @@ export class ModelStorageService {
     });
   }
 
-  /**
-   * Process loaded object and extract individual meshes
-   */
   private processLoadedObject(
     loadedObject: THREE.Object3D,
     fileName: string,
     individualObjects: THREE.Object3D[],
   ): void {
-    // Instead of breaking down into individual meshes, keep the original structure
     const baseName = fileName.replace(/\.[^/.]+$/, ''); // Remove extension
 
-    // Create a wrapper group for the entire model
     const modelGroup = new THREE.Group();
     modelGroup.name = baseName;
     (modelGroup as any).isUserModel = true;
 
-    // Add the loaded object to the model group
     if (
       loadedObject instanceof THREE.Group ||
       loadedObject.children.length > 0
     ) {
-      // If it's already a group or has children, add all children to our model group
       while (loadedObject.children.length > 0) {
         const child = loadedObject.children[0];
         modelGroup.add(child);
       }
     } else {
-      // If it's a single object, add it directly
       modelGroup.add(loadedObject);
     }
 
-    // Mark all descendants as user models and apply materials
     modelGroup.traverse((child) => {
       (child as any).isUserModel = true;
 
@@ -334,37 +285,25 @@ export class ModelStorageService {
     individualObjects.push(modelGroup);
   }
 
-  /**
-   * Position and add objects to scene
-   */
   private positionAndAddToScene(
     objects: THREE.Object3D[],
     scene: THREE.Scene,
   ): void {
     if (objects.length === 0) return;
 
-    // Compute bounding box to center objects
     const boundingBox = new THREE.Box3();
     objects.forEach((obj) => boundingBox.expandByObject(obj));
 
-    // Position logic for single vs multiple objects
     if (objects.length === 1) {
-      // Only apply rotation but don't reposition
-      objects[0].rotation.x = Math.PI / 2;
       scene.add(objects[0]);
     } else {
       // For multiple objects
       objects.forEach((obj) => {
-        // Rotate to align with XY plane
-        obj.rotation.x = Math.PI / 2;
         scene.add(obj);
       });
     }
   }
 
-  /**
-   * Clear all objects from the scene
-   */
   public clearScene(): void {
     const scene = this.sceneCoreService.scene;
 
@@ -379,38 +318,5 @@ export class ModelStorageService {
     objectsToRemove.forEach((obj) => scene.remove(obj));
 
     this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
-  }
-
-  /**
-   * Add standard lighting to the scene
-   */
-  // More professional lighting setup
-  private addLights(scene: THREE.Scene): void {
-    // Remove existing lights first (good practice you already follow)
-
-    // IBL (Image-Based Lighting) approach
-    const ambientLight = new THREE.AmbientLight(0x404040, 0.4); // Reduced intensity
-
-    // Three-point lighting system
-    // Key light (main directional)
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.0);
-    keyLight.position.set(5, 10, 5);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.setScalar(2048); // Higher resolution shadows
-    keyLight.shadow.camera.near = 0.1;
-    keyLight.shadow.camera.far = 50;
-
-    // Fill light (softer, opposite side)
-    const fillLight = new THREE.DirectionalLight(0xffffff, 0.3);
-    fillLight.position.set(-5, 5, -2);
-
-    // Rim/back light for edge definition
-    const rimLight = new THREE.DirectionalLight(0xffffff, 0.6);
-    rimLight.position.set(0, 0, -10);
-
-    // Environment lighting for realism
-    const hemiLight = new THREE.HemisphereLight(0x87ceeb, 0x362203, 0.5);
-
-    scene.add(ambientLight, keyLight, fillLight, rimLight, hemiLight);
   }
 }

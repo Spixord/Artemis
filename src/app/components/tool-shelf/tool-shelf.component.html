@@ -1,14 +1,14 @@
 @if (hasSelectedObject) {
   <app-viewport-shading></app-viewport-shading>
   <div
-    class="flex gap-3 items-center justify-center p-3 bottom-5 left-[42%] right-[42%] z-[9999] fixed text-white"
+    class="flex items-center justify-center py-3 bottom-16 left-[43%] right-[43%] z-[9999] fixed text-white bg-neutral-900/25 rounded-md backdrop-blur-xs"
     [class.disabled]="!hasSelectedObject"
   >
     <button
-      class="border border-purple-800 w-10 h-10 flex justify-center items-center rounded-md hover:bg-purple-800 backdrop-blur-xs"
+      class="border-r border-r-neutral-600 w-12 h-12 flex justify-center items-center rounded-l-md hover:bg-purple-600 backdrop-blur-xs"
       [ngClass]="
         activeMode === 'translate' && hasSelectedObject
-          ? 'bg-purple-800'
+          ? 'bg-purple-600'
           : 'bg-white/10'
       "
       (click)="setTransformMode('translate')"
@@ -31,10 +31,10 @@
     </button>
 
     <button
-      class="border border-purple-800 w-10 h-10 flex justify-center items-center rounded-md hover:bg-purple-800 backdrop-blur-xs"
+      class="border-r border-r-neutral-600 w-12 h-12 flex justify-center items-center hover:bg-purple-600 backdrop-blur-xs"
       [ngClass]="
         activeMode === 'rotate' && hasSelectedObject
-          ? 'bg-purple-800'
+          ? 'bg-purple-600'
           : 'bg-white/10'
       "
       (click)="setTransformMode('rotate')"
@@ -57,10 +57,10 @@
     </button>
 
     <button
-      class="border border-purple-800 w-10 h-10 flex justify-center items-center rounded-md hover:bg-purple-800 backdrop-blur-xs"
+      class="border-r border-r-neutral-600 w-12 h-12 flex justify-center items-center hover:bg-purple-600 backdrop-blur-xs"
       [ngClass]="
         activeMode === 'scale' && hasSelectedObject
-          ? 'bg-purple-800'
+          ? 'bg-purple-600'
           : 'bg-white/10'
       "
       (click)="setTransformMode('scale')"
@@ -83,7 +83,7 @@
     </button>
 
     <button
-      class="border border-purple-800 w-10 h-10 flex justify-center items-center rounded-md hover:bg-purple-800 backdrop-blur-xs bg-white/10"
+      class="w-12 h-12 flex justify-center items-center rounded-r-md hover:bg-purple-600 backdrop-blur-xs bg-white/10"
       (click)="resetTransform()"
       title="Reset Transform"
       [disabled]="!hasSelectedObject"

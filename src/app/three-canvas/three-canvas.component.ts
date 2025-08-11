@@ -9,8 +9,8 @@ import {
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 
-import { SceneFacadeService } from '../services/scene-facade.service';
-import { SceneCoreService } from '../services/scene-core.service';
+import { SceneFacadeService } from '@services/scene-facade.service';
+import { SceneCoreService } from '@services/scene-core.service';
 
 @Component({
   selector: 'app-three-canvas',
@@ -21,8 +21,8 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
   canvasContainer!: ElementRef<HTMLDivElement>;
 
   private subs: Subscription[] = [];
-  private sceneFacadeService = inject(SceneFacadeService);
-  private sceneCoreService = inject(SceneCoreService);
+  private readonly sceneFacadeService = inject(SceneFacadeService);
+  private readonly sceneCoreService = inject(SceneCoreService);
 
   ngAfterViewInit(): void {
     this.sceneFacadeService.initializeAll(this.canvasContainer.nativeElement);
