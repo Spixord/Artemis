@@ -1,21 +1,15 @@
-import {
-  Component,
-  ElementRef,
-  inject,
-  OnInit,
-  ViewChild,
-} from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
 import { ThreeCanvasComponent } from '@three-canvas/three-canvas.component';
-import { ModelUploaderComponent } from '../model-uploader/model-uploader.component';
-import { SceneOutlinerComponent } from '../scene-outliner/scene-outliner.component';
-import { SearchBarComponent } from '../search-bar/search-bar.component';
+import { SceneOutlinerComponent } from '@components/scene-outliner/scene-outliner.component';
+import { SearchBarComponent } from '@components/search-bar/search-bar.component';
 import { VisibilityService } from '@services/visibility-service';
 import { NgClass } from '@angular/common';
 import gsap from 'gsap';
-import { ToolShelfComponent } from '../tool-shelf/tool-shelf.component';
-import { MaterialPropertiesComponent } from '../material-properties/material-properties.component';
-import { MenubarComponent } from '../menubar/menubar.component';
+import { ToolShelfComponent } from '@components/tool-shelf/tool-shelf.component';
+import { MaterialPropertiesComponent } from '@components/material-properties/material-properties.component';
+import { MenubarComponent } from '@components/menubar/menubar.component';
 import { StatusbarComponent } from '@components/statusbar/statusbar.component';
+import { TransformControlsComponent } from '@components/transform-controls/transform-controls.component';
 
 @Component({
   selector: 'app-home',
@@ -26,6 +20,7 @@ import { StatusbarComponent } from '@components/statusbar/statusbar.component';
     NgClass,
     ToolShelfComponent,
     MaterialPropertiesComponent,
+    TransformControlsComponent,
     MenubarComponent,
     StatusbarComponent,
   ],

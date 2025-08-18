@@ -60,9 +60,11 @@
       />
     </svg>
   </button>
+
   <button
     class="border border-purple-800 w-10 h-10 flex justify-center items-center rounded-md hover:bg-purple-800 backdrop-blur-xs"
     [ngClass]="currentMode === 'rendered' ? 'bg-purple-800' : 'bg-white/10'"
+    (click)="setMode('rendered')"
     title="Rendered"
   >
     <svg
@@ -80,4 +82,96 @@
       />
     </svg>
   </button>
+  <button
+    class="border border-purple-800 w-10 h-10 flex justify-center items-center rounded-md hover:bg-purple-800 backdrop-blur-xs"
+    [ngClass]="showHdriPanel ? 'bg-purple-800' : 'bg-white/10'"
+    (click)="toggleHdriPanel()"
+    title="HDRI Settings"
+  >
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"
+         class="size-6 duration-500 ease-in-out"
+         [ngClass]="{ 'rotate-180': showHdriPanel }">
+      <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"/>
+    </svg>
+  </button>
+  @if (showHdriPanel) {
+    <div
+      class="absolute top-12 right-0 w-64 bg-black/90 backdrop-blur-md border border-purple-800 rounded-lg p-4 space-y-3">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-8 h-8 rounded-full bg-gradient-to-br from-green-400 to-blue-500"></div>
+        <span class="text-sm font-medium">HDRI Environment</span>
+      </div>
+
+      <div class="space-y-1">
+        <div class="flex items-center justify-between">
+          <label class="text-xs text-slate-300">Rotation</label>
+          <span class="text-xs text-slate-400">{{ environmentConfig.rotation }}°</span>
+        </div>
+        <input
+          type="range"
+          [ngModel]="environmentConfig.rotation"
+          (ngModelChange)="updateEnvironmentProperty('rotation', $event)"
+          min="0"
+          max="360"
+          step="1"
+          class="w-full h-1 bg-purple-600 rounded-lg appearance-none cursor-pointer slider"
+        />
+      </div>
+
+      <div class="space-y-1">
+        <div class="flex items-center justify-between">
+          <label class="text-xs text-slate-300">Strength</label>
+          <span class="text-xs text-slate-400">{{ environmentConfig.strength.toFixed(3) }}</span>
+        </div>
+        <input
+          type="range"
+          [ngModel]="environmentConfig.strength || 1"
+          (ngModelChange)="updateEnvironmentProperty('strength', $event)"
+          min="0"
+          max="3"
+          step="0.01"
+          class="w-full h-1 bg-purple-600 rounded-lg appearance-none cursor-pointer slider"
+        />
+      </div>
+
+      <div class="space-y-1">
+        <div class="flex items-center justify-between">
+          <label class="text-xs text-slate-300">World Opacity</label>
+          <span class="text-xs text-slate-400">{{ environmentConfig.worldOpacity.toFixed(3) }}</span>
+        </div>
+        <input
+          type="range"
+          [ngModel]="environmentConfig.worldOpacity || 0"
+          (ngModelChange)="updateEnvironmentProperty('worldOpacity', $event)"
+          min="0"
+          max="1"
+          step="0.01"
+          class="w-full h-1 bg-purple-600 rounded-lg appearance-none cursor-pointer slider"
+        />
+      </div>
+
+      <div class="space-y-1">
+        <div class="flex items-center justify-between">
+          <label class="text-xs text-slate-300">Blur</label>
+          <span class="text-xs text-slate-400">{{ environmentConfig.blur.toFixed(2) }}</span>
+        </div>
+        <input
+          type="range"
+          [ngModel]="environmentConfig.blur || 0.5"
+          (ngModelChange)="updateEnvironmentProperty('blur', $event)"
+          min="0"
+          max="1"
+          step="0.01"
+          class="w-full h-1 bg-purple-600 rounded-lg appearance-none cursor-pointer slider"
+        />
+      </div>
+
+      <button
+        (click)="resetEnvironment()"
+        class="w-full mt-4 border border-purple-800 hover:bg-purple-800 text-white text-xs py-2 px-3 rounded transition-colors"
+      >
+        Reset HDRI
+      </button>
+    </div>
+  }
 </div>

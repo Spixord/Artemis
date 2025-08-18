@@ -36,7 +36,6 @@
               "src/assets"
             ],
             "styles": [
-              "src/custom-theme.scss",
               "src/styles.css"
             ],
             "scripts": []
@@ -75,7 +74,11 @@
             "poll": 1000,
             "servePath": "/editor/",
             "publicHost": "localhost",
-            "allowedHosts": ["localhost", "127.0.0.1", "nginx-proxy"],
+            "allowedHosts": [
+              "localhost",
+              "127.0.0.1",
+              "nginx-proxy"
+            ],
             "disableHostCheck": true,
             "hmr": true
           },

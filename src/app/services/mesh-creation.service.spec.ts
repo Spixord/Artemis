@@ -1,13 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 
-import { ViewportService } from './viewport.service';
+import { MeshCreationService } from './mesh-creation.service';
 
-describe('ViewportService', () => {
-  let service: ViewportService;
+describe('MeshCreationService', () => {
+  let service: MeshCreationService;
 
   beforeEach(() => {
     TestBed.configureTestingModule({});
-    service = TestBed.inject(ViewportService);
+    service = TestBed.inject(MeshCreationService);
   });
 
   it('should be created', () => {

@@ -1,4 +1,4 @@
-<div class="p-2 rounded-lg max-h-full overflow-y-auto hide-scrollbar">
+<div class="p-2 rounded-lg">
   <div
     (click)="toggleMaterialProperties()"
     class="flex items-center justify-between cursor-pointer border-b border-purple-800 p-2"
@@ -20,32 +20,28 @@
     </svg>
   </div>
   @if (toggleProperties) {
-    <!-- Show message when not in material mode -->
     @if (!isVisible) {
-      <div class="text-slate-400 text-sm text-center py-8">
+      <div class="test-white text-sm text-center py-8">
         <div class="mb-2">📦</div>
         Select an object and switch to Material mode to edit material properties
       </div>
     } @else {
       <div class="space-y-4">
-        <!-- No object selected message -->
         @if (!selectedObject) {
-          <div class="text-slate-400 text-sm text-center py-4">
+          <div class="test-white text-sm text-center py-4">
             Select an object to edit its material
           </div>
         } @else {
-          <!-- Material properties when object is selected -->
           @if (materialProperties.length > 0) {
-            <div class="space-y-3 p-2">
-              <!-- Material Type -->
+            <div class="space-y-3 p-2 max-h-96 overflow-y-auto hide-scrollbar">
               <div class="my-4">
-                <label class="block text-xs font-medium text-slate-300 my-2"
-                  >Material Type</label
+                <label class="block text-xs font-medium test-white my-2"
+                >Material Type</label
                 >
                 <select
                   [(ngModel)]="materialType"
                   (ngModelChange)="onMaterialTypeChange($event)"
-                  class="w-full border border-purple-600 rounded px-2 py-1 text-sm text-slate-400 focus:outline-none focus:border-purple-500"
+                  class="w-full border border-purple-600 rounded px-2 py-1 text-sm test-white focus:outline-none focus:border-purple-500"
                 >
                   <option value="MeshStandardMaterial">Standard</option>
                   <option value="MeshPhysicalMaterial">Physical</option>
@@ -54,15 +50,12 @@
                   <option value="MeshPhongMaterial">Phong</option>
                 </select>
               </div>
-
-              <!-- Properties Grid -->
               <div class="space-y-3">
                 @for (prop of materialProperties; track $index) {
                   <div class="py-2">
-                    <!-- Color Property -->
                     @if (prop.type === "color") {
                       <div class="flex items-center justify-between">
-                        <label class="text-xs text-gray-300 flex-1">
+                        <label class="text-xs text-white flex-1">
                           {{ prop.label }}
                         </label>
                         <div class="flex items-center gap-2">
@@ -74,18 +67,16 @@
                             "
                             class="w-8 h-6 rounded border-none cursor-pointer bg-transparent"
                           />
-                          <span class="text-xs text-slate-400 font-mono">
+                          <span class="text-xs test-white font-mono">
                             {{ getColorHex(prop.value) }}
                           </span>
                         </div>
                       </div>
                     }
-
-                    <!-- Number Property -->
                     @if (prop.type === "number") {
                       <div class="space-y-1">
                         <div class="flex items-center justify-between">
-                          <label class="text-xs text-slate-300">
+                          <label class="text-xs test-white">
                             {{ prop.label }}
                           </label>
                           <input
@@ -114,10 +105,9 @@
                       </div>
                     }
 
-                    <!-- Boolean Property -->
                     @if (prop.type === "boolean") {
                       <div class="flex items-center justify-between">
-                        <label class="text-xs text-slate-300">
+                        <label class="text-xs test-white">
                           {{ prop.label }}
                         </label>
                         <label
@@ -141,11 +131,10 @@
                 }
               </div>
 
-              <!-- Advanced Properties Section -->
               <div class="mt-6 border-t border-purple-800 pt-4">
                 <button
                   (click)="showAdvanced = !showAdvanced"
-                  class="flex items-center justify-between w-full text-xs text-slate-300 hover:text-neutral-50 transition-colors"
+                  class="flex items-center justify-between w-full text-xs test-white hover:text-neutral-50 transition-colors"
                 >
                   <span>Advanced Properties</span>
                   <svg
@@ -166,11 +155,10 @@
                   <div class="mt-3 space-y-3">
                     @for (prop of advancedProperties; track $index) {
                       <div class="py-2">
-                        <!-- Similar property controls for advanced properties -->
                         @if (prop.type === "number") {
                           <div class="space-y-1">
                             <div class="flex items-center justify-between">
-                              <label class="text-xs text-slate-300">
+                              <label class="text-xs test-white">
                                 {{ prop.label }}
                               </label>
                               <input
@@ -200,7 +188,7 @@
                         }
                         @if (prop.type === "boolean") {
                           <div class="flex items-center justify-between">
-                            <label class="text-xs text-slate-300">
+                            <label class="text-xs test-white">
                               {{ prop.label }}
                             </label>
                             <label
@@ -226,7 +214,6 @@
                 }
               </div>
 
-              <!-- Reset Button -->
               <div class="mt-6 pt-4 border-t border-purple-800">
                 <button
                   (click)="resetMaterial()"
@@ -237,8 +224,7 @@
               </div>
             </div>
           } @else {
-            <!-- No material found message -->
-            <div class="text-slate-400 text-sm text-center py-4">
+            <div class="test-white text-sm text-center py-4">
               Selected object has no editable material
             </div>
           }

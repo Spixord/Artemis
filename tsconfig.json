@@ -3,7 +3,7 @@
 {
   "compileOnSave": false,
   "compilerOptions": {
-    "baseUrl": "./src",
+    "baseUrl": "./",
     "outDir": "./dist/out-tsc",
     "strict": true,
     "noImplicitOverride": true,
@@ -19,22 +19,51 @@
     "target": "ES2022",
     "module": "ES2022",
     "paths": {
-      "@app/*":                   ["app/*"],
-
-      "@components/*":            ["app/components/*"],
-      "@directives/*":            ["app/directives/*"],
-      "@extensions/*":            ["app/extensions/*"],
-      "@features/*":              ["app/features/*"],
-      "@interfaces/*":            ["app/interfaces/*"],
-      "@services/*":              ["app/services/*"],
-      "@services/export/*":       ["app/services/export/*"],
-
-      "@shared/*":                ["app/shared/*"],
-      "@three-canvas/*":          ["app/three-canvas/*"],
-
-      "@assets/*":                ["assets/*"],
-      "@shaders/grid/*":          ["assets/shaders/grid/*"],
-      "@shaders/outline/*":       ["assets/shaders/outline/*"]
+      "@app/*": [
+        "src/app/*"
+      ],
+      "@components/*": [
+        "src/app/components/*"
+      ],
+      "@directives/*": [
+        "src/app/directives/*"
+      ],
+      "@extensions/*": [
+        "src/app/extensions/*"
+      ],
+      "@features/*": [
+        "src/app/features/*"
+      ],
+      "@interfaces/*": [
+        "src/app/interfaces/*"
+      ],
+      "@services/*": [
+        "src/app/services/*"
+      ],
+      "@services/export/*": [
+        "src/app/services/export/*"
+      ],
+      "@shared/*": [
+        "src/app/shared/*"
+      ],
+      "@three-canvas/*": [
+        "src/app/three-canvas/*"
+      ],
+      "@assets/*": [
+        "src/assets/*"
+      ],
+      "@shaders/grid/*": [
+        "src/assets/shaders/grid/*"
+      ],
+      "@shaders/outline/*": [
+        "src/assets/shaders/outline/*"
+      ],
+      "@helpers/*": [
+        "e2e/helpers/*"
+      ],
+      "@fixtures/*": [
+        "e2e/fixtures/*"
+      ]
     }
   },
   "angularCompilerOptions": {

@@ -156,12 +156,6 @@ export class MenubarComponent implements OnDestroy {
               icon: 'fas fa-project-diagram',
               action: () => this.modelUploader.triggerDaeUpload(),
             },
-            {
-              id: 'import-3ds',
-              label: '3D Studio (.3ds)',
-              icon: 'fas fa-cubes',
-              action: () => this.modelUploader.trigger3dsUpload(),
-            },
           ],
         },
         {

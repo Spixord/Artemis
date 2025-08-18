@@ -88,7 +88,6 @@ export class OutlineEffectService {
   render() {
     if (!this.renderer || !this.scene || !this.camera) return;
 
-    // Render main scene normally first
     this.renderer.render(this.scene, this.camera);
 
     if (this.selectedObjects.length === 0) {
@@ -156,7 +155,6 @@ export class OutlineEffectService {
   ): void {
     originalLayers.set(obj, obj.layers.mask);
     obj.layers.set(layer);
-
     obj.children.forEach((child) => {
       this.setObjectAndChildrenToLayer(child, layer, originalLayers);
     });

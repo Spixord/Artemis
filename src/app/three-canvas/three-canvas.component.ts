@@ -11,6 +11,7 @@ import { Subscription } from 'rxjs';
 
 import { SceneFacadeService } from '@services/scene-facade.service';
 import { SceneCoreService } from '@services/scene-core.service';
+import { OutlineEffectService } from '@services/outline-effect.service';
 
 @Component({
   selector: 'app-three-canvas',
@@ -22,10 +23,23 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
 
   private subs: Subscription[] = [];
   private readonly sceneFacadeService = inject(SceneFacadeService);
-  private readonly sceneCoreService = inject(SceneCoreService);
 
   ngAfterViewInit(): void {
     this.sceneFacadeService.initializeAll(this.canvasContainer.nativeElement);
+    if (
+      typeof window !== 'undefined' &&
+      (typeof (window as any).playwright !== 'undefined' ||
+        typeof (window as any).playwrightVersion !== 'undefined' ||
+        (location.hostname === 'localhost' && location.port === '4200'))
+    ) {
+      (window as any).sceneFacadeService = this.sceneFacadeService;
+      (window as any).cameraControlsService =
+        this.sceneFacadeService.cameraControls;
+      (window as any).objectSelectionService =
+        this.sceneFacadeService.objectSelection;
+
+      (window as any).testingServicesReady = true;
+    }
 
     this.subs.push(
       this.sceneFacadeService.getSelectedObject$.subscribe((sel) => {
@@ -49,15 +63,15 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
     const w = c.clientWidth;
     const h = c.clientHeight;
 
-    this.sceneCoreService.renderer.setSize(w, h);
-    this.sceneCoreService.camera.aspect = w / h;
-    this.sceneCoreService.camera.updateProjectionMatrix();
+    this.sceneFacadeService.sceneCore.renderer.setSize(w, h);
+    this.sceneFacadeService.sceneCore.camera.aspect = w / h;
+    this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
 
     this.sceneFacadeService.outlineEffect.onWindowResize(w, h);
   }
 
   ngOnDestroy(): void {
     this.subs.forEach((s) => s.unsubscribe());
-    this.sceneCoreService.dispose();
+    this.sceneFacadeService.sceneCore.dispose();
   }
 }
