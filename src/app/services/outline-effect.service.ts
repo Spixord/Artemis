@@ -127,6 +127,12 @@ export class OutlineEffectService {
     const originalCameraLayers = this.camera.layers.mask;
     const originalSceneOverride = this.scene.overrideMaterial;
     const originalObjectLayers = new Map<THREE.Object3D, number>();
+    const originalEnvironment = this.scene.environment;
+    const originalBackground = this.scene.background;
+
+    // Temporarily disable environment and background for mask rendering
+    this.scene.environment = null;
+    this.scene.background = null;
 
     this.selectedObjects.forEach((obj) => {
       this.setObjectAndChildrenToLayer(obj, 1, originalObjectLayers);
@@ -141,6 +147,8 @@ export class OutlineEffectService {
     this.renderer.render(this.scene, this.camera);
 
     this.scene.overrideMaterial = originalSceneOverride;
+    this.scene.environment = originalEnvironment;
+    this.scene.background = originalBackground;
     this.camera.layers.mask = originalCameraLayers;
 
     originalObjectLayers.forEach((layerMask, object) => {

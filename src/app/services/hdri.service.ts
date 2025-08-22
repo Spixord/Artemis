@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Observable } from 'rxjs';
 import * as THREE from 'three';
 import { BaseThreeService } from '@services/base-three.service';
 import { EnvironmentMapConfig } from '@interfaces/hdri-environment';
@@ -12,39 +12,53 @@ import { ViewportShadingService } from '@services/viewport-shading.service';
 export class HDRIService extends BaseThreeService {
   private readonly viewportShadingService = inject(ViewportShadingService);
   private readonly HDRI_PATH = './assets/hdri/default-4k.hdr';
-
+  private customHDRI: THREE.Texture | null = null;
   private pmremGenerator: THREE.PMREMGenerator | null = null;
-  private currentEnvMap: THREE.Texture | null = null;
   private defaultHDRI: THREE.Texture | null = null;
-  private environmentConfig: EnvironmentMapConfig = {
+  private customHDRIFileSubject = new BehaviorSubject<File | null>(null);
+  private useCustomHDRISubject = new BehaviorSubject<boolean>(false);
+  private currentEnvMapSubject = new BehaviorSubject<THREE.Texture | null>(
+    null,
+  );
+
+  private defaultEnvironmentConfig: EnvironmentMapConfig = {
     intensity: 1.0,
     rotation: 0,
     backgroundIntensity: 1.0,
     backgroundRotation: 0,
     strength: 1.0,
     worldOpacity: 0,
-    blur: 0,
+    blur: 0.5,
     showBackground: true,
   };
-
-  private environmentMapSubject = new BehaviorSubject<THREE.Texture | null>(
-    null,
-  );
+  private customEnvironmentConfig: EnvironmentMapConfig = {
+    intensity: 1.0,
+    rotation: 0,
+    backgroundIntensity: 1.0,
+    backgroundRotation: 0,
+    strength: 1.0,
+    worldOpacity: 1.0,
+    blur: 0.5,
+    showBackground: true,
+  };
   private environmentConfigSubject = new BehaviorSubject<EnvironmentMapConfig>(
     this.environmentConfig,
   );
 
-  public environmentMap$ = this.environmentMapSubject.asObservable();
   public environmentConfig$ = this.environmentConfigSubject.asObservable();
 
   constructor() {
     super();
   }
 
+  public get currentEnvMapSubject$(): Observable<THREE.Texture | null> {
+    return this.currentEnvMapSubject.asObservable();
+  }
+
   /**
    * Initialize the HDRIService with a renderer for PMREM generation
    */
-  initialize(renderer: THREE.WebGLRenderer): void {
+  public initialize(renderer: THREE.WebGLRenderer): void {
     if (this.pmremGenerator) {
       this.pmremGenerator.dispose();
     }
@@ -58,23 +72,92 @@ export class HDRIService extends BaseThreeService {
   /**
    * Deinitialize the HDRIService and clean up PMREM resources
    */
-  deinitialize(): void {
+  public deinitialize(): void {
     if (this.pmremGenerator) {
       this.pmremGenerator.dispose();
       this.pmremGenerator = null;
     }
-    if (this.currentEnvMap && this.currentEnvMap !== this.defaultHDRI) {
-      this.currentEnvMap.dispose();
+    const currentEnvMap = this.currentEnvMapSubject.value;
+    if (
+      currentEnvMap &&
+      currentEnvMap !== this.defaultHDRI &&
+      currentEnvMap !== this.customHDRI
+    ) {
+      currentEnvMap.dispose();
     }
-    this.currentEnvMap = null;
-    this.environmentMapSubject.next(null);
+    this.currentEnvMapSubject.next(null);
   }
 
   /**
    * Check if HDRIService is initialized
    */
-  isInitialized(): boolean {
+  public isInitialized(): boolean {
     return this.pmremGenerator !== null;
+  }
+
+  private get environmentConfig(): EnvironmentMapConfig {
+    return this.getCurrentUseCustomHDRI()
+      ? this.customEnvironmentConfig
+      : this.defaultEnvironmentConfig;
+  }
+
+  public toggleCustomHDRI(useCustom: boolean): void {
+    this.useCustomHDRISubject.next(useCustom);
+    if (useCustom && this.getCurrentUseCustomHDRI()) {
+      this.setEnvironmentMap(this.customHDRI);
+      this.environmentConfigSubject.next(this.customEnvironmentConfig);
+    } else {
+      this.setEnvironmentMap(this.defaultHDRI);
+      this.environmentConfigSubject.next(this.defaultEnvironmentConfig);
+    }
+  }
+
+  public updateEnvironmentConfig(config: Partial<EnvironmentMapConfig>): void {
+    if (this.getCurrentUseCustomHDRI()) {
+      this.customEnvironmentConfig = {
+        ...this.customEnvironmentConfig,
+        ...config,
+      };
+      this.environmentConfigSubject.next(this.customEnvironmentConfig);
+    } else {
+      this.defaultEnvironmentConfig = {
+        ...this.defaultEnvironmentConfig,
+        ...config,
+      };
+      this.environmentConfigSubject.next(this.defaultEnvironmentConfig);
+    }
+  }
+
+  public resetToDefaultEnvironment(): void {
+    this.defaultEnvironmentConfig = {
+      intensity: 1.0,
+      rotation: 0,
+      backgroundIntensity: 1.0,
+      backgroundRotation: 0,
+      strength: 1.0,
+      worldOpacity: 0.0,
+      blur: 0.5,
+      showBackground: true,
+    };
+
+    this.customEnvironmentConfig = {
+      intensity: 1.0,
+      rotation: 0,
+      backgroundIntensity: 1.0,
+      backgroundRotation: 0,
+      strength: 1.0,
+      worldOpacity: 1.0,
+      blur: 0.5,
+      showBackground: true,
+    };
+
+    this.environmentConfigSubject.next(this.environmentConfig);
+
+    if (this.defaultHDRI) {
+      this.setEnvironmentMap(this.defaultHDRI);
+    } else {
+      this.loadDefaultHDRI();
+    }
   }
 
   /**
@@ -89,6 +172,43 @@ export class HDRIService extends BaseThreeService {
       .catch((error) => {
         console.error('Failed to load default HDRI', error);
       });
+  }
+
+  public async loadCustomHDRI(file: File): Promise<void> {
+    try {
+      const url = URL.createObjectURL(file);
+      const envMap = await this.loadHDRIFromPath(url);
+
+      if (this.customHDRI) {
+        this.customHDRI.dispose();
+      }
+
+      this.customHDRI = envMap;
+      this.customHDRIFileSubject.next(file);
+      URL.revokeObjectURL(url);
+      if (this.useCustomHDRISubject.value) {
+        this.setEnvironmentMap(this.customHDRI);
+        this.environmentConfigSubject.next(this.customEnvironmentConfig);
+      }
+    } catch (error) {
+      console.error('Failed to load custom HDRI:', error);
+      throw error;
+    }
+  }
+
+  public getCurrentCustomHDRIFile(): File | null {
+    return this.customHDRIFileSubject.value;
+  }
+
+  public getCurrentUseCustomHDRI(): boolean {
+    return this.useCustomHDRISubject.value;
+  }
+
+  /**
+   * Check if custom HDRI is loaded
+   */
+  public hasCustomHDRI(): boolean {
+    return this.customHDRI !== null;
   }
 
   /**
@@ -120,87 +240,51 @@ export class HDRIService extends BaseThreeService {
   }
 
   /**
-   * Load HDRI environment map from URL
-   */
-  async loadHDRIEnvironment(url?: string): Promise<void> {
-    if (url) {
-      try {
-        const envMap = await this.loadHDRIFromPath(url);
-        this.setEnvironmentMap(envMap);
-      } catch (error) {
-        console.error('Failed to load HDRI from URL:', url, error);
-        this.loadDefaultHDRI();
-      }
-    } else {
-      this.loadDefaultHDRI();
-    }
-  }
-
-  /**
    * Set environment map
    */
   setEnvironmentMap(envMap: THREE.Texture | null): void {
-    if (this.currentEnvMap && this.currentEnvMap !== this.defaultHDRI) {
-      this.currentEnvMap.dispose();
+    const currentEnvMap = this.currentEnvMapSubject.value;
+    if (
+      currentEnvMap &&
+      currentEnvMap !== this.defaultHDRI &&
+      currentEnvMap !== this.customHDRI
+    ) {
+      currentEnvMap.dispose();
     }
 
-    this.currentEnvMap = envMap;
-    this.environmentMapSubject.next(envMap);
+    this.currentEnvMapSubject.next(envMap);
     this.viewportShadingService.setEnvironmentMap(envMap);
   }
 
   /**
-   * Get current environment map
+   * Update environment for all user models in the scene
    */
-  getCurrentEnvironmentMap(): THREE.Texture | null {
-    return this.currentEnvMap;
-  }
-
-  /**
-   * Update environment configuration
-   */
-  updateEnvironmentConfig(config: Partial<EnvironmentMapConfig>): void {
-    this.environmentConfig = { ...this.environmentConfig, ...config };
-    this.environmentConfigSubject.next(this.environmentConfig);
-  }
-
-  /**
-   * Get current environment configuration
-   */
-  getEnvironmentConfig(): EnvironmentMapConfig {
-    return { ...this.environmentConfig };
+  public updateUserModelsEnvironment(scene: THREE.Scene): void {
+    scene.traverse((object) => {
+      if (object instanceof THREE.Mesh && (object as any).isUserModel) {
+        this.applyEnvironmentToMaterial(object.material);
+      }
+    });
   }
 
   /**
    * Apply environment to scene
    */
   applyEnvironmentToScene(scene: THREE.Scene): void {
-    if (!this.isInitialized() || !this.currentEnvMap) return;
+    if (!this.isInitialized() || !this.currentEnvMapSubject.value) return;
 
-    scene.environment = this.currentEnvMap;
-    this.createHDRIBasedLighting(scene);
+    scene.environment = this.currentEnvMapSubject.value;
 
-    // Remove existing background
     const existingBackground = scene.getObjectByName('__background_sphere__');
     if (existingBackground) {
       scene.remove(existingBackground);
     }
 
-    // Set background if enabled
     if (
       this.environmentConfig.showBackground &&
       this.environmentConfig.worldOpacity > 0
     ) {
-      if (this.environmentConfig.blur > 0) {
-        const blurredTexture = this.createBlurredTexture(
-          this.currentEnvMap,
-          this.environmentConfig.blur,
-        );
-        scene.background = blurredTexture;
-      } else {
-        scene.background = this.currentEnvMap;
-      }
-
+      scene.background = this.currentEnvMapSubject.value;
       if (scene.background) {
         scene.background.minFilter = THREE.LinearFilter;
         scene.background.magFilter = THREE.LinearFilter;
@@ -222,40 +306,26 @@ export class HDRIService extends BaseThreeService {
     if (existingBackground) {
       scene.remove(existingBackground);
     }
-
-    const existingHDRILight = scene.getObjectByName('__hdri_light__');
-    if (existingHDRILight) {
-      scene.remove(existingHDRILight);
-    }
   }
 
   /**
    * Apply environment map to material(s)
    */
-  applyEnvironmentToMaterial(
+  public applyEnvironmentToMaterial(
     material: THREE.Material | THREE.Material[],
   ): void {
-    if (!this.currentEnvMap) return;
+    if (!this.currentEnvMapSubject.value) return;
 
     const materials = Array.isArray(material) ? material : [material];
 
     materials.forEach((mat) => {
-      // Only apply environment maps to materials that support them
-      if (
-        mat instanceof THREE.MeshStandardMaterial ||
-        mat instanceof THREE.MeshPhysicalMaterial ||
-        mat instanceof THREE.MeshLambertMaterial ||
-        mat instanceof THREE.MeshPhongMaterial
-      ) {
-        (mat as any).envMap = this.currentEnvMap;
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        (mat as any).envMap = this.currentEnvMapSubject.value;
 
         const effectiveIntensity =
           this.environmentConfig.strength * this.environmentConfig.intensity;
 
-        if (
-          mat instanceof THREE.MeshStandardMaterial ||
-          mat instanceof THREE.MeshPhysicalMaterial
-        ) {
+        if (mat instanceof THREE.MeshStandardMaterial) {
           mat.envMapIntensity = effectiveIntensity;
         } else if ('envMapIntensity' in mat) {
           (mat as any).envMapIntensity = effectiveIntensity;
@@ -269,18 +339,13 @@ export class HDRIService extends BaseThreeService {
   /**
    * Remove environment map from material(s)
    */
-  removeEnvironmentFromMaterial(
+  public removeEnvironmentFromMaterial(
     material: THREE.Material | THREE.Material[],
   ): void {
     const materials = Array.isArray(material) ? material : [material];
 
     materials.forEach((mat) => {
-      if (
-        mat instanceof THREE.MeshStandardMaterial ||
-        mat instanceof THREE.MeshPhysicalMaterial ||
-        mat instanceof THREE.MeshLambertMaterial ||
-        mat instanceof THREE.MeshPhongMaterial
-      ) {
+      if (mat instanceof THREE.MeshStandardMaterial) {
         (mat as any).envMap = null;
 
         if ('envMapIntensity' in mat) {
@@ -293,102 +358,21 @@ export class HDRIService extends BaseThreeService {
   }
 
   /**
-   * Reset to default environment
-   */
-  resetToDefaultEnvironment(): void {
-    this.environmentConfig = {
-      intensity: 1.0,
-      rotation: 0,
-      backgroundIntensity: 1.0,
-      backgroundRotation: 0,
-      strength: 1.0,
-      worldOpacity: 0.0,
-      blur: 0.5,
-      showBackground: true,
-    };
-
-    this.environmentConfigSubject.next(this.environmentConfig);
-
-    if (this.defaultHDRI) {
-      this.setEnvironmentMap(this.defaultHDRI);
-    } else {
-      this.loadDefaultHDRI();
-    }
-  }
-
-  /**
-   * Create blurred texture for background
-   */
-  private createBlurredTexture(
-    texture: THREE.Texture,
-    blurAmount: number,
-  ): THREE.Texture {
-    const canvas = document.createElement('canvas');
-    const size = Math.min(texture.image.width || 512, 512);
-    canvas.width = size;
-    canvas.height = size;
-
-    const ctx = canvas.getContext('2d')!;
-    ctx.filter = `blur(${blurAmount * 10}px)`;
-
-    if (texture.image) {
-      ctx.drawImage(texture.image, 0, 0, size, size);
-    }
-
-    const blurredTexture = new THREE.CanvasTexture(canvas);
-    blurredTexture.mapping = THREE.EquirectangularReflectionMapping;
-
-    return blurredTexture;
-  }
-
-  /**
-   * Create directional light from HDRI for shadow casting
-   */
-  private createHDRIBasedLighting(scene: THREE.Scene): void {
-    // Remove existing HDRI lights
-    const existingHDRILight = scene.getObjectByName('__hdri_light__');
-    if (existingHDRILight) {
-      scene.remove(existingHDRILight);
-    }
-
-    // Create a directional light that mimics the HDRI's main light direction
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 2.0);
-    directionalLight.name = '__hdri_light__';
-
-    // Position the light to come from above-front-right (typical HDRI setup)
-    directionalLight.position.set(10, 10, 5);
-    directionalLight.target.position.set(0, 0, 0);
-
-    // Enable shadows
-    directionalLight.castShadow = true;
-    directionalLight.shadow.mapSize.width = 2048;
-    directionalLight.shadow.mapSize.height = 2048;
-    directionalLight.shadow.camera.near = 0.5;
-    directionalLight.shadow.camera.far = 50;
-    directionalLight.shadow.camera.left = -10;
-    directionalLight.shadow.camera.right = 10;
-    directionalLight.shadow.camera.top = 10;
-    directionalLight.shadow.camera.bottom = -10;
-    directionalLight.shadow.bias = -0.0001;
-
-    scene.add(directionalLight);
-    scene.add(directionalLight.target);
-  }
-
-  /**
    * Dispose of all resources
    */
   public dispose(): void {
-    if (this.currentEnvMap && this.currentEnvMap !== this.defaultHDRI) {
-      this.currentEnvMap.dispose();
-    }
-
     if (this.defaultHDRI) {
       this.defaultHDRI.dispose();
     }
 
-    this.environmentMapSubject.complete();
+    if (this.customHDRI) {
+      this.customHDRI.dispose();
+    }
+
+    this.currentEnvMapSubject.complete();
     this.environmentConfigSubject.complete();
+    this.customHDRIFileSubject.complete();
+    this.useCustomHDRISubject.complete();
     this.deinitialize();
   }
 

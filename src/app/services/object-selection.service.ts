@@ -14,6 +14,7 @@ import { MousePosition, OriginalTransform } from '@interfaces/object-selection';
   providedIn: 'root',
 })
 export class ObjectSelectionService extends BaseThreeService {
+  private activeMode: TransformMode = 'cursor';
   private static readonly MOUSE_DRAG_THRESHOLD = 5;
   private static readonly DEBOUNCE_TIME = 200;
   private static readonly MAX_RECURSION_DEPTH = 20;
@@ -369,12 +370,17 @@ export class ObjectSelectionService extends BaseThreeService {
     intersects: THREE.Intersection[],
   ): THREE.Intersection | undefined {
     return intersects.find((intersection) => {
-      let current: THREE.Object3D | null = intersection.object;
-      while (current) {
-        if ((current as any).isUserModel === true) {
-          return intersection.object.type === 'Mesh';
+      if (intersection.object.type === 'Mesh') {
+        if ((intersection.object as any).isUserModel === true) {
+          return true;
         }
-        current = current.parent;
+        let current: THREE.Object3D | null = intersection.object;
+        while (current) {
+          if ((current as any).isUserModel === true) {
+            return true;
+          }
+          current = current.parent;
+        }
       }
       return false;
     });
@@ -436,8 +442,12 @@ export class ObjectSelectionService extends BaseThreeService {
     const allMeshes: THREE.Object3D[] = [];
 
     this.sceneCoreService.scene.traverse((child) => {
-      if (child instanceof THREE.Mesh && (child.parent as any)?.isUserModel) {
-        allMeshes.push(child);
+      if (child instanceof THREE.Mesh) {
+        if ((child as any).isUserModel) {
+          allMeshes.push(child);
+        } else if ((child.parent as any)?.isUserModel) {
+          allMeshes.push(child);
+        }
       }
     });
 
@@ -445,7 +455,16 @@ export class ObjectSelectionService extends BaseThreeService {
   }
 
   public setTransformMode(mode: TransformMode): void {
-    this.transformControls?.setMode(mode);
+    this.activeMode = mode;
+    if (mode === 'cursor') {
+      this.detachTransformControls();
+    } else if (this.transformControls) {
+      this.transformControls.setMode(mode);
+      const selectedObjects = this.getSelectedObjects();
+      if (selectedObjects.length > 0 && !this.primaryObject) {
+        this.attachTransformControls(selectedObjects[0]);
+      }
+    }
   }
 
   public resetTransform(mode: TransformMode): void {
@@ -608,6 +627,11 @@ export class ObjectSelectionService extends BaseThreeService {
   }
 
   private updateTransformControls(): void {
+    if (this.activeMode === 'cursor') {
+      this.detachTransformControls();
+      return;
+    }
+
     const selectedObjects = this.getSelectedObjects();
 
     if (selectedObjects.length >= 1) {

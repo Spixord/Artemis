@@ -1,5 +1,5 @@
 <div
-  class="flex gap-3 items-center justify-center p-3 top-5 left-[42%] right-[42%] z-[9999] fixed text-white"
+  class="flex gap-3 items-center justify-center p-3 top-10 left-[42%] right-[42%] z-[9999] fixed text-white"
 >
   <button
     class="border border-purple-800 w-10 h-10 flex justify-center items-center rounded-md hover:bg-purple-800 backdrop-blur-xs"
@@ -88,56 +88,71 @@
     (click)="toggleHdriPanel()"
     title="HDRI Settings"
   >
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"
-         class="size-6 duration-500 ease-in-out"
-         [ngClass]="{ 'rotate-180': showHdriPanel }">
-      <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"/>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke-width="1.5"
+      stroke="currentColor"
+      class="size-6 duration-500 ease-in-out"
+      [ngClass]="{ 'rotate-180': showHdriPanel }"
+    >
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="m19.5 8.25-7.5 7.5-7.5-7.5"
+      />
     </svg>
   </button>
   @if (showHdriPanel) {
     <div
-      class="absolute top-12 right-0 w-64 bg-black/90 backdrop-blur-md border border-purple-800 rounded-lg p-4 space-y-3">
+      class="absolute top-18 right-0 w-64 backdrop-blur-md bg-neutral-800/30 border border-purple-800 rounded-lg p-4 space-y-3"
+    >
       <div class="flex items-center gap-2 mb-3">
-        <div class="w-8 h-8 rounded-full bg-gradient-to-br from-green-400 to-blue-500"></div>
+        <div
+          class="w-8 h-8 rounded-full bg-gradient-to-br from-green-400 to-blue-500"
+        ></div>
         <span class="text-sm font-medium">HDRI Environment</span>
       </div>
+      <div class="space-y-2 border-b border-purple-700/50 pb-3 mb-3">
+        <label class="block text-xs font-medium">Custom HDRI</label>
 
-      <div class="space-y-1">
-        <div class="flex items-center justify-between">
-          <label class="text-xs text-slate-300">Rotation</label>
-          <span class="text-xs text-slate-400">{{ environmentConfig.rotation }}°</span>
-        </div>
         <input
-          type="range"
-          [ngModel]="environmentConfig.rotation"
-          (ngModelChange)="updateEnvironmentProperty('rotation', $event)"
-          min="0"
-          max="360"
-          step="1"
-          class="w-full h-1 bg-purple-600 rounded-lg appearance-none cursor-pointer slider"
+          type="file"
+          accept=".hdr,.exr"
+          (change)="onCustomHDRIUpload($event)"
+          class="hidden"
+          #fileInput
         />
-      </div>
 
-      <div class="space-y-1">
-        <div class="flex items-center justify-between">
-          <label class="text-xs text-slate-300">Strength</label>
-          <span class="text-xs text-slate-400">{{ environmentConfig.strength.toFixed(3) }}</span>
-        </div>
-        <input
-          type="range"
-          [ngModel]="environmentConfig.strength || 1"
-          (ngModelChange)="updateEnvironmentProperty('strength', $event)"
-          min="0"
-          max="3"
-          step="0.01"
-          class="w-full h-1 bg-purple-600 rounded-lg appearance-none cursor-pointer slider"
-        />
-      </div>
+        <button
+          (click)="fileInput.click()"
+          class="w-full border border-purple-700 hover:bg-purple-700 text-xs py-2 px-3 rounded transition-colors"
+        >
+          @if (customHDRIFile) {
+            {{ customHDRIFile.name }}
+          } @else {
+            'Upload HDR/EXR'
+          }
+        </button>
 
+        @if (hasCustomHDRI()) {
+          <div class="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="useCustomHDRI"
+              [(ngModel)]="useCustomHDRI"
+              (ngModelChange)="toggleCustomHDRI()"
+              class="w-3 h-3 text-purple-600 bg-gray-700 border-gray-600 rounded focus:ring-purple-500"
+            />
+            <label for="useCustomHDRI" class="text-xs">Use Custom HDRI</label>
+          </div>
+        }
+      </div>
       <div class="space-y-1">
-        <div class="flex items-center justify-between">
-          <label class="text-xs text-slate-300">World Opacity</label>
-          <span class="text-xs text-slate-400">{{ environmentConfig.worldOpacity.toFixed(3) }}</span>
+        <div class="flex text-xs items-center justify-between">
+          <label>World Opacity</label>
+          <span>{{ environmentConfig.worldOpacity.toFixed(3) }}</span>
         </div>
         <input
           type="range"
@@ -150,25 +165,9 @@
         />
       </div>
 
-      <div class="space-y-1">
-        <div class="flex items-center justify-between">
-          <label class="text-xs text-slate-300">Blur</label>
-          <span class="text-xs text-slate-400">{{ environmentConfig.blur.toFixed(2) }}</span>
-        </div>
-        <input
-          type="range"
-          [ngModel]="environmentConfig.blur || 0.5"
-          (ngModelChange)="updateEnvironmentProperty('blur', $event)"
-          min="0"
-          max="1"
-          step="0.01"
-          class="w-full h-1 bg-purple-600 rounded-lg appearance-none cursor-pointer slider"
-        />
-      </div>
-
       <button
         (click)="resetEnvironment()"
-        class="w-full mt-4 border border-purple-800 hover:bg-purple-800 text-white text-xs py-2 px-3 rounded transition-colors"
+        class="w-full mt-4 border border-purple-800 hover:bg-purple-800 text-xs py-2 px-3 rounded transition-colors"
       >
         Reset HDRI
       </button>

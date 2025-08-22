@@ -32,6 +32,17 @@ export class MeshCreationService extends BaseThreeService {
   constructor() {
     super();
     this.initializePools();
+    this.setupObjectDeletionListener();
+  }
+
+  private setupObjectDeletionListener(): void {
+    this.objectSelectionService.objectsDeleted.subscribe(() => {
+      this.clearGeometryCache();
+    });
+  }
+
+  private clearGeometryCache(): void {
+    this.geometryCache.clear();
   }
 
   private initializePools(): void {
@@ -70,9 +81,11 @@ export class MeshCreationService extends BaseThreeService {
   private createBasicMaterial(color?: THREE.Color): THREE.MeshStandardMaterial {
     const material = this.materialPool.acquire();
 
+    this.resetMaterial(material);
     if (color) {
       material.color.copy(color);
     }
+    material.needsUpdate = true;
 
     return material;
   }
@@ -92,7 +105,11 @@ export class MeshCreationService extends BaseThreeService {
       plane: {
         type: 'plane',
         params: [2, 2],
-        createFn: () => new THREE.PlaneGeometry(2, 2),
+        createFn: () => {
+          const geo = new THREE.PlaneGeometry(2, 2);
+          geo.rotateX(-Math.PI / 2);
+          return geo;
+        },
       },
       cylinder: {
         type: 'cylinder',
@@ -124,10 +141,6 @@ export class MeshCreationService extends BaseThreeService {
   }
 
   private createOrGetGeometry(type: string): THREE.BufferGeometry {
-    if (this.geometryCache.has(type)) {
-      return this.geometryCache.get(type)!;
-    }
-
     const config = this.getGeometryConfig(type);
     if (!config) {
       throw new Error(`Unknown geometry type: ${type}`);
@@ -135,11 +148,8 @@ export class MeshCreationService extends BaseThreeService {
 
     const geometry = config.createFn();
 
-    // Optimize geometry
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
-
-    this.geometryCache.set(type, geometry);
 
     return geometry;
   }
@@ -189,7 +199,6 @@ export class MeshCreationService extends BaseThreeService {
     this.geometryCache.clear();
   }
 
-  // Public mesh creation methods
   public addCube(): void {
     const mesh = this.createMesh('box', 'Cube');
     this.addObjectToScene(mesh);
@@ -204,7 +213,6 @@ export class MeshCreationService extends BaseThreeService {
 
   public addPlane(): void {
     const mesh = this.createMesh('plane', 'Plane');
-    mesh.rotation.x = -Math.PI / 2; // Rotate to lie flat
     this.addObjectToScene(mesh);
     this.selectObjectAfterCreation(mesh);
   }

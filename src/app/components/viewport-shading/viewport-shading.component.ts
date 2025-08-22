@@ -19,13 +19,8 @@ import { HDRIService } from '@services/hdri.service';
 })
 export class ViewportShadingComponent implements OnInit, OnDestroy {
   currentMode: ShadingMode = 'solid';
-  private sceneReadySubscription: Subscription | null = null;
-  private modeSubscription: Subscription | null = null;
-
-  private readonly viewportShadingService = inject(ViewportShadingService);
-  private readonly sceneFacadeService = inject(SceneFacadeService);
-  private readonly hdriService = inject(HDRIService);
-  private readonly sceneOutlinerService = inject(SceneOutlinerService);
+  customHDRIFile: File | null = null;
+  useCustomHDRI = false;
   showHdriPanel = false;
   environmentConfig: EditMapConfig = {
     rotation: 0,
@@ -33,7 +28,15 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     worldOpacity: 0.0,
     blur: 0.5,
   };
+
+  private sceneReadySubscription: Subscription | null = null;
+  private modeSubscription: Subscription | null = null;
   private environmentConfigSubscription: Subscription | null = null;
+
+  private readonly viewportShadingService = inject(ViewportShadingService);
+  private readonly sceneFacadeService = inject(SceneFacadeService);
+  private readonly hdriService = inject(HDRIService);
+  private readonly sceneOutlinerService = inject(SceneOutlinerService);
 
   ngOnInit() {
     this.currentMode = this.viewportShadingService.currentMode;
@@ -47,17 +50,21 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
         }
       },
     );
+
     this.environmentConfigSubscription =
       this.hdriService.environmentConfig$.subscribe((config) => {
         this.environmentConfig = config;
       });
+
+    this.customHDRIFile = this.hdriService.getCurrentCustomHDRIFile();
+    this.useCustomHDRI = this.hdriService.getCurrentUseCustomHDRI();
   }
 
-  toggleHdriPanel() {
+  public toggleHdriPanel(): void {
     this.showHdriPanel = !this.showHdriPanel;
   }
 
-  updateEnvironmentProperty(key: string, value: number) {
+  public updateEnvironmentProperty(key: string, value: number): void {
     const config = { [key]: value };
     this.hdriService.updateEnvironmentConfig(config);
     if (this.currentMode === 'material') {
@@ -66,11 +73,11 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     }
   }
 
-  resetEnvironment() {
+  public resetEnvironment(): void {
     this.hdriService.resetToDefaultEnvironment();
   }
 
-  setMode(mode: ShadingMode) {
+  public setMode(mode: ShadingMode): void {
     if (this.currentMode === mode) return;
 
     this.handleModeChange(this.currentMode, mode);
@@ -79,7 +86,10 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     this.applyModeToScene();
   }
 
-  private handleModeChange(previousMode: ShadingMode, newMode: ShadingMode) {
+  private handleModeChange(
+    previousMode: ShadingMode,
+    newMode: ShadingMode,
+  ): void {
     if (previousMode === 'material' && newMode !== 'material') {
       this.onExitMaterialMode();
     }
@@ -88,7 +98,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     }
   }
 
-  private onEnterMaterialMode() {
+  private onEnterMaterialMode(): void {
     try {
       this.hdriService.applyEnvironmentToScene(this.sceneFacadeService.scene);
       this.rebuildSceneTree();
@@ -97,7 +107,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     }
   }
 
-  private onExitMaterialMode() {
+  private onExitMaterialMode(): void {
     try {
       this.hdriService.removeEnvironmentFromScene(
         this.sceneFacadeService.scene,
@@ -108,11 +118,11 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     }
   }
 
-  private rebuildSceneTree() {
+  private rebuildSceneTree(): void {
     this.sceneOutlinerService.buildSceneTree(this.sceneFacadeService.scene);
   }
 
-  private applyModeToScene() {
+  private applyModeToScene(): void {
     const scene = this.sceneFacadeService.scene;
     const allObjects: THREE.Object3D[] = [];
 
@@ -127,13 +137,52 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     this.sceneFacadeService.render();
   }
 
-  // Public methods for external control
-  public setMatcapVariant(matcapUrl: string) {
-    // Implementation moved to service if needed
+  public onCustomHDRIUpload(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+
+    if (file) {
+      const validExtensions = ['.hdr', '.exr'];
+      const fileExtension = file.name
+        .toLowerCase()
+        .slice(file.name.lastIndexOf('.'));
+
+      if (!validExtensions.includes(fileExtension)) {
+        alert('Please upload a valid HDR or EXR file');
+        return;
+      }
+
+      this.customHDRIFile = file;
+      this.hdriService
+        .loadCustomHDRI(file)
+        .then(() => {
+          this.toggleCustomHDRI();
+        })
+        .catch((error) => {
+          console.error('Failed to load custom HDRI:', error);
+          alert('Failed to load HDRI file');
+          this.customHDRIFile = null;
+        });
+    }
   }
 
-  public setSolidTint(color: THREE.Color) {
-    // Implementation moved to service if needed
+  public toggleCustomHDRI(): void {
+    if (!this.customHDRIFile) {
+      alert('Please upload a custom HDRI first');
+      this.useCustomHDRI = false;
+      return;
+    }
+
+    this.hdriService.toggleCustomHDRI(this.useCustomHDRI);
+
+    if (this.currentMode === 'material') {
+      this.hdriService.applyEnvironmentToScene(this.sceneFacadeService.scene);
+      this.sceneFacadeService.render();
+    }
+  }
+
+  public hasCustomHDRI(): boolean {
+    return this.hdriService.hasCustomHDRI();
   }
 
   ngOnDestroy() {

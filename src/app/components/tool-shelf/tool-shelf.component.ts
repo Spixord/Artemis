@@ -4,7 +4,7 @@ import { SceneFacadeService } from '@services/scene-facade.service';
 import { NgClass } from '@angular/common';
 import { ViewportShadingComponent } from '@components/viewport-shading/viewport-shading.component';
 
-export type TransformMode = 'translate' | 'rotate' | 'scale';
+export type TransformMode = 'cursor' | 'translate' | 'rotate' | 'scale';
 
 @Component({
   selector: 'app-tool-shelf',
@@ -12,7 +12,7 @@ export type TransformMode = 'translate' | 'rotate' | 'scale';
   imports: [NgClass, ViewportShadingComponent],
 })
 export class ToolShelfComponent implements OnInit {
-  activeMode: TransformMode = 'translate';
+  activeMode: TransformMode = 'cursor';
   hasSelectedObject = false;
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly sceneFacadeService = inject(SceneFacadeService);

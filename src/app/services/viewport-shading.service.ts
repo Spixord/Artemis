@@ -144,9 +144,6 @@ export class ViewportShadingService extends BaseThreeService {
     if (!originalMaterial) return;
 
     const color = this.extractMaterialColor(originalMaterial);
-    const baseMaterial = Array.isArray(originalMaterial)
-      ? originalMaterial[0]
-      : originalMaterial;
 
     const standardMaterial = new THREE.MeshStandardMaterial({
       color: color,
@@ -159,7 +156,6 @@ export class ViewportShadingService extends BaseThreeService {
       flatShading: false,
     });
 
-    this.copyMaterialFlags(baseMaterial, standardMaterial);
     mesh.material = standardMaterial;
   }
 
@@ -191,7 +187,6 @@ export class ViewportShadingService extends BaseThreeService {
         envMapIntensity: 1.0,
       };
 
-      // Copy common properties that might have been modified
       if ('color' in baseMaterial) {
         materialProps.color = (baseMaterial as any).color;
       }
@@ -222,33 +217,13 @@ export class ViewportShadingService extends BaseThreeService {
         materialProps.flatShading = (baseMaterial as any).flatShading;
       }
 
-      if (baseMaterial instanceof THREE.MeshPhysicalMaterial) {
-        const physicalMaterial = new THREE.MeshPhysicalMaterial(materialProps);
+      const hdriMaterial = new THREE.MeshStandardMaterial(materialProps);
 
-        physicalMaterial.clearcoat = baseMaterial.clearcoat;
-        physicalMaterial.clearcoatRoughness = baseMaterial.clearcoatRoughness;
-        physicalMaterial.transmission = baseMaterial.transmission;
-        physicalMaterial.ior = baseMaterial.ior;
-
-        if (baseMaterial.normalScale) {
-          physicalMaterial.normalScale.copy(baseMaterial.normalScale);
-        }
-
-        this.copyMaterialFlags(baseMaterial, physicalMaterial);
-        mesh.material = physicalMaterial;
-      } else {
-        const hdriMaterial = new THREE.MeshStandardMaterial(materialProps);
-
-        if (
-          'normalScale' in baseMaterial &&
-          (baseMaterial as any).normalScale
-        ) {
-          hdriMaterial.normalScale.copy((baseMaterial as any).normalScale);
-        }
-
-        this.copyMaterialFlags(baseMaterial, hdriMaterial);
-        mesh.material = hdriMaterial;
+      if ('normalScale' in baseMaterial && (baseMaterial as any).normalScale) {
+        hdriMaterial.normalScale.copy((baseMaterial as any).normalScale);
       }
+
+      mesh.material = hdriMaterial;
     } else {
       const modifiedMaterial = this.modifiedMaterials.get(mesh);
       mesh.material = modifiedMaterial || originalMaterial;
@@ -263,7 +238,6 @@ export class ViewportShadingService extends BaseThreeService {
 
     if (this.matcapMaterialCache.has(colorKey)) {
       const cached = this.matcapMaterialCache.get(colorKey)!;
-      this.copyMaterialFlags(originalMaterial, cached);
       return cached;
     }
 
@@ -274,27 +248,9 @@ export class ViewportShadingService extends BaseThreeService {
       opacity: 1.0,
     });
 
-    this.copyMaterialFlags(originalMaterial, matcapMaterial);
     this.matcapMaterialCache.set(colorKey, matcapMaterial);
 
     return matcapMaterial;
-  }
-
-  private copyMaterialFlags(
-    source: THREE.Material | undefined,
-    target: THREE.Material,
-  ) {
-    if (!source) return;
-
-    if ('skinning' in source && 'skinning' in target) {
-      (target as any).skinning = (source as any).skinning;
-    }
-    if ('morphTargets' in source && 'morphTargets' in target) {
-      (target as any).morphTargets = (source as any).morphTargets;
-    }
-    if ('morphNormals' in source && 'morphNormals' in target) {
-      (target as any).morphNormals = (source as any).morphNormals;
-    }
   }
 
   private extractMaterialColor(

@@ -1,3 +1,4 @@
+<!-- material-properties.component.html (updated) -->
 <div class="p-2 rounded-lg">
   <div
     (click)="toggleMaterialProperties()"
@@ -19,165 +20,109 @@
       />
     </svg>
   </div>
+
   @if (toggleProperties) {
     @if (!isVisible) {
-      <div class="test-white text-sm text-center py-8">
+      <div class="text-white text-sm text-center py-8">
         <div class="mb-2">📦</div>
         Select an object and switch to Material mode to edit material properties
       </div>
     } @else {
       <div class="space-y-4">
         @if (!selectedObject) {
-          <div class="test-white text-sm text-center py-4">
+          <div class="text-white text-sm text-center py-4">
             Select an object to edit its material
           </div>
         } @else {
-          @if (materialProperties.length > 0) {
+          @if (
+            baseMaterialProperties.length > 0 ||
+            standardMaterialProperties.length > 0
+          ) {
             <div class="space-y-3 p-2 max-h-96 overflow-y-auto hide-scrollbar">
-              <div class="my-4">
-                <label class="block text-xs font-medium test-white my-2"
-                >Material Type</label
+              <!-- Material Type Selector -->
+              <div class="mb-4">
+                <label class="block text-xs font-medium text-white mb-2"
+                  >Material Type</label
                 >
                 <select
                   [(ngModel)]="materialType"
                   (ngModelChange)="onMaterialTypeChange($event)"
-                  class="w-full border border-purple-600 rounded px-2 py-1 text-sm test-white focus:outline-none focus:border-purple-500"
+                  class="w-full border border-purple-600 rounded px-2 py-1 text-sm text-white bg-transparent focus:outline-none focus:border-purple-500"
                 >
                   <option value="MeshStandardMaterial">Standard</option>
-                  <option value="MeshPhysicalMaterial">Physical</option>
-                  <option value="MeshBasicMaterial">Basic</option>
-                  <option value="MeshLambertMaterial">Lambert</option>
-                  <option value="MeshPhongMaterial">Phong</option>
+                  <!-- Add more material types as needed -->
                 </select>
               </div>
-              <div class="space-y-3">
-                @for (prop of materialProperties; track $index) {
-                  <div class="py-2">
-                    @if (prop.type === "color") {
-                      <div class="flex items-center justify-between">
-                        <label class="text-xs text-white flex-1">
-                          {{ prop.label }}
-                        </label>
-                        <div class="flex items-center gap-2">
-                          <input
-                            type="color"
-                            [ngModel]="getColorHex(prop.value)"
-                            (ngModelChange)="
-                              updateColorProperty(prop.key, $event)
-                            "
-                            class="w-8 h-6 rounded border-none cursor-pointer bg-transparent"
-                          />
-                          <span class="text-xs test-white font-mono">
-                            {{ getColorHex(prop.value) }}
-                          </span>
-                        </div>
-                      </div>
-                    }
-                    @if (prop.type === "number") {
-                      <div class="space-y-1">
-                        <div class="flex items-center justify-between">
-                          <label class="text-xs test-white">
-                            {{ prop.label }}
-                          </label>
-                          <input
-                            type="number"
-                            [ngModel]="prop.value"
-                            (ngModelChange)="
-                              updateNumberProperty(prop.key, $event)
-                            "
-                            [min]="prop.min || 0"
-                            [max]="prop.max || 1"
-                            [step]="prop.step || 0.01"
-                            class="w-16 text-center border border-purple-600 rounded p-1 text-xs text-white focus:outline-none focus:border-purple-500"
-                          />
-                        </div>
-                        <input
-                          type="range"
-                          [ngModel]="prop.value"
-                          (ngModelChange)="
-                            updateNumberProperty(prop.key, $event)
-                          "
-                          [min]="prop.min || 0"
-                          [max]="prop.max || 1"
-                          [step]="prop.step || 0.01"
-                          class="w-full h-1 bg-purple-600 rounded-lg appearance-none cursor-pointer slider"
-                        />
-                      </div>
-                    }
 
-                    @if (prop.type === "boolean") {
-                      <div class="flex items-center justify-between">
-                        <label class="text-xs test-white">
-                          {{ prop.label }}
-                        </label>
-                        <label
-                          class="relative inline-flex items-center cursor-pointer"
-                        >
-                          <input
-                            type="checkbox"
-                            [ngModel]="prop.value"
-                            (ngModelChange)="
-                              updateBooleanProperty(prop.key, $event)
-                            "
-                            class="sr-only peer"
-                          />
-                          <div
-                            class="w-9 h-5 bg-slate-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-500"
-                          ></div>
-                        </label>
-                      </div>
-                    }
-                  </div>
-                }
-              </div>
-
-              <div class="mt-6 border-t border-purple-800 pt-4">
-                <button
-                  (click)="showAdvanced = !showAdvanced"
-                  class="flex items-center justify-between w-full text-xs test-white hover:text-neutral-50 transition-colors"
-                >
-                  <span>Advanced Properties</span>
-                  <svg
-                    class="w-4 h-4 transform transition-transform"
-                    [class.rotate-180]="showAdvanced"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+              <!-- Base Material Properties -->
+              @if (baseMaterialProperties.length > 0) {
+                <div class="mb-6">
+                  <h4
+                    class="text-xs font-medium text-purple-300 mb-3 uppercase tracking-wide"
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M19 9l-7 7-7-7"
-                    ></path>
-                  </svg>
-                </button>
-                @if (showAdvanced) {
-                  <div class="mt-3 space-y-3">
-                    @for (prop of advancedProperties; track $index) {
+                    Base Properties
+                  </h4>
+                  <app-base-material-properties
+                    [properties]="baseMaterialProperties"
+                    (colorChange)="onColorPropertyChange($event)"
+                    (numberChange)="onNumberPropertyChange($event)"
+                    (booleanChange)="onBooleanPropertyChange($event)"
+                  >
+                  </app-base-material-properties>
+                </div>
+              }
+
+              <!-- Material-Specific Properties -->
+              @if (
+                materialType === "MeshStandardMaterial" &&
+                standardMaterialProperties.length > 0
+              ) {
+                <app-mesh-standard-material-properties
+                  [standardProperties]="standardMaterialProperties"
+                  [advancedProperties]="advancedMaterialProperties"
+                  [showAdvanced]="showAdvanced"
+                  (colorChange)="onColorPropertyChange($event)"
+                  (numberChange)="onNumberPropertyChange($event)"
+                  (booleanChange)="onBooleanPropertyChange($event)"
+                  (advancedToggle)="showAdvanced = $event"
+                >
+                </app-mesh-standard-material-properties>
+              }
+
+              <!-- Environment Properties -->
+              @if (environmentProperties.length > 0) {
+                <div class="mt-6 border-t border-purple-800 pt-4">
+                  <h4
+                    class="text-xs font-medium text-purple-300 mb-3 uppercase tracking-wide"
+                  >
+                    Environment
+                  </h4>
+                  <div class="space-y-3">
+                    @for (prop of environmentProperties; track $index) {
                       <div class="py-2">
                         @if (prop.type === "number") {
                           <div class="space-y-1">
                             <div class="flex items-center justify-between">
-                              <label class="text-xs test-white">
-                                {{ prop.label }}
-                              </label>
+                              <label class="text-xs text-white">{{
+                                prop.label
+                              }}</label>
                               <input
                                 type="number"
                                 [ngModel]="prop.value"
                                 (ngModelChange)="
-                                  updateNumberProperty(prop.key, $event)
+                                  onEnvironmentPropertyChange(prop.key, $event)
                                 "
                                 [min]="prop.min || 0"
                                 [max]="prop.max || 1"
                                 [step]="prop.step || 0.01"
-                                class="w-16 text-center border border-purple-600 rounded p-1 text-xs text-white focus:outline-none focus:border-purple-500"
+                                class="w-16 text-center border border-purple-600 rounded p-1 text-xs text-white bg-transparent focus:outline-none focus:border-purple-500"
                               />
                             </div>
                             <input
                               type="range"
                               [ngModel]="prop.value"
                               (ngModelChange)="
-                                updateNumberProperty(prop.key, $event)
+                                onEnvironmentPropertyChange(prop.key, $event)
                               "
                               [min]="prop.min || 0"
                               [max]="prop.max || 1"
@@ -188,9 +133,9 @@
                         }
                         @if (prop.type === "boolean") {
                           <div class="flex items-center justify-between">
-                            <label class="text-xs test-white">
-                              {{ prop.label }}
-                            </label>
+                            <label class="text-xs text-white">{{
+                              prop.label
+                            }}</label>
                             <label
                               class="relative inline-flex items-center cursor-pointer"
                             >
@@ -198,7 +143,7 @@
                                 type="checkbox"
                                 [ngModel]="prop.value"
                                 (ngModelChange)="
-                                  updateBooleanProperty(prop.key, $event)
+                                  onEnvironmentPropertyChange(prop.key, $event)
                                 "
                                 class="sr-only peer"
                               />
@@ -211,9 +156,10 @@
                       </div>
                     }
                   </div>
-                }
-              </div>
+                </div>
+              }
 
+              <!-- Reset Button -->
               <div class="mt-6 pt-4 border-t border-purple-800">
                 <button
                   (click)="resetMaterial()"
@@ -224,7 +170,7 @@
               </div>
             </div>
           } @else {
-            <div class="test-white text-sm text-center py-4">
+            <div class="text-white text-sm text-center py-4">
               Selected object has no editable material
             </div>
           }

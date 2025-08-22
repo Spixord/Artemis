@@ -77,9 +77,9 @@ export class SceneHelpersService {
 
     this._gridMesh = new THREE.Mesh(gridGeometry, gridMaterial);
     this._gridMesh.name = 'gridHelper';
-    this._gridMesh.rotation.x = -Math.PI / 2; // Rotate to XZ plane
+    this._gridMesh.rotation.x = -Math.PI / 2;
     this._gridMesh.position.y = 0;
-    this._gridMesh.renderOrder = -1;
+    this._gridMesh.renderOrder = 1;
 
     scene.add(this._gridMesh);
 

@@ -1,3 +1,4 @@
+// material-properties.component.ts (refactored)
 import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -8,14 +9,22 @@ import { SceneOutlinerService } from '@services/scene-outliner.service';
 import { ObjectSelectionService } from '@services/object-selection.service';
 import { MaterialService } from '@services/material.service';
 import { HDRIService } from '@services/hdri.service';
+import { ViewportShadingService } from '@services/viewport-shading.service';
+import { MaterialPropertiesFactoryService } from '@services/material-properties-factory.service';
 import { MaterialProperty } from '@interfaces/material';
 import { EnvironmentProperty } from '@interfaces/hdri-environment';
-import { ViewportShadingService } from '@services/viewport-shading.service';
+import { BaseMaterialPropertiesComponent } from '@components/material-properties/base-material-properties/base-material-properties.component';
+import { MeshStandardMaterialPropertiesComponent } from '@components/material-properties/mesh-standard-material-properties/mesh-standard-material-properties.component';
 
 @Component({
   selector: 'app-material-properties',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    BaseMaterialPropertiesComponent,
+    MeshStandardMaterialPropertiesComponent,
+  ],
   templateUrl: './material-properties.component.html',
 })
 export class MaterialPropertiesComponent implements OnInit, OnDestroy {
@@ -31,32 +40,40 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
   private readonly materialService = inject(MaterialService);
   private readonly hdriService = inject(HDRIService);
   private readonly viewportShadingService = inject(ViewportShadingService);
+  private readonly materialPropertiesFactory = inject(
+    MaterialPropertiesFactoryService,
+  );
 
   toggleProperties: boolean = false;
   isVisible = false;
   selectedObject: THREE.Object3D | null = null;
-  materialProperties: MaterialProperty[] = [];
-  advancedProperties: MaterialProperty[] = [];
+
+  // Property categories
+  baseMaterialProperties: MaterialProperty[] = [];
+  standardMaterialProperties: MaterialProperty[] = [];
+  advancedMaterialProperties: MaterialProperty[] = [];
   environmentProperties: EnvironmentProperty[] = [];
+
   materialType = 'MeshStandardMaterial';
   showAdvanced = false;
 
   ngOnInit() {
+    this.initializeSubscriptions();
+  }
+
+  private initializeSubscriptions(): void {
     this.selectedObjectSubscription =
       this.sceneFacadeService.getSelectedObject$.subscribe((object) => {
         this.selectedObject = object;
         this.updateMaterialProperties();
       });
 
+    // Multi-selection subscription
     const multiSelectSubscription = this.objectSelection
       .getSelectedObjects$()
-      .subscribe(() => {
-        this.updateMaterialProperties();
-      });
+      .subscribe(() => this.updateMaterialProperties());
 
-    this.selectedObjectSubscription.add(multiSelectSubscription);
-
-    // Subscribe to HDRI environment config changes
+    // Environment config subscription
     this.environmentConfigSubscription =
       this.hdriService.environmentConfig$.subscribe((config) => {
         if (this.isVisible) {
@@ -64,6 +81,7 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
         }
       });
 
+    // Shading mode subscription
     const shadingModeSubscription =
       this.viewportShadingService.currentMode$.subscribe((mode) => {
         this.isVisible = mode === 'material';
@@ -74,50 +92,65 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
         }
       });
 
-    this.selectedObjectSubscription.add(shadingModeSubscription);
-
-    const modifiedMaterialSubscription =
-      this.viewportShadingService.currentMode$.subscribe(() => {
-        if (this.isVisible) {
-          this.materialUpdateSubject.next();
-        }
-      });
-
-    this.selectedObjectSubscription.add(modifiedMaterialSubscription);
-
+    // Debounced updates
     const debouncedMaterialUpdate = this.materialUpdateSubject
       .pipe(debounceTime(50))
-      .subscribe(() => {
-        this.updateMaterialProperties();
-      });
-
-    this.selectedObjectSubscription.add(debouncedMaterialUpdate);
+      .subscribe(() => this.updateMaterialProperties());
 
     const debouncedPropertyUpdate = this.propertyUpdateSubject
       .pipe(debounceTime(10))
-      .subscribe(() => {
-        this.updateMaterialProperties();
-      });
+      .subscribe(() => this.updateMaterialProperties());
 
+    // Add all subscriptions to main subscription for cleanup
+    this.selectedObjectSubscription.add(multiSelectSubscription);
+    this.selectedObjectSubscription.add(shadingModeSubscription);
+    this.selectedObjectSubscription.add(debouncedMaterialUpdate);
     this.selectedObjectSubscription.add(debouncedPropertyUpdate);
   }
 
-  private onExitMaterialMode() {
+  toggleMaterialProperties(): void {
+    this.toggleProperties = !this.toggleProperties;
+  }
+
+  private onExitMaterialMode(): void {
     try {
-      this.materialProperties = [];
-      this.advancedProperties = [];
-      this.environmentProperties = [];
+      this.resetAllProperties();
     } catch (error) {
       console.error('Failed to deinitialize material mode:', error);
     }
   }
 
-  toggleMaterialProperties() {
-    this.toggleProperties = !this.toggleProperties;
+  private resetAllProperties(): void {
+    this.baseMaterialProperties = [];
+    this.standardMaterialProperties = [];
+    this.advancedMaterialProperties = [];
+    this.environmentProperties = [];
   }
 
-  private rebuildSceneTree() {
-    this.sceneOutlinerService.buildSceneTree(this.sceneFacadeService.scene);
+  private updateMaterialProperties(): void {
+    this.resetAllProperties();
+    this.editingMeshes = [];
+
+    if (!this.isVisible) return;
+
+    const selectedObjects = this.sceneFacadeService.getSelectedObjects() || [];
+    if (selectedObjects.length === 0) return;
+
+    this.collectEditingMeshes(selectedObjects);
+    if (this.editingMeshes.length === 0) return;
+
+    this.ensureMaterialExists();
+    this.buildPropertiesFromMaterial();
+  }
+
+  private collectEditingMeshes(selectedObjects: THREE.Object3D[]): void {
+    selectedObjects.forEach((obj: THREE.Object3D) => {
+      if (obj instanceof THREE.Mesh) {
+        this.editingMeshes.push(obj);
+      } else {
+        this.editingMeshes.push(...this.getAllMeshes(obj));
+      }
+    });
   }
 
   private getAllMeshes(object: THREE.Object3D): THREE.Mesh[] {
@@ -128,6 +161,44 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
       }
     });
     return meshes;
+  }
+
+  private ensureMaterialExists(): void {
+    const representativeMaterial = this.getRepresentativeMaterial();
+
+    if (!representativeMaterial) {
+      const sharedDefaultMaterial = this.materialService.createMaterial(
+        'MeshStandardMaterial',
+        {
+          color: 0xffffff,
+          metalness: 0.0,
+          roughness: 0.5,
+          transparent: false,
+          opacity: 1.0,
+          emissive: 0x000000,
+          emissiveIntensity: 0,
+          flatShading: false,
+        },
+      );
+
+      this.editingMeshes.forEach((mesh) => {
+        mesh.material = sharedDefaultMaterial;
+      });
+    }
+  }
+
+  private buildPropertiesFromMaterial(): void {
+    const material = this.getRepresentativeMaterial();
+    if (!material) return;
+
+    this.materialType = material.constructor.name;
+
+    const properties =
+      this.materialPropertiesFactory.buildMaterialProperties(material);
+
+    this.baseMaterialProperties = properties.base;
+    this.standardMaterialProperties = properties.standard;
+    this.advancedMaterialProperties = properties.advanced;
   }
 
   private getRepresentativeMaterial(): THREE.Material | null {
@@ -149,212 +220,7 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
     return material;
   }
 
-  private updateMaterialProperties() {
-    this.materialProperties = [];
-    this.advancedProperties = [];
-    this.editingMeshes = [];
-
-    if (!this.isVisible) {
-      return;
-    }
-
-    const selectedObjects = this.sceneFacadeService.getSelectedObjects() || [];
-
-    if (selectedObjects.length === 0) {
-      return;
-    }
-
-    selectedObjects.forEach((obj: THREE.Object3D) => {
-      if (obj instanceof THREE.Mesh) {
-        this.editingMeshes.push(obj);
-      } else {
-        this.editingMeshes.push(...this.getAllMeshes(obj));
-      }
-    });
-
-    if (this.editingMeshes.length === 0) {
-      return;
-    }
-
-    const representativeMaterial = this.getRepresentativeMaterial();
-
-    if (!representativeMaterial) {
-      const defaultMaterial = this.materialService.createMaterial(
-        'MeshStandardMaterial',
-        {
-          color: 0xffffff,
-          metalness: 0.0,
-          roughness: 0.5,
-        },
-      );
-
-      this.editingMeshes.forEach((mesh) => {
-        mesh.material = defaultMaterial.clone();
-      });
-    }
-
-    const material = this.getRepresentativeMaterial();
-    if (!material) return;
-
-    this.materialType = material.constructor.name;
-
-    this.buildMaterialProperties(material);
-  }
-
-  private buildMaterialProperties(material: THREE.Material) {
-    if ('color' in material) {
-      this.materialProperties.push({
-        label: 'Base Color',
-        key: 'color',
-        type: 'color',
-        value: (material as any).color,
-      });
-    }
-
-    if ('opacity' in material) {
-      this.materialProperties.push({
-        label: 'Opacity',
-        key: 'opacity',
-        type: 'number',
-        min: 0,
-        max: 1,
-        step: 0.01,
-        value: (material as any).opacity,
-      });
-    }
-
-    if ('transparent' in material) {
-      this.materialProperties.push({
-        label: 'Transparent',
-        key: 'transparent',
-        type: 'boolean',
-        value: (material as any).transparent,
-      });
-    }
-
-    if (
-      material instanceof THREE.MeshStandardMaterial ||
-      material instanceof THREE.MeshPhysicalMaterial
-    ) {
-      this.materialProperties.push(
-        {
-          label: 'Metalness',
-          key: 'metalness',
-          type: 'number',
-          min: 0,
-          max: 1,
-          step: 0.01,
-          value: material.metalness,
-        },
-        {
-          label: 'Roughness',
-          key: 'roughness',
-          type: 'number',
-          min: 0,
-          max: 1,
-          step: 0.01,
-          value: material.roughness,
-        },
-      );
-
-      if ('emissive' in material) {
-        this.materialProperties.push({
-          label: 'Emissive',
-          key: 'emissive',
-          type: 'color',
-          value: (material as any).emissive,
-        });
-      }
-
-      if ('emissiveIntensity' in material) {
-        this.materialProperties.push({
-          label: 'Emissive Intensity',
-          key: 'emissiveIntensity',
-          type: 'number',
-          min: 0,
-          max: 10,
-          step: 0.1,
-          value: (material as any).emissiveIntensity,
-        });
-      }
-
-      this.advancedProperties.push(
-        {
-          label: 'Environment Map Intensity',
-          key: 'envMapIntensity',
-          type: 'number',
-          min: 0,
-          max: 3,
-          step: 0.1,
-          value: material.envMapIntensity,
-        },
-        {
-          label: 'Normal Scale',
-          key: 'normalScale',
-          type: 'number',
-          min: 0,
-          max: 2,
-          step: 0.1,
-          value: material.normalScale ? material.normalScale.x : 1,
-        },
-        {
-          label: 'Wireframe',
-          key: 'wireframe',
-          type: 'boolean',
-          value: material.wireframe,
-        },
-        {
-          label: 'Flat Shading',
-          key: 'flatShading',
-          type: 'boolean',
-          value: material.flatShading,
-        },
-      );
-    }
-
-    if (material instanceof THREE.MeshPhysicalMaterial) {
-      this.advancedProperties.push(
-        {
-          label: 'Clearcoat',
-          key: 'clearcoat',
-          type: 'number',
-          min: 0,
-          max: 1,
-          step: 0.01,
-          value: material.clearcoat,
-        },
-        {
-          label: 'Clearcoat Roughness',
-          key: 'clearcoatRoughness',
-          type: 'number',
-          min: 0,
-          max: 1,
-          step: 0.01,
-          value: material.clearcoatRoughness,
-        },
-        {
-          label: 'Transmission',
-          key: 'transmission',
-          type: 'number',
-          min: 0,
-          max: 1,
-          step: 0.01,
-          value: material.transmission,
-        },
-        {
-          label: 'IOR',
-          key: 'ior',
-          type: 'number',
-          min: 1,
-          max: 2.333,
-          step: 0.01,
-          value: material.ior,
-        },
-      );
-    }
-  }
-
-  private updateEnvironmentProperties(config: any) {
+  private updateEnvironmentProperties(config: any): void {
     if (!this.isVisible) {
       this.environmentProperties = [];
       return;
@@ -389,42 +255,6 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
         value: config.backgroundIntensity,
       },
       {
-        label: 'Background Rotation',
-        key: 'backgroundRotation',
-        type: 'number',
-        min: 0,
-        max: 360,
-        step: 1,
-        value: config.backgroundRotation,
-      },
-      {
-        label: 'Environment Strength',
-        key: 'strength',
-        type: 'number',
-        min: 0,
-        max: 3,
-        step: 0.1,
-        value: config.strength,
-      },
-      {
-        label: 'World Opacity',
-        key: 'worldOpacity',
-        type: 'number',
-        min: 0,
-        max: 1,
-        step: 0.1,
-        value: config.worldOpacity,
-      },
-      {
-        label: 'Background Blur',
-        key: 'blur',
-        type: 'number',
-        min: 0,
-        max: 1,
-        step: 0.1,
-        value: config.blur,
-      },
-      {
         label: 'Show Background',
         key: 'showBackground',
         type: 'boolean',
@@ -433,7 +263,35 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
     ];
   }
 
-  private applyPropertyToAllMeshes(key: string, value: any) {
+  // Event handlers for property updates
+  onColorPropertyChange(event: { key: string; value: string }): void {
+    if (this.editingMeshes.length === 0 || !this.isVisible) return;
+    const color = new THREE.Color(event.value);
+    this.applyPropertyToAllMeshes(event.key, color);
+    this.rebuildSceneTree();
+  }
+
+  onNumberPropertyChange(event: { key: string; value: number }): void {
+    if (this.editingMeshes.length === 0 || !this.isVisible) return;
+    this.applyPropertyToAllMeshes(event.key, event.value);
+    this.rebuildSceneTree();
+  }
+
+  onBooleanPropertyChange(event: { key: string; value: boolean }): void {
+    if (this.editingMeshes.length === 0 || !this.isVisible) return;
+    this.applyPropertyToAllMeshes(event.key, event.value);
+    this.rebuildSceneTree();
+  }
+
+  onEnvironmentPropertyChange(key: string, value: number | boolean): void {
+    if (!this.isVisible) return;
+    const config = { [key]: value };
+    this.hdriService.updateEnvironmentConfig(config);
+    this.materialService.updateAllMaterialsEnvironment();
+    this.rebuildSceneTree();
+  }
+
+  private applyPropertyToAllMeshes(key: string, value: any): void {
     if (!this.isVisible) return;
 
     this.editingMeshes.forEach((mesh) => {
@@ -463,7 +321,7 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
     material: THREE.Material,
     key: string,
     value: any,
-  ) {
+  ): void {
     if (key === 'normalScale' && 'normalScale' in material) {
       (material as any).normalScale.set(value, value);
     } else {
@@ -471,54 +329,18 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
     }
   }
 
-  updateColorProperty(key: string, colorHex: string) {
+  onMaterialTypeChange(newType: string): void {
     if (this.editingMeshes.length === 0 || !this.isVisible) return;
-    const color = new THREE.Color(colorHex);
-    this.applyPropertyToAllMeshes(key, color);
-    this.rebuildSceneTree();
-  }
 
-  updateNumberProperty(key: string, value: number) {
-    if (this.editingMeshes.length === 0 || !this.isVisible) return;
-    this.applyPropertyToAllMeshes(key, value);
-    this.rebuildSceneTree();
-  }
-
-  updateBooleanProperty(key: string, value: boolean) {
-    if (this.editingMeshes.length === 0 || !this.isVisible) return;
-    this.applyPropertyToAllMeshes(key, value);
-    this.rebuildSceneTree();
-  }
-
-  updateEnvironmentProperty(key: string, value: number | boolean) {
-    if (!this.isVisible) return;
-    const config = { [key]: value };
-    this.hdriService.updateEnvironmentConfig(config);
-
-    this.materialService.updateAllMaterialsEnvironment();
-
-    this.rebuildSceneTree();
-  }
-
-  onMaterialTypeChange(newType: string) {
-    if (this.editingMeshes.length === 0 || !this.isVisible) return;
+    const templateMaterial = this.materialService.createMaterial(newType);
 
     this.editingMeshes.forEach((mesh) => {
       let oldMaterial = mesh.material;
 
       if (Array.isArray(oldMaterial)) {
-        const newMaterials = oldMaterial.map((mat) => {
-          const newMat = this.materialService.createMaterial(newType);
-          this.materialService.copyCommonProperties(mat, newMat);
-          this.materialService.releaseMaterial(mat);
-          return newMat;
-        });
-        mesh.material = newMaterials;
+        mesh.material = oldMaterial.map(() => templateMaterial);
       } else {
-        const newMaterial = this.materialService.createMaterial(newType);
-        this.materialService.copyCommonProperties(oldMaterial, newMaterial);
-        this.materialService.releaseMaterial(oldMaterial);
-        mesh.material = newMaterial;
+        mesh.material = templateMaterial;
       }
     });
 
@@ -526,66 +348,49 @@ export class MaterialPropertiesComponent implements OnInit, OnDestroy {
     this.rebuildSceneTree();
   }
 
-  resetMaterial() {
+  resetMaterial(): void {
     if (this.editingMeshes.length === 0 || !this.isVisible) return;
 
     this.editingMeshes.forEach((mesh) => {
-      if (mesh.material) {
-        if (Array.isArray(mesh.material)) {
-          mesh.material.forEach((mat) =>
-            this.materialService.releaseMaterial(mat),
-          );
-        } else {
-          this.materialService.releaseMaterial(mesh.material);
-        }
+      let material = mesh.material;
+
+      if (Array.isArray(material)) {
+        material.forEach((mat) => {
+          this.resetMaterialProperties(mat);
+        });
+      } else {
+        this.resetMaterialProperties(material);
       }
-
-      const defaultMaterial = this.materialService.createMaterial(
-        'MeshStandardMaterial',
-        {
-          color: 0xffffff,
-          metalness: 0.0,
-          roughness: 0.5,
-          transparent: false,
-          opacity: 1.0,
-          emissive: 0x000000,
-          emissiveIntensity: 0,
-          flatShading: false,
-        },
-      );
-
-      mesh.material = defaultMaterial;
     });
 
     this.updateMaterialProperties();
     this.rebuildSceneTree();
   }
 
-  resetEnvironment() {
-    if (!this.isVisible) return;
-    this.hdriService.resetToDefaultEnvironment();
-
-    this.materialService.updateAllMaterialsEnvironment();
-
-    this.rebuildSceneTree();
+  private resetMaterialProperties(material: THREE.Material): void {
+    if ('color' in material) (material as any).color.setHex(0xffffff);
+    if ('metalness' in material) (material as any).metalness = 0.0;
+    if ('roughness' in material) (material as any).roughness = 0.5;
+    if ('transparent' in material) (material as any).transparent = false;
+    if ('opacity' in material) (material as any).opacity = 1.0;
+    if ('emissive' in material) (material as any).emissive.setHex(0x000000);
+    if ('emissiveIntensity' in material)
+      (material as any).emissiveIntensity = 0;
+    if ('flatShading' in material) (material as any).flatShading = false;
+    material.needsUpdate = true;
   }
 
-  getColorHex(color: THREE.Color): string {
-    if (!color) return '#ffffff';
-    return `#${color.getHexString()}`;
+  private rebuildSceneTree(): void {
+    this.sceneOutlinerService.buildSceneTree(this.sceneFacadeService.scene);
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     if (this.isVisible) {
       this.onExitMaterialMode();
     }
 
-    if (this.selectedObjectSubscription) {
-      this.selectedObjectSubscription.unsubscribe();
-    }
-    if (this.environmentConfigSubscription) {
-      this.environmentConfigSubscription.unsubscribe();
-    }
+    this.selectedObjectSubscription?.unsubscribe();
+    this.environmentConfigSubscription?.unsubscribe();
     this.materialUpdateSubject.complete();
     this.propertyUpdateSubject.complete();
   }

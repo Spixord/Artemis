@@ -86,7 +86,6 @@ export class ModelStorageService extends BaseThreeService {
     '.dae',
   ];
 
-  // Default material pool
   private defaultMaterialPool = this.resourcePoolService.createPool(
     'defaultMaterials',
     () =>
@@ -102,7 +101,6 @@ export class ModelStorageService extends BaseThreeService {
       }),
     10,
     (material) => {
-      // Reset material properties
       material.color.setHex(0xffffff);
       material.metalness = 0.0;
       material.roughness = 0.5;
@@ -134,7 +132,6 @@ export class ModelStorageService extends BaseThreeService {
   }
 
   private initializeCleanupListeners(): void {
-    // Clean up completed loading tasks
     this.loadingTasks$.pipe(takeUntil(this.destroy$)).subscribe((tasks) => {
       tasks.forEach((task) => {
         task.promise.finally(() => {
@@ -146,12 +143,10 @@ export class ModelStorageService extends BaseThreeService {
   }
 
   private initializeRxJSOperations(): void {
-    // Set up throttled outliner updates
     this.outlinerUpdateSubject.pipe(takeUntil(this.destroy$)).subscribe(() => {
       this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
     });
 
-    // Set up debounced shading application
     this.shadingApplySubject
       .pipe(takeUntil(this.destroy$))
       .subscribe((objects) => {
@@ -384,7 +379,6 @@ export class ModelStorageService extends BaseThreeService {
           content,
           '',
           (gltf) => {
-            // Validate GLTF structure
             if (!gltf.scene) {
               reject(new Error('Invalid GLTF: Missing scene'));
               return;
