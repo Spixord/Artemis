@@ -1,0 +1,11 @@
+<article class="card">
+  <div class="thumb" [style.backgroundImage]="asset.previewUrl ? 'url('+asset.previewUrl+')' : 'linear-gradient(#222,#1a1a1a)'">
+    @if (asset.isFolder) {
+      <div class="badge">📁</div>
+    }
+  </div>
+  <div class="meta">
+    <div class="title">{{ asset.name }}</div>
+<!--    <div class="subtitle">{{ asset.sizeBytes ? (asset.sizeBytes/1024/1024 | number:'1.0-1') + ' MB' : '' }}</div>-->
+  </div>
+</article>

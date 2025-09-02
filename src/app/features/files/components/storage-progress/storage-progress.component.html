@@ -1,0 +1,9 @@
+<div class="storage">
+  <div class="bar">
+    <div class="fill" [style.width]="pct$ | async "></div>
+  </div>
+  <div class="meta">
+    <div class="label">Available Storage</div>
+    <div class="val">{{ usedText$ | async }}</div>
+  </div>
+</div>

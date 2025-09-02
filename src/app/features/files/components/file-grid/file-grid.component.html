@@ -1,0 +1,14 @@
+<div class="grid-wrap">
+  @if (assets$ | async; as assets) {
+    <ng-container>
+      @if (assets.length === 0) {
+        <div class="empty">No files yet</div>
+      }
+      <div class="grid">
+        @for (a of assets; track a.id) {
+          <app-file-card [asset]="a"></app-file-card>
+        }
+      </div>
+    </ng-container>
+  }
+</div>
