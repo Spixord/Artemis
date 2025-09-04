@@ -3,7 +3,14 @@ import { CommonModule } from '@angular/common';
 import { SidebarComponent } from './sidebar/sidebar.component';
 import { TopbarComponent } from './topbar/topbar.component';
 import { NgIconsModule } from '@ng-icons/core';
-import { lucideSettings } from '@ng-icons/lucide';
+import {
+  lucideAxis3d,
+  lucideBox,
+  lucideFolderTree,
+  lucideHouse,
+  lucideMenu,
+  lucidePlus,
+} from '@ng-icons/lucide';
 
 @NgModule({
   declarations: [],
@@ -11,7 +18,14 @@ import { lucideSettings } from '@ng-icons/lucide';
     CommonModule,
     SidebarComponent,
     TopbarComponent,
-    NgIconsModule.withIcons({ lucideSettings }),
+    NgIconsModule.withIcons({
+      lucidePlus,
+      lucideMenu,
+      lucideHouse,
+      lucideAxis3d,
+      lucideFolderTree,
+      lucideBox,
+    }),
   ],
   exports: [SidebarComponent, TopbarComponent],
 })

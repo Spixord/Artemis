@@ -1,19 +1,12 @@
 <app-topbar></app-topbar>
-<div class="bg-neutral-900 w-full h-full">
-  <app-sidebar class="sidebar"></app-sidebar>
+<div class="w-full h-full flex">
+  <app-sidebar class="h-full w-1/5"></app-sidebar>
   <main class="content">
-    <section class="header-row">
-      <h2>Home</h2>
-      <div class="search-wrap">
-        <input placeholder="Search files, folders, person..." />
-        <button class="new-btn">+ New</button>
-        <img class="avatar" src="assets/avatar.png" alt="user"/>
+    <section class="p-8 text-neutral-100">
+      <div>
+        <h3 class="text-xl font-bold">Your Files</h3>
+        <app-file-grid></app-file-grid>
       </div>
-    </section>
-
-    <section class="content-body">
-      <app-storage-progress></app-storage-progress>
-      <app-file-grid></app-file-grid>
     </section>
   </main>
 </div>
