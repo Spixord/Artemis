@@ -1,39 +1,32 @@
 import { Injectable } from '@angular/core';
-import { Observable, of } from 'rxjs';
+import { map, Observable, of } from 'rxjs';
 import { Asset } from '../models/asset.model';
+import { SceneApiService } from '@services/scene-api.service';
 
 @Injectable({ providedIn: 'root' })
 export class DashboardService {
-  constructor() {}
+  constructor(private sceneApi: SceneApiService) {}
 
   listAssets(): Observable<Asset[]> {
-    const dummyAssets: Asset[] = [
-      {
-        id: '1',
-        name: 'Spaceship Model',
-        type: 'model',
-        previewUrl: '/assets/previews/spaceship.png',
-        sizeBytes: 2_400_000,
-        createdAt: '2025-08-01T10:00:00Z',
-      },
-      {
-        id: '2',
-        name: 'Desert Texture',
-        type: 'texture',
-        previewUrl: '/assets/previews/desert.jpg',
-        sizeBytes: 800_000,
-        createdAt: '2025-08-15T14:30:00Z',
-      },
-      {
-        id: '3',
-        name: 'City HDRI',
-        type: 'hdri',
-        previewUrl: '/assets/previews/city.hdr',
-        sizeBytes: 5_200_000,
-        createdAt: '2025-08-25T09:15:00Z',
-      },
-    ];
-    return of(dummyAssets);
+    return this.sceneApi.getAllScenes().pipe(
+      map((scenes) =>
+        scenes.map((s) => {
+          const asset: Asset = {
+            id: s.scene_id,
+            name: s.name ?? 'Untitled Scene',
+            type: 'scene',
+            previewUrl: undefined,
+            sizeBytes: 0,
+            createdAt: s.created_at ?? new Date().toISOString(),
+            isFolder: false,
+            modifiedAt: s.updated_at ?? s.created_at,
+            isPublic: false,
+            sharedWith: [],
+          };
+          return asset;
+        }),
+      ),
+    );
   }
 
   getStorageInfo(): Observable<{ used: number; total: number }> {

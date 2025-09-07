@@ -1,12 +1,5 @@
-import {
-  Component,
-  ElementRef,
-  inject,
-  OnInit,
-  ViewChild,
-} from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
 import { ThreeCanvasComponent } from '@three-canvas/three-canvas.component';
-import { ModelUploaderComponent } from '../model-uploader/model-uploader.component';
 import { SceneOutlinerComponent } from '../scene-outliner/scene-outliner.component';
 import { SearchBarComponent } from '../search-bar/search-bar.component';
 import { VisibilityService } from '@services/visibility-service';
@@ -16,6 +9,9 @@ import { ToolShelfComponent } from '../tool-shelf/tool-shelf.component';
 import { MaterialPropertiesComponent } from '../material-properties/material-properties.component';
 import { MenubarComponent } from '../menubar/menubar.component';
 import { StatusbarComponent } from '@components/statusbar/statusbar.component';
+import { ActivatedRoute } from '@angular/router';
+import { SceneFacadeService } from '@services/scene-facade.service';
+import { filter, firstValueFrom } from 'rxjs';
 
 @Component({
   selector: 'app-home',
@@ -42,10 +38,35 @@ export class HomeComponent implements OnInit {
   };
   visibilityService = new VisibilityService();
 
+  constructor(
+    private route: ActivatedRoute,
+    private sceneFacade: SceneFacadeService,
+  ) {}
+
   private readonly tweenDuration = 0.15;
 
-  ngOnInit() {
+  async ngOnInit() {
     this.registerVisibility();
+
+    const sceneId = this.route.snapshot.paramMap.get('id');
+    if (!sceneId) return;
+
+    // wait until canvas & services initialize
+    await firstValueFrom(
+      this.sceneFacade.sceneReady$.pipe(filter((v) => v === true)),
+    );
+
+    const head = await this.sceneFacade.getRemoteHead(sceneId);
+    if (!head) {
+      // create initial commit using existing server record
+      await this.sceneFacade.createAndPersistEmptyScene({
+        sceneId,
+        name: 'Untitled Scene',
+      });
+    } else {
+      // load existing snapshot onto the canvas
+      await this.sceneFacade.loadScene(sceneId);
+    }
   }
 
   registerVisibility(): void {

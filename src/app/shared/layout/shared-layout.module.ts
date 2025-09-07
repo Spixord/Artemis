@@ -6,6 +6,7 @@ import { NgIconsModule } from '@ng-icons/core';
 import {
   lucideAxis3d,
   lucideBox,
+  lucideFolder,
   lucideFolderTree,
   lucideHouse,
   lucideMenu,
@@ -25,6 +26,7 @@ import {
       lucideAxis3d,
       lucideFolderTree,
       lucideBox,
+      lucideFolder,
     }),
   ],
   exports: [SidebarComponent, TopbarComponent],

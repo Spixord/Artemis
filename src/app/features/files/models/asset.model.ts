@@ -10,9 +10,12 @@ export interface Asset {
     | 'folder'
     | 'archive'
     | 'image';
-  previewUrl?: string;
-  sizeBytes?: number;
-  createdAt?: string;
+  previewUrl?: string | null;
+  sizeBytes?: number | null;
+  createdAt?: string | null;
+  modifiedAt?: string | null;
   isFolder?: boolean;
-  folderName?: string;
+  folderName?: string | null;
+  isPublic?: boolean;
+  sharedWith?: { name?: string; email?: string; avatarUrl?: string }[];
 }

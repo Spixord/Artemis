@@ -18,10 +18,12 @@
     "importHelpers": true,
     "target": "ES2022",
     "module": "ES2022",
+    "lib": ["esnext", "dom"],
     "paths": {
       "@app/*":                   ["app/*"],
 
       "@components/*":            ["app/components/*"],
+      "@core/*":                  ["app/core/*"],
       "@directives/*":            ["app/directives/*"],
       "@extensions/*":            ["app/extensions/*"],
       "@features/*":              ["app/features/*"],

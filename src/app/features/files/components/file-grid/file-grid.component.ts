@@ -3,13 +3,14 @@ import { DashboardService } from '../../services/dashboard.service';
 import { Observable } from 'rxjs';
 import { Asset } from '../../models/asset.model';
 import { FileCardComponent } from '@features/files/components/file-card/file-card.component';
-import { AsyncPipe } from '@angular/common';
+import { AsyncPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-file-grid',
   templateUrl: './file-grid.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FileCardComponent, AsyncPipe],
+  imports: [FileCardComponent, AsyncPipe, DatePipe, DecimalPipe, RouterLink],
 })
 export class FileGridComponent implements OnInit {
   assets$!: Observable<Asset[]>;
