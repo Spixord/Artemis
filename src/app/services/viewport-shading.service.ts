@@ -18,11 +18,6 @@ export class ViewportShadingService extends BaseThreeService {
   >();
   private matcapTexture: THREE.Texture | null = null;
   private matcapMaterialCache = new Map<string, THREE.MeshMatcapMaterial>();
-  private modifiedMaterials = new Map<
-    THREE.Object3D,
-    THREE.Material | THREE.Material[]
-  >();
-  private envMap: THREE.Texture | null = null;
 
   constructor() {
     super();
@@ -98,7 +93,6 @@ export class ViewportShadingService extends BaseThreeService {
     }
 
     const originalMaterial = this.originalMaterials.get(mesh);
-    const modifiedMaterial = this.modifiedMaterials.get(mesh);
 
     switch (mode) {
       case 'solid':
@@ -108,16 +102,8 @@ export class ViewportShadingService extends BaseThreeService {
         this.applyWireframeMode(mesh);
         break;
       case 'material':
-        this.applyMaterialPreviewMode(mesh, modifiedMaterial || mesh.material);
         break;
     }
-  }
-
-  public updateModifiedMaterial(
-    mesh: THREE.Mesh,
-    material: THREE.Material | THREE.Material[],
-  ) {
-    this.modifiedMaterials.set(mesh, material);
   }
 
   private applySolidMode(
@@ -127,7 +113,7 @@ export class ViewportShadingService extends BaseThreeService {
     if (!originalMaterial) return;
 
     if (this.matcapTexture) {
-      const color = this.extractMaterialColor(originalMaterial);
+      const color = new THREE.Color(0xffffff);
       const baseMaterial = Array.isArray(originalMaterial)
         ? originalMaterial[0]
         : originalMaterial;
@@ -143,10 +129,8 @@ export class ViewportShadingService extends BaseThreeService {
   ) {
     if (!originalMaterial) return;
 
-    const color = this.extractMaterialColor(originalMaterial);
-
     const standardMaterial = new THREE.MeshStandardMaterial({
-      color: color,
+      color: 0xffffff,
       metalness: 0.0,
       roughness: 0.8,
       transparent: false,
@@ -164,70 +148,6 @@ export class ViewportShadingService extends BaseThreeService {
       color: 0xffffff,
       wireframe: true,
     });
-  }
-
-  private applyMaterialPreviewMode(
-    mesh: THREE.Mesh,
-    originalMaterial: THREE.Material | THREE.Material[] | undefined,
-  ) {
-    if (!originalMaterial) return;
-
-    if (this.envMap) {
-      const modifiedMaterial = this.modifiedMaterials.get(mesh);
-      const sourceMaterial = modifiedMaterial || originalMaterial;
-
-      const baseMaterial = Array.isArray(sourceMaterial)
-        ? sourceMaterial[0]
-        : sourceMaterial;
-
-      const materialProps: any = {
-        metalness: 0,
-        roughness: 0.5,
-        envMap: this.envMap,
-        envMapIntensity: 1.0,
-      };
-
-      if ('color' in baseMaterial) {
-        materialProps.color = (baseMaterial as any).color;
-      }
-      if ('metalness' in baseMaterial) {
-        materialProps.metalness = (baseMaterial as any).metalness;
-      }
-      if ('roughness' in baseMaterial) {
-        materialProps.roughness = (baseMaterial as any).roughness;
-      }
-      if ('transparent' in baseMaterial) {
-        materialProps.transparent = (baseMaterial as any).transparent;
-      }
-      if ('opacity' in baseMaterial) {
-        materialProps.opacity = (baseMaterial as any).opacity;
-      }
-      if ('emissive' in baseMaterial) {
-        materialProps.emissive = (baseMaterial as any).emissive;
-      }
-      if ('emissiveIntensity' in baseMaterial) {
-        materialProps.emissiveIntensity = (
-          baseMaterial as any
-        ).emissiveIntensity;
-      }
-      if ('wireframe' in baseMaterial) {
-        materialProps.wireframe = (baseMaterial as any).wireframe;
-      }
-      if ('flatShading' in baseMaterial) {
-        materialProps.flatShading = (baseMaterial as any).flatShading;
-      }
-
-      const hdriMaterial = new THREE.MeshStandardMaterial(materialProps);
-
-      if ('normalScale' in baseMaterial && (baseMaterial as any).normalScale) {
-        hdriMaterial.normalScale.copy((baseMaterial as any).normalScale);
-      }
-
-      mesh.material = hdriMaterial;
-    } else {
-      const modifiedMaterial = this.modifiedMaterials.get(mesh);
-      mesh.material = modifiedMaterial || originalMaterial;
-    }
   }
 
   private getMatcapMaterial(
@@ -253,38 +173,11 @@ export class ViewportShadingService extends BaseThreeService {
     return matcapMaterial;
   }
 
-  private extractMaterialColor(
-    material: THREE.Material | THREE.Material[],
-  ): THREE.Color {
-    if (Array.isArray(material)) {
-      if (material.length > 0 && 'color' in material[0]) {
-        return (material[0] as any).color.clone();
-      }
-    } else if ('color' in material) {
-      return (material as any).color.clone();
-    }
-    return new THREE.Color(0xcccccc);
-  }
-
-  public setEnvironmentMap(envMap: THREE.Texture | null) {
-    this.envMap = envMap;
-    if (this.currentMode === 'material') {
-      this.currentModeSubject.next('material');
-    }
-  }
-
   public dispose() {
     this.matcapTexture?.dispose();
     this.matcapMaterialCache.forEach((material) => material.dispose());
     this.matcapMaterialCache.clear();
     this.originalMaterials.clear();
-    this.modifiedMaterials.clear();
-  }
-
-  public getModifiedMaterial(
-    mesh: THREE.Mesh,
-  ): THREE.Material | THREE.Material[] | null {
-    return this.modifiedMaterials.get(mesh) || null;
   }
 
   public override ngOnDestroy() {

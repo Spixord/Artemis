@@ -1,15 +1,22 @@
-import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  inject,
+  OnInit,
+  ViewChild,
+} from '@angular/core';
 import { ThreeCanvasComponent } from '@three-canvas/three-canvas.component';
 import { SceneOutlinerComponent } from '@components/scene-outliner/scene-outliner.component';
 import { SearchBarComponent } from '@components/search-bar/search-bar.component';
 import { VisibilityService } from '@services/visibility-service';
-import { NgClass } from '@angular/common';
+import { AsyncPipe, NgClass } from '@angular/common';
 import gsap from 'gsap';
 import { ToolShelfComponent } from '@components/tool-shelf/tool-shelf.component';
-import { MaterialPropertiesComponent } from '@components/material-properties/material-properties.component';
 import { MenubarComponent } from '@components/menubar/menubar.component';
 import { StatusbarComponent } from '@components/statusbar/statusbar.component';
 import { TransformControlsComponent } from '@components/transform-controls/transform-controls.component';
+import { NodeEditorComponent } from '@app/materialx/components/materialx-node-editor/materialx-node-editor.component';
+import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
 
 @Component({
   selector: 'app-home',
@@ -19,10 +26,11 @@ import { TransformControlsComponent } from '@components/transform-controls/trans
     SearchBarComponent,
     NgClass,
     ToolShelfComponent,
-    MaterialPropertiesComponent,
     TransformControlsComponent,
     MenubarComponent,
     StatusbarComponent,
+    NodeEditorComponent,
+    AsyncPipe,
   ],
   templateUrl: './home.component.html',
 })
@@ -35,9 +43,13 @@ export class HomeComponent implements OnInit {
     left: 'leftSideBar',
     right: 'rightSideBar',
   };
-  visibilityService = new VisibilityService();
+
+  workspace = {
+    nodeEditor: 'nodeEditor',
+  };
 
   private readonly tweenDuration = 0.15;
+  private readonly visibilityService = inject(VisibilityService);
 
   ngOnInit() {
     this.registerVisibility();
@@ -46,6 +58,7 @@ export class HomeComponent implements OnInit {
   registerVisibility(): void {
     this.visibilityService.register(this.sideBar.left);
     this.visibilityService.register(this.sideBar.right);
+    this.visibilityService.register(this.workspace.nodeEditor);
   }
 
   toggleSideBar(type: string): void {
@@ -79,5 +92,9 @@ export class HomeComponent implements OnInit {
           : this.visibilityService.toggle(this.sideBar.right);
       }) // Toggle only after width animation completes
       .to(toggle ? content : target, toggle ? contentConfig : targetConfig);
+  }
+
+  public isVisible$(type: string) {
+    return this.visibilityService.visibility$(type);
   }
 }

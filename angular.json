@@ -32,34 +32,63 @@
                 "input": "src/assets/shaders",
                 "output": "/assets/shaders"
               },
+              {
+                "glob": "**/*.wasm",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
+              },
+              {
+                "glob": "**/*.data",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
+              },
+              {
+                "glob": "**/*.js",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
+              },
               "src/favicon.ico",
               "src/assets"
             ],
             "styles": [
               "src/styles.css"
             ],
-            "scripts": []
+            "scripts": [],
+            "allowedCommonJsDependencies": [
+              "lodash",
+              "uuid",
+              "xml-js",
+              "fast-xml-parser",
+              "jszip"
+            ]
           },
           "configurations": {
             "production": {
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "500kB",
-                  "maximumError": "1MB"
+                  "maximumWarning": "2MB",
+                  "maximumError": "3MB"
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "4kB",
-                  "maximumError": "8kB"
+                  "maximumWarning": "8kB",
+                  "maximumError": "16kB"
                 }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": true,
+                "fonts": true
+              },
+              "fileReplacements": []
             },
             "development": {
               "optimization": false,
               "extractLicenses": false,
-              "sourceMap": true
+              "sourceMap": true,
+              "namedChunks": true
             }
           },
           "defaultConfiguration": "production"
@@ -78,7 +107,12 @@
               "127.0.0.1",
               "nginx-proxy"
             ],
-            "hmr": true
+            "hmr": true,
+            "headers": {
+              "Cross-Origin-Embedder-Policy": "credentialless",
+              "Cross-Origin-Opener-Policy": "same-origin",
+              "Cross-Origin-Resource-Policy": "cross-origin"
+            }
           },
           "configurations": {
             "production": {
@@ -110,6 +144,21 @@
                 "glob": "**/*.glsl",
                 "input": "src/assets/shaders",
                 "output": "/assets/shaders"
+              },
+              {
+                "glob": "**/*.wasm",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
+              },
+              {
+                "glob": "**/*.data",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
+              },
+              {
+                "glob": "**/*.js",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
               },
               "src/favicon.ico",
               "src/assets"

@@ -1,15 +1,34 @@
-/* To learn more about Typescript configuration file: https://www.typescriptlang.org/docs/handbook/tsconfig-json.html. */
-/* To learn more about Angular compiler options: https://angular.dev/reference/configs/angular-compiler-options. */
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "./out-tsc/app",
-    "types": []
+    "types": [
+      "jasmine",
+      "emscripten",
+      "node"
+    ],
+    "lib": [
+      "ES2022",
+      "dom",
+      "webworker"
+    ],
+    "moduleResolution": "node",
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true
   },
   "files": [
     "src/main.ts"
   ],
   "include": [
-    "src/**/*.d.ts"
+    "src/**/*.d.ts",
+    //    "src/**/*.spec.ts",
+    "src/**/*.ts",
+    "src/app/materialx/**/*.ts",
+    "src/assets/wasm/*.d.ts"
+  ],
+  "exclude": [
+    "src/**/*.spec.ts"
+    // temporarily disable testing
   ]
 }

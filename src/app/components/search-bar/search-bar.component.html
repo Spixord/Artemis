@@ -4,8 +4,10 @@
 >
   <input
     type="text"
-    class="w-full h-full focus:outline-none py-2"
-    placeholder="Search"
+    class="w-full h-full focus:outline-none py-4"
+    [placeholder]="placeholder"
+    [(ngModel)]="value"
+    (ngModelChange)="onInputChange($event)"
   />
   <svg
     xmlns="http://www.w3.org/2000/svg"

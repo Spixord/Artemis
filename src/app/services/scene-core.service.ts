@@ -12,6 +12,7 @@ export class SceneCoreService extends BaseThreeService {
   private _camera!: THREE.PerspectiveCamera;
   private _renderer!: THREE.WebGLRenderer;
   private _container!: HTMLElement;
+  private flipV: boolean = true;
 
   private sceneReady = new BehaviorSubject<boolean>(false);
   public sceneReady$ = this.sceneReady.asObservable();
@@ -42,6 +43,10 @@ export class SceneCoreService extends BaseThreeService {
     super();
     this._scene = new THREE.Scene();
     this.setupRxJSOperations();
+  }
+
+  public get getFlipGeometryV(): boolean {
+    return this.flipV;
   }
 
   public get scene(): THREE.Scene {
@@ -118,6 +123,16 @@ export class SceneCoreService extends BaseThreeService {
         this._renderer.dispose();
       }
     });
+    // const gl = this._renderer.getContext();
+    // const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+    //
+    // if (debugInfo) {
+    //   const renderer = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL);
+    //   const vendor = gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL);
+    //   console.log('Active GPU:', renderer, 'Vendor:', vendor);
+    // } else {
+    //   console.warn('WEBGL_debug_renderer_info not available');
+    // }
   }
 
   public initScene(

@@ -24,8 +24,10 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
   private subs: Subscription[] = [];
   private readonly sceneFacadeService = inject(SceneFacadeService);
 
-  ngAfterViewInit(): void {
-    this.sceneFacadeService.initializeAll(this.canvasContainer.nativeElement);
+  async ngAfterViewInit(): Promise<void> {
+    await this.sceneFacadeService.initializeAll(
+      this.canvasContainer.nativeElement,
+    );
     if (
       typeof window !== 'undefined' &&
       (typeof (window as any).playwright !== 'undefined' ||

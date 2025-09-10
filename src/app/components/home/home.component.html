@@ -1,4 +1,4 @@
-<div class="flex h-screen">
+<div class="flex h-screen relative">
   <app-menubar></app-menubar>
   <div class="w-full h-screen">
     <app-three-canvas></app-three-canvas>
@@ -14,7 +14,7 @@
     stroke="currentColor"
     class="bg-neutral-800 border-y border-r border-neutral-700 rounded-r-md w-6 h-8 fixed top-1/2 left-0 text-neutral-100 z-50 duration-100 ease-in-out"
     [ngClass]="{
-      'rotate-180': visibilityService.isVisible(sideBar.left),
+      'rotate-180': (isVisible$(sideBar.left) | async),
     }"
   >
     <path
@@ -28,7 +28,7 @@
     class="group flex fixed text-white left-0 top-8 bottom-8 z-10 w-0 backdrop-blur-md bg-neutral-800/30"
   >
     <div #leftContents class="h-full w-full flex flex-col p-3 items-center">
-      @if (visibilityService.isVisible(sideBar.left)) {
+      @if (isVisible$(sideBar.left) | async) {
         <span class="m-3 text-lg">Playground</span>
         <div class="w-full">
           <app-search-bar></app-search-bar>
@@ -85,7 +85,7 @@
     stroke="currentColor"
     class="bg-neutral-800 border-y border-l border-neutral-700 rounded-l-md w-6 h-8 fixed top-1/2 right-0 text-white z-50 duration-500 ease-in-out"
     [ngClass]="{
-      'rotate-180': visibilityService.isVisible(sideBar.right),
+      'rotate-180': (isVisible$(sideBar.right) | async),
     }"
   >
     <path
@@ -99,17 +99,23 @@
     class="group flex fixed text-white right-0 top-8 bottom-8 z-10 w-0 backdrop-blur-md bg-neutral-800/30"
   >
     <div #rightContents class="h-full w-full flex flex-col p-3 items-center">
-      @if (visibilityService.isVisible(sideBar.right)) {
+      @if (isVisible$(sideBar.right) | async) {
         <span class="m-3 text-lg">Playground</span>
         <div class="w-full">
           <app-search-bar></app-search-bar>
         </div>
         <div class="w-full space-y-2 max-h-full overflow-y-auto hide-scrollbar">
-          <app-material-properties></app-material-properties>
           <app-transform-controls></app-transform-controls>
         </div>
       }
     </div>
   </div>
   <app-tool-shelf></app-tool-shelf>
+  @if (isVisible$(workspace.nodeEditor) | async) {
+    <div
+      class="resize border-2 border-purple-800 overflow-auto fixed inset-0 m-8 bg-neutral-800/30 backdrop-blur-md shadow-neutral-800 z-[99999] rounded-3xl shadow-2xl"
+    >
+      <app-node-editor></app-node-editor>
+    </div>
+  }
 </div>

@@ -33,7 +33,7 @@ export interface PanelConfig {
 }
 
 export interface PanelActionItem {
-  id: string;
+  id?: string;
   label: string;
   icon?: string;
   action: () => void;

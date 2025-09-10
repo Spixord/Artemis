@@ -1,17 +1,24 @@
-export class VisibilityService {
-  private visibilityMap: Map<string, boolean> = new Map();
+import { Injectable } from '@angular/core';
+import { BehaviorSubject, Observable } from 'rxjs';
 
-  constructor() {}
+@Injectable({
+  providedIn: 'root',
+})
+export class VisibilityService {
+  private visibilityMap: Map<string, BehaviorSubject<boolean>> = new Map();
 
   // Register an item with an initial visibility state
   register(id: string, isVisible: boolean = false): void {
-    this.visibilityMap.set(id, isVisible);
+    if (!this.visibilityMap.has(id)) {
+      this.visibilityMap.set(id, new BehaviorSubject<boolean>(isVisible));
+    }
   }
 
   // Toggle the visibility of an item
   toggle(id: string): void {
-    if (this.visibilityMap.has(id)) {
-      this.visibilityMap.set(id, !this.visibilityMap.get(id));
+    const subject = this.visibilityMap.get(id);
+    if (subject) {
+      subject.next(!subject.value);
     } else {
       console.warn(`ID ${id} not found. Please register it first.`);
     }
@@ -19,15 +26,24 @@ export class VisibilityService {
 
   // Set visibility explicitly
   setVisibility(id: string, isVisible: boolean): void {
-    if (this.visibilityMap.has(id)) {
-      this.visibilityMap.set(id, isVisible);
+    const subject = this.visibilityMap.get(id);
+    if (subject) {
+      subject.next(isVisible);
     } else {
       console.warn(`ID ${id} not found. Please register it first.`);
     }
   }
 
-  // Get the visibility status of an item
+  // Get the visibility as an observable (for async pipe in templates)
+  visibility$(id: string): Observable<boolean> {
+    if (!this.visibilityMap.has(id)) {
+      this.register(id); // auto-register with default false
+    }
+    return this.visibilityMap.get(id)!.asObservable();
+  }
+
+  // Get the current visibility snapshot (non-reactive)
   isVisible(id: string): boolean {
-    return this.visibilityMap.get(id) || false;
+    return this.visibilityMap.get(id)?.value ?? false;
   }
 }
