@@ -65,11 +65,21 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
     const w = c.clientWidth;
     const h = c.clientHeight;
 
-    this.sceneFacadeService.sceneCore.renderer.setSize(w, h);
-    this.sceneFacadeService.sceneCore.camera.aspect = w / h;
-    this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
-
     this.sceneFacadeService.outlineEffect.onWindowResize(w, h);
+  }
+
+  public triggerResize(): void {
+    setTimeout(() => {
+      const c = this.canvasContainer.nativeElement;
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+
+      this.sceneFacadeService.sceneCore.camera.aspect = w / h;
+      this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
+      this.sceneFacadeService.sceneCore.renderer.setSize(w, h);
+      this.sceneFacadeService.outlineEffect.onWindowResize(w, h);
+      this.sceneFacadeService.render();
+    }, 100);
   }
 
   ngOnDestroy(): void {

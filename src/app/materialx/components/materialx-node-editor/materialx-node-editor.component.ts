@@ -800,6 +800,10 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     this.visibilityService.setVisibility('nodeEditor', false);
   }
 
+  dockOnClick(): void {
+    this.visibilityService.toggle('nodeEditorDock');
+  }
+
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
