@@ -1,3 +1,4 @@
+import gsap from 'gsap';
 import {
   Component,
   ElementRef,
@@ -11,12 +12,12 @@ import { SceneOutlinerComponent } from '@components/scene-outliner/scene-outline
 import { SearchBarComponent } from '@components/search-bar/search-bar.component';
 import { VisibilityService } from '@services/visibility-service';
 import { AsyncPipe, NgClass } from '@angular/common';
-import gsap from 'gsap';
 import { ToolShelfComponent } from '@components/tool-shelf/tool-shelf.component';
 import { MenubarComponent } from '@components/menubar/menubar.component';
 import { StatusbarComponent } from '@components/statusbar/statusbar.component';
 import { TransformControlsComponent } from '@components/transform-controls/transform-controls.component';
 import { NodeEditorComponent } from '@app/materialx/components/materialx-node-editor/materialx-node-editor.component';
+import { DragDropModule } from '@angular/cdk/drag-drop';
 
 @Component({
   selector: 'app-home',
@@ -31,6 +32,7 @@ import { NodeEditorComponent } from '@app/materialx/components/materialx-node-ed
     StatusbarComponent,
     NodeEditorComponent,
     AsyncPipe,
+    DragDropModule,
   ],
   templateUrl: './home.component.html',
 })
@@ -40,18 +42,7 @@ export class HomeComponent implements OnInit {
   @ViewChild('rightTargetDiv') rightTargetDiv!: ElementRef;
   @ViewChild('rightContents') rightContents!: ElementRef;
   @ViewChild(ThreeCanvasComponent) threeCanvas!: ThreeCanvasComponent;
-
-  sideBar = {
-    left: 'leftSideBar',
-    right: 'rightSideBar',
-  };
-
-  workspace = {
-    nodeEditor: {
-      editor: 'nodeEditor',
-      dock: 'nodeEditorDock',
-    },
-  };
+  @ViewChild(NodeEditorComponent) nodeEditor!: NodeEditorComponent;
 
   nodeEditorWidthPercent = 50;
   private isResizing = false;
@@ -60,37 +51,65 @@ export class HomeComponent implements OnInit {
   private readonly tweenDuration = 0.15;
   private readonly visibilityService = inject(VisibilityService);
 
-  ngOnInit() {
-    this.registerVisibility();
+  ngOnInit(): void {
+    this.visibilityService.registerVisibility();
     this.setupSubscriptions();
   }
 
-  setupSubscriptions(): void {
-    this.isVisible$(this.workspace.nodeEditor.editor).subscribe(() => {
+  private setupSubscriptions(): void {
+    this.isVisible$(this.getNodeEditor.editor).subscribe((): void => {
       this.manageResize();
     });
 
-    this.isVisible$(this.workspace.nodeEditor.dock).subscribe(() => {
-      this.manageResize();
-    });
+    this.isVisible$(this.getNodeEditor.dock).subscribe(
+      (isDocked: boolean): void => {
+        if (isDocked) {
+          this.resetTailwindResize();
+        }
+        setTimeout(() => {
+          this.forceNodeLayoutRecalculation();
+        }, 100);
+        this.manageResize();
+      },
+    );
   }
 
-  manageResize(): void {
+  private resetTailwindResize(): void {
+    const nodeEditorElement = document.querySelector(
+      '[cdkDrag]',
+    ) as HTMLElement;
+    if (nodeEditorElement) {
+      nodeEditorElement.style.width = '';
+      nodeEditorElement.style.height = '';
+    }
+  }
+
+  private resizeBezier(): void {
+    if (this.visibilityService.isVisible(this.getNodeEditor.editor)) {
+      setTimeout(() => {
+        this.nodeEditor.updateConnectionPaths();
+      }, 10);
+    }
+  }
+
+  private manageResize(): void {
     requestAnimationFrame(() => {
       if (this.threeCanvas) {
         this.threeCanvas.triggerResize();
       }
+      this.resizeBezier();
     });
   }
 
-  registerVisibility(): void {
-    this.visibilityService.register(this.sideBar.left);
-    this.visibilityService.register(this.sideBar.right);
-    this.visibilityService.register(this.workspace.nodeEditor.editor);
-    this.visibilityService.register(this.workspace.nodeEditor.dock, true);
+  public get sideBar() {
+    return this.visibilityService.visible.sideBar;
   }
 
-  toggleSideBar(type: string): void {
+  public get getNodeEditor() {
+    return this.visibilityService.visible.workspace.nodeEditor;
+  }
+
+  public toggleSideBar(type: string): void {
     const toggle = !this.visibilityService.isVisible(type);
     const target =
       type === this.sideBar.left
@@ -148,6 +167,7 @@ export class HomeComponent implements OnInit {
       if (this.threeCanvas) {
         this.threeCanvas.triggerResize();
       }
+      this.resizeBezier();
     });
   }
 
@@ -158,7 +178,19 @@ export class HomeComponent implements OnInit {
     document.body.style.userSelect = 'auto';
   }
 
-  startResize(event: MouseEvent): void {
+  private forceNodeLayoutRecalculation(): void {
+    // Force nodes to recalculate their layout
+    const nodeElements = document.querySelectorAll('app-material-node');
+    nodeElements.forEach((element) => {
+      const htmlElement = element as HTMLElement;
+      // Trigger a reflow by temporarily hiding and showing
+      htmlElement.style.visibility = 'hidden';
+      htmlElement.offsetHeight; // Force reflow
+      htmlElement.style.visibility = 'visible';
+    });
+  }
+
+  public startResize(event: MouseEvent): void {
     this.isResizing = true;
     this.startX = event.clientX;
     this.startWidthPercent = this.nodeEditorWidthPercent;

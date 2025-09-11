@@ -11,7 +11,12 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { debounceTime, Subject, takeUntil } from 'rxjs';
-import { CdkDrag, CdkDragEnd, CdkDragStart } from '@angular/cdk/drag-drop';
+import {
+  CdkDrag,
+  CdkDragEnd,
+  CdkDragHandle,
+  CdkDragStart,
+} from '@angular/cdk/drag-drop';
 import { GraphModelService } from '@app/materialx/services/graph-model.service';
 import { NodePaletteService } from '@app/materialx/services/node-palette.service';
 import {
@@ -35,6 +40,7 @@ import { VisibilityService } from '@services/visibility-service';
     SearchBarComponent,
     CdkDrag,
     MaterialNodeComponent,
+    CdkDragHandle,
   ],
   templateUrl: 'materialx-node-editor.component.html',
 })
@@ -47,6 +53,8 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   private readonly nodeInteraction = inject(NodeInteractionService);
   private readonly visibilityService = inject(VisibilityService);
   private destroy$ = new Subject<void>();
+  private resizeObserver?: ResizeObserver;
+  private resizeDebounceTimer?: any;
 
   // State
   graph: NodeGraph | null = null;
@@ -55,6 +63,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   categories: CategoryState[] = [];
   searchQuery = '';
   allCategoriesExpanded = false;
+  isLessSize = false;
   selectedConnectionId: string | null = null;
 
   // Viewport and interaction
@@ -65,6 +74,8 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   connectionPreview: any = null;
   private connectionPaths = new Map<string, string>();
   private updatePathsSubject = new Subject<void>();
+  private lastIsLessSize = false;
+  private readonly HYSTERESIS_THRESHOLD = 2;
 
   // Drag state
   private isPanning = false;
@@ -75,6 +86,38 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     this.setupSubscriptions();
     this.updateContainerSize();
     this.nodePaletteService.initializeNodeDefinitions();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver((entries) => {
+        this.updateContainerSize();
+        this.updateConnectionPaths();
+
+        if (this.resizeDebounceTimer) {
+          clearTimeout(this.resizeDebounceTimer);
+        }
+
+        this.resizeDebounceTimer = setTimeout(() => {
+          const entry = entries[0];
+          if (entry) {
+            const editorWidthPercentage =
+              (entry.contentRect.width / window.innerWidth) * 100;
+
+            let newIsLessSize;
+            if (this.lastIsLessSize) {
+              newIsLessSize =
+                editorWidthPercentage <= 50 + this.HYSTERESIS_THRESHOLD;
+            } else {
+              newIsLessSize =
+                editorWidthPercentage < 50 - this.HYSTERESIS_THRESHOLD;
+            }
+            if (newIsLessSize !== this.lastIsLessSize) {
+              this.isLessSize = newIsLessSize;
+              this.lastIsLessSize = newIsLessSize;
+            }
+          }
+        }, 200);
+      });
+      this.resizeObserver.observe(this.graphContainer.nativeElement);
+    }
   }
 
   private setupSubscriptions(): void {
@@ -131,7 +174,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     }
   }
 
-  private updateConnectionPaths(): void {
+  public updateConnectionPaths(): void {
     if (!this.graph || this.connections.length === 0) {
       this.connectionPaths.clear();
       return;
@@ -268,7 +311,9 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     this.viewport.panX = this.viewport.panX * zoomRatio;
     this.viewport.panY = this.viewport.panY * zoomRatio;
     this.viewport.zoom = newZoom;
-    this.updateConnectionPaths();
+    setTimeout(() => {
+      this.updateConnectionPaths();
+    }, 0);
   }
 
   onCanvasMouseDown(event: MouseEvent): void {
@@ -363,8 +408,13 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
 
   resetViewport(): void {
     this.viewport = { zoom: 1, panX: 0, panY: 0 };
+    this.updateContainerSize();
     requestAnimationFrame(() => {
       this.updateConnectionPaths();
+      if (this.resizeObserver) {
+        this.resizeObserver.disconnect();
+        this.resizeObserver.observe(this.graphContainer.nativeElement);
+      }
     });
   }
 
@@ -372,6 +422,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     const rect = this.graphContainer.nativeElement.getBoundingClientRect();
     this.containerSize = { width: rect.width, height: rect.height };
   }
+
   private getSocketWorldPosition(
     nodeId: string,
     socketId: string,
@@ -421,6 +472,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       y: (screenY - this.viewport.panY) / this.viewport.zoom,
     };
   }
+
   calculateBezierPath(connection: any): string {
     const startPos = this.getSocketWorldPosition(
       connection.fromNodeId,
@@ -796,16 +848,32 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     }
   }
 
-  closeNodeEditor(): void {
-    this.visibilityService.setVisibility('nodeEditor', false);
+  toggleVisibility(id: string): void {
+    if (id === this.workspace.nodeEditor.editor) {
+      this.visibilityService.setVisibility(id, false);
+    } else if (id === this.workspace.nodeEditor.dock) {
+      this.visibilityService.toggle(id);
+    } else if (id === this.workspace.nodeEditor.sideBar) {
+      this.visibilityService.toggle(id);
+    }
   }
 
-  dockOnClick(): void {
-    this.visibilityService.toggle('nodeEditorDock');
+  public get workspace(): any {
+    return this.visibilityService.visible.workspace;
+  }
+
+  public isVisible$(type: string) {
+    return this.visibilityService.visibility$(type);
   }
 
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+    }
+    if (this.resizeDebounceTimer) {
+      clearTimeout(this.resizeDebounceTimer);
+    }
   }
 }

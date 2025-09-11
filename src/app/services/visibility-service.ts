@@ -5,7 +5,28 @@ import { BehaviorSubject, Observable } from 'rxjs';
   providedIn: 'root',
 })
 export class VisibilityService {
+  visible: any = {
+    sideBar: {
+      left: 'leftSideBar',
+      right: 'rightSideBar',
+    },
+    workspace: {
+      nodeEditor: {
+        editor: 'nodeEditor',
+        dock: 'nodeEditorDock',
+        sideBar: 'nodeEditorSideBar',
+      },
+    },
+  };
   private visibilityMap: Map<string, BehaviorSubject<boolean>> = new Map();
+
+  registerVisibility(): void {
+    this.register(this.visible.sideBar.left);
+    this.register(this.visible.sideBar.right);
+    this.register(this.visible.workspace.nodeEditor.editor);
+    this.register(this.visible.workspace.nodeEditor.dock, true);
+    this.register(this.visible.workspace.nodeEditor.sideBar, true);
+  }
 
   // Register an item with an initial visibility state
   register(id: string, isVisible: boolean = false): void {

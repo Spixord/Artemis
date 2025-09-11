@@ -1,12 +1,15 @@
-@let isEditorEnable = isVisible$(workspace.nodeEditor.editor) | async;
-@let isAttached = isVisible$(workspace.nodeEditor.dock) | async;
+@let isEditorEnable = isVisible$(getNodeEditor.editor) | async;
+@let isAttached = isVisible$(getNodeEditor.dock) | async;
 @let isLeftSiderBarVisible = isVisible$(sideBar.left) | async;
 @let isRightSiderBarVisible = isVisible$(sideBar.right) | async;
 <div class="flex h-screen relative bg-neutral-800">
   <app-menubar></app-menubar>
   @if (isEditorEnable) {
     <div
-      class="border-purple-800 overflow-auto shadow-neutral-800 shadow-2xl backdrop-blur-md"
+      cdkDrag
+      [cdkDragDisabled]="isAttached"
+      cdkDragHandle
+      class="border-purple-800 overflow-auto shadow-neutral-800 bg-neutral-800/90 shadow-2xl backdrop-blur-md"
       [ngClass]="
         !isAttached
           ? 'resize fixed m-8 inset-0 rounded-3xl border-2 z-[99999]'
@@ -26,12 +29,13 @@
   }
 
   <div
-    class="h-screen"
+    class="h-screen relative"
     [style.width.%]="
       isEditorEnable && isAttached ? 100 - nodeEditorWidthPercent - 0.25 : 100
     "
   >
     <app-three-canvas></app-three-canvas>
+    <app-tool-shelf></app-tool-shelf>
   </div>
   <app-statusbar></app-statusbar>
   <svg
@@ -140,5 +144,4 @@
       }
     </div>
   </div>
-  <app-tool-shelf></app-tool-shelf>
 </div>

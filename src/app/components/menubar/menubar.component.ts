@@ -427,7 +427,7 @@ export class MenubarComponent implements OnDestroy {
       await this.materialXWasmService.initialize();
     }
 
-    this.visibilityService.setVisibility(id, true);
+    this.visibilityService.toggle(id);
   }
 
   ngOnDestroy(): void {

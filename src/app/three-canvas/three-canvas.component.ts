@@ -10,8 +10,6 @@ import {
 import { Subscription } from 'rxjs';
 
 import { SceneFacadeService } from '@services/scene-facade.service';
-import { SceneCoreService } from '@services/scene-core.service';
-import { OutlineEffectService } from '@services/outline-effect.service';
 
 @Component({
   selector: 'app-three-canvas',
