@@ -63,7 +63,6 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   categories: CategoryState[] = [];
   searchQuery = '';
   allCategoriesExpanded = false;
-  isLessSize = false;
   selectedConnectionId: string | null = null;
 
   // Viewport and interaction
@@ -74,8 +73,6 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   connectionPreview: any = null;
   private connectionPaths = new Map<string, string>();
   private updatePathsSubject = new Subject<void>();
-  private lastIsLessSize = false;
-  private readonly HYSTERESIS_THRESHOLD = 2;
 
   // Drag state
   private isPanning = false;
@@ -87,34 +84,9 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     this.updateContainerSize();
     this.nodePaletteService.initializeNodeDefinitions();
     if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver((entries) => {
+      this.resizeObserver = new ResizeObserver(() => {
         this.updateContainerSize();
         this.updateConnectionPaths();
-
-        if (this.resizeDebounceTimer) {
-          clearTimeout(this.resizeDebounceTimer);
-        }
-
-        this.resizeDebounceTimer = setTimeout(() => {
-          const entry = entries[0];
-          if (entry) {
-            const editorWidthPercentage =
-              (entry.contentRect.width / window.innerWidth) * 100;
-
-            let newIsLessSize;
-            if (this.lastIsLessSize) {
-              newIsLessSize =
-                editorWidthPercentage <= 50 + this.HYSTERESIS_THRESHOLD;
-            } else {
-              newIsLessSize =
-                editorWidthPercentage < 50 - this.HYSTERESIS_THRESHOLD;
-            }
-            if (newIsLessSize !== this.lastIsLessSize) {
-              this.isLessSize = newIsLessSize;
-              this.lastIsLessSize = newIsLessSize;
-            }
-          }
-        }, 200);
       });
       this.resizeObserver.observe(this.graphContainer.nativeElement);
     }
@@ -228,6 +200,9 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   }
 
   toggleAllCategories(): void {
+    if (!this.visibilityService.isVisible(this.workspace.nodeEditor.sideBar)) {
+      this.visibilityService.toggle(this.workspace.nodeEditor.sideBar);
+    }
     const newState = !this.allCategoriesExpanded;
     this.categories.forEach((category) => (category.expanded = newState));
     this.allCategoriesExpanded = newState;

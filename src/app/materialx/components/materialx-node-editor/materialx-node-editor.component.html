@@ -3,13 +3,9 @@
   class="flex h-full w-full text-neutral-50 font-thin hide-scrollbar relative"
 >
   <!-- Node Palette -->
-  @if (!isLessSize || isSideBarEnable) {
+  @if (isSideBarEnable) {
     <div
-      class="border-r-2 border-purple-800 flex flex-col max-w-72"
-      [ngClass]="{
-        'absolute top-0 bottom-0 left-0 z-50 backdrop-blur-md bg-neutral-800/90':
-          isLessSize,
-      }"
+      class="border-r-2 border-purple-800 flex flex-col max-w-72 absolute top-0 bottom-0 left-0 z-50 backdrop-blur-md bg-neutral-800/90"
     >
       <div
         class="p-4"
@@ -39,90 +35,86 @@
             </svg>
           </button>
         </div>
-        @if (isSideBarEnable) {
-          <div class="w-full">
-            <app-search-bar
-              [(value)]="searchQuery"
-              placeholder="Search nodes..."
-              (valueChange)="onSearchChange()"
-            ></app-search-bar>
-          </div>
-        }
+        <div class="w-full">
+          <app-search-bar
+            [(value)]="searchQuery"
+            placeholder="Search nodes..."
+            (valueChange)="onSearchChange()"
+          ></app-search-bar>
+        </div>
       </div>
-      @if (isSideBarEnable) {
-        <div class="flex-1 overflow-y-auto p-4">
-          @for (category of categories; track $index) {
-            <div class="mb-4">
-              <div
-                class="text-md py-2 mb-2 tracking-wider font-medium border-b-2 border-purple-800 flex items-center justify-between cursor-pointer px-2"
-                (click)="toggleCategory(category.name)"
-              >
-                <span>{{ category.name }} ({{ category.nodes.length }})</span>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke-width="1.5"
-                  stroke="currentColor"
-                  class="size-5 duration-300 ease-in-out transition-transform"
-                  [ngClass]="{ 'rotate-90': category.expanded }"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="m8.25 4.5 7.5 7.5-7.5 7.5"
-                  />
-                </svg>
-              </div>
-
-              @if (category.expanded) {
-                <div class="space-y-1 overflow-hidden">
-                  @for (nodeDef of category.nodes; track $index) {
-                    <div
-                      class="p-2 ml-2 rounded cursor-pointer transition-all duration-200 border-l-2 border-transparent hover:border-purple-400 hover:bg-purple-800"
-                      draggable="true"
-                      (dragstart)="onNodeDragStart($event, nodeDef)"
-                    >
-                      <div class="text-sm font-normal">{{ nodeDef.name }}</div>
-                      @if (nodeDef.description) {
-                        <div class="text-xs text-slate-400 mt-1">
-                          {{ nodeDef.description }}
-                        </div>
-                      }
-                    </div>
-                  }
-                </div>
-              }
-            </div>
-          } @empty {
+      <div class="flex-1 overflow-y-auto p-4">
+        @for (category of categories; track $index) {
+          <div class="mb-4">
             <div
-              class="flex flex-col items-center justify-center h-full text-slate-400"
+              class="text-md py-2 mb-2 tracking-wider font-medium border-b-2 border-purple-800 flex items-center justify-between cursor-pointer px-2"
+              (click)="toggleCategory(category.name)"
             >
+              <span>{{ category.name }} ({{ category.nodes.length }})</span>
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke-width="1.5"
                 stroke="currentColor"
-                class="size-12 mb-4 opacity-50"
+                class="size-5 duration-300 ease-in-out transition-transform"
+                [ngClass]="{ 'rotate-90': category.expanded }"
               >
                 <path
                   stroke-linecap="round"
                   stroke-linejoin="round"
-                  d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
+                  d="m8.25 4.5 7.5 7.5-7.5 7.5"
                 />
               </svg>
-              <p class="text-center">
-                @if (searchQuery.trim()) {
-                  No nodes found matching "{{ searchQuery }}"
-                } @else {
-                  Loading node definitions...
-                }
-              </p>
             </div>
-          }
-        </div>
-      }
+
+            @if (category.expanded) {
+              <div class="space-y-1 overflow-hidden">
+                @for (nodeDef of category.nodes; track $index) {
+                  <div
+                    class="p-2 ml-2 rounded cursor-pointer transition-all duration-200 border-l-2 border-transparent hover:border-purple-400 hover:bg-purple-800"
+                    draggable="true"
+                    (dragstart)="onNodeDragStart($event, nodeDef)"
+                  >
+                    <div class="text-sm font-normal">{{ nodeDef.name }}</div>
+                    @if (nodeDef.description) {
+                      <div class="text-xs text-slate-400 mt-1">
+                        {{ nodeDef.description }}
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        } @empty {
+          <div
+            class="flex flex-col items-center justify-center h-full text-slate-400"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke-width="1.5"
+              stroke="currentColor"
+              class="size-12 mb-4 opacity-50"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
+              />
+            </svg>
+            <p class="text-center">
+              @if (searchQuery.trim()) {
+                No nodes found matching "{{ searchQuery }}"
+              } @else {
+                Loading node definitions...
+              }
+            </p>
+          </div>
+        }
+      </div>
     </div>
   }
 
@@ -133,7 +125,7 @@
       class="text-white border-b-2 border-purple-800 flex items-center p-4 space-x-4 justify-between"
     >
       <div class="text-sm flex items-center space-x-2">
-        @if (isLessSize && !isSideBarEnable) {
+        @if (!isSideBarEnable) {
           <button
             (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
             title="Toggle sidebar"
@@ -154,6 +146,14 @@
             </svg>
           </button>
         }
+      </div>
+      <div class="flex items-center space-x-4">
+        <span>
+          Nodes: {{ graph && graph.nodes.size ? graph.nodes.size : 0 }} |
+          Connections:
+          {{ graph && graph.connections.size ? graph.connections.size : 0 }} |
+          Zoom: {{ (viewport.zoom * 100).toFixed(0) }}%
+        </span>
         <button title="Expand all categories" (click)="toggleAllCategories()">
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -171,22 +171,22 @@
             />
           </svg>
         </button>
-        <span>
-          Nodes: {{ graph && graph.nodes.size ? graph.nodes.size : 0 }} |
-          Connections:
-          {{ graph && graph.connections.size ? graph.connections.size : 0 }}
-        </span>
-      </div>
-      <div class="flex items-center space-x-4">
-        <button
-          (click)="resetViewport()"
-          class="px-3 py-1 ring ring-purple-800 duration-500 ease-in-out hover:bg-purple-800 rounded cursor-pointer text-sm shadow-xl"
-        >
-          Reset View
+        <button (click)="resetViewport()" title="Reset view">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke-width="1.5"
+            stroke="currentColor"
+            class="size-6 duration-500 ease-in-out hover:stroke-purple-800 cursor-pointer"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 0 0-3.7-3.7 48.678 48.678 0 0 0-7.324 0 4.006 4.006 0 0 0-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 0 0 3.7 3.7 48.656 48.656 0 0 0 7.324 0 4.006 4.006 0 0 0 3.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3-3 3"
+            />
+          </svg>
         </button>
-        <span class="text-sm"
-          >Zoom: {{ (viewport.zoom * 100).toFixed(0) }}%</span
-        >
         <button cdkDragHandle title="undock and drag">
           <svg
             xmlns="http://www.w3.org/2000/svg"

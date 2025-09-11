@@ -65,13 +65,40 @@ export class HomeComponent implements OnInit {
       (isDocked: boolean): void => {
         if (isDocked) {
           this.resetTailwindResize();
+          this.resetCdkDragPosition();
         }
-        setTimeout(() => {
-          this.forceNodeLayoutRecalculation();
-        }, 100);
         this.manageResize();
       },
     );
+  }
+
+  private resetCdkDragPosition(): void {
+    const dragElements = document.querySelectorAll('[cdkDrag]');
+    dragElements.forEach((element) => {
+      const htmlElement = element as HTMLElement;
+
+      htmlElement.style.transform = '';
+      htmlElement.style.position = '';
+      htmlElement.style.left = '';
+      htmlElement.style.top = '';
+      htmlElement.style.zIndex = '';
+
+      const dragRef = (htmlElement as any)._dragRef;
+      if (dragRef) {
+        dragRef.reset();
+        dragRef._initialTransform = '';
+        dragRef._pickupPositionInElement = { x: 0, y: 0 };
+        dragRef._pickupPositionOnPage = { x: 0, y: 0 };
+        dragRef._activeTransform = { x: 0, y: 0 };
+
+        dragRef.disabled = true;
+        setTimeout(() => {
+          if (dragRef) {
+            dragRef.disabled = false;
+          }
+        }, 0);
+      }
+    });
   }
 
   private resetTailwindResize(): void {
@@ -138,7 +165,7 @@ export class HomeComponent implements OnInit {
         type === this.sideBar.left
           ? this.visibilityService.toggle(this.sideBar.left)
           : this.visibilityService.toggle(this.sideBar.right);
-      }) // Toggle only after width animation completes
+      })
       .to(toggle ? content : target, toggle ? contentConfig : targetConfig);
   }
 
@@ -153,16 +180,12 @@ export class HomeComponent implements OnInit {
     const deltaX = event.clientX - this.startX;
     const viewportWidth = window.innerWidth;
     const deltaPercent = (deltaX / viewportWidth) * 100;
-
-    // Allow full range from 5% to 95%
     const newWidthPercent = Math.max(
       5,
       Math.min(95, this.startWidthPercent + deltaPercent),
     );
 
     this.nodeEditorWidthPercent = newWidthPercent;
-
-    // Trigger canvas resize
     requestAnimationFrame(() => {
       if (this.threeCanvas) {
         this.threeCanvas.triggerResize();
@@ -176,18 +199,6 @@ export class HomeComponent implements OnInit {
     this.isResizing = false;
     document.body.style.cursor = 'default';
     document.body.style.userSelect = 'auto';
-  }
-
-  private forceNodeLayoutRecalculation(): void {
-    // Force nodes to recalculate their layout
-    const nodeElements = document.querySelectorAll('app-material-node');
-    nodeElements.forEach((element) => {
-      const htmlElement = element as HTMLElement;
-      // Trigger a reflow by temporarily hiding and showing
-      htmlElement.style.visibility = 'hidden';
-      htmlElement.offsetHeight; // Force reflow
-      htmlElement.style.visibility = 'visible';
-    });
   }
 
   public startResize(event: MouseEvent): void {
