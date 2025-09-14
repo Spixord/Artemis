@@ -15,7 +15,6 @@ import { PanelTabsComponent } from '@shared/panel/components/panel-tabs.componen
           [activeTab]="activeTab"
           [theme]="statusbarTheme"
           (activeTabChange)="onTabChange($event)"
-          (dropdownItemClick)="onDropdownItemClick($event)"
         ></app-panel-tabs>
       </app-panel-content>
     </app-panel>
@@ -53,15 +52,6 @@ export class StatusbarComponent {
 
   onTabChange(tabId: string) {
     this.activeTab = tabId;
-  }
-
-  onDropdownItemClick(event: { tab: any; item: any }) {
-    console.log(
-      'Dropdown item clicked:',
-      event.tab.label,
-      '->',
-      event.item.label,
-    );
   }
 
   private handleFileAction(action: string) {

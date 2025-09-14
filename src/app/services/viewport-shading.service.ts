@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { BehaviorSubject } from 'rxjs';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -36,6 +36,9 @@ export class ViewportShadingService {
       matcapUrl,
       (texture) => {
         this.matcapTexture = texture;
+
+        (this.matcapTexture.userData ||= {})['__viewport'] = true;
+
         if (this.currentMode === 'solid') {
           this.currentModeSubject.next('solid'); // Trigger refresh
         }
@@ -63,6 +66,8 @@ export class ViewportShadingService {
     ctx.fillRect(0, 0, 256, 256);
 
     this.matcapTexture = new THREE.CanvasTexture(canvas);
+
+    (this.matcapTexture.userData ||= {})['__viewport'] = true;
 
     if (this.currentMode === 'solid') {
       this.currentModeSubject.next('solid');
@@ -195,6 +200,8 @@ export class ViewportShadingService {
       opacity: 1.0,
     });
 
+    (matcapMaterial.userData ||= {})['__viewport'] = true;
+
     this.copyMaterialFlags(originalMaterial, matcapMaterial);
     this.matcapMaterialCache.set(colorKey, matcapMaterial);
 
@@ -244,7 +251,7 @@ export class ViewportShadingService {
 
   private isSceneHelper(object: THREE.Object3D): boolean {
     return (
-      !(object as any).isUserModel &&
+      !object.userData['isUserAsset'] &&
       !(object instanceof THREE.Light) &&
       !(object instanceof THREE.Camera)
     );

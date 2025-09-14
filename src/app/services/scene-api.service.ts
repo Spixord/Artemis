@@ -49,11 +49,18 @@ export class SceneApiService {
     );
   }
 
-  presignBlob(filename: string, contentType: string, size: number) {
+  presignBlob(
+    filename: string,
+    contentType: string,
+    size: number,
+    sha?: string,
+  ) {
+    const body: any = { filename, content_type: contentType, size };
+    if (sha) body.sha256 = sha;
     return firstValueFrom(
-      this.http.post<{ upload_url: string; blob_id: string }>(
+      this.http.post<{ upload_url: string; blob_id: string; key?: string }>(
         `${this.base}blobs/presign/`,
-        { filename, content_type: contentType, size },
+        body,
       ),
     );
   }
@@ -65,6 +72,15 @@ export class SceneApiService {
         ...meta,
       }),
     );
+  }
+
+  async getBlobUrl(blobId: string) {
+    const resp = await firstValueFrom(
+      this.http.get<{ download_url: string }>(
+        `${this.base}blobs/${blobId}/url/`,
+      ),
+    );
+    return resp.download_url;
   }
 
   getScene(sceneId: string) {
@@ -105,6 +121,50 @@ export class SceneApiService {
 
     return firstValueFrom(
       this.http.get<any>(`${this.base}snapshots/${snapshotId}/`),
+    );
+  }
+
+  createWorkingSnapshot(
+    sceneId: string,
+    payload: { snapshot: any; message?: string },
+  ) {
+    return firstValueFrom(
+      this.http.post<{
+        working_snapshot_id: string;
+        size_bytes: number;
+        stored_as: string;
+      }>(`${this.base}scenes/${sceneId}/working-snapshots/`, payload),
+    );
+  }
+
+  commitWorkingSnapshot(
+    sceneId: string,
+    payload: { working_snapshot_id: string; message?: string },
+  ) {
+    return firstValueFrom(
+      this.http.post<{ commit_id: string; snapshot_id: string }>(
+        `${this.base}scenes/${sceneId}/commit/`,
+        payload,
+      ),
+    );
+  }
+
+  getWorkingSnapshots(sceneId: string) {
+    return this.http.get<
+      Array<{
+        id: string;
+        size_bytes: number;
+        stored_as: string;
+        created_at: string;
+      }>
+    >(`${this.base}scenes/${sceneId}/working-snapshots/`);
+  }
+
+  getWorkingSnapshot(sceneId: string, workingSnapshotId: string) {
+    return firstValueFrom(
+      this.http.get<any>(
+        `${this.base}scenes/${sceneId}/working-snapshots/${workingSnapshotId}/`,
+      ),
     );
   }
 }

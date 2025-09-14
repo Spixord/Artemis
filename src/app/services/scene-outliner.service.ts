@@ -49,7 +49,7 @@ export class SceneOutlinerService {
       parentId?: string,
     ): SceneNode | null => {
       // Skip objects that are not user models at the root level
-      if (depth === 0 && !(obj as any).isUserModel) {
+      if (depth === 0 && !obj.userData['isUserAsset']) {
         return null;
       }
 
@@ -63,10 +63,10 @@ export class SceneOutlinerService {
       });
 
       // Determine if this object should be shown
-      const isUserModel = (obj as any).isUserModel === true;
+      const isUserAsset = obj.userData['isUserAsset'] === true;
       const isImportantSystemObject = this.isImportantSystemObject(obj);
 
-      if (!isUserModel && !isImportantSystemObject && depth > 0) {
+      if (!isUserAsset && !isImportantSystemObject && depth > 0) {
         if (childNodes.length === 0) {
           return null;
         }
@@ -100,7 +100,10 @@ export class SceneOutlinerService {
 
     // Process only user models and important system objects at root level
     scene.children.forEach((child) => {
-      if ((child as any).isUserModel || this.isImportantSystemObject(child)) {
+      if (
+        child.userData['isUserAsset'] ||
+        this.isImportantSystemObject(child)
+      ) {
         const node = processObject(child);
         if (node) {
           rootNodes.push(node);
@@ -216,10 +219,11 @@ export class SceneOutlinerService {
    */
   private isObjectSelectable(obj: THREE.Object3D): boolean {
     return (
-      (obj as any).isUserModel === true ||
+      obj.userData['isUserAsset'] === true ||
       obj instanceof THREE.Light ||
       obj instanceof THREE.Camera ||
-      (obj instanceof THREE.Mesh && (obj.parent as any)?.isUserModel === true)
+      (obj instanceof THREE.Mesh &&
+        obj.parent?.userData['isUserAsset'] === true)
     );
   }
 
@@ -232,7 +236,7 @@ export class SceneOutlinerService {
     }
 
     // For user models without names, use more descriptive names
-    if ((obj as any).isUserModel) {
+    if (obj.userData['isUserAsset']) {
       if (obj instanceof THREE.Group) {
         return 'Model Group';
       } else if (obj instanceof THREE.Mesh) {
@@ -250,7 +254,7 @@ export class SceneOutlinerService {
     if (obj instanceof THREE.Mesh) return 'Mesh';
     if (obj instanceof THREE.Group) {
       // Distinguish between user model groups and regular groups
-      if ((obj as any).isUserModel) {
+      if (obj.userData['isUserAsset']) {
         return 'Model';
       }
       return 'Group';
@@ -365,10 +369,10 @@ export class SceneOutlinerService {
     let selectableObject = targetObject;
 
     // If it's not a user model itself, find the parent user model
-    if (!(targetObject as any).isUserModel) {
+    if (!targetObject.userData['isUserAsset']) {
       let current = targetObject.parent;
       while (current && current !== scene) {
-        if ((current as any).isUserModel) {
+        if (current.userData['isUserAsset']) {
           selectableObject = current;
           break;
         }
@@ -379,7 +383,7 @@ export class SceneOutlinerService {
     // For individual mesh selection within a model
     if (
       targetObject instanceof THREE.Mesh &&
-      (targetObject.parent as any)?.isUserModel
+      targetObject.parent?.userData['isUserAsset']
     ) {
       selectableObject = targetObject;
     }

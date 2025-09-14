@@ -252,7 +252,7 @@ export class ObjectSelectionService {
       const selectedObject = intersects.find((obj) => {
         let current: THREE.Object3D | null = obj.object;
         while (current) {
-          if ((current as any).isUserModel === true) {
+          if (current.userData['isUserAsset'] === true) {
             return obj.object.type === 'Mesh';
           }
           current = current.parent;
@@ -292,7 +292,7 @@ export class ObjectSelectionService {
       selectedObjects.forEach((obj) => {
         if (obj instanceof THREE.Mesh) {
           totalMeshCount++;
-        } else if ((obj as any).isUserModel) {
+        } else if (obj.userData['isUserAsset']) {
           obj.traverse((child) => {
             if (child instanceof THREE.Mesh) {
               totalMeshCount++;
@@ -319,7 +319,10 @@ export class ObjectSelectionService {
     const allMeshes: THREE.Object3D[] = [];
 
     this.sceneCoreService.scene.traverse((child) => {
-      if (child instanceof THREE.Mesh && (child.parent as any)?.isUserModel) {
+      if (
+        child instanceof THREE.Mesh &&
+        child.parent?.userData['isUserAsset']
+      ) {
         allMeshes.push(child);
       }
     });
@@ -364,7 +367,7 @@ export class ObjectSelectionService {
     const parentModelsToCheck = new Set<THREE.Object3D>(); // Track parent models that might become empty
 
     selectedObjects.forEach((obj) => {
-      if ((obj as any).isUserModel) {
+      if (obj.userData['isUserAsset']) {
         obj.traverse((child) => {
           if (child instanceof THREE.Mesh) {
             objectsToDelete.push(child);
@@ -376,7 +379,7 @@ export class ObjectSelectionService {
         objectsToDelete.push(obj);
         let current: THREE.Object3D | null = obj.parent;
         while (current && current.type !== 'Scene') {
-          if ((current as any).isUserModel) {
+          if (current.userData['isUserAsset']) {
             parentModelsToCheck.add(current);
             modelsToDeleteFromDB.push(current.name);
             break;
@@ -405,7 +408,7 @@ export class ObjectSelectionService {
           if (obj.material.metalnessMap) obj.material.metalnessMap.dispose();
           obj.material.dispose();
         }
-      } else if ((obj as any).isUserModel && obj.parent) {
+      } else if (obj.userData['isUserAsset'] && obj.parent) {
         obj.parent.remove(obj);
       }
     });

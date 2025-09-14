@@ -1,73 +1,24 @@
-import { Component, ViewChild, inject, OnDestroy } from '@angular/core';
+import { Component, inject, OnDestroy, ViewChild } from '@angular/core';
 import { PanelModule } from '@shared/panel/panel.module';
 import { PanelTab } from '@shared/panel/panel.types';
-import { PanelTabsComponent } from '@shared/panel/components/panel-tabs.component';
 import { ModelUploaderComponent } from '../model-uploader/model-uploader.component';
 import {
-  SceneExportService,
   ExportProgress,
   ExportResult,
+  SceneExportService,
 } from '@services/export/scene-export.service';
 import { Subject, takeUntil } from 'rxjs';
 import { ExportConfig } from '@interfaces/scene-format';
 import { SceneCoreService } from '@services/scene-core.service';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideBell } from '@ng-icons/lucide';
 
 @Component({
   selector: 'app-menubar',
   standalone: true,
-  imports: [PanelModule, PanelTabsComponent, ModelUploaderComponent],
-  template: `
-    <app-panel variant="toolbar" position="top" class="bg-neutral-900">
-      <app-panel-content class="px-1 pt-2">
-        <app-panel-tabs
-          [tabs]="toolbarTabs"
-          [activeTab]="activeTab"
-          (activeTabChange)="onTabChange($event)"
-          (dropdownItemClick)="onDropdownItemClick($event)"
-        ></app-panel-tabs>
-      </app-panel-content>
-    </app-panel>
-
-    <!-- Export Progress Indicator -->
-    @if (isExporting) {
-      <div
-        class="fixed top-16 right-4 bg-neutral-800 border border-neutral-600 rounded-lg p-4 shadow-lg z-50 min-w-80"
-      >
-        <div class="flex items-center justify-between mb-2">
-          <h3 class="text-sm font-medium text-white">Exporting Scene</h3>
-          <button
-            (click)="cancelExport()"
-            class="text-neutral-400 hover:text-white transition-colors"
-            title="Cancel Export"
-          >
-            <i class="fas fa-times"></i>
-          </button>
-        </div>
-
-        <div class="mb-2">
-          <div class="flex justify-between text-xs text-neutral-300 mb-1">
-            <span>{{ exportProgress?.message || 'Processing...' }}</span>
-            <span>{{ exportProgress?.progress || 0 }}%</span>
-          </div>
-          <div class="w-full bg-neutral-700 rounded-full h-2">
-            <div
-              class="bg-blue-500 h-2 rounded-full transition-all duration-300 ease-out"
-              [style.width.%]="exportProgress?.progress || 0"
-            ></div>
-          </div>
-        </div>
-
-        @if (exportProgress?.stage) {
-          <div class="text-xs text-neutral-400">
-            Stage: {{ exportProgress?.stage }}
-          </div>
-        }
-      </div>
-    }
-
-    <!-- Hidden model uploader component for programmatic file uploads -->
-    <app-model-uploader #modelUploader></app-model-uploader>
-  `,
+  imports: [PanelModule, ModelUploaderComponent, NgIcon],
+  templateUrl: './menubar.component.html',
+  viewProviders: [provideIcons({ lucideBell })],
   styles: [],
 })
 export class MenubarComponent implements OnDestroy {
@@ -238,15 +189,6 @@ export class MenubarComponent implements OnDestroy {
   onTabChange(tabId: string) {
     this.activeTab = tabId;
     console.log(this.activeTab);
-  }
-
-  onDropdownItemClick(event: { tab: any; item: any }) {
-    console.log(
-      'Dropdown item clicked:',
-      event.tab.label,
-      '->',
-      event.item.label,
-    );
   }
 
   private handleFileAction(action: string) {

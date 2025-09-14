@@ -1,0 +1,12 @@
+@if (isLoading | async) {
+  <div class="fixed left-0 right-0 bottom-0 z-40">
+    <div class="w-full h-1 bg-neutral-700">
+      <div class="h-1 animate-loading bg-gradient-to-r from-purple-500 via-pink-500 to-yellow-400"
+           style="width:30%"></div>
+    </div>
+    <div class="w-full bg-neutral-900/80 text-neutral-200 text-xs p-2 flex items-center gap-2">
+      <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg>
+      <div class="truncate">{{ message | async }}</div>
+    </div>
+  </div>
+}

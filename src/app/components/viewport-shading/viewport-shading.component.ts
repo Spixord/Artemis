@@ -3,8 +3,8 @@ import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { Subscription } from 'rxjs';
 import {
-  ViewportShadingService,
   ShadingMode,
+  ViewportShadingService,
 } from '@services/viewport-shading.service';
 import { SceneFacadeService } from '@services/scene-facade.service';
 import { ViewportService } from '@services/viewport.service';
@@ -65,7 +65,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     const allObjects: THREE.Object3D[] = [];
 
     scene.traverse((object) => {
-      if ((object as any).isUserModel === true) {
+      if (object.userData['isUserAsset'] === true) {
         allObjects.push(object);
       }
     });

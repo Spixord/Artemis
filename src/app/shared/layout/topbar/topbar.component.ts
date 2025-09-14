@@ -11,11 +11,12 @@ import {
 import { NgIcon } from '@ng-icons/core';
 import { AuthService, UserProfile } from '@core/auth.service';
 import { NgStyle } from '@angular/common';
+import { RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-topbar',
   standalone: true,
-  imports: [NgIcon, NgStyle],
+  imports: [NgIcon, NgStyle, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './topbar.component.html',
   styleUrls: ['./topbar.component.css'],

@@ -136,9 +136,15 @@ export class SceneFacadeService {
     this.sceneCore.dispose();
   }
 
-  public async getRemoteHead(sceneId: string): Promise<string | null> {
+  public async getRemoteHead(
+    sceneId: string,
+  ): Promise<string | null | undefined> {
     const resp = await this.sceneApi.getScene(sceneId);
-    return resp?.head_commit ?? null;
+
+    if (!resp.head_commit) return null;
+
+    this.scene.userData['headCommitId'] = resp.head_commit;
+    return resp.head_commit;
   }
 
   public prepareLocalEmptyScene(name?: string) {
@@ -146,7 +152,7 @@ export class SceneFacadeService {
     while (this.scene.children.length)
       this.scene.remove(this.scene.children[0]);
 
-    // stable editor Id for scene
+    // stable editor id for scene
     (this.scene as any).userData = (this.scene as any).userData || {};
     (this.scene as any).userData.editorId ||=
       `scene-${Date.now().toString(36)}`;
@@ -161,43 +167,35 @@ export class SceneFacadeService {
     }
   }
 
-  // persist snapshot - upload blobs, create commit
-  public async persistSnapshotForScene(
+  public async createWorkingSnapshot(
     sceneId: string,
-    message = 'Initial commit',
-    parentCommit: string | null = null,
+    message = 'Working changes',
   ) {
-    // wait until renderer & scene are fully ready
     await firstValueFrom(this.sceneReady$.pipe(filter((r) => !!r)));
 
-    const { snapshot, blobs } = await this.serializer.serializeSceneForCommit(
-      this.scene,
-    );
-
-    // upload blobs
-    for (const b of blobs) {
-      const presign = await this.sceneApi.presignBlob(
-        b.key,
-        b.type,
-        (b.data as Blob).size,
+    return this.serializer
+      .serializeSceneForCommit(this.scene)
+      .then(({ snapshot }) =>
+        this.sceneApi.createWorkingSnapshot(sceneId, { snapshot, message }),
       );
-      await fetch(presign.upload_url, { method: 'PUT', body: b.data });
-      await this.sceneApi.completeBlob(presign.blob_id, {
-        size: (b.data as Blob).size,
-        content_type: b.type,
-      });
-      this.replaceBlobPlaceholders(snapshot, b.key, presign.blob_id);
-    }
-
-    // create commit
-    await this.sceneApi.createCommit(sceneId, {
-      snapshot,
-      parent_commit: parentCommit,
-      message,
-    });
   }
 
-  // modify/create convenience wrapper used elsewhere if needed
+  public async commitWorkingSnapshot(
+    sceneId: string,
+    workingSnapshotId: string,
+    message = 'Commit changes',
+  ) {
+    const result = await this.sceneApi.commitWorkingSnapshot(sceneId, {
+      working_snapshot_id: workingSnapshotId,
+      message,
+    });
+
+    // Update scene userData with new head commit
+    this.scene.userData['headCommitId'] = result.commit_id;
+
+    return result;
+  }
+
   public async createAndPersistEmptyScene(
     opts?: { sceneId?: string; name?: string } | string,
   ) {
@@ -212,7 +210,7 @@ export class SceneFacadeService {
     // Prepare the local scene
     this.prepareLocalEmptyScene(providedName);
 
-    // If caller didn't provide scene id, create remote scene here.
+    // If caller didn't provide scene id, create remote scene
     let created: { scene_id: string };
     if (providedSceneId) {
       created = { scene_id: providedSceneId };
@@ -220,54 +218,232 @@ export class SceneFacadeService {
       created = await this.sceneApi.createScene({ name: providedName });
     }
 
-    // Persist snapshot (waits for sceneReady internally)
-    await this.persistSnapshotForScene(
+    // Persist snapshot
+    const workingSnapshot = await this.createWorkingSnapshot(
       created.scene_id,
       'Initial commit',
-      null,
     );
+
+    await this.commitWorkingSnapshot(
+      created.scene_id,
+      workingSnapshot.working_snapshot_id,
+      'Initial commit',
+    );
+
+    this.scene.userData['sceneId'] = created.scene_id;
 
     return { scene_id: created.scene_id };
   }
 
-  // load scene by id: fetch head commit, then snapshot and then parse into scene
-  public async loadScene(sceneId: string): Promise<void> {
-    const headResp = await this.sceneApi.getScene(sceneId);
-    const headCommit = headResp.head_commit;
-    if (!headCommit) {
-      // no commits yet — keep empty scene
-      return;
-    }
+  private disposeObjectRecursive(obj: THREE.Object3D) {
+    obj.traverse((o: any) => {
+      if (o.isMesh) {
+        if (o.geometry) {
+          try {
+            o.geometry.dispose();
+          } catch (_) {}
+        }
 
-    const snapResp = await this.sceneApi.getSnapshot(sceneId, headCommit);
-    const snapshot = snapResp.snapshot ?? snapResp;
-
-    const loader = new THREE.ObjectLoader();
-    const parsed = loader.parse(snapshot);
-
-    // replace current scene children with parsed scene children
-    while (this.scene.children.length)
-      this.scene.remove(this.scene.children[0]);
-    parsed.children.forEach((c: any) => this.scene.add(c));
-
-    this.render();
-    this.updateSceneTree?.();
+        const materials = Array.isArray(o.material) ? o.material : [o.material];
+        materials.forEach((mat: any) => {
+          if (!mat) return;
+          // dispose linked textures (map, normalMap, roughnessMap, envMap, etc.)
+          const texKeys = [
+            'map',
+            'alphaMap',
+            'aoMap',
+            'bumpMap',
+            'normalMap',
+            'displacementMap',
+            'roughnessMap',
+            'metalnessMap',
+            'emissiveMap',
+            'envMap',
+            'matcap',
+          ];
+          texKeys.forEach((k) => {
+            if (mat[k] && mat[k] instanceof THREE.Texture) {
+              try {
+                mat[k].dispose();
+              } catch (_) {}
+            }
+          });
+          try {
+            mat.dispose();
+          } catch (_) {}
+        });
+      }
+    });
   }
 
-  private replaceBlobPlaceholders(snapshot: any, key: string, blobId: string) {
-    const replacer = (obj: any) => {
+  /**
+   * Resolve blob references in snapshot to actual data
+   */
+  private async resolveBlobsInSnapshot(snapshot: any): Promise<any> {
+    const resolvedSnapshot = JSON.parse(JSON.stringify(snapshot));
+    const blobsToResolve: Array<{ path: string[]; blobId: string }> = [];
+
+    // Find all blob references
+    const findBlobs = (obj: any, path: string[] = []) => {
       if (!obj || typeof obj !== 'object') return;
-      for (const k of Object.keys(obj)) {
-        const v = obj[k];
-        if (v && typeof v === 'object') {
-          if (v.__blobPlaceholder === key) {
-            obj[k] = { blob: blobId };
-            continue;
-          }
-          replacer(v);
+
+      for (const [key, value] of Object.entries(obj)) {
+        if (value && typeof value === 'object' && (value as any).blob) {
+          blobsToResolve.push({
+            path: [...path, key],
+            blobId: (value as any).blob,
+          });
+        } else if (value && typeof value === 'object') {
+          findBlobs(value, [...path, key]);
         }
       }
     };
-    replacer(snapshot);
+
+    findBlobs(resolvedSnapshot);
+
+    // Resolve blobs in parallel
+    const blobPromises = blobsToResolve.map(async ({ path, blobId }) => {
+      try {
+        // Get blob URL from API
+        const blobUrl = await this.sceneApi.getBlobUrl(blobId);
+        const response = await fetch(blobUrl);
+        const arrayBuffer = await response.arrayBuffer();
+
+        // Convert to base64 data URL for Three.js compatibility
+        const base64 = btoa(
+          String.fromCharCode(...new Uint8Array(arrayBuffer)),
+        );
+        const mimeType =
+          response.headers.get('content-type') || 'application/octet-stream';
+        const dataUrl = `data:${mimeType};base64,${base64}`;
+
+        return { path, dataUrl };
+      } catch (err) {
+        console.error(`Failed to resolve blob ${blobId}:`, err);
+        return { path, dataUrl: null };
+      }
+    });
+
+    const resolvedBlobs = await Promise.all(blobPromises);
+
+    // Replace blob references with resolved data
+    for (const { path, dataUrl } of resolvedBlobs) {
+      if (!dataUrl) continue;
+
+      let target = resolvedSnapshot;
+      for (let i = 0; i < path.length - 1; i++) {
+        target = target[path[i]];
+      }
+
+      const finalKey = path[path.length - 1];
+      if (path[0] === 'images') {
+        target[finalKey] = { ...target[finalKey], url: dataUrl };
+      } else {
+        // For geometry attributes, reconstruct typed arrays
+        const response = await fetch(dataUrl);
+        const buffer = await response.arrayBuffer();
+        const typedArray =
+          target[finalKey].type === 'Uint32Array'
+            ? new Uint32Array(buffer)
+            : new Float32Array(buffer);
+        target[finalKey] = {
+          ...target[finalKey],
+          array: Array.from(typedArray),
+        };
+      }
+    }
+
+    return resolvedSnapshot;
+  }
+
+  public async loadScene(sceneId: string): Promise<void> {
+    const headResp = await this.sceneApi.getScene(sceneId);
+    const headCommit = headResp.head_commit;
+    if (!headCommit) return;
+
+    const snapResp = await this.sceneApi.getSnapshot(sceneId, headCommit);
+    let raw = snapResp.snapshot ?? snapResp;
+
+    this.scene.userData['sceneId'] = sceneId;
+
+    // Resolve blob references to actual data
+    raw = await this.resolveBlobsInSnapshot(raw);
+
+    // Normalize common API wrappers into a Three.js toJSON shape
+    const makeMetadata = (m?: any) =>
+      m || { type: 'Object', version: 4.6, generator: 'Object3D.toJSON' };
+
+    let threeJson: any = null;
+
+    if (raw && raw.data && raw.data.object) {
+      threeJson = {
+        metadata: makeMetadata(raw.data.metadata ?? raw.metadata),
+        object: raw.data.object,
+        geometries: raw.data.geometries,
+        materials: raw.data.materials,
+        textures: raw.data.textures,
+        images: raw.data.images,
+      };
+    } else if (raw && raw.object) {
+      threeJson = {
+        metadata: makeMetadata(raw.metadata),
+        object: raw.object,
+        geometries: raw.geometries,
+        materials: raw.materials,
+        textures: raw.textures,
+        images: raw.images,
+      };
+    } else if (raw && raw.scene) {
+      threeJson = {
+        metadata: makeMetadata(raw.metadata),
+        object: raw.scene,
+        geometries: raw.geometries,
+        materials: raw.materials,
+        textures: raw.textures,
+        images: raw.images,
+      };
+    } else {
+      threeJson = {
+        metadata: makeMetadata(raw?.metadata),
+        object: raw,
+      };
+    }
+
+    if (!threeJson.object || typeof threeJson.object !== 'object') {
+      console.error('Invalid snapshot structure for scene', raw);
+      return;
+    }
+
+    try {
+      const loader = new THREE.ObjectLoader();
+      const parsed = loader.parse(threeJson);
+
+      // replace current scene children cleanly
+      for (let i = this.scene.children.length - 1; i >= 0; i--) {
+        const child = this.scene.children[i];
+        if (
+          (child as any).isUserModel === true ||
+          (child.userData && child.userData['isUserAsset'] === true)
+        ) {
+          this.disposeObjectRecursive(child);
+          this.scene.remove(child);
+        }
+      }
+
+      if ((parsed as THREE.Scene).children && (parsed as any).isScene) {
+        (parsed as THREE.Scene).children.forEach((c: any) => this.scene.add(c));
+      } else if ((parsed as THREE.Object3D).children) {
+        (parsed as THREE.Object3D).children.forEach((c: any) =>
+          this.scene.add(c),
+        );
+      } else {
+        this.scene.add(parsed as any);
+      }
+
+      this.render();
+      this.updateSceneTree?.();
+    } catch (err) {
+      console.error('Failed to parse scene snapshot', err, raw);
+    }
   }
 }

@@ -80,7 +80,7 @@ export class GLTFExtendedExporterService {
    */
   private shouldExportObject(object: THREE.Object3D): boolean {
     // Export user models
-    if ((object as any).isUserModel === true) {
+    if (object.userData['isUserAsset'] === true) {
       return true;
     }
 

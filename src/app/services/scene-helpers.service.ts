@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import * as THREE from 'three';
@@ -77,6 +77,8 @@ export class SceneHelpersService {
 
     this._gridMesh = new THREE.Mesh(gridGeometry, gridMaterial);
     this._gridMesh.name = 'gridHelper';
+    this._gridMesh.userData = this._gridMesh.userData || {};
+    this._gridMesh.userData['isUserAsset'] = false;
     this._gridMesh.rotation.x = -Math.PI / 2; // Rotate to XZ plane
     this._gridMesh.position.y = 0;
     this._gridMesh.renderOrder = -1;

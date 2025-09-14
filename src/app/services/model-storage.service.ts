@@ -6,13 +6,12 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
-import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import { BehaviorSubject } from 'rxjs';
 import { SceneCoreService } from './scene-core.service';
 import { SceneHelpersService } from './scene-helpers.service';
-import { SceneFacadeService } from './scene-facade.service';
 import { SceneOutlinerService } from './scene-outliner.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
+import { SceneSaveService } from '@services/scene-save.service';
 
 export interface SavedObject {
   id?: number;
@@ -48,8 +47,8 @@ export class ModelStorageService {
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly sceneHelpersService = inject(SceneHelpersService);
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
-  private readonly sceneFacadeService = inject(SceneFacadeService);
   private readonly viewportShadingService = inject(ViewportShadingService);
+  private readonly sceneSaveService = inject(SceneSaveService);
 
   private readonly SUPPORTED_EXTENSIONS = [
     '.obj',
@@ -88,14 +87,42 @@ export class ModelStorageService {
 
       const reader = new FileReader();
 
-      reader.onload = (e) => {
+      reader.onload = async (e) => {
         const content = e.target?.result;
         if (!content) {
           reject('Failed to read file content');
           return;
         }
 
-        this.loadModelIntoScene(content, file.name, fileType);
+        try {
+          const objects = await this.loadModelIntoScene(
+            content,
+            file.name,
+            fileType,
+          );
+
+          // Get scene ID from userData or reject if not available
+          const sceneId = this.sceneCoreService.scene.userData['sceneId'];
+          if (!sceneId) {
+            console.warn(
+              'No sceneId found - skipping working snapshot creation',
+            );
+            resolve();
+            return;
+          }
+
+          // Save scene with imported objects
+          await this.sceneSaveService.saveSceneAsWorkingSnapshot({
+            scene: this.sceneCoreService.scene,
+            sceneId,
+            message: `Imported ${file.name}`,
+          });
+
+          resolve();
+        } catch (err) {
+          console.error('Failed to import and save file:', err);
+          reject(err);
+        }
       };
 
       reader.onerror = () => reject('Error reading file');
@@ -244,7 +271,7 @@ export class ModelStorageService {
 
     const modelGroup = new THREE.Group();
     modelGroup.name = baseName;
-    (modelGroup as any).isUserModel = true;
+    modelGroup.userData['isUserAsset'] = true;
 
     if (
       loadedObject instanceof THREE.Group ||
@@ -259,7 +286,7 @@ export class ModelStorageService {
     }
 
     modelGroup.traverse((child) => {
-      (child as any).isUserModel = true;
+      child.userData['isUserAsset'] = true;
 
       // Apply default material if needed
       if ((child as THREE.Mesh).isMesh) {
@@ -310,7 +337,7 @@ export class ModelStorageService {
     // Remove all objects except camera, lights, and helpers
     const objectsToRemove: THREE.Object3D[] = [];
     scene.traverse((object) => {
-      if ((object as any).isUserModel === true) {
+      if (object.userData['isUserAsset'] === true) {
         objectsToRemove.push(object);
       }
     });

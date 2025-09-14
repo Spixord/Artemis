@@ -4,28 +4,50 @@ import { AssetDependencyService } from './asset-dependency.service';
 import { computeSceneStatistics } from '@extensions/scene-utils';
 import { SerializationContext } from '@extensions/base-extension';
 
-/**
- * Scene serializer focused on building context for GLTF exporter
- */
+interface BlobData {
+  sha: string;
+  data: Blob | ArrayBuffer;
+  type: string;
+}
+
+interface ProcessedAssets {
+  objects: THREE.Object3D[];
+  materials: THREE.Material[];
+  textures: THREE.Texture[];
+  geometries: THREE.BufferGeometry[];
+  allowedUuids: {
+    objects: Set<string>;
+    materials: Set<string>;
+    textures: Set<string>;
+    geometries: Set<string>;
+    images: Set<string>;
+  };
+}
+
 @Injectable({
   providedIn: 'root',
 })
 export class SceneSerializerService {
   private readonly assetDependency = inject(AssetDependencyService);
+  private worker: Worker | null = null;
+  private readonly CHUNK_SIZE = 1024 * 1024;
 
-  /**
-   * Create serialization context for extensions and GLTF exporter
-   */
+  private ensureWorker(): Worker {
+    if (this.worker) return this.worker;
+    this.worker = new Worker(
+      new URL('../../workers/scene-hash.worker', import.meta.url),
+      { type: 'module' },
+    );
+    return this.worker;
+  }
+
   createSerializationContext(scene: THREE.Scene): SerializationContext {
     const assets = this.assetDependency.extractAssets(scene);
-
-    const objects = this.collectExportableObjects(scene);
-
     const nodeIndexMap = new Map<string, number>();
     const materialIndexMap = new Map<string, number>();
     const textureIndexMap = new Map<string, number>();
 
-    objects.forEach((obj, index) => nodeIndexMap.set(obj.uuid, index));
+    assets.objects.forEach((obj, index) => nodeIndexMap.set(obj.uuid, index));
     assets.materials.forEach((mat, index) =>
       materialIndexMap.set(mat.uuid, index),
     );
@@ -35,7 +57,7 @@ export class SceneSerializerService {
 
     return {
       scene,
-      objects,
+      objects: assets.objects,
       materials: assets.materials,
       textures: assets.textures,
       geometries: assets.geometries,
@@ -45,314 +67,373 @@ export class SceneSerializerService {
     };
   }
 
-  /**
-   * Collect materials from context - helper for extensions
-   */
   collectMaterials(context: SerializationContext): THREE.Material[] {
     return context.materials;
   }
 
-  /**
-   * Collect textures from context - helper for extensions
-   */
   collectTextures(context: SerializationContext): THREE.Texture[] {
     return context.textures;
   }
 
-  /**
-   * Estimate scene size using scene-utils
-   */
   estimateSize(context: SerializationContext): number {
     const stats = computeSceneStatistics(context.scene);
-
-    let estimatedSize = 0;
-
-    estimatedSize += stats.totalVertices * 12;
-
-    estimatedSize += context.textures.length * (1024 * 1024 * 4);
-
-    estimatedSize += context.materials.length * 1024;
-
-    return estimatedSize;
+    let size = 0;
+    size += stats.totalVertices * 12;
+    size += context.textures.reduce((sum, tex) => {
+      const img = (tex as any).image;
+      if (img?.width && img?.height) {
+        return sum + img.width * img.height * 4;
+      }
+      return sum + 1024 * 1024 * 4;
+    }, 0);
+    size += context.materials.length * 1024;
+    return size;
   }
 
-  private collectExportableObjects(scene: THREE.Scene): THREE.Object3D[] {
-    const objects: THREE.Object3D[] = [];
-
-    scene.traverse((object) => {
-      // Include objects that should be exported
-      if (this.shouldIncludeObject(object)) {
-        objects.push(object);
-      }
-    });
-
-    return objects;
-  }
-
-  private shouldIncludeObject(object: THREE.Object3D): boolean {
-    // Check if this object or any ancestor is marked as user model
-    let current: THREE.Object3D | null = object;
-    while (current) {
-      if ((current as any).isUserModel === true) {
-        return object.visible;
-      }
-      current = current.parent;
-    }
-
-    // Include important system objects even if not user models
-    if (!object.visible) {
-      return false;
-    }
-
-    return object instanceof THREE.Light || object instanceof THREE.Camera;
-  }
-
-  /**
-   * Serialize scene into (canonical) JSON snapshot + binary blobs for big things.
-   *
-   * - Handles exporter shapes where 'geometries'/'images' are at top-level or nested under raw.scene
-   * - Extracts data URIs and numerical attribute arrays into Blobs and replaces entries with placeholders
-   */
-  async serializeSceneForCommit(scene: THREE.Scene): Promise<{
-    snapshot: any;
-    blobs: { key: string; data: Blob | ArrayBuffer; type: string }[];
-  }> {
-    // three.js exporter types are not guaranteed; use any and be defensive
-    const rawAny: any = (scene as any).toJSON();
-
-    // Support both shapes: exporter sometimes returns top-level geometries/images,
-    // other tooling (or saved files) wrap under { scene: { geometries: [...] } }.
-    const raw: any = { ...rawAny };
-
-    // If exporter wrapped actual scene under "scene", merge for easier access
-    if (rawAny && rawAny.scene && typeof rawAny.scene === 'object') {
-      // keep top-level data but ensure we can access geometries/images as raw.geometries/raw.images
-      raw.geometries = raw.geometries ?? rawAny.scene.geometries;
-      raw.images = raw.images ?? rawAny.scene.images ?? rawAny.images;
-      raw.cameras = raw.cameras ?? rawAny.scene.cameras ?? rawAny.cameras;
-      raw.object = raw.object ?? rawAny.scene.object ?? rawAny.object;
-      // keep the original wrapper too (so we can still persist the same outer shape later)
-      raw._wrappedScene = rawAny.scene ? rawAny.scene : undefined;
-    }
-
-    const blobs: { key: string; data: Blob | ArrayBuffer; type: string }[] = [];
-
-    // ===== images =====
-    const images = Array.isArray(raw.images) ? raw.images : [];
-    for (let i = 0; i < images.length; i++) {
-      const img = images[i];
-      if (!img) continue;
-
-      // common exporter shapes:
-      // - { uuid, url } where url can be 'data:...' or http(s) or blob:
-      // - { uuid, data: 'data:...base64...' }
-      // - { uuid, image: { data: [...] } } (less common)
-      // Try several patterns.
-
-      // helper to push blob and replace
-      const pushBlob = (
-        key: string,
-        data: Blob | ArrayBuffer,
-        mime = 'application/octet-stream',
-      ) => {
-        blobs.push({ key, data, type: mime });
-      };
-
-      // pattern: data URI string in img.data or img.url
-      const dataUri =
-        typeof img.data === 'string' && img.data.startsWith('data:')
-          ? img.data
-          : typeof img.url === 'string' && img.url.startsWith('data:')
-            ? img.url
-            : null;
-
-      if (dataUri) {
-        // split "data:[mime][;base64],<base64data>"
-        const parts = dataUri.split(',');
-        const meta = parts[0] || '';
-        const base64 = parts[1] || '';
-        const mime = (meta.split(':')[1] || 'application/octet-stream').split(
-          ';',
-        )[0];
-
-        const binary = atob(base64);
-        const len = binary.length;
-        const arr = new Uint8Array(len);
-        for (let j = 0; j < len; j++) arr[j] = binary.charCodeAt(j);
-        const blob = new Blob([arr.buffer], { type: mime });
-        const key = `image-${i}`;
-        pushBlob(key, blob, mime);
-
-        // replace the image element with placeholder; keep minimal metadata so snapshot can be resolved later
-        if (raw.images && raw.images[i]) {
-          raw.images[i] = { __blobPlaceholder: key, mime };
-          // keep uuid/name if present to maintain references
-          if (img.uuid) raw.images[i].uuid = img.uuid;
-          if (img.name) raw.images[i].name = img.name;
-        }
-        continue;
-      }
-
-      // pattern: image data as numeric array (rare)
-      if (img.image && img.image.data && Array.isArray(img.image.data)) {
-        const arr = new Uint8Array(img.image.data);
-        const blob = new Blob([arr.buffer], {
-          type: img.mime || 'application/octet-stream',
-        });
-        const key = `image-${i}`;
-        pushBlob(key, blob, img.mime || 'application/octet-stream');
-        raw.images[i] = {
-          __blobPlaceholder: key,
-          mime: img.mime || 'application/octet-stream',
-          uuid: img.uuid,
-        };
-        continue;
-      }
-
-      // if url is http(s) or blob: leave as-is (server won't upload)
-      // if url is relative or other inline style we can't handle here, leave intact for now.
-    }
-
-    // ===== geometries (extract big numeric buffers) =====
-    const geoms = Array.isArray(raw.geometries) ? raw.geometries : [];
-    for (let i = 0; i < geoms.length; i++) {
-      const g = geoms[i];
-      if (!g) continue;
-
-      // three.js BufferGeometry exported shape often:
-      // { uuid, type: 'BufferGeometry', data: { attributes: { position: { itemSize: 3, array: [...] }, normal: {...} }, index: { array: [...] } } }
-      const data = g.data ?? g; // sometimes geometry is already in 'data', sometimes top-level
-      const attributes = data.attributes ?? undefined;
-      const index = data.index ?? undefined;
-
-      // Collect typed arrays to a single ArrayBuffer (simple concatenation with small header) OR create separate blobs per attribute.
-      // Simpler: extract each attribute into its own blob with predictable keys.
-      const geomBlobs: { key: string; blob: Blob; mime: string }[] = [];
-
-      if (attributes && typeof attributes === 'object') {
-        Object.keys(attributes).forEach((attrName) => {
-          const attr = attributes[attrName];
-          // attribute array may be exported as { array: [...], itemSize, type: 'Float32Array' } etc.
-          const arrData = attr.array ?? (attr.data && attr.data.array) ?? null;
-          if (Array.isArray(arrData) && arrData.length > 0) {
-            // convert number[] -> Float32Array (if floats) or Uint16/Uint32 if index indicated
-            // we will assume Float32 for attributes (position, normal, uv). If attr.type hints otherwise, respect it.
-            const typeHint = (attr.type || '').toLowerCase();
-            if (typeHint.includes('float') || attrName !== 'index') {
-              const floatArr = new Float32Array(arrData.length);
-              for (let k = 0; k < arrData.length; k++)
-                floatArr[k] = Number(arrData[k]);
-              const blob = new Blob([floatArr.buffer], {
-                type: 'application/octet-stream',
-              });
-              const key = `geometry-${i}-${attrName}`;
-              geomBlobs.push({ key, blob, mime: 'application/octet-stream' });
-              // replace attribute content with placeholder reference (to be resolved by server)
-              attr.array = undefined;
-              attributes[attrName] = {
-                __blobPlaceholder: key,
-                itemSize: attr.itemSize,
-                type: attr.type ?? 'Float32Array',
-              };
-            } else {
-              // fallback for integer indices (Uint16/Uint32)
-              const uintArr = new Uint32Array(arrData.length);
-              for (let k = 0; k < arrData.length; k++)
-                uintArr[k] = Number(arrData[k]);
-              const blob = new Blob([uintArr.buffer], {
-                type: 'application/octet-stream',
-              });
-              const key = `geometry-${i}-${attrName}`;
-              geomBlobs.push({ key, blob, mime: 'application/octet-stream' });
-              attr.array = undefined;
-              attributes[attrName] = {
-                __blobPlaceholder: key,
-                itemSize: attr.itemSize,
-                type: attr.type ?? 'Uint32Array',
-              };
-            }
-          }
-        });
-      }
-
-      // index array handling (if present)
-      if (index && Array.isArray(index.array)) {
-        const idxArr = new Uint32Array(index.array.length);
-        for (let k = 0; k < index.array.length; k++)
-          idxArr[k] = Number(index.array[k]);
-        const blob = new Blob([idxArr.buffer], {
-          type: 'application/octet-stream',
-        });
-        const key = `geometry-${i}-index`;
-        geomBlobs.push({ key, blob, mime: 'application/octet-stream' });
-        // replace index with placeholder
-        if (data.index) {
-          data.index = { __blobPlaceholder: key, type: 'Uint32Array' };
-        } else {
-          g.index = { __blobPlaceholder: key, type: 'Uint32Array' };
-        }
-      }
-
-      // If we extracted any geometry blobs, push them into the return blobs list and replace geometry entry with a placeholder object
-      if (geomBlobs.length > 0) {
-        geomBlobs.forEach((gb) =>
-          blobs.push({ key: gb.key, data: gb.blob, type: gb.mime }),
-        );
-        // Replace the geometry entry with a small metadata placeholder (keep original uuid/name/type)
-        const placeholder: any = {
-          __blobPlaceholder: `geometry-${i}`,
-          uuid: g.uuid,
-          type: g.type || 'BufferGeometry',
-          // preserve minimal metadata: we left attributes replaced with placeholders above where possible
-          data: {
-            attributes: data.attributes ? (data.attributes as any) : undefined,
-            index: data.index ? (data.index as any) : undefined,
-            metadata: { type: data.type ?? g.type ?? 'BufferGeometry' },
-          },
-        };
-        raw.geometries[i] = placeholder;
-      }
-    }
-
-    // ===== canonicalize: sort keys and prune typical transient fields =====
-    const canon = this.canonicalizeRawThreeJSON(raw);
-
-    return { snapshot: canon, blobs };
-  }
-
-  /**
-   * Recursively sort object keys (for deterministic snapshot) and drop renderer-only/transient fields.
-   */
-  private canonicalizeRawThreeJSON(raw: any): any {
-    const transientKeys = new Set([
-      'matrixWorld',
-      'modelViewMatrix',
-      '__cached',
-      'matrix',
-      'matrixAutoUpdate',
-      'frustumCulled',
-    ]);
-
-    const sortKeys = (obj: any): any => {
-      if (obj === null) return null;
-      const t = typeof obj;
-      if (t === 'number' || t === 'string' || t === 'boolean') return obj;
-      if (obj instanceof ArrayBuffer) return null;
-      if (obj instanceof Blob) return null;
-      if (Array.isArray(obj)) return obj.map((v) => sortKeys(v));
-      if (t === 'object') {
-        const out: any = {};
-        Object.keys(obj)
-          .filter((k) => !transientKeys.has(k))
-          .sort()
-          .forEach((k) => {
-            out[k] = sortKeys(obj[k]);
-          });
-        return out;
-      }
-      return obj;
+  private processAssets(scene: THREE.Scene): ProcessedAssets {
+    const assets = this.assetDependency.extractAssets(scene);
+    const allowedUuids = {
+      objects: new Set(assets.objects.map((o) => o.uuid)),
+      materials: new Set(assets.materials.map((m) => (m as any).uuid)),
+      geometries: new Set(assets.geometries.map((g) => (g as any).uuid)),
+      textures: new Set(assets.textures.map((t) => (t as any).uuid)),
+      images: new Set<string>(),
     };
 
-    return sortKeys(raw);
+    for (const tex of assets.textures) {
+      const img: any = (tex as any).image;
+      if (img?.uuid) allowedUuids.images.add(img.uuid);
+    }
+
+    return {
+      objects: assets.objects,
+      materials: assets.materials,
+      textures: assets.textures,
+      geometries: assets.geometries,
+      allowedUuids,
+    };
+  }
+
+  private pruneNodes(rootNode: any, allowedSet: Set<string>): any | null {
+    if (!rootNode) return null;
+
+    const nodesStack: any[] = [rootNode];
+    const outStack: any[] = [];
+
+    while (nodesStack.length > 0) {
+      const node = nodesStack.pop()!;
+      outStack.push(node);
+      if (Array.isArray(node.children)) {
+        for (let i = 0; i < node.children.length; i++) {
+          nodesStack.push(node.children[i]);
+        }
+      }
+    }
+
+    const prunedMap = new Map<any, any>();
+
+    while (outStack.length > 0) {
+      const node = outStack.pop()!;
+      const uuid = node?.uuid;
+      let include = false;
+
+      if (uuid && allowedSet.has(uuid)) include = true;
+
+      const newNode: any = {};
+      for (const k of Object.keys(node)) {
+        if (k === 'children') continue;
+        newNode[k] = node[k];
+      }
+
+      if (Array.isArray(node.children)) {
+        const keptChildren: any[] = [];
+        for (const child of node.children) {
+          const p = prunedMap.get(child) ?? null;
+          if (p) {
+            keptChildren.push(p);
+            include = true;
+          }
+        }
+        if (keptChildren.length) newNode.children = keptChildren;
+      }
+
+      if (!include && node === rootNode) {
+        const minimal = { ...newNode };
+        minimal.children = [];
+        prunedMap.set(node, minimal);
+      } else if (include) {
+        prunedMap.set(node, newNode);
+      } else {
+        prunedMap.set(node, null);
+      }
+    }
+
+    return prunedMap.get(rootNode) ?? null;
+  }
+
+  // Hash content and return blob with SHA-based key
+  private async hashAndCreateBlob(
+    buffer: ArrayBuffer,
+    mime: string,
+    worker: Worker,
+  ): Promise<{ sha: string; blob: BlobData }> {
+    return new Promise((resolve, reject) => {
+      const id = Math.random().toString(36);
+
+      const handler = (e: MessageEvent) => {
+        if (e.data?.type === 'result') {
+          const result = e.data.results.find((r: any) => r.id === id);
+          if (result) {
+            worker.removeEventListener('message', handler);
+            const blob: BlobData = {
+              sha: result.sha,
+              data: new Blob([buffer], { type: mime }),
+              type: mime,
+            };
+            resolve({ sha: result.sha, blob });
+          }
+        } else if (e.data?.type === 'error') {
+          worker.removeEventListener('message', handler);
+          reject(new Error(e.data.error));
+        }
+      };
+
+      worker.addEventListener('message', handler);
+      worker.postMessage({
+        type: 'hash',
+        items: [{ id, buffer, mime }],
+      });
+    });
+  }
+
+  // Extract blobs with content-addressed keys
+  private async extractBlobs(raw: any): Promise<BlobData[]> {
+    const blobs: BlobData[] = [];
+    const worker = this.ensureWorker();
+
+    // Process images
+    if (Array.isArray(raw.images)) {
+      for (let i = 0; i < raw.images.length; i++) {
+        const img = raw.images[i];
+        if (!img) continue;
+
+        let binaryData: ArrayBuffer | null = null;
+        let mime = 'application/octet-stream';
+
+        if (typeof img.data === 'string' && img.data.startsWith('data:')) {
+          const [meta, base64] = img.data.split(',');
+          mime = (meta.split(':')[1] || 'application/octet-stream').split(
+            ';',
+          )[0];
+          const binary = atob(base64);
+          const buffer = new ArrayBuffer(binary.length);
+          const view = new Uint8Array(buffer);
+          for (let j = 0; j < binary.length; j++) {
+            view[j] = binary.charCodeAt(j);
+          }
+          binaryData = buffer;
+        } else if (typeof img.url === 'string' && img.url.startsWith('data:')) {
+          const [meta, base64] = img.url.split(',');
+          mime = (meta.split(':')[1] || 'application/octet-stream').split(
+            ';',
+          )[0];
+          const binary = atob(base64);
+          const buffer = new ArrayBuffer(binary.length);
+          const view = new Uint8Array(buffer);
+          for (let j = 0; j < binary.length; j++) {
+            view[j] = binary.charCodeAt(j);
+          }
+          binaryData = buffer;
+        } else if (img.image?.data && Array.isArray(img.image.data)) {
+          const buffer = new ArrayBuffer(img.image.data.length);
+          const view = new Uint8Array(buffer);
+          for (let j = 0; j < img.image.data.length; j++) {
+            view[j] = img.image.data[j];
+          }
+          binaryData = buffer;
+          mime = img.mime || 'application/octet-stream';
+        }
+
+        if (binaryData) {
+          const { sha, blob } = await this.hashAndCreateBlob(
+            binaryData,
+            mime,
+            worker,
+          );
+          blobs.push(blob);
+
+          raw.images[i] = {
+            __blobPlaceholder: sha, // Use SHA as placeholder key
+            mime,
+            uuid: img.uuid,
+            name: img.name,
+          };
+        }
+      }
+    }
+
+    // Process geometries
+    if (Array.isArray(raw.geometries)) {
+      for (let i = 0; i < raw.geometries.length; i++) {
+        const g = raw.geometries[i];
+        if (!g) continue;
+
+        const data = g.data ?? g;
+        const attributes = data.attributes;
+        const index = data.index;
+        const geomBlobs: BlobData[] = [];
+
+        if (attributes && typeof attributes === 'object') {
+          for (const attrName of Object.keys(attributes)) {
+            const attr = attributes[attrName];
+            const arrData = attr.array ?? attr.data?.array;
+            if (!Array.isArray(arrData) || arrData.length === 0) continue;
+
+            let buffer: ArrayBuffer;
+            let arrayType: string;
+
+            if (attrName === 'index') {
+              const typedArray = new Uint32Array(arrData);
+              buffer = typedArray.buffer.slice();
+              arrayType = 'Uint32Array';
+            } else {
+              const typedArray = new Float32Array(arrData);
+              buffer = typedArray.buffer.slice();
+              arrayType = 'Float32Array';
+            }
+
+            const { sha, blob } = await this.hashAndCreateBlob(
+              buffer,
+              'application/octet-stream',
+              worker,
+            );
+            geomBlobs.push(blob);
+
+            attributes[attrName] = {
+              __blobPlaceholder: sha, // Use SHA as placeholder key
+              itemSize: attr.itemSize,
+              type: arrayType,
+            };
+          }
+        }
+
+        if (index?.array && Array.isArray(index.array)) {
+          const typedArray = new Uint32Array(index.array);
+          const buffer = typedArray.buffer.slice();
+
+          const { sha, blob } = await this.hashAndCreateBlob(
+            buffer,
+            'application/octet-stream',
+            worker,
+          );
+          geomBlobs.push(blob);
+
+          const target = data.index || g;
+          target.index = {
+            __blobPlaceholder: sha,
+            type: 'Uint32Array',
+          };
+        }
+
+        if (geomBlobs.length > 0) {
+          blobs.push(...geomBlobs);
+        }
+      }
+    }
+
+    return blobs;
+  }
+
+  private canonicalizeWithWorker(raw: any, timeoutMs = 30000): Promise<any> {
+    const worker = this.ensureWorker();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error('Canonicalization timeout'));
+      }, timeoutMs);
+
+      const handler = (e: MessageEvent) => {
+        const data = e.data;
+        if (data?.type === 'canonical') {
+          clearTimeout(timer);
+          worker.removeEventListener('message', handler);
+          resolve(data.result);
+        } else if (data?.type === 'error') {
+          clearTimeout(timer);
+          worker.removeEventListener('message', handler);
+          reject(new Error(data.error));
+        }
+      };
+
+      worker.addEventListener('message', handler);
+      worker.postMessage({ type: 'canonicalize', data: raw });
+    });
+  }
+
+  async serializeSceneForCommit(scene: THREE.Scene): Promise<{
+    snapshot: any;
+    blobs: BlobData[];
+  }> {
+    const processedAssets = this.processAssets(scene);
+    const rawAny: any = scene.toJSON?.() ?? {};
+    const raw: any = { ...rawAny };
+
+    // Node pruning
+    const sceneNode =
+      raw.scene?.object ?? raw.object ?? rawAny.scene?.object ?? rawAny.object;
+    if (sceneNode) {
+      const pruned = this.pruneNodes(
+        sceneNode,
+        processedAssets.allowedUuids.objects,
+      );
+      raw.object = pruned;
+      if (raw.scene && typeof raw.scene === 'object') {
+        raw.scene.object = pruned;
+      }
+    }
+
+    // Array filtering using pre-built sets
+    const filterByUuidSet = (
+      arr: any[] | undefined,
+      allowedSet: Set<string>,
+    ) =>
+      Array.isArray(arr)
+        ? arr.filter((item) => item?.uuid && allowedSet.has(item.uuid))
+        : [];
+
+    raw.geometries = filterByUuidSet(
+      raw.geometries ?? raw.scene?.geometries ?? [],
+      processedAssets.allowedUuids.geometries,
+    );
+    raw.materials = filterByUuidSet(
+      raw.materials ?? raw.scene?.materials ?? [],
+      processedAssets.allowedUuids.materials,
+    );
+    raw.textures = filterByUuidSet(
+      raw.textures ?? raw.scene?.textures ?? [],
+      processedAssets.allowedUuids.textures,
+    );
+    raw.images = filterByUuidSet(
+      raw.images ?? raw.scene?.images ?? [],
+      processedAssets.allowedUuids.images,
+    );
+
+    // Quick check for binary assets
+    const hasBinary =
+      raw.geometries?.length > 0 ||
+      raw.images?.length > 0 ||
+      (raw.textures?.length > 0 && raw.images?.length > 0);
+
+    if (!hasBinary) {
+      const canonicalSnapshot = await this.canonicalizeWithWorker(raw);
+      return { snapshot: canonicalSnapshot, blobs: [] };
+    }
+
+    // Extract blobs with content-addressed keys
+    const blobs = await this.extractBlobs(raw);
+
+    // Canonicalize
+    const snapshot = await this.canonicalizeWithWorker(raw);
+
+    return { snapshot, blobs };
   }
 }
