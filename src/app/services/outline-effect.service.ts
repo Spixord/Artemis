@@ -2,18 +2,17 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import * as THREE from 'three';
+import { SceneCoreService } from '@services/scene-core.service';
 
 @Injectable({ providedIn: 'root' })
 export class OutlineEffectService {
-  private scene!: THREE.Scene;
-  private camera!: THREE.PerspectiveCamera;
-  private renderer!: THREE.WebGLRenderer;
   private maskRenderTarget!: THREE.WebGLRenderTarget;
   private selectedObjects: THREE.Object3D[] = [];
   private outlineMaterial!: THREE.MeshBasicMaterial;
   private compositeMaterial!: THREE.ShaderMaterial;
   private http = inject(HttpClient);
 
+  private readonly sceneCoreService = inject(SceneCoreService);
   private shaderCache = new Map<string, string>();
 
   private async loadShader(path: string): Promise<string> {
@@ -37,17 +36,7 @@ export class OutlineEffectService {
     }
   }
 
-  async init(
-    renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    camera: THREE.PerspectiveCamera,
-    width: number,
-    height: number,
-  ) {
-    this.renderer = renderer;
-    this.scene = scene;
-    this.camera = camera;
-
+  async init(width: number, height: number) {
     const [vertexShader, fragmentShader] = await Promise.all([
       this.loadShader('outline/vertex.glsl'),
       this.loadShader('outline/fragment.glsl'),
@@ -86,25 +75,37 @@ export class OutlineEffectService {
   }
 
   render() {
-    if (!this.renderer || !this.scene || !this.camera) return;
+    if (
+      !this.sceneCoreService.renderer ||
+      !this.sceneCoreService.scene ||
+      !this.sceneCoreService.camera
+    )
+      return;
 
-    this.renderer.render(this.scene, this.camera);
+    this.sceneCoreService.render();
 
     if (this.selectedObjects.length === 0) {
       return;
     }
 
-    const originalRenderTarget = this.renderer.getRenderTarget();
-    const originalAutoClear = this.renderer.autoClear;
-    const originalClearColor = this.renderer.getClearColor(new THREE.Color());
-    const originalClearAlpha = this.renderer.getClearAlpha();
-    const originalOverrideMaterial = this.scene.overrideMaterial;
+    const originalRenderTarget =
+      this.sceneCoreService.renderer.getRenderTarget();
+    const originalAutoClear = this.sceneCoreService.renderer.autoClear;
+    const originalClearColor = this.sceneCoreService.renderer.getClearColor(
+      new THREE.Color(),
+    );
+    const originalClearAlpha = this.sceneCoreService.renderer.getClearAlpha();
+    const originalOverrideMaterial =
+      this.sceneCoreService.scene.overrideMaterial;
 
     this.renderMaskWithLayers();
 
-    this.scene.overrideMaterial = originalOverrideMaterial;
-    this.renderer.setRenderTarget(originalRenderTarget);
-    this.renderer.setClearColor(originalClearColor, originalClearAlpha);
+    this.sceneCoreService.scene.overrideMaterial = originalOverrideMaterial;
+    this.sceneCoreService.renderer.setRenderTarget(originalRenderTarget);
+    this.sceneCoreService.renderer.setClearColor(
+      originalClearColor,
+      originalClearAlpha,
+    );
 
     const quadGeometry = new THREE.PlaneGeometry(2, 2);
     const quadMesh = new THREE.Mesh(quadGeometry, this.compositeMaterial);
@@ -114,42 +115,42 @@ export class OutlineEffectService {
 
     const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-    this.renderer.autoClear = false;
-    this.renderer.render(orthoScene, orthoCamera);
+    this.sceneCoreService.renderer.autoClear = false;
+    this.sceneCoreService.render(orthoScene, orthoCamera);
 
-    this.renderer.autoClear = originalAutoClear;
+    this.sceneCoreService.renderer.autoClear = originalAutoClear;
 
     quadGeometry.dispose();
     orthoScene.remove(quadMesh);
   }
 
   private renderMaskWithLayers(): void {
-    const originalCameraLayers = this.camera.layers.mask;
-    const originalSceneOverride = this.scene.overrideMaterial;
+    const originalCameraLayers = this.sceneCoreService.camera.layers.mask;
+    const originalSceneOverride = this.sceneCoreService.scene.overrideMaterial;
     const originalObjectLayers = new Map<THREE.Object3D, number>();
-    const originalEnvironment = this.scene.environment;
-    const originalBackground = this.scene.background;
+    const originalEnvironment = this.sceneCoreService.scene.environment;
+    const originalBackground = this.sceneCoreService.scene.background;
 
     // Temporarily disable environment and background for mask rendering
-    this.scene.environment = null;
-    this.scene.background = null;
+    this.sceneCoreService.scene.environment = null;
+    this.sceneCoreService.scene.background = null;
 
     this.selectedObjects.forEach((obj) => {
       this.setObjectAndChildrenToLayer(obj, 1, originalObjectLayers);
     });
 
-    this.camera.layers.set(1);
+    this.sceneCoreService.camera.layers.set(1);
 
-    this.scene.overrideMaterial = this.outlineMaterial;
-    this.renderer.setRenderTarget(this.maskRenderTarget);
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.clear();
-    this.renderer.render(this.scene, this.camera);
+    this.sceneCoreService.scene.overrideMaterial = this.outlineMaterial;
+    this.sceneCoreService.renderer.setRenderTarget(this.maskRenderTarget);
+    this.sceneCoreService.renderer.setClearColor(0x000000, 0);
+    this.sceneCoreService.renderer.clear();
+    this.sceneCoreService.render();
 
-    this.scene.overrideMaterial = originalSceneOverride;
-    this.scene.environment = originalEnvironment;
-    this.scene.background = originalBackground;
-    this.camera.layers.mask = originalCameraLayers;
+    this.sceneCoreService.scene.overrideMaterial = originalSceneOverride;
+    this.sceneCoreService.scene.environment = originalEnvironment;
+    this.sceneCoreService.scene.background = originalBackground;
+    this.sceneCoreService.camera.layers.mask = originalCameraLayers;
 
     originalObjectLayers.forEach((layerMask, object) => {
       object.layers.mask = layerMask;

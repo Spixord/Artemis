@@ -14,8 +14,6 @@ export class MaterialXUniformService {
     this.IMAGE_PROPERTY_SEPARATOR + 'filtertype';
   private readonly IMAGE_PATH_SEPARATOR = '/';
 
-  constructor() {}
-
   /**
    * Get Three uniform from MaterialX vector
    * @param {any} value

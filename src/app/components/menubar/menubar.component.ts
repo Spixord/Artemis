@@ -10,7 +10,6 @@ import {
 } from '@services/export/scene-export.service';
 import { Subject, takeUntil } from 'rxjs';
 import { ExportConfig } from '@interfaces/scene-format';
-import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
 import { VisibilityService } from '@services/visibility-service';
 
 @Component({
@@ -24,7 +23,6 @@ export class MenubarComponent implements OnDestroy {
   @ViewChild('modelUploader') modelUploader!: ModelUploaderComponent;
 
   private readonly sceneExportService = inject(SceneExportService);
-  private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly visibilityService = inject(VisibilityService);
 
   private destroy$ = new Subject<void>();
@@ -184,8 +182,8 @@ export class MenubarComponent implements OnDestroy {
         {
           id: 'nodeEditor',
           label: 'Material Node Editor',
-          action: async () => {
-            await this.handleWorkspaceAction('nodeEditor');
+          action: () => {
+            this.handleWorkspaceAction('nodeEditor');
           },
         },
       ],
@@ -236,11 +234,11 @@ export class MenubarComponent implements OnDestroy {
     }
   }
 
-  private async handleWorkspaceAction(action: string): Promise<void> {
+  private handleWorkspaceAction(action: string): void {
     //Later use enum in all switch cases text.
     switch (action) {
       case 'nodeEditor':
-        await this.launchNodeEditor(action);
+        this.launchNodeEditor(action);
         break;
     }
   }
@@ -420,13 +418,8 @@ export class MenubarComponent implements OnDestroy {
     console.log('Export operation cancelled');
   }
 
-  async launchNodeEditor(id: string): Promise<void> {
+  launchNodeEditor(id: string): void {
     if (!id) return;
-
-    if (!this.materialXWasmService.module) {
-      await this.materialXWasmService.initialize();
-    }
-
     this.visibilityService.toggle(id);
   }
 

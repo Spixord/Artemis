@@ -9,7 +9,7 @@ export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
   providedIn: 'root',
 })
 export class ViewportShadingService extends BaseThreeService {
-  private currentModeSubject = new BehaviorSubject<ShadingMode>('solid');
+  private currentModeSubject = new BehaviorSubject<ShadingMode>('material');
   public currentMode$ = this.currentModeSubject.asObservable();
 
   private originalMaterials = new Map<

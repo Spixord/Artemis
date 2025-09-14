@@ -3,8 +3,6 @@ import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
-import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 import { BehaviorSubject, takeUntil } from 'rxjs';
 import { SceneCoreService } from './scene-core.service';
@@ -12,7 +10,7 @@ import { SceneHelpersService } from './scene-helpers.service';
 import { SceneOutlinerService } from './scene-outliner.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
 import { BaseThreeService } from './base-three.service';
-import { ResourcePoolService } from './resource-pool.service';
+import { MeshCreationService } from '@services/mesh-creation.service';
 
 export interface SavedObject {
   id?: number;
@@ -30,8 +28,6 @@ export enum SupportedFormats {
   GLTF = 'gltf',
   GLB = 'glb',
   FBX = 'fbx',
-  PLY = 'ply',
-  STL = 'stl',
   DAE = 'dae',
 }
 
@@ -39,8 +35,6 @@ interface LoaderCache {
   obj: OBJLoader;
   gltf: GLTFLoader;
   fbx: FBXLoader;
-  ply: PLYLoader;
-  stl: STLLoader;
   dae: ColladaLoader;
 }
 
@@ -56,10 +50,6 @@ interface LoadingTask {
   providedIn: 'root',
 })
 export class ModelStorageService extends BaseThreeService {
-  private modelsSubject = new BehaviorSubject<SavedObject[]>([]);
-
-  private modelsLoadedSubject = new BehaviorSubject<boolean>(false);
-
   private loadingTasksSubject = new BehaviorSubject<LoadingTask[]>([]);
   public loadingTasks$ = this.loadingTasksSubject.asObservable();
 
@@ -67,7 +57,7 @@ export class ModelStorageService extends BaseThreeService {
   private readonly sceneHelpersService = inject(SceneHelpersService);
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
   private readonly viewportShadingService = inject(ViewportShadingService);
-  private readonly resourcePoolService = inject(ResourcePoolService);
+  private readonly meshCreationService = inject(MeshCreationService);
 
   private loaderCache!: LoaderCache;
   private loadingTasks = new Map<string, LoadingTask>();
@@ -81,37 +71,8 @@ export class ModelStorageService extends BaseThreeService {
     '.gltf',
     '.glb',
     '.fbx',
-    '.ply',
-    '.stl',
     '.dae',
   ];
-
-  private defaultMaterialPool = this.resourcePoolService.createPool(
-    'defaultMaterials',
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        metalness: 0.0,
-        roughness: 0.5,
-        transparent: false,
-        opacity: 1.0,
-        emissive: 0x000000,
-        emissiveIntensity: 0,
-        flatShading: false,
-      }),
-    10,
-    (material) => {
-      material.color.setHex(0xffffff);
-      material.metalness = 0.0;
-      material.roughness = 0.5;
-      material.transparent = false;
-      material.opacity = 1.0;
-      material.emissive.setHex(0x000000);
-      material.emissiveIntensity = 0;
-      material.flatShading = false;
-    },
-    (material) => this.disposeMaterial(material),
-  );
 
   constructor() {
     super();
@@ -125,8 +86,6 @@ export class ModelStorageService extends BaseThreeService {
       obj: new OBJLoader(),
       gltf: new GLTFLoader(),
       fbx: new FBXLoader(),
-      ply: new PLYLoader(),
-      stl: new STLLoader(),
       dae: new ColladaLoader(),
     };
   }
@@ -228,8 +187,6 @@ export class ModelStorageService extends BaseThreeService {
     const isBinaryFormat = [
       SupportedFormats.GLB,
       SupportedFormats.FBX,
-      SupportedFormats.PLY,
-      SupportedFormats.STL,
     ].includes(fileType);
 
     return new Promise((resolve, reject) => {
@@ -314,12 +271,6 @@ export class ModelStorageService extends BaseThreeService {
           break;
         case SupportedFormats.FBX:
           loadedObject = await this.loadFBX(content as ArrayBuffer);
-          break;
-        case SupportedFormats.PLY:
-          loadedObject = await this.loadPLY(content as ArrayBuffer);
-          break;
-        case SupportedFormats.STL:
-          loadedObject = await this.loadSTL(content as ArrayBuffer);
           break;
         case SupportedFormats.DAE:
           loadedObject = await this.loadCollada(content as string);
@@ -428,48 +379,6 @@ export class ModelStorageService extends BaseThreeService {
     }
   }
 
-  private async loadPLY(content: ArrayBuffer): Promise<THREE.Mesh> {
-    try {
-      const geometry = this.loaderCache.ply.parse(content);
-      if (!geometry) {
-        throw new Error('Failed to parse PLY geometry');
-      }
-
-      const material = this.defaultMaterialPool.acquire();
-      const mesh = new THREE.Mesh(geometry, material);
-
-      this.addDisposable(() => {
-        this.disposeGeometry(geometry);
-        this.defaultMaterialPool.release(material);
-      });
-
-      return mesh;
-    } catch (error: any) {
-      throw new Error(`Failed to load PLY: ${error.message}`);
-    }
-  }
-
-  private async loadSTL(content: ArrayBuffer): Promise<THREE.Mesh> {
-    try {
-      const geometry = this.loaderCache.stl.parse(content);
-      if (!geometry) {
-        throw new Error('Failed to parse STL geometry');
-      }
-
-      const material = this.defaultMaterialPool.acquire();
-      const mesh = new THREE.Mesh(geometry, material);
-
-      this.addDisposable(() => {
-        this.disposeGeometry(geometry);
-        this.defaultMaterialPool.release(material);
-      });
-
-      return mesh;
-    } catch (error: any) {
-      throw new Error(`Failed to load STL: ${error.message}`);
-    }
-  }
-
   private async loadCollada(content: string): Promise<THREE.Group> {
     return new Promise((resolve, reject) => {
       try {
@@ -512,38 +421,13 @@ export class ModelStorageService extends BaseThreeService {
       modelGroup.add(loadedObject);
     }
 
-    this.processMaterials(modelGroup);
+    this.meshCreationService.applyGroupMaterial(modelGroup, baseName);
 
     modelGroup.traverse((child) => {
       (child as any).isUserModel = true;
     });
 
     individualObjects.push(modelGroup);
-  }
-
-  private processMaterials(object: THREE.Object3D): void {
-    object.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        const mesh = child as THREE.Mesh;
-
-        if (
-          !mesh.material ||
-          (Array.isArray(mesh.material) && mesh.material.length === 0)
-        ) {
-          mesh.material = this.defaultMaterialPool.acquire();
-        } else {
-          const materials = Array.isArray(mesh.material)
-            ? mesh.material
-            : [mesh.material];
-          materials.forEach((material) => {
-            if (!material || typeof material.dispose !== 'function') {
-              console.warn('Invalid material detected, replacing with default');
-              mesh.material = this.defaultMaterialPool.acquire();
-            }
-          });
-        }
-      }
-    });
   }
 
   private positionAndAddToScene(

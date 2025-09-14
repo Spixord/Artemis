@@ -30,6 +30,7 @@ import { NodeInteractionService } from '@app/materialx/services/node-interaction
 import { SearchBarComponent } from '@components/search-bar/search-bar.component';
 import { MaterialNodeComponent } from '@app/materialx/components/materialx-node-editor/material-node/material-node.component';
 import { VisibilityService } from '@services/visibility-service';
+import { ObjectSelectionService } from '@services/object-selection.service';
 
 @Component({
   selector: 'app-node-editor',
@@ -50,8 +51,9 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
 
   private readonly graphModelService = inject(GraphModelService);
   private readonly nodePaletteService = inject(NodePaletteService);
-  private readonly nodeInteraction = inject(NodeInteractionService);
+  private readonly nodeInteractionService = inject(NodeInteractionService);
   private readonly visibilityService = inject(VisibilityService);
+  private readonly objectSelectionService = inject(ObjectSelectionService);
   private destroy$ = new Subject<void>();
   private resizeObserver?: ResizeObserver;
   private resizeDebounceTimer?: any;
@@ -93,6 +95,15 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   }
 
   private setupSubscriptions(): void {
+    this.objectSelectionService
+      .getLastSelectedObject$()
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((selectedObject) => {
+        if (selectedObject) {
+          // Switch to this object's graph
+          this.graphModelService.switchToObjectGraph(selectedObject.uuid);
+        }
+      });
     this.graphModelService.graph$
       .pipe(takeUntil(this.destroy$))
       .subscribe((graph) => {
@@ -129,18 +140,21 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   }
 
   onMaterialToggle(event: { nodeId: string; activate: boolean }): void {
-    const defaultGeometry = 'mesh_01'; // Or get from getGeometryNames()[0]
+    const [assignName, geomName] =
+      this.graphModelService.createAssignNameAndGeomName();
 
     if (event.activate) {
       // Activate this material (deactivates others automatically)
       this.graphModelService.assignMaterialToGeometry(
-        defaultGeometry,
+        assignName,
+        geomName,
         event.nodeId,
       );
     } else {
       // Deactivate - go back to default
       this.graphModelService.assignMaterialToGeometry(
-        defaultGeometry,
+        assignName,
+        geomName,
         'M_Default',
       );
     }
@@ -230,7 +244,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   // For CDK drag events (existing nodes in canvas)
   onExistingNodeDragStart(event: CdkDragStart): void {
     const node = event.source.data as GraphNode;
-    this.nodeInteraction.startNodeDrag(
+    this.nodeInteractionService.startNodeDrag(
       { clientX: 0, clientY: 0 } as MouseEvent,
       node.id,
     );
@@ -238,7 +252,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
 
   onExistingNodeDragEnd(event: CdkDragEnd): void {
     const node = event.source.data as GraphNode;
-    this.nodeInteraction.stopNodeDrag();
+    this.nodeInteractionService.stopNodeDrag();
   }
 
   onCanvasDragOver(event: DragEvent): void {
@@ -260,7 +274,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
         event.clientY - rect.top,
       );
 
-      this.nodeInteraction.addNodeFromDrop(nodeDef, worldPos);
+      this.nodeInteractionService.addNodeFromDrop(nodeDef, worldPos);
     } catch (error) {
       console.error('Failed to parse dropped node definition:', error);
     }
@@ -343,8 +357,8 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       this.connectionStart &&
       event.type !== this.connectionStart.type
     ) {
-      // Attempt to create connection using NodeInteractionService
-      const success = this.nodeInteraction.finishConnection(
+      // Attempt to create connection using nodeInteractionServiceService
+      const success = this.nodeInteractionService.finishConnection(
         event.nodeId,
         event.socketId,
         event.type,
@@ -364,7 +378,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     }
 
     if (this.isConnecting && event.button === 0) {
-      this.nodeInteraction.cancelConnection();
+      this.nodeInteractionService.cancelConnection();
       this.isConnecting = false;
       this.connectionStart = null;
       this.connectionPreview = null;
@@ -558,7 +572,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   }
 
   onConnectionDelete(connectionId: string): void {
-    this.nodeInteraction.disconnectConnection(connectionId);
+    this.nodeInteractionService.disconnectConnection(connectionId);
     this.selectedConnectionId = null;
   }
 
@@ -567,7 +581,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   }
 
   onNodeDelete(nodeId: string): void {
-    this.nodeInteraction.deleteNode(nodeId);
+    this.nodeInteractionService.deleteNode(nodeId);
   }
 
   onNodeDragMove(event: any): void {
@@ -611,7 +625,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       );
       if (connection) {
         // Disconnect the connection
-        this.nodeInteraction.disconnectConnection(event.connectionId);
+        this.nodeInteractionService.disconnectConnection(event.connectionId);
 
         // Find the source output socket to start connection from there
         const sourceNode = this.graphNodes.find(
@@ -652,7 +666,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
               color: this.getConnectionColor(connection.type),
             };
 
-            this.nodeInteraction.startConnection(
+            this.nodeInteractionService.startConnection(
               connection.fromNodeId,
               connection.fromOutputId,
               connection.type,
@@ -671,7 +685,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     this.isConnecting = true;
     this.connectionStart = event;
 
-    this.nodeInteraction.startConnection(
+    this.nodeInteractionService.startConnection(
       event.nodeId,
       event.socketId,
       event.socketType,

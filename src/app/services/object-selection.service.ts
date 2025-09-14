@@ -24,6 +24,9 @@ export class ObjectSelectionService extends BaseThreeService {
   private transformControls!: TransformControls;
 
   private readonly selectedObjects = new BehaviorSubject<THREE.Object3D[]>([]);
+  private readonly lastSelectedObjects = new BehaviorSubject<THREE.Object3D[]>(
+    [],
+  );
   private readonly draggingChangedSubject = new Subject<boolean>();
   private readonly originalTransforms = new Map<string, OriginalTransform>();
 
@@ -433,7 +436,7 @@ export class ObjectSelectionService extends BaseThreeService {
     const allMeshes = this.findAllUserMeshes();
 
     if (allMeshes.length > 0) {
-      this.selectedObjects.next(allMeshes);
+      this.setSelectedObjects(allMeshes);
       this.updateTransformControls();
     }
   }
@@ -609,7 +612,7 @@ export class ObjectSelectionService extends BaseThreeService {
   }
 
   private selectSingleMesh(mesh: THREE.Object3D): void {
-    this.selectedObjects.next([mesh]);
+    this.setSelectedObjects([mesh]);
     this.updateTransformControls();
   }
 
@@ -622,7 +625,7 @@ export class ObjectSelectionService extends BaseThreeService {
         ? currentSelection.filter((obj) => obj.uuid !== mesh.uuid)
         : [...currentSelection, mesh];
 
-    this.selectedObjects.next(newSelection);
+    this.setSelectedObjects(newSelection);
     this.updateTransformControls();
   }
 
@@ -682,11 +685,18 @@ export class ObjectSelectionService extends BaseThreeService {
     this.transformControls.enabled = true;
   }
 
+  setSelectedObjects(selectedObjects: THREE.Object3D[]): void {
+    if (selectedObjects.length > 0) {
+      this.setLastSelectedObjects(selectedObjects);
+    }
+    this.selectedObjects.next(selectedObjects);
+  }
+
   public selectObject(object: THREE.Object3D): void {
     const currentSelection = this.getSelectedObjects();
     if (currentSelection.includes(object)) return;
 
-    this.selectedObjects.next([object]);
+    this.setSelectedObjects([object]);
     this.storeOriginalTransform(object);
     this.updateTransformControls();
   }
@@ -695,7 +705,7 @@ export class ObjectSelectionService extends BaseThreeService {
     const objects = this.getSelectedObjects();
     if (objects.length === 0) return;
 
-    this.selectedObjects.next([]);
+    this.setSelectedObjects([]);
     this.clearOriginalTransforms();
     this.updateTransformControls();
   }
@@ -709,7 +719,7 @@ export class ObjectSelectionService extends BaseThreeService {
         ? currentSelection.filter((obj) => obj.uuid !== object.uuid)
         : [...currentSelection, object];
 
-    this.selectedObjects.next(newSelection);
+    this.setSelectedObjects(newSelection);
     this.updateTransformControls();
   }
 
@@ -735,6 +745,15 @@ export class ObjectSelectionService extends BaseThreeService {
     );
   }
 
+  public getLastSelectedObject$() {
+    return this.lastSelectedObjects.asObservable().pipe(
+      map((objects: THREE.Object3D[]) =>
+        objects.length > 0 ? objects[0] : null,
+      ),
+      takeUntil(this.destroy$),
+    );
+  }
+
   public override ngOnDestroy(): void {
     this.clearSelection();
     this.clearOriginalTransforms();
@@ -746,5 +765,32 @@ export class ObjectSelectionService extends BaseThreeService {
     this.objectsDeleted.complete();
 
     super.ngOnDestroy();
+  }
+
+  public getMaterialRequiredAttributes(currentUuid: string) {
+    const obj = this.sceneCoreService.scene.getObjectByProperty(
+      'uuid',
+      currentUuid,
+    );
+    let rootNode = obj;
+    while (rootNode?.parent) {
+      rootNode = rootNode.parent;
+    }
+
+    const groupName = rootNode?.name || obj?.name || null;
+    return [groupName, obj?.name];
+  }
+
+  public getLastSelectedObjects(): THREE.Object3D[] {
+    return this.lastSelectedObjects.value;
+  }
+
+  public getLastSelectedObject(): THREE.Object3D | null {
+    const objects = this.getLastSelectedObjects();
+    return objects.length > 0 ? objects[0] : null;
+  }
+
+  setLastSelectedObjects(obj: THREE.Object3D[]): void {
+    this.lastSelectedObjects.next(obj);
   }
 }

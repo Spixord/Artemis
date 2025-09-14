@@ -44,7 +44,7 @@ export class HomeComponent implements OnInit {
   @ViewChild(ThreeCanvasComponent) threeCanvas!: ThreeCanvasComponent;
   @ViewChild(NodeEditorComponent) nodeEditor!: NodeEditorComponent;
 
-  nodeEditorWidthPercent = 50;
+  nodeEditorWidthPercent = 65;
   private isResizing = false;
   private startX = 0;
   private startWidthPercent = 0;

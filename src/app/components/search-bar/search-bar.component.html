@@ -8,6 +8,8 @@
     [placeholder]="placeholder"
     [(ngModel)]="value"
     (ngModelChange)="onInputChange($event)"
+    (keydown)="$event.stopPropagation()"
+    (input)="$event.stopPropagation()"
   />
   <svg
     xmlns="http://www.w3.org/2000/svg"

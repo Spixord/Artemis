@@ -114,8 +114,11 @@ export class NodeInteractionService {
     );
 
     this.cancelConnection();
-    const geoName = 'mesh_01';
-    this.materialXShaderService.updateShaderForGeometry(geoName);
+    const uuid = this.graphModelService.getCurrentObjectUuid;
+    if (uuid) {
+      const attribute = this.graphModelService.createAssignNameAndGeomName();
+      this.materialXShaderService.updateShaderForGeometry(attribute[0], uuid);
+    }
     return !!success;
   }
 
@@ -127,8 +130,11 @@ export class NodeInteractionService {
 
   disconnectConnection(connectionId: string): void {
     this.graphModelService.removeConnection(connectionId);
-    const geoName = 'mesh_01';
-    this.materialXShaderService.updateShaderForGeometry(geoName);
+    const uuid = this.graphModelService.getCurrentObjectUuid;
+    if (uuid) {
+      const attribute = this.graphModelService.createAssignNameAndGeomName();
+      this.materialXShaderService.updateShaderForGeometry(attribute[0], uuid);
+    }
   }
 
   deleteNode(nodeId: string): void {
@@ -142,7 +148,6 @@ export class NodeInteractionService {
     const isMaterialNode = materialXNode?.getType() === 'material';
 
     if (isMaterialNode) {
-      // Confirm deletion of material nodes since they affect assignments
       if (
         !confirm(
           `Delete material node "${node.name}"? This will clear any geometry assignments using this material.`,
@@ -155,7 +160,10 @@ export class NodeInteractionService {
     // Use the existing removeNode command
     const command = new RemoveNodeCommand(this.graphModelService, nodeId);
     this.commandService.executeCommand(command);
-    const geoName = 'mesh_01';
-    this.materialXShaderService.updateShaderForGeometry(geoName);
+    const uuid = this.graphModelService.getCurrentObjectUuid;
+    if (uuid) {
+      const attribute = this.graphModelService.createAssignNameAndGeomName();
+      this.materialXShaderService.updateShaderForGeometry(attribute[0], uuid);
+    }
   }
 }

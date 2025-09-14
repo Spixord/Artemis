@@ -9,9 +9,9 @@ import { ObjectSelectionService } from './object-selection.service';
 import { SceneOutlinerService } from './scene-outliner.service';
 import { OutlineEffectService } from './outline-effect.service';
 import { KeyboardShortcutsService } from './keyboard-shortcuts.service';
-import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
-import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 
 @Injectable({
   providedIn: 'root',
@@ -25,8 +25,8 @@ export class SceneFacadeService {
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
   private readonly outlineEffectService = inject(OutlineEffectService);
   private readonly keyboardShortcutsService = inject(KeyboardShortcutsService);
-  private readonly materialXUniformService = inject(MaterialXUniformService);
-  private readonly materialXLightsService = inject(MaterialXLightsService);
+  private readonly materialXWasmService = inject(MaterialXWasmService);
+  private readonly materialXShaderService = inject(MaterialXShaderService);
 
   public get sceneCore(): SceneCoreService {
     return this.sceneCoreService;
@@ -87,23 +87,18 @@ export class SceneFacadeService {
     await this.sceneHelpersService.updateGrid();
     this.objectSelectionService.initialize();
     await this.initializeOutlineEffects(container);
+    await this.materialXWasmService.initialize();
+    this.materialXShaderService.initDefaultConfig();
   }
 
   public async initializeOutlineEffects(container: HTMLElement): Promise<void> {
     this.sceneReady$.subscribe(async (ready) => {
       if (ready) {
         await this.outlineEffectService.init(
-          this.renderer,
-          this.scene,
-          this.camera,
           container.clientWidth,
           container.clientHeight,
         );
         this.updateSceneTree();
-
-        this.objectSelectionService.getSelectedObjects$().subscribe(() => {
-          this.render();
-        });
       }
     });
   }
@@ -114,9 +109,6 @@ export class SceneFacadeService {
   }
 
   public render(): void {
-    this.updateTimeUniforms();
-    this.updateScene();
-    this.updateMaterialXUniforms();
     this.cameraControlsService.update();
     this.sceneCoreService.render();
     this.outlineEffectService.setSelectedObjects(
@@ -124,111 +116,6 @@ export class SceneFacadeService {
     );
     this.outlineEffectService.render();
     this.cameraControlsService.renderGizmo();
-  }
-
-  updateTimeUniforms() {
-    this._frame++;
-
-    const time = performance.now() / 1000.0;
-    const frame = this._frame;
-
-    this.scene.traverse((child: any) => {
-      if (child.isMesh && child.material && child.material.uniforms) {
-        const uniforms = child.material.uniforms;
-        if (uniforms && typeof uniforms === 'object') {
-          if (uniforms.u_time) uniforms.u_time.value = time;
-          if (uniforms.u_frame) uniforms.u_frame.value = frame;
-        }
-      }
-    });
-  }
-
-  private updateMaterialXUniforms(): void {
-    this.scene.traverse((child) => {
-      if (
-        child instanceof THREE.Mesh &&
-        child.material instanceof THREE.RawShaderMaterial
-      ) {
-        this.materialXUniformService.updateObjectUniforms(
-          child,
-          child.material,
-          this.camera,
-        );
-      }
-    });
-  }
-
-  updateScene() {
-    const bbox = new THREE.Box3().setFromObject(this.scene);
-    const bsphere = new THREE.Sphere();
-    bbox.getBoundingSphere(bsphere);
-
-    let flipV = this.sceneCoreService.getFlipGeometryV;
-
-    this.scene.traverse((child: any) => {
-      if (child.isMesh) {
-        if (!child.geometry.attributes.uv) {
-          const posCount = child.geometry.attributes.position.count;
-          const uvs = [];
-          const pos = child.geometry.attributes.position.array;
-
-          for (let i = 0; i < posCount; i++) {
-            uvs.push((pos[i * 3] - bsphere.center.x) / bsphere.radius);
-            uvs.push((pos[i * 3 + 1] - bsphere.center.y) / bsphere.radius);
-          }
-
-          child.geometry.setAttribute(
-            'uv',
-            new THREE.BufferAttribute(new Float32Array(uvs), 2),
-          );
-        } else if (flipV) {
-          const uvCount = child.geometry.attributes.position.count;
-          const uvs = child.geometry.attributes.uv.array;
-          for (let i = 0; i < uvCount; i++) {
-            uvs[i * 2 + 1] = 1.0 - uvs[i * 2 + 1];
-          }
-        }
-
-        if (!child.geometry.attributes.normal) {
-          child.geometry.computeVertexNormals();
-        }
-
-        if (child.geometry.getIndex()) {
-          if (!child.geometry.attributes.tangent) {
-            child.geometry.computeTangents();
-          }
-        }
-
-        // Use default MaterialX naming convention.
-        child.geometry.attributes.i_position =
-          child.geometry.attributes.position;
-        if (child.geometry.attributes.normal)
-          child.geometry.attributes.i_normal = child.geometry.attributes.normal;
-        if (child.geometry.attributes.tangent)
-          child.geometry.attributes.i_tangent =
-            child.geometry.attributes.tangent;
-        if (child.geometry.attributes.color)
-          child.geometry.attributes.i_color_0 = child.geometry.attributes.color;
-        if (child.geometry.attributes.color_1)
-          child.geometry.attributes.i_color_1 =
-            child.geometry.attributes.color_1;
-        if (child.geometry.attributes.uv)
-          child.geometry.attributes.i_texcoord_0 = child.geometry.attributes.uv;
-        if (child.geometry.attributes.uv1)
-          child.geometry.attributes.i_texcoord_1 =
-            child.geometry.attributes.uv1;
-        if (child.geometry.attributes.uv2)
-          child.geometry.attributes.i_texcoord_2 =
-            child.geometry.attributes.uv2;
-      }
-    });
-
-    // Update the background
-    this.scene.background = this.materialXLightsService.getBackground;
-
-    this.camera.updateProjectionMatrix();
-    this.orbitControls.target = bsphere.center;
-    this.orbitControls.update();
   }
 
   public get objectsDeleted(): EventEmitter<string[]> {

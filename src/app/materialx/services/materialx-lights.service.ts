@@ -12,7 +12,6 @@ export class MaterialXLightsService {
   private lightData: any = null;
   private radianceTexture: any = null;
   private irradianceTexture: any = null;
-  private background: any = null;
 
   public get getLights(): any | null {
     return this.lights;
@@ -20,10 +19,6 @@ export class MaterialXLightsService {
 
   public get getLightRig(): any | null {
     return this.lightrig;
-  }
-
-  public get getBackground(): any | null {
-    return this.background;
   }
 
   public get getLightData(): any | null {
@@ -79,7 +74,7 @@ export class MaterialXLightsService {
       renderer.capabilities,
     );
     radianceTexture.mapping = THREE.EquirectangularReflectionMapping;
-    this.background = radianceTexture;
+    this.sceneCoreService.setBackground(radianceTexture);
   }
 
   createLightMtlx(mx: any) {

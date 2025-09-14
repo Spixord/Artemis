@@ -1,18 +1,21 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { BehaviorSubject, fromEvent, takeUntil } from 'rxjs';
 import { BaseThreeService } from '@services/base-three.service';
 import { CameraConfig, SceneConfig } from '@interfaces/scene-core';
+import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class SceneCoreService extends BaseThreeService {
+  private _frame = 0;
   private readonly _scene: THREE.Scene;
   private _camera!: THREE.PerspectiveCamera;
   private _renderer!: THREE.WebGLRenderer;
   private _container!: HTMLElement;
   private flipV: boolean = true;
+  private readonly materialXUniformService = inject(MaterialXUniformService);
 
   private sceneReady = new BehaviorSubject<boolean>(false);
   public sceneReady$ = this.sceneReady.asObservable();
@@ -47,6 +50,14 @@ export class SceneCoreService extends BaseThreeService {
 
   public get getFlipGeometryV(): boolean {
     return this.flipV;
+  }
+
+  public get getBackground(): any | null {
+    return this.scene.background;
+  }
+
+  public setBackground(background: any): void {
+    this.scene.background = background;
   }
 
   public get scene(): THREE.Scene {
@@ -123,16 +134,6 @@ export class SceneCoreService extends BaseThreeService {
         this._renderer.dispose();
       }
     });
-    // const gl = this._renderer.getContext();
-    // const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
-    //
-    // if (debugInfo) {
-    //   const renderer = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL);
-    //   const vendor = gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL);
-    //   console.log('Active GPU:', renderer, 'Vendor:', vendor);
-    // } else {
-    //   console.warn('WEBGL_debug_renderer_info not available');
-    // }
   }
 
   public initScene(
@@ -188,10 +189,93 @@ export class SceneCoreService extends BaseThreeService {
     this.render();
   }
 
-  public render(): void {
-    if (this._renderer && this._scene && this._camera) {
-      this._renderer.render(this._scene, this._camera);
+  public render(scene?: THREE.Scene, camera?: THREE.Camera): void {
+    this.updateFrameState();
+    if (this._renderer) {
+      const renderScene = scene || this._scene;
+      const renderCamera = camera || this._camera;
+      if (renderScene && renderCamera) {
+        this._renderer.render(renderScene, renderCamera);
+      }
     }
+  }
+
+  private updateFrameState(): void {
+    this._frame++;
+    const time = performance.now() / 1000.0;
+    const frame = this._frame;
+
+    const bbox = new THREE.Box3().setFromObject(this.scene);
+    const bsphere = new THREE.Sphere();
+    bbox.getBoundingSphere(bsphere);
+
+    const flipV = this.getFlipGeometryV;
+
+    this.scene.traverse((child: any) => {
+      if (!child.isMesh) return;
+
+      // ---- Time uniforms ----
+      if (child.material && child.material.uniforms) {
+        const uniforms = child.material.uniforms;
+        if (uniforms.u_time) uniforms.u_time.value = time;
+        if (uniforms.u_frame) uniforms.u_frame.value = frame;
+      }
+
+      // ---- MaterialX uniforms ----
+      if (child.material instanceof THREE.RawShaderMaterial) {
+        this.materialXUniformService.updateObjectUniforms(
+          child,
+          child.material,
+          this.camera,
+        );
+      }
+
+      // ---- Geometry fixes ----
+      const geom = child.geometry;
+
+      // UV generation / flipping
+      if (!geom.attributes.uv) {
+        const posCount = geom.attributes.position.count;
+        const pos = geom.attributes.position.array;
+        const uvs: number[] = [];
+
+        for (let i = 0; i < posCount; i++) {
+          uvs.push((pos[i * 3] - bsphere.center.x) / bsphere.radius);
+          uvs.push((pos[i * 3 + 1] - bsphere.center.y) / bsphere.radius);
+        }
+
+        geom.setAttribute(
+          'uv',
+          new THREE.BufferAttribute(new Float32Array(uvs), 2),
+        );
+      } else if (flipV) {
+        const uvCount = geom.attributes.position.count;
+        const uvs = geom.attributes.uv.array;
+        for (let i = 0; i < uvCount; i++) {
+          uvs[i * 2 + 1] = 1.0 - uvs[i * 2 + 1];
+        }
+      }
+
+      // Normals / tangents
+      if (!geom.attributes.normal) geom.computeVertexNormals();
+      if (geom.getIndex() && !geom.attributes.tangent) geom.computeTangents();
+
+      // MaterialX naming convention
+      geom.attributes.i_position = geom.attributes.position;
+      if (geom.attributes.normal)
+        geom.attributes.i_normal = geom.attributes.normal;
+      if (geom.attributes.tangent)
+        geom.attributes.i_tangent = geom.attributes.tangent;
+      if (geom.attributes.color)
+        geom.attributes.i_color_0 = geom.attributes.color;
+      if (geom.attributes.color_1)
+        geom.attributes.i_color_1 = geom.attributes.color_1;
+      if (geom.attributes.uv) geom.attributes.i_texcoord_0 = geom.attributes.uv;
+      if (geom.attributes.uv1)
+        geom.attributes.i_texcoord_1 = geom.attributes.uv1;
+      if (geom.attributes.uv2)
+        geom.attributes.i_texcoord_2 = geom.attributes.uv2;
+    });
   }
 
   public clearScene(): void {

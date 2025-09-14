@@ -1,12 +1,12 @@
 import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { BaseThreeService } from './base-three.service';
-import { ResourcePool, ResourcePoolService } from './resource-pool.service';
 import { SceneCoreService } from './scene-core.service';
 import { SceneHelpersService } from './scene-helpers.service';
 import { SceneOutlinerService } from './scene-outliner.service';
 import { ObjectSelectionService } from './object-selection.service';
 import { ViewportShadingService } from './viewport-shading.service';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 
 interface GeometryConfig {
   type: string;
@@ -23,15 +23,13 @@ export class MeshCreationService extends BaseThreeService {
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly viewportShadingService = inject(ViewportShadingService);
-  private readonly resourcePoolService = inject(ResourcePoolService);
+  private readonly materialXShaderService = inject(MaterialXShaderService);
 
   private meshCounter = 0;
-  private materialPool!: ResourcePool<THREE.MeshStandardMaterial>;
   private readonly geometryCache = new Map<string, THREE.BufferGeometry>();
 
   constructor() {
     super();
-    this.initializePools();
     this.setupObjectDeletionListener();
   }
 
@@ -45,48 +43,9 @@ export class MeshCreationService extends BaseThreeService {
     this.geometryCache.clear();
   }
 
-  private initializePools(): void {
-    this.materialPool = this.resourcePoolService.createPool(
-      'standardMaterials',
-      () => this.createStandardMaterial(),
-      20,
-      (material) => this.resetMaterial(material),
-      (material) => this.disposeMaterial(material),
-    );
-
-    this.addDisposable(() => {
-      this.resourcePoolService.disposePool('standardMaterials');
-      this.disposeGeometryCache();
-    });
-  }
-
-  private createStandardMaterial(): THREE.MeshStandardMaterial {
-    return new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0.8, 0.8, 0.8),
-      roughness: 0.5,
-      metalness: 0.1,
-    });
-  }
-
-  private resetMaterial(material: THREE.MeshStandardMaterial): void {
-    material.color.setHex(0xcccccc);
-    material.roughness = 0.5;
-    material.metalness = 0.1;
-    material.transparent = false;
-    material.opacity = 1.0;
-    material.visible = true;
+  private createBasicMaterial(): THREE.MeshBasicMaterial {
+    const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
     material.needsUpdate = true;
-  }
-
-  private createBasicMaterial(color?: THREE.Color): THREE.MeshStandardMaterial {
-    const material = this.materialPool.acquire();
-
-    this.resetMaterial(material);
-    if (color) {
-      material.color.copy(color);
-    }
-    material.needsUpdate = true;
-
     return material;
   }
 
@@ -136,7 +95,6 @@ export class MeshCreationService extends BaseThreeService {
         },
       },
     };
-
     return configs[type];
   }
 
@@ -145,13 +103,58 @@ export class MeshCreationService extends BaseThreeService {
     if (!config) {
       throw new Error(`Unknown geometry type: ${type}`);
     }
-
     const geometry = config.createFn();
-
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
-
     return geometry;
+  }
+
+  public applyGroupMaterial(
+    group: THREE.Object3D,
+    groupName: string,
+    materialName: string = 'M_Default',
+  ): void {
+    const geomPath = `/geo/${groupName}/*`;
+
+    const assignName = `${groupName}`;
+
+    this.materialXShaderService.setAssignMaterial(
+      assignName,
+      geomPath,
+      materialName,
+    );
+
+    const elem = this.materialXShaderService.getMaterialElement(assignName);
+    const rawShaderMaterial =
+      this.materialXShaderService.generateShaderMaterial(elem);
+
+    if (group) {
+      group.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          // Dispose old material if it exists
+          if (child.material && child.material !== rawShaderMaterial) {
+            if (Array.isArray(child.material)) {
+              child.material.forEach((mat) => mat.dispose());
+            } else {
+              child.material.dispose();
+            }
+          }
+
+          // Apply new material and force update
+          child.material = rawShaderMaterial.clone();
+          child.material.needsUpdate = true;
+
+          // Ensure geometry attributes are properly set
+          if (child.geometry) {
+            child.geometry.computeBoundingBox();
+            child.geometry.computeBoundingSphere();
+            if (!child.geometry.attributes.normal) {
+              child.geometry.computeVertexNormals();
+            }
+          }
+        }
+      });
+    }
   }
 
   private createMesh(
@@ -162,13 +165,12 @@ export class MeshCreationService extends BaseThreeService {
     const geometry = this.createOrGetGeometry(geometryType);
     const material = customMaterial || this.createBasicMaterial();
     const mesh = new THREE.Mesh(geometry, material);
-
     mesh.name = `${name}_${++this.meshCounter}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     (mesh as any).isUserModel = true;
     mesh.position.set(0, 0, 0);
-
+    this.applyGroupMaterial(mesh, name);
     return mesh;
   }
 
@@ -241,54 +243,8 @@ export class MeshCreationService extends BaseThreeService {
     this.selectObjectAfterCreation(mesh);
   }
 
-  public addCustomMesh(
-    geometry: THREE.BufferGeometry,
-    name: string,
-    material?: THREE.Material,
-  ): THREE.Mesh {
-    const meshMaterial = material || this.createBasicMaterial();
-    const mesh = new THREE.Mesh(geometry, meshMaterial);
-    mesh.name = `${name}_${++this.meshCounter}`;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    (mesh as any).isUserModel = true;
-    mesh.position.set(0, 0, 0);
-
-    this.addObjectToScene(mesh);
-    this.selectObjectAfterCreation(mesh);
-    return mesh;
-  }
-
-  public addMeshAtPosition(
-    geometry: THREE.BufferGeometry,
-    name: string,
-    position: THREE.Vector3,
-    material?: THREE.Material,
-  ): THREE.Mesh {
-    const meshMaterial = material || this.createBasicMaterial();
-    const mesh = new THREE.Mesh(geometry, meshMaterial);
-    mesh.name = `${name}_${++this.meshCounter}`;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    (mesh as any).isUserModel = true;
-    mesh.position.copy(position);
-
-    this.addObjectToScene(mesh);
-
-    return mesh;
-  }
-
-  public releaseMaterial(material: THREE.MeshStandardMaterial): void {
-    this.materialPool.release(material);
-  }
-
-  public getPoolStats(): { materialPool: number } {
-    return {
-      materialPool: this.materialPool.poolSize,
-    };
-  }
-
   public override ngOnDestroy(): void {
     super.ngOnDestroy();
+    this.disposeGeometryCache();
   }
 }

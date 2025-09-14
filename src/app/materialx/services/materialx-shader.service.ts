@@ -5,32 +5,19 @@ import * as THREE from 'three';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 import { SceneCoreService } from '@services/scene-core.service';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
+import { ObjectSelectionService } from '@services/object-selection.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class MaterialXShaderService {
-  private rawShaderMaterialSubject =
-    new BehaviorSubject<THREE.RawShaderMaterial | null>(null);
-
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly materialXLightsService = inject(MaterialXLightsService);
   private readonly materialXUniformService = inject(MaterialXUniformService);
+  private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly sceneCoreService = inject(SceneCoreService);
 
-  public get rawShaderMaterial(): THREE.RawShaderMaterial | null {
-    return this.rawShaderMaterialSubject.value;
-  }
-
-  public setRawShaderMaterial(elem: any): void {
-    this.rawShaderMaterialSubject.next(this.generateShaderMaterial(elem));
-  }
-
-  public get rawShaderMaterial$(): Observable<THREE.RawShaderMaterial | null> {
-    return this.rawShaderMaterialSubject.asObservable();
-  }
-
-  getDefaultMaterial(geoName: string): THREE.RawShaderMaterial {
+  public initDefaultConfig(): void {
     const mx = this.materialXWasmService.module;
     if (!mx) {
       throw new Error('Wasm module not initialized');
@@ -49,20 +36,64 @@ export class MaterialXShaderService {
       'surfaceshader',
     );
     surfaceShaderInput.setConnectedNode(surfaceNode);
-    const look = doc.addLook('L_Default');
-    const materialAssign = look.addMaterialAssign(geoName);
-    materialAssign.setGeom(geoName);
-    materialAssign.setMaterial('M_Default');
-    const getlook = doc.getLook('L_Default');
-    const assign = getlook.getMaterialAssign(geoName);
+    doc.addLook('L_Default');
+  }
 
-    const surfacematerial = assign.getReferencedMaterial();
+  setAssignMaterial(
+    assignName: string,
+    geomName: string,
+    materialName: string = 'M_Default',
+    lookName: string = 'L_Default',
+  ): void {
+    const doc = this.materialXWasmService.getDocument;
+    const look = doc.getLook(lookName);
+    let materialAssign = look.getMaterialAssign(assignName);
+    if (!materialAssign) {
+      materialAssign = look.addMaterialAssign(assignName);
+    }
+    materialAssign.setGeom(geomName);
+    materialAssign.setMaterial(materialName);
+  }
 
-    // surfacematerial has an input "surfaceshader" → resolve to shader elem
-    const shaderInput = surfacematerial.getInput('surfaceshader');
-    const shaderElem = shaderInput?.getConnectedNode();
+  removeMaterialAssign(
+    assignName: string,
+    lookName: string = 'L_Default',
+  ): void {
+    const doc = this.materialXWasmService.getDocument;
+    const look = doc.getLook(lookName);
+    const materialAssign = look.getMaterialAssign(assignName);
+    if (!materialAssign) {
+      return;
+    }
+    look.removeMaterialAssign(assignName);
+  }
 
-    return this.generateShaderMaterial(shaderElem);
+  public makeAssignName(name: string, uuid: string): string {
+    const safeUuid = uuid.replace(/[^a-zA-Z0-9_]/g, '_'); // strip invalid chars
+    return `${name}_${safeUuid}`;
+  }
+
+  public makeGeomName(
+    groupName: string,
+    childName: string,
+    uuid: string,
+  ): string {
+    return `/geo/${groupName}/${childName}_${uuid}`;
+  }
+
+  getMaterialElement(assignName: string, lookName: string = 'L_Default'): any {
+    const mx = this.materialXWasmService.module;
+    if (!mx) {
+      throw new Error('Wasm module not initialized');
+    }
+    const doc = this.materialXWasmService.getDocument;
+    const look = doc.getLook(lookName);
+    const assign = look.getMaterialAssign(assignName);
+    const material = assign.getReferencedMaterial();
+    if (!material || !doc.validate()) {
+      return;
+    }
+    return this.findShaderElement(material);
   }
 
   generateShaderMaterial(elem: any): THREE.RawShaderMaterial {
@@ -133,7 +164,7 @@ export class MaterialXShaderService {
       u_envIrradiance: { value: irradianceTexture },
       u_refractionEnv: { value: true },
     });
-
+    this.getValidationLog(mx, this.materialXWasmService.getDocument);
     return new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       uniforms,
@@ -180,16 +211,37 @@ export class MaterialXShaderService {
     return availableShaders;
   }
 
-  public updateShaderForGeometry(geometryName: string): void {
-    const doc = this.materialXWasmService.getDocument;
-    const look = doc.getLook('L_Default');
-    const assign = look.getMaterialAssign(geometryName);
-    const material = assign.getReferencedMaterial();
-    this.getValidationLog(this.materialXWasmService.module, doc);
-    if (!material || !doc.validate()) {
+  public updateShaderForGeometry(
+    assignName: string,
+    currentUuid: string,
+    lookName: string = 'L_Default',
+  ): void {
+    const elem = this.getMaterialElement(assignName, lookName);
+    this.getValidationLog(
+      this.materialXWasmService.module,
+      this.materialXWasmService.getDocument,
+    );
+    if (!elem || !currentUuid) return;
+
+    const category = elem.getCategory();
+
+    if (category === 'dot' && !elem.getChild('in')?.getConnectedNode()) {
       return;
     }
+    if (category !== 'mix') {
+      const rawShaderMaterial = this.generateShaderMaterial(elem);
+      const obj = this.sceneCoreService.scene.getObjectByProperty(
+        'uuid',
+        currentUuid,
+      );
+      if (obj instanceof THREE.Mesh) {
+        obj.material = rawShaderMaterial;
+      }
+      this.sceneCoreService.render();
+    }
+  }
 
+  public findShaderElement(material: any): any {
     const allShaders = this.getAllShaderInputs(material);
 
     if (allShaders.length === 0) {
@@ -200,15 +252,7 @@ export class MaterialXShaderService {
     const primaryShader =
       allShaders.find((s) => s.shaderType === 'surfaceshader') || allShaders[0];
 
-    const elem = primaryShader.shaderElem;
-    const category = elem.getCategory();
-
-    if (category === 'dot' && !elem.getChild('in')?.getConnectedNode()) {
-      return;
-    }
-    if (category !== 'mix') {
-      this.setRawShaderMaterial(elem);
-    }
+    return primaryShader.shaderElem;
   }
 
   getValidationLog(mx: any, doc: any): void {

@@ -15,7 +15,7 @@ import { FormsModule } from '@angular/forms';
   imports: [NgClass, FormsModule],
 })
 export class ViewportShadingComponent implements OnInit, OnDestroy {
-  currentMode: ShadingMode = 'solid';
+  currentMode: ShadingMode = 'material';
 
   private sceneReadySubscription: Subscription | null = null;
   private modeSubscription: Subscription | null = null;
