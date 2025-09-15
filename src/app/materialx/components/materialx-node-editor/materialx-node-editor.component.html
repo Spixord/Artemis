@@ -1,0 +1,371 @@
+@let isSideBarEnable = isVisible$(workspace.nodeEditor.sideBar) | async;
+<div
+  class="flex h-full w-full text-neutral-50 font-thin hide-scrollbar relative"
+>
+  <!-- Node Palette -->
+  @if (isSideBarEnable) {
+    <div
+      class="border-r-2 border-purple-800 flex flex-col max-w-72 absolute top-0 bottom-0 left-0 z-50 backdrop-blur-md bg-neutral-800/90"
+    >
+      <div
+        class="p-4"
+        [ngClass]="{ 'border-b-2 border-purple-800': isSideBarEnable }"
+      >
+        <div class="flex items-center space-x-8 justify-between m-2">
+          @if (isSideBarEnable) {
+            <h3 class="text-lg tracking-wider">Material Node Editor</h3>
+          }
+          <button
+            (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
+            title="Toggle sidebar"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke-width="1.5"
+              stroke="currentColor"
+              class="size-6 duration-500 ease-in-out hover:stroke-purple-800 cursor-pointer"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"
+              />
+            </svg>
+          </button>
+        </div>
+        <div class="w-full">
+          <app-search-bar
+            [(value)]="searchQuery"
+            placeholder="Search nodes..."
+            (valueChange)="onSearchChange()"
+          ></app-search-bar>
+        </div>
+      </div>
+      <div class="flex-1 overflow-y-auto p-4">
+        @for (category of categories; track $index) {
+          <div class="mb-4">
+            <div
+              class="text-md py-2 mb-2 tracking-wider font-medium border-b-2 border-purple-800 flex items-center justify-between cursor-pointer px-2"
+              (click)="toggleCategory(category.name)"
+            >
+              <span>{{ category.name }} ({{ category.nodes.length }})</span>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke-width="1.5"
+                stroke="currentColor"
+                class="size-5 duration-300 ease-in-out transition-transform"
+                [ngClass]="{ 'rotate-90': category.expanded }"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="m8.25 4.5 7.5 7.5-7.5 7.5"
+                />
+              </svg>
+            </div>
+
+            @if (category.expanded) {
+              <div class="space-y-1 overflow-hidden">
+                @for (nodeDef of category.nodes; track $index) {
+                  <div
+                    class="p-2 ml-2 rounded cursor-pointer transition-all duration-200 border-l-2 border-transparent hover:border-purple-400 hover:bg-purple-800"
+                    draggable="true"
+                    (dragstart)="onNodeDragStart($event, nodeDef)"
+                  >
+                    <div class="text-sm font-normal">{{ nodeDef.name }}</div>
+                    @if (nodeDef.description) {
+                      <div class="text-xs text-slate-400 mt-1">
+                        {{ nodeDef.description }}
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        } @empty {
+          <div
+            class="flex flex-col items-center justify-center h-full text-slate-400"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke-width="1.5"
+              stroke="currentColor"
+              class="size-12 mb-4 opacity-50"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
+              />
+            </svg>
+            <p class="text-center">
+              @if (searchQuery.trim()) {
+                No nodes found matching "{{ searchQuery }}"
+              } @else {
+                Loading node definitions...
+              }
+            </p>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Main Canvas Area -->
+  <div class="flex-1 flex flex-col">
+    <!-- Toolbar -->
+    <div
+      class="text-white border-b-2 border-purple-800 flex items-center p-4 space-x-4 justify-between"
+    >
+      <div class="text-sm flex items-center space-x-2">
+        @if (!isSideBarEnable) {
+          <button
+            (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
+            title="Toggle sidebar"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke-width="1.5"
+              stroke="currentColor"
+              class="size-6 duration-500 ease-in-out hover:stroke-purple-800 cursor-pointer"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"
+              />
+            </svg>
+          </button>
+        }
+      </div>
+      <div class="flex items-center space-x-4">
+        <span>
+          Nodes: {{ graph && graph.nodes.size ? graph.nodes.size : 0 }} |
+          Connections:
+          {{ graph && graph.connections.size ? graph.connections.size : 0 }} |
+          Zoom: {{ (viewport.zoom * 100).toFixed(0) }}%
+        </span>
+        <button title="Expand all categories" (click)="toggleAllCategories()">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke-width="1.5"
+            stroke="currentColor"
+            class="size-6 duration-500 ease-in-out hover:stroke-purple-800 cursor-pointer"
+            [ngClass]="{ 'rotate-90': allCategoriesExpanded }"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="m8.25 4.5 7.5 7.5-7.5 7.5"
+            />
+          </svg>
+        </button>
+        <button (click)="resetViewport()" title="Reset view">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke-width="1.5"
+            stroke="currentColor"
+            class="size-6 duration-500 ease-in-out hover:stroke-purple-800 cursor-pointer"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 0 0-3.7-3.7 48.678 48.678 0 0 0-7.324 0 4.006 4.006 0 0 0-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 0 0 3.7 3.7 48.656 48.656 0 0 0 7.324 0 4.006 4.006 0 0 0 3.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3-3 3"
+            />
+          </svg>
+        </button>
+        <button cdkDragHandle title="undock and drag">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke-width="1.5"
+            stroke="currentColor"
+            class="size-6 duration-500 ease-in-out hover:stroke-purple-800 cursor-pointer rotate-45"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"
+            />
+          </svg>
+        </button>
+        <button
+          title="Docking"
+          (click)="toggleVisibility(workspace.nodeEditor.dock)"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke-width="1.5"
+            stroke="currentColor"
+            class="size-6 duration-500 ease-in-out hover:stroke-purple-800 cursor-pointer"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M3 8.25V18a2.25 2.25 0 0 0 2.25 2.25h13.5A2.25 2.25 0 0 0 21 18V8.25m-18 0V6a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 6v2.25m-18 0h18M5.25 6h.008v.008H5.25V6ZM7.5 6h.008v.008H7.5V6Zm2.25 0h.008v.008H9.75V6Z"
+            />
+          </svg>
+        </button>
+
+        <button
+          title="Close editor"
+          (click)="toggleVisibility(workspace.nodeEditor.editor)"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke-width="1.5"
+            stroke="currentColor"
+            class="size-6 duration-500 ease-in-out hover:stroke-red-500 cursor-pointer"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M6 18 18 6M6 6l12 12"
+            />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Node Graph Container -->
+    <div
+      class="flex-1 relative overflow-hidden"
+      #graphContainer
+      (drop)="onCanvasDrop($event)"
+      (dragover)="onCanvasDragOver($event)"
+      (wheel)="onWheel($event)"
+      (mousedown)="onCanvasMouseDown($event)"
+      (mousemove)="onCanvasMouseMove($event)"
+      (mouseup)="onCanvasMouseUp($event)"
+      (contextmenu)="onCanvasContextMenu($event)"
+    >
+      <!-- SVG for connections -->
+      <svg
+        class="absolute inset-0 cursor-pointer z-10"
+        [attr.width]="containerSize.width"
+        [attr.height]="containerSize.height"
+      >
+        <!-- Render connections -->
+        @for (connection of connections; track $index) {
+          <path
+            [attr.d]="getConnectionPath(connection.id)"
+            [attr.stroke]="getConnectionColor(connection.type)"
+            [attr.stroke-width]="
+              isConnectionSelected(connection.id) ? '4' : '3'
+            "
+            fill="none"
+            stroke-linecap="round"
+            class="cursor-pointer hover:stroke-width-5 pointer-events-auto"
+            [ngClass]="{
+              'drop-shadow-lg': isConnectionSelected(connection.id),
+            }"
+            (click)="onConnectionClick($event, connection.id)"
+          />
+        }
+
+        <!-- Connection preview -->
+        @if (connectionPreview) {
+          <path
+            [attr.d]="connectionPreview.path"
+            [attr.stroke]="connectionPreview.color"
+            stroke-width="3"
+            fill="none"
+            stroke-dasharray="5,5"
+            stroke-linecap="round"
+          />
+        }
+      </svg>
+
+      <!-- Nodes Container -->
+      <div
+        class="absolute inset-0 z-20"
+        [style.transform]="
+          'translate(' +
+          viewport.panX +
+          'px, ' +
+          viewport.panY +
+          'px) scale(' +
+          viewport.zoom +
+          ')'
+        "
+      >
+        @for (node of graphNodes; track $index) {
+          <app-material-node
+            cdkDrag
+            [attr.data-node-id]="node.id"
+            class="absolute"
+            [style.left.px]="node.position.x"
+            [style.top.px]="node.position.y"
+            [node]="node"
+            [isSelected]="
+              graph && graph.selectedNodes
+                ? graph.selectedNodes.has(node.id) || false
+                : false
+            "
+            [isConnecting]="isConnecting"
+            [connectionStart]="connectionStart"
+            [isAssignedToGeometry]="isNodeAssignedToGeometry(node.id)"
+            (nodeSelect)="onNodeSelect($event)"
+            (nodeDelete)="onNodeDelete($event)"
+            (materialToggle)="onMaterialToggle($event)"
+            (socketMouseDown)="onSocketMouseDown($event)"
+            (socketMouseEnter)="onSocketMouseEnter($event)"
+            (socketMouseLeave)="onSocketMouseLeave($event)"
+            (socketMouseUp)="onSocketMouseUp($event)"
+            (inputValueChange)="onInputValueChange($event)"
+            [cdkDragData]="node"
+            (cdkDragStarted)="onExistingNodeDragStart($event)"
+            (cdkDragMoved)="onNodeDragMove($event)"
+            (cdkDragEnded)="onExistingNodeDragEnd($event)"
+          />
+        }
+      </div>
+
+      <!-- Instructions overlay -->
+      @if (!graph || graph.nodes.size === 0) {
+        <div
+          class="absolute inset-0 flex items-center justify-center pointer-events-none z-30"
+        >
+          <div class="text-center text-neutral-50">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke-width="1.5"
+              stroke="currentColor"
+              class="size-16 mx-auto mb-4 opacity-50"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M12 9v6m3-3H9m12 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
+              />
+            </svg>
+            <h3 class="text-lg mb-2">Get Started</h3>
+            <p class="text-sm">
+              Drag nodes from the palette to create your material graph
+            </p>
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+</div>

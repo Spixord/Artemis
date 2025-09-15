@@ -1,146 +1,196 @@
 import { EventEmitter, inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { SceneCoreService } from './scene-core.service';
-import { CameraControlsService } from './camera-controls.service';
+import { SceneCoreService } from '@services/scene-core.service';
+import { CameraControlsService } from '@services/camera-controls.service';
 import { TransformMode } from '@components/tool-shelf/tool-shelf.component';
-import { ContextMenuService } from './context-menu.service';
-import { OutlineEffectService } from './outline-effect.service';
+import { ContextMenuService } from '@services/context-menu.service';
 import { ContextMenuItem } from '@components/context-menu/context-menu.component';
-import { BehaviorSubject, debounceTime, map, Subject } from 'rxjs';
+import { BehaviorSubject, map, Subject, takeUntil } from 'rxjs';
+import { BaseThreeService } from '@services/base-three.service';
+import { MousePosition, OriginalTransform } from '@interfaces/object-selection';
 
 @Injectable({
   providedIn: 'root',
 })
-export class ObjectSelectionService {
-  private raycaster = new THREE.Raycaster();
-  private mouse = new THREE.Vector2();
-  private selectedObjects = new BehaviorSubject<THREE.Object3D[]>([]);
+export class ObjectSelectionService extends BaseThreeService {
+  private activeMode: TransformMode = 'cursor';
+  private static readonly MOUSE_DRAG_THRESHOLD = 5;
+  private static readonly DEBOUNCE_TIME = 200;
+  private static readonly MAX_RECURSION_DEPTH = 20;
+
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly mouse = new THREE.Vector2();
   private transformControls!: TransformControls;
-  private originalPosition: THREE.Vector3 = new THREE.Vector3();
-  private originalRotation: THREE.Euler = new THREE.Euler();
-  private originalScale: THREE.Vector3 = new THREE.Vector3(1, 1, 1);
 
-  private originalTransforms = new Map<
-    string,
-    {
-      position: THREE.Vector3;
-      rotation: THREE.Euler;
-      scale: THREE.Vector3;
-    }
-  >();
+  private readonly selectedObjects = new BehaviorSubject<THREE.Object3D[]>([]);
+  private readonly lastSelectedObjects = new BehaviorSubject<THREE.Object3D[]>(
+    [],
+  );
+  private readonly draggingChangedSubject = new Subject<boolean>();
+  private readonly originalTransforms = new Map<string, OriginalTransform>();
 
-  public deleteRequested = new EventEmitter<THREE.Object3D>();
-  public sceneTreeUpdateRequested = new EventEmitter<void>();
+  private readonly originalPosition = new THREE.Vector3();
+  private readonly originalRotation = new THREE.Euler();
+  private readonly originalScale = new THREE.Vector3(1, 1, 1);
 
-  private draggingChangedSubject = new Subject<boolean>();
   private isDragging = false;
   private lockSelection = false;
   private ignoreNextClick = false;
-  private mouseDownPosition: { x: number; y: number } | null = null;
-  public objectsDeleted = new EventEmitter<string[]>();
+  private mouseDownPosition: MousePosition | null = null;
+  private primaryObject: THREE.Object3D | null = null;
+
+  public readonly sceneTreeUpdateRequested = new EventEmitter<void>();
+  public readonly objectsDeleted = new EventEmitter<string[]>();
+
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly cameraControlsService = inject(CameraControlsService);
   private readonly contextMenuService = inject(ContextMenuService);
-  private readonly outlineEffectService = inject(OutlineEffectService);
 
-  private primaryObject: THREE.Object3D | null = null;
+  constructor() {
+    super();
+  }
 
   public initialize(): void {
+    this.initializeTransformControls();
+    this.setupEventListeners();
+    this.setupRxJSSubscriptions();
+  }
+
+  private initializeTransformControls(): void {
     this.transformControls = new TransformControls(
       this.sceneCoreService.camera,
       this.sceneCoreService.renderer.domElement,
     );
 
-    // Remove gizmo extension lines to avoid clipping
+    this.clearTransformControlsHelpers();
+
+    this.patchHelperUpdateMatrixWorld();
+
+    this.transformControls.setMode('translate');
+
+    this.addDisposable(() => {
+      if (this.transformControls) {
+        this.transformControls.detach();
+        this.disposeThreeResource(this.transformControls);
+      }
+    });
+  }
+
+  private clearTransformControlsHelpers(): void {
     const tc: any = this.transformControls;
-    const helperMap: Record<string, THREE.Object3D> = tc._gizmo.helper;
+    const helperMap: Record<string, THREE.Object3D> = tc._gizmo?.helper || {};
+
     Object.values(helperMap).forEach((group: any) => {
       if (typeof group.clear === 'function') {
         group.clear();
       } else {
         while (group.children.length) {
-          group.remove(group.children[0]);
+          const child = group.children[0];
+          group.remove(child);
+          this.disposeObject3D(child);
         }
       }
     });
+  }
 
+  private patchHelperUpdateMatrixWorld(): void {
     const helper = this.transformControls.getHelper();
-    if (helper) {
-      let depth = 0;
-      const originalUpdateMatrixWorld = helper.updateMatrixWorld.bind(helper);
-      helper.updateMatrixWorld = (force?: boolean) => {
-        depth++;
-        try {
-          if (depth > 20) {
-            return;
-          }
-          originalUpdateMatrixWorld(force);
-        } finally {
-          depth--;
-        }
-      };
-    }
+    if (!helper) return;
 
-    this.draggingChangedSubject
-      .pipe(debounceTime(200))
-      .subscribe((dragging) => {
-        if (!dragging) {
-          this.lockSelection = false;
-        }
-      });
+    let depth = 0;
+    const originalUpdateMatrixWorld = helper.updateMatrixWorld.bind(helper);
 
-    this.transformControls.addEventListener('change', () => {
+    helper.updateMatrixWorld = (force?: boolean) => {
+      depth++;
+      try {
+        if (depth > ObjectSelectionService.MAX_RECURSION_DEPTH) {
+          console.warn('Max recursion depth reached in updateMatrixWorld');
+          return;
+        }
+        originalUpdateMatrixWorld(force);
+      } finally {
+        depth--;
+      }
+    };
+  }
+
+  private setupEventListeners(): void {
+    const domElement = this.sceneCoreService.renderer.domElement;
+
+    const onTransformChange = () => {
       this.handleTransformChange();
       this.sceneCoreService.render();
+    };
+
+    const onDraggingChanged = (event: any) => {
+      this.handleDraggingChanged(event);
+    };
+
+    this.transformControls.addEventListener('change', onTransformChange);
+    this.transformControls.addEventListener(
+      'dragging-changed',
+      onDraggingChanged,
+    );
+
+    const onMouseDown = (event: MouseEvent) => this.onMouseDown(event);
+    const onMouseUp = (event: MouseEvent) => this.onMouseUp(event);
+    const onClick = (event: MouseEvent) => this.onMouseClick(event);
+    const onContextMenu = (event: MouseEvent) => this.onMouseRightClick(event);
+
+    domElement.addEventListener('mousedown', onMouseDown);
+    domElement.addEventListener('mouseup', onMouseUp);
+    domElement.addEventListener('click', onClick);
+    domElement.addEventListener('contextmenu', onContextMenu);
+
+    this.addDisposable(() => {
+      this.transformControls.removeEventListener('change', onTransformChange);
+      this.transformControls.removeEventListener(
+        'dragging-changed',
+        onDraggingChanged,
+      );
+
+      domElement.removeEventListener('mousedown', onMouseDown);
+      domElement.removeEventListener('mouseup', onMouseUp);
+      domElement.removeEventListener('click', onClick);
+      domElement.removeEventListener('contextmenu', onContextMenu);
     });
+  }
 
-    this.transformControls.addEventListener('dragging-changed', (event) => {
-      const dragEvent = event as { value: boolean };
-      this.isDragging = dragEvent.value;
+  private setupRxJSSubscriptions(): void {
+    const debouncedDraggingSubject = this.createDebouncedSubject<boolean>(
+      ObjectSelectionService.DEBOUNCE_TIME,
+    );
 
-      if (event.value) {
-        this.lockSelection = true;
-        // Store original positions when starting to drag
-        this.storeOriginalTransforms();
+    debouncedDraggingSubject.subscribe((dragging) => {
+      if (!dragging) {
+        this.lockSelection = false;
       }
-
-      this.draggingChangedSubject.next(this.isDragging);
-      this.cameraControlsService.controls.enabled = !event.value;
     });
 
-    this.transformControls.setMode('translate');
+    this.draggingChangedSubject
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((dragging) => {
+        debouncedDraggingSubject.next(dragging);
+      });
+  }
 
-    this.sceneCoreService.renderer.domElement.addEventListener(
-      'mousedown',
-      (event) => this.onMouseDown(event),
-    );
+  private handleDraggingChanged(event: any): void {
+    const dragEvent = event as { value: boolean };
+    this.isDragging = dragEvent.value;
 
-    this.sceneCoreService.renderer.domElement.addEventListener(
-      'mouseup',
-      (event) => this.onMouseUp(event),
-    );
+    if (dragEvent.value) {
+      this.lockSelection = true;
+      this.storeOriginalTransforms();
+    }
 
-    this.sceneCoreService.renderer.domElement.addEventListener(
-      'click',
-      (event) => this.onMouseClick(event),
-    );
-
-    this.sceneCoreService.renderer.domElement.addEventListener(
-      'contextmenu',
-      (e) => this.onMouseRightClick(e),
-    );
-
-    document.addEventListener('keydown', (event) => this.onKeyDown(event));
-
-    this.contextMenuService.menuClosed.subscribe(() => {
-      // Don't clear selection when context menu closes
-    });
+    this.draggingChangedSubject.next(this.isDragging);
+    this.cameraControlsService.controls.enabled = !dragEvent.value;
   }
 
   private storeOriginalTransforms(): void {
     const selectedObjects = this.getSelectedObjects();
-    this.originalTransforms.clear();
+    this.clearOriginalTransforms();
 
     selectedObjects.forEach((obj) => {
       this.originalTransforms.set(obj.uuid, {
@@ -149,6 +199,15 @@ export class ObjectSelectionService {
         scale: obj.scale.clone(),
       });
     });
+  }
+
+  private clearOriginalTransforms(): void {
+    // Dispose of cloned vectors/eulers if needed
+    this.originalTransforms.forEach((transform) => {
+      // Three.js Vector3 and Euler don't need explicit disposal
+      // but we clear the references
+    });
+    this.originalTransforms.clear();
   }
 
   private handleTransformChange(): void {
@@ -162,54 +221,75 @@ export class ObjectSelectionService {
     );
     if (!primaryOriginal) return;
 
-    // Calculate the delta transformation from the primary object
+    this.applyTransformToSelection(selectedObjects, primaryOriginal);
+  }
+
+  private applyTransformToSelection(
+    selectedObjects: THREE.Object3D[],
+    primaryOriginal: OriginalTransform,
+  ): void {
     const deltaPosition = new THREE.Vector3().subVectors(
-      this.primaryObject.position,
+      this.primaryObject!.position,
       primaryOriginal.position,
     );
 
     const deltaRotation = new THREE.Euler(
-      this.primaryObject.rotation.x - primaryOriginal.rotation.x,
-      this.primaryObject.rotation.y - primaryOriginal.rotation.y,
-      this.primaryObject.rotation.z - primaryOriginal.rotation.z,
+      this.primaryObject!.rotation.x - primaryOriginal.rotation.x,
+      this.primaryObject!.rotation.y - primaryOriginal.rotation.y,
+      this.primaryObject!.rotation.z - primaryOriginal.rotation.z,
     );
 
     const deltaScale = new THREE.Vector3(
-      this.primaryObject.scale.x / primaryOriginal.scale.x,
-      this.primaryObject.scale.y / primaryOriginal.scale.y,
-      this.primaryObject.scale.z / primaryOriginal.scale.z,
+      this.primaryObject!.scale.x / primaryOriginal.scale.x,
+      this.primaryObject!.scale.y / primaryOriginal.scale.y,
+      this.primaryObject!.scale.z / primaryOriginal.scale.z,
     );
 
-    // Apply the same transformation to all other selected objects
+    const mode = this.transformControls.mode;
+
     selectedObjects.forEach((obj) => {
       if (obj.uuid === this.primaryObject!.uuid) return;
 
       const objOriginal = this.originalTransforms.get(obj.uuid);
       if (!objOriginal) return;
 
-      const mode = this.transformControls.mode;
+      this.applyTransformToObject(
+        obj,
+        objOriginal,
+        mode,
+        deltaPosition,
+        deltaRotation,
+        deltaScale,
+      );
+    });
+  }
 
-      if (mode === 'translate') {
+  private applyTransformToObject(
+    obj: THREE.Object3D,
+    objOriginal: OriginalTransform,
+    mode: string,
+    deltaPosition: THREE.Vector3,
+    deltaRotation: THREE.Euler,
+    deltaScale: THREE.Vector3,
+  ): void {
+    switch (mode) {
+      case 'translate':
         obj.position.copy(objOriginal.position).add(deltaPosition);
-      } else if (mode === 'rotate') {
+        break;
+      case 'rotate':
         obj.rotation.set(
           objOriginal.rotation.x + deltaRotation.x,
           objOriginal.rotation.y + deltaRotation.y,
           objOriginal.rotation.z + deltaRotation.z,
         );
-      } else if (mode === 'scale') {
+        break;
+      case 'scale':
         obj.scale.set(
           objOriginal.scale.x * deltaScale.x,
           objOriginal.scale.y * deltaScale.y,
           objOriginal.scale.z * deltaScale.z,
         );
-      }
-    });
-  }
-
-  private onKeyDown(event: KeyboardEvent): void {
-    if (event.key === 'a' || event.key === 'A') {
-      this.selectAllMeshes();
+        break;
     }
   }
 
@@ -220,27 +300,31 @@ export class ObjectSelectionService {
   private onMouseUp(event: MouseEvent): void {
     if (!this.mouseDownPosition) return;
 
-    const dx = event.clientX - this.mouseDownPosition.x;
-    const dy = event.clientY - this.mouseDownPosition.y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
+    const distance = this.calculateMouseDistance(event, this.mouseDownPosition);
 
-    if (distance > 5) {
+    if (distance > ObjectSelectionService.MOUSE_DRAG_THRESHOLD) {
       this.ignoreNextClick = true;
     }
 
     this.mouseDownPosition = null;
   }
 
+  private calculateMouseDistance(
+    event: MouseEvent,
+    startPosition: MousePosition,
+  ): number {
+    const dx = event.clientX - startPosition.x;
+    const dy = event.clientY - startPosition.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
   private onMouseClick(event: MouseEvent): void {
-    if (this.isDragging || this.lockSelection || this.ignoreNextClick) {
+    if (this.shouldIgnoreClick()) {
       this.ignoreNextClick = false;
       return;
     }
 
-    const rect =
-      this.sceneCoreService.renderer.domElement.getBoundingClientRect();
-    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    this.updateMouseCoordinates(event);
     this.raycaster.setFromCamera(this.mouse, this.sceneCoreService.camera);
 
     const intersects = this.raycaster.intersectObjects(
@@ -248,17 +332,26 @@ export class ObjectSelectionService {
       true,
     );
 
+    this.handleClickIntersections(intersects, event);
+  }
+
+  private shouldIgnoreClick(): boolean {
+    return this.isDragging || this.lockSelection || this.ignoreNextClick;
+  }
+
+  private updateMouseCoordinates(event: MouseEvent): void {
+    const rect =
+      this.sceneCoreService.renderer.domElement.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  private handleClickIntersections(
+    intersects: THREE.Intersection[],
+    event: MouseEvent,
+  ): void {
     if (intersects.length > 0) {
-      const selectedObject = intersects.find((obj) => {
-        let current: THREE.Object3D | null = obj.object;
-        while (current) {
-          if (current.userData['isUserAsset'] === true) {
-            return obj.object.type === 'Mesh';
-          }
-          current = current.parent;
-        }
-        return false;
-      });
+      const selectedObject = this.findSelectableObject(intersects);
 
       if (selectedObject) {
         const meshToSelect = selectedObject.object;
@@ -268,16 +361,32 @@ export class ObjectSelectionService {
         } else {
           this.selectSingleMesh(meshToSelect);
         }
-      } else {
-        if (!event.shiftKey) {
-          this.clearSelection();
-        }
-      }
-    } else {
-      if (!event.shiftKey) {
+      } else if (!event.shiftKey) {
         this.clearSelection();
       }
+    } else if (!event.shiftKey) {
+      this.clearSelection();
     }
+  }
+
+  private findSelectableObject(
+    intersects: THREE.Intersection[],
+  ): THREE.Intersection | undefined {
+    return intersects.find((intersection) => {
+      if (intersection.object.type === 'Mesh') {
+        if ((intersection.object as any).isUserModel === true) {
+          return true;
+        }
+        let current: THREE.Object3D | null = intersection.object;
+        while (current) {
+          if ((current as any).isUserModel === true) {
+            return true;
+          }
+          current = current.parent;
+        }
+      }
+      return false;
+    });
   }
 
   private onMouseRightClick(event: MouseEvent): void {
@@ -285,57 +394,79 @@ export class ObjectSelectionService {
     this.contextMenuService.close();
 
     const selectedObjects = this.getSelectedObjects();
+    if (selectedObjects.length === 0) return;
 
-    if (selectedObjects.length > 0) {
-      let totalMeshCount = 0;
+    const totalMeshCount = this.calculateTotalMeshCount(selectedObjects);
+    const contextItems = this.createContextMenuItems(totalMeshCount);
 
-      selectedObjects.forEach((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          totalMeshCount++;
-        } else if (obj.userData['isUserAsset']) {
-          obj.traverse((child) => {
-            if (child instanceof THREE.Mesh) {
-              totalMeshCount++;
-            }
-          });
-        }
-      });
-
-      const items: ContextMenuItem[] = [
-        {
-          label: `Delete Selected (${totalMeshCount})`,
-          action: () => {
-            this.deleteSelectedObjects();
-            this.contextMenuService.close();
-          },
-        },
-      ];
-
-      this.contextMenuService.openContextMenu(event, items);
-    }
+    this.contextMenuService.openContextMenu(event, contextItems);
   }
 
-  private selectAllMeshes(): void {
-    const allMeshes: THREE.Object3D[] = [];
+  private calculateTotalMeshCount(objects: THREE.Object3D[]): number {
+    let totalMeshCount = 0;
 
-    this.sceneCoreService.scene.traverse((child) => {
-      if (
-        child instanceof THREE.Mesh &&
-        child.parent?.userData['isUserAsset']
-      ) {
-        allMeshes.push(child);
+    objects.forEach((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        totalMeshCount++;
+      } else if ((obj as any).isUserModel) {
+        obj.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            totalMeshCount++;
+          }
+        });
       }
     });
 
+    return totalMeshCount;
+  }
+
+  private createContextMenuItems(meshCount: number): ContextMenuItem[] {
+    return [
+      {
+        label: `Delete Selected (${meshCount})`,
+        action: () => {
+          this.deleteSelectedObjects();
+          this.contextMenuService.close();
+        },
+      },
+    ];
+  }
+
+  public selectAllMeshes(): void {
+    const allMeshes = this.findAllUserMeshes();
+
     if (allMeshes.length > 0) {
-      this.selectedObjects.next(allMeshes);
+      this.setSelectedObjects(allMeshes);
       this.updateTransformControls();
     }
   }
 
+  private findAllUserMeshes(): THREE.Object3D[] {
+    const allMeshes: THREE.Object3D[] = [];
+
+    this.sceneCoreService.scene.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        if (child.userData['isUserAsset']) {
+          allMeshes.push(child);
+        } else if (child.parent?.userData['isUserAsset']) {
+          allMeshes.push(child);
+        }
+      }
+    });
+
+    return allMeshes;
+  }
+
   public setTransformMode(mode: TransformMode): void {
-    if (this.transformControls) {
+    this.activeMode = mode;
+    if (mode === 'cursor') {
+      this.detachTransformControls();
+    } else if (this.transformControls) {
       this.transformControls.setMode(mode);
+      const selectedObjects = this.getSelectedObjects();
+      if (selectedObjects.length > 0 && !this.primaryObject) {
+        this.attachTransformControls(selectedObjects[0]);
+      }
     }
   }
 
@@ -344,104 +475,144 @@ export class ObjectSelectionService {
     if (objects.length === 0) return;
 
     objects.forEach((object) => {
-      switch (mode) {
-        case 'translate':
-          object.position.copy(this.originalPosition);
-          break;
-        case 'rotate':
-          object.rotation.copy(this.originalRotation);
-          break;
-        case 'scale':
-          object.scale.copy(this.originalScale);
-          break;
-      }
+      this.resetObjectTransform(object, mode);
     });
 
     this.sceneCoreService.render();
   }
 
+  private resetObjectTransform(
+    object: THREE.Object3D,
+    mode: TransformMode,
+  ): void {
+    switch (mode) {
+      case 'translate':
+        object.position.copy(this.originalPosition);
+        break;
+      case 'rotate':
+        object.rotation.copy(this.originalRotation);
+        break;
+      case 'scale':
+        object.scale.copy(this.originalScale);
+        break;
+    }
+  }
+
   private deleteSelectedObjects(): void {
     const selectedObjects = this.getSelectedObjects();
+    const { objectsToDelete, modelsToDeleteFromDB, parentModelsToCheck } =
+      this.categorizeObjectsForDeletion(selectedObjects);
+
+    this.clearSelection();
+
+    this.removeAndDisposeObjects(objectsToDelete);
+
+    this.cleanupEmptyParentModels(parentModelsToCheck, modelsToDeleteFromDB);
+
+    this.sceneTreeUpdateRequested.emit();
+    this.objectsDeleted.emit([...new Set(modelsToDeleteFromDB)]);
+    this.sceneCoreService.render();
+  }
+
+  private categorizeObjectsForDeletion(selectedObjects: THREE.Object3D[]) {
     const objectsToDelete: THREE.Object3D[] = [];
     const modelsToDeleteFromDB: string[] = [];
-    const parentModelsToCheck = new Set<THREE.Object3D>(); // Track parent models that might become empty
+    const parentModelsToCheck = new Set<THREE.Object3D>();
 
     selectedObjects.forEach((obj) => {
       if (obj.userData['isUserAsset']) {
-        obj.traverse((child) => {
-          if (child instanceof THREE.Mesh) {
-            objectsToDelete.push(child);
-          }
-        });
-        objectsToDelete.push(obj);
-        modelsToDeleteFromDB.push(obj.name);
+        this.addUserModelForDeletion(
+          obj,
+          objectsToDelete,
+          modelsToDeleteFromDB,
+        );
       } else if (obj instanceof THREE.Mesh) {
-        objectsToDelete.push(obj);
-        let current: THREE.Object3D | null = obj.parent;
-        while (current && current.type !== 'Scene') {
-          if (current.userData['isUserAsset']) {
-            parentModelsToCheck.add(current);
-            modelsToDeleteFromDB.push(current.name);
-            break;
-          }
-          current = current.parent;
-        }
+        this.addMeshForDeletion(
+          obj,
+          objectsToDelete,
+          modelsToDeleteFromDB,
+          parentModelsToCheck,
+        );
       }
     });
 
+    return { objectsToDelete, modelsToDeleteFromDB, parentModelsToCheck };
+  }
+
+  private addUserModelForDeletion(
+    obj: THREE.Object3D,
+    objectsToDelete: THREE.Object3D[],
+    modelsToDeleteFromDB: string[],
+  ): void {
+    obj.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        objectsToDelete.push(child);
+      }
+    });
+    objectsToDelete.push(obj);
+    modelsToDeleteFromDB.push(obj.name);
+  }
+
+  private addMeshForDeletion(
+    obj: THREE.Mesh,
+    objectsToDelete: THREE.Object3D[],
+    modelsToDeleteFromDB: string[],
+    parentModelsToCheck: Set<THREE.Object3D>,
+  ): void {
+    objectsToDelete.push(obj);
+
+    let current: THREE.Object3D | null = obj.parent;
+    while (current && current.type !== 'Scene') {
+      if (current.userData['isUserModel']) {
+        parentModelsToCheck.add(current);
+        modelsToDeleteFromDB.push(current.name);
+        break;
+      }
+      current = current.parent;
+    }
+  }
+
+  private removeAndDisposeObjects(objectsToDelete: THREE.Object3D[]): void {
     objectsToDelete.forEach((obj) => {
-      if (obj instanceof THREE.Mesh && obj.parent) {
+      if (obj instanceof THREE.Mesh) {
+        this.disposeMesh(obj);
+      } else if ((obj as any).isUserModel && obj.parent) {
         obj.parent.remove(obj);
-        if (obj.geometry) obj.geometry.dispose();
-        if (Array.isArray(obj.material)) {
-          obj.material.forEach((material) => {
-            if (material.map) material.map.dispose();
-            if (material.normalMap) material.normalMap.dispose();
-            if (material.roughnessMap) material.roughnessMap.dispose();
-            if (material.metalnessMap) material.metalnessMap.dispose();
-            material.dispose();
-          });
-        } else {
-          if (obj.material.map) obj.material.map.dispose();
-          if (obj.material.normalMap) obj.material.normalMap.dispose();
-          if (obj.material.roughnessMap) obj.material.roughnessMap.dispose();
-          if (obj.material.metalnessMap) obj.material.metalnessMap.dispose();
-          obj.material.dispose();
-        }
-      } else if (obj.userData['isUserAsset'] && obj.parent) {
-        obj.parent.remove(obj);
+        this.disposeObject3D(obj);
       }
     });
+  }
 
-    // Check parent models and remove them if they're now empty
+  private cleanupEmptyParentModels(
+    parentModelsToCheck: Set<THREE.Object3D>,
+    modelsToDeleteFromDB: string[],
+  ): void {
     parentModelsToCheck.forEach((parentModel) => {
-      let hasMeshes = false;
-      parentModel.traverse((child) => {
-        if (child instanceof THREE.Mesh) {
-          hasMeshes = true;
-        }
-      });
+      const hasMeshes = this.hasChildMeshes(parentModel);
 
       if (!hasMeshes && parentModel.parent) {
-        console.log(`Removing empty parent model: ${parentModel.name}`);
         parentModel.parent.remove(parentModel);
+        this.disposeObject3D(parentModel);
 
         if (!modelsToDeleteFromDB.includes(parentModel.name)) {
           modelsToDeleteFromDB.push(parentModel.name);
         }
       }
     });
+  }
 
-    this.clearSelection();
-
-    this.sceneTreeUpdateRequested.emit();
-
-    this.objectsDeleted.emit([...new Set(modelsToDeleteFromDB)]);
-    this.sceneCoreService.render();
+  private hasChildMeshes(object: THREE.Object3D): boolean {
+    let hasMeshes = false;
+    object.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        hasMeshes = true;
+      }
+    });
+    return hasMeshes;
   }
 
   private selectSingleMesh(mesh: THREE.Object3D): void {
-    this.selectedObjects.next([mesh]);
+    this.setSelectedObjects([mesh]);
     this.updateTransformControls();
   }
 
@@ -449,77 +620,106 @@ export class ObjectSelectionService {
     const currentSelection = this.getSelectedObjects();
     const index = currentSelection.findIndex((obj) => obj.uuid === mesh.uuid);
 
-    if (index >= 0) {
-      const newSelection = currentSelection.filter(
-        (obj) => obj.uuid !== mesh.uuid,
-      );
-      this.selectedObjects.next(newSelection);
-    } else {
-      const newSelection = [...currentSelection, mesh];
-      this.selectedObjects.next(newSelection);
-    }
+    const newSelection =
+      index >= 0
+        ? currentSelection.filter((obj) => obj.uuid !== mesh.uuid)
+        : [...currentSelection, mesh];
 
+    this.setSelectedObjects(newSelection);
     this.updateTransformControls();
   }
 
   private updateTransformControls(): void {
+    if (this.activeMode === 'cursor') {
+      this.detachTransformControls();
+      return;
+    }
+
     const selectedObjects = this.getSelectedObjects();
 
     if (selectedObjects.length >= 1) {
-      this.primaryObject = selectedObjects[0];
-
-      this.transformControls.attach(this.primaryObject);
-
-      const helper = this.transformControls.getHelper();
-      if (helper && !this.sceneCoreService.scene.children.includes(helper)) {
-        this.sceneCoreService.scene.add(helper);
-      }
-
-      this.originalPosition.copy(this.primaryObject.position);
-      this.originalRotation.copy(this.primaryObject.rotation);
-      this.originalScale.copy(this.primaryObject.scale);
-
-      this.transformControls.showX = true;
-      this.transformControls.showY = true;
-      this.transformControls.showZ = true;
-      this.transformControls.enabled = true;
+      this.attachTransformControls(selectedObjects[0]);
     } else {
-      this.primaryObject = null;
-
-      try {
-        this.transformControls.detach();
-      } catch (error) {
-        console.warn('Error detaching transform controls:', error);
-      }
-
-      const helper = this.transformControls.getHelper();
-      if (helper && this.sceneCoreService.scene.children.includes(helper)) {
-        this.sceneCoreService.scene.remove(helper);
-      }
+      this.detachTransformControls();
     }
+  }
+
+  private attachTransformControls(primaryObject: THREE.Object3D): void {
+    this.primaryObject = primaryObject;
+    this.transformControls.attach(this.primaryObject);
+
+    const helper = this.transformControls.getHelper();
+    if (helper && !this.sceneCoreService.scene.children.includes(helper)) {
+      this.sceneCoreService.scene.add(helper);
+    }
+
+    this.storeOriginalTransform(this.primaryObject);
+    this.enableTransformControls();
+  }
+
+  private detachTransformControls(): void {
+    this.primaryObject = null;
+
+    try {
+      this.transformControls.detach();
+    } catch (error) {
+      console.error('Error detaching transform controls:', error);
+    }
+
+    const helper = this.transformControls.getHelper();
+    if (helper && this.sceneCoreService.scene.children.includes(helper)) {
+      this.sceneCoreService.scene.remove(helper);
+    }
+  }
+
+  private storeOriginalTransform(object: THREE.Object3D): void {
+    this.originalPosition.copy(object.position);
+    this.originalRotation.copy(object.rotation);
+    this.originalScale.copy(object.scale);
+  }
+
+  private enableTransformControls(): void {
+    this.transformControls.showX = true;
+    this.transformControls.showY = true;
+    this.transformControls.showZ = true;
+    this.transformControls.enabled = true;
+  }
+
+  setSelectedObjects(selectedObjects: THREE.Object3D[]): void {
+    if (selectedObjects.length > 0) {
+      this.setLastSelectedObjects(selectedObjects);
+    }
+    this.selectedObjects.next(selectedObjects);
   }
 
   public selectObject(object: THREE.Object3D): void {
     const currentSelection = this.getSelectedObjects();
     if (currentSelection.includes(object)) return;
 
-    this.selectedObjects.next([object]);
-
-    this.originalPosition.copy(object.position);
-    this.originalRotation.copy(object.rotation);
-    this.originalScale.copy(object.scale);
-
+    this.setSelectedObjects([object]);
+    this.storeOriginalTransform(object);
     this.updateTransformControls();
   }
 
   public clearSelection(): void {
     const objects = this.getSelectedObjects();
-    if (objects.length === 0) {
-      return;
-    }
+    if (objects.length === 0) return;
 
-    this.selectedObjects.next([]);
-    this.originalTransforms.clear();
+    this.setSelectedObjects([]);
+    this.clearOriginalTransforms();
+    this.updateTransformControls();
+  }
+
+  public toggleObjectSelection(object: THREE.Object3D): void {
+    const currentSelection = this.getSelectedObjects();
+    const index = currentSelection.findIndex((obj) => obj.uuid === object.uuid);
+
+    const newSelection =
+      index >= 0
+        ? currentSelection.filter((obj) => obj.uuid !== object.uuid)
+        : [...currentSelection, object];
+
+    this.setSelectedObjects(newSelection);
     this.updateTransformControls();
   }
 
@@ -533,42 +733,64 @@ export class ObjectSelectionService {
   }
 
   public getSelectedObjects$() {
-    return this.selectedObjects.asObservable();
+    return this.selectedObjects.asObservable().pipe(takeUntil(this.destroy$));
   }
 
   public getSelectedObject$() {
-    return this.selectedObjects
-      .asObservable()
-      .pipe(
-        map((objects: THREE.Object3D[]) =>
-          objects.length > 0 ? objects[0] : null,
-        ),
-      );
+    return this.selectedObjects.asObservable().pipe(
+      map((objects: THREE.Object3D[]) =>
+        objects.length > 0 ? objects[0] : null,
+      ),
+      takeUntil(this.destroy$),
+    );
   }
 
-  public setSelectedObject(value: THREE.Object3D | null): void {
-    if (value) {
-      this.selectedObjects.next([value]);
-    } else {
-      this.selectedObjects.next([]);
-    }
+  public getLastSelectedObject$() {
+    return this.lastSelectedObjects.asObservable().pipe(
+      map((objects: THREE.Object3D[]) =>
+        objects.length > 0 ? objects[0] : null,
+      ),
+      takeUntil(this.destroy$),
+    );
   }
 
-  public toggleObjectSelection(object: THREE.Object3D): void {
-    const currentSelection = this.getSelectedObjects();
-    const index = currentSelection.findIndex((obj) => obj.uuid === object.uuid);
+  public override ngOnDestroy(): void {
+    this.clearSelection();
+    this.clearOriginalTransforms();
 
-    if (index >= 0) {
-      // Remove from selection
-      const newSelection = currentSelection.filter(
-        (obj) => obj.uuid !== object.uuid,
-      );
-      this.selectedObjects.next(newSelection);
-    } else {
-      const newSelection = [...currentSelection, object];
-      this.selectedObjects.next(newSelection);
+    this.selectedObjects.complete();
+    this.draggingChangedSubject.complete();
+
+    this.sceneTreeUpdateRequested.complete();
+    this.objectsDeleted.complete();
+
+    super.ngOnDestroy();
+  }
+
+  public getMaterialRequiredAttributes(currentUuid: string) {
+    const obj = this.sceneCoreService.scene.getObjectByProperty(
+      'uuid',
+      currentUuid,
+    );
+    let rootNode = obj;
+    while (rootNode?.parent) {
+      rootNode = rootNode.parent;
     }
 
-    this.updateTransformControls();
+    const groupName = rootNode?.name || obj?.name || null;
+    return [groupName, obj?.name];
+  }
+
+  public getLastSelectedObjects(): THREE.Object3D[] {
+    return this.lastSelectedObjects.value;
+  }
+
+  public getLastSelectedObject(): THREE.Object3D | null {
+    const objects = this.getLastSelectedObjects();
+    return objects.length > 0 ? objects[0] : null;
+  }
+
+  setLastSelectedObjects(obj: THREE.Object3D[]): void {
+    this.lastSelectedObjects.next(obj);
   }
 }

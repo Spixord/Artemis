@@ -9,6 +9,14 @@ html, body {
   height: 100%;
 }
 
+.cdk-drag-preview {
+  display: none !important;
+}
+
+.cdk-drag-placeholder {
+  opacity: 0 !important;
+}
+
 .slider::-webkit-slider-thumb {
   appearance: none;
   height: 12px;

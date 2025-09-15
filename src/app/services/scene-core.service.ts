@@ -1,21 +1,63 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, fromEvent, takeUntil } from 'rxjs';
+import { BaseThreeService } from '@services/base-three.service';
+import { CameraConfig, SceneConfig } from '@interfaces/scene-core';
+import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
 
 @Injectable({
   providedIn: 'root',
 })
-export class SceneCoreService {
-  private _scene: THREE.Scene;
+export class SceneCoreService extends BaseThreeService {
+  private _frame = 0;
+  private readonly _scene: THREE.Scene;
   private _camera!: THREE.PerspectiveCamera;
   private _renderer!: THREE.WebGLRenderer;
   private _container!: HTMLElement;
+  private flipV: boolean = true;
+  private readonly materialXUniformService = inject(MaterialXUniformService);
 
   private sceneReady = new BehaviorSubject<boolean>(false);
   public sceneReady$ = this.sceneReady.asObservable();
 
+  private resizeSubject = this.createDebouncedSubject<void>(100);
+
+  private readonly defaultSceneConfig: SceneConfig = {
+    enableShadows: true,
+    shadowMapSize: 2048,
+    shadowType: THREE.PCFSoftShadowMap,
+    toneMapping: THREE.ACESFilmicToneMapping,
+    toneMappingExposure: 1.0,
+    outputColorSpace: THREE.SRGBColorSpace,
+    antialias: true,
+    alpha: true,
+  };
+
+  private readonly defaultCameraConfig: CameraConfig = {
+    fov: 75,
+    aspect: 1,
+    near: 0.1,
+    far: 1000,
+    position: new THREE.Vector3(10, 5, 10),
+    lookAt: new THREE.Vector3(0, 10, 0),
+  };
+
   constructor() {
+    super();
     this._scene = new THREE.Scene();
+    this.setupRxJSOperations();
+  }
+
+  public get getFlipGeometryV(): boolean {
+    return this.flipV;
+  }
+
+  public get getBackground(): any | null {
+    return this.scene.background;
+  }
+
+  public setBackground(background: any): void {
+    this.scene.background = background;
   }
 
   public get scene(): THREE.Scene {
@@ -30,36 +72,116 @@ export class SceneCoreService {
     return this._renderer;
   }
 
-  public initScene(container: HTMLElement): void {
-    const width = container.clientWidth;
-    const height = container.clientHeight;
-
-    this._camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000);
-    this._camera.position.set(10, 5, 10);
-    this._camera.lookAt(0, 10, 0);
-
-    this._renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this._renderer.setSize(width, height);
-    this._renderer.setPixelRatio(window.devicePixelRatio);
-    this._renderer.shadowMap.enabled = true;
-    this._renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this._renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this._renderer.toneMappingExposure = 1.0;
-    this._renderer.shadowMap.enabled = true;
-    this._renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    container.appendChild(this._renderer.domElement);
-
-    window.addEventListener('resize', () => this.onWindowResize());
-
-    this.sceneReady.next(true);
+  private setupRxJSOperations(): void {
+    this.resizeSubject.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.performResize();
+    });
   }
 
-  private onWindowResize(): void {
+  private initializeCamera(container: HTMLElement, config: CameraConfig): void {
+    const width = container.clientWidth || 800;
+    const height = container.clientHeight || 600;
+    const aspect = width / height;
+
+    this._camera = new THREE.PerspectiveCamera(
+      config.fov,
+      aspect,
+      config.near,
+      config.far,
+    );
+
+    this._camera.position.copy(config.position);
+    this._camera.lookAt(config.lookAt);
+
+    this.addDisposable(() => {
+      if (this._camera) {
+        this._camera.clear();
+      }
+    });
+  }
+
+  private initializeRenderer(
+    container: HTMLElement,
+    config: SceneConfig,
+  ): void {
+    const width = container.clientWidth || 800;
+    const height = container.clientHeight || 600;
+
+    this._renderer = new THREE.WebGLRenderer({
+      antialias: config.antialias,
+      alpha: config.alpha,
+    });
+
+    this._renderer.setSize(width, height);
+    this._renderer.setPixelRatio(config.pixelRatio || window.devicePixelRatio);
+
+    this._renderer.shadowMap.enabled = config.enableShadows;
+    this._renderer.shadowMap.type = config.shadowType;
+
+    this._renderer.outputColorSpace = config.outputColorSpace;
+    this._renderer.toneMapping = config.toneMapping;
+    this._renderer.toneMappingExposure = config.toneMappingExposure;
+
+    container.appendChild(this._renderer.domElement);
+
+    this.addDisposable(() => {
+      if (this._renderer) {
+        if (this._renderer.domElement?.parentElement) {
+          this._renderer.domElement.parentElement.removeChild(
+            this._renderer.domElement,
+          );
+        }
+        this._renderer.dispose();
+      }
+    });
+  }
+
+  public initScene(
+    container: HTMLElement,
+    sceneConfig?: Partial<SceneConfig>,
+    cameraConfig?: Partial<CameraConfig>,
+  ): void {
+    if (this.sceneReady.value) {
+      console.warn(
+        'Scene already initialized. Call dispose() first if reinitializing.',
+      );
+      return;
+    }
+    try {
+      this._container = container;
+      const config = { ...this.defaultSceneConfig, ...sceneConfig };
+      const camConfig = { ...this.defaultCameraConfig, ...cameraConfig };
+
+      this.initializeCamera(container, camConfig);
+      this.initializeRenderer(container, config);
+      this.setupEventListeners();
+
+      this.sceneReady.next(true);
+      this.render();
+    } catch (error) {
+      console.error('Failed to initialize scene:', error);
+      this.sceneReady.next(false);
+      throw error;
+    }
+  }
+
+  private setupEventListeners(): void {
     if (!this._container) return;
+
+    const resizeObservable = fromEvent(window, 'resize');
+    resizeObservable.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.resizeSubject.next();
+    });
+  }
+
+  private performResize(): void {
+    if (!this._container || !this._camera || !this._renderer) return;
 
     const width = this._container.clientWidth;
     const height = this._container.clientHeight;
+
     if (width === 0 || height === 0) return;
+
     this._camera.aspect = width / height;
     this._camera.updateProjectionMatrix();
     this._renderer.setSize(width, height);
@@ -67,19 +189,123 @@ export class SceneCoreService {
     this.render();
   }
 
-  public render(): void {
-    if (this._renderer && this._scene && this._camera) {
-      this._renderer.render(this._scene, this._camera);
+  public render(scene?: THREE.Scene, camera?: THREE.Camera): void {
+    this.updateFrameState();
+    if (this._renderer) {
+      const renderScene = scene || this._scene;
+      const renderCamera = camera || this._camera;
+      if (renderScene && renderCamera) {
+        this._renderer.render(renderScene, renderCamera);
+      }
     }
   }
 
+  private updateFrameState(): void {
+    this._frame++;
+    const time = performance.now() / 1000.0;
+    const frame = this._frame;
+
+    const bbox = new THREE.Box3().setFromObject(this.scene);
+    const bsphere = new THREE.Sphere();
+    bbox.getBoundingSphere(bsphere);
+
+    const flipV = this.getFlipGeometryV;
+
+    this.scene.traverse((child: any) => {
+      if (!child.isMesh) return;
+
+      // ---- Time uniforms ----
+      if (child.material && child.material.uniforms) {
+        const uniforms = child.material.uniforms;
+        if (uniforms.u_time) uniforms.u_time.value = time;
+        if (uniforms.u_frame) uniforms.u_frame.value = frame;
+      }
+
+      // ---- MaterialX uniforms ----
+      if (child.material instanceof THREE.RawShaderMaterial) {
+        this.materialXUniformService.updateObjectUniforms(
+          child,
+          child.material,
+          this.camera,
+        );
+      }
+
+      // ---- Geometry fixes ----
+      const geom = child.geometry;
+
+      // UV generation / flipping
+      if (!geom.attributes.uv) {
+        const posCount = geom.attributes.position.count;
+        const pos = geom.attributes.position.array;
+        const uvs: number[] = [];
+
+        for (let i = 0; i < posCount; i++) {
+          uvs.push((pos[i * 3] - bsphere.center.x) / bsphere.radius);
+          uvs.push((pos[i * 3 + 1] - bsphere.center.y) / bsphere.radius);
+        }
+
+        geom.setAttribute(
+          'uv',
+          new THREE.BufferAttribute(new Float32Array(uvs), 2),
+        );
+      } else if (flipV) {
+        const uvCount = geom.attributes.position.count;
+        const uvs = geom.attributes.uv.array;
+        for (let i = 0; i < uvCount; i++) {
+          uvs[i * 2 + 1] = 1.0 - uvs[i * 2 + 1];
+        }
+      }
+
+      // Normals / tangents
+      if (!geom.attributes.normal) geom.computeVertexNormals();
+      if (geom.getIndex() && !geom.attributes.tangent) geom.computeTangents();
+
+      // MaterialX naming convention
+      geom.attributes.i_position = geom.attributes.position;
+      if (geom.attributes.normal)
+        geom.attributes.i_normal = geom.attributes.normal;
+      if (geom.attributes.tangent)
+        geom.attributes.i_tangent = geom.attributes.tangent;
+      if (geom.attributes.color)
+        geom.attributes.i_color_0 = geom.attributes.color;
+      if (geom.attributes.color_1)
+        geom.attributes.i_color_1 = geom.attributes.color_1;
+      if (geom.attributes.uv) geom.attributes.i_texcoord_0 = geom.attributes.uv;
+      if (geom.attributes.uv1)
+        geom.attributes.i_texcoord_1 = geom.attributes.uv1;
+      if (geom.attributes.uv2)
+        geom.attributes.i_texcoord_2 = geom.attributes.uv2;
+    });
+  }
+
+  public clearScene(): void {
+    const objectsToRemove: THREE.Object3D[] = [];
+
+    this._scene.traverse((object) => {
+      if ((object as any).isUserModel === true) {
+        objectsToRemove.push(object);
+      }
+    });
+
+    objectsToRemove.forEach((obj) => {
+      this._scene.remove(obj);
+      this.disposeObject3D(obj);
+    });
+
+    this.render();
+  }
+
+  public get getSceneReady(): boolean {
+    return this.sceneReady.value;
+  }
+
   public dispose(): void {
-    window.removeEventListener('resize', () => this.onWindowResize());
-    if (this._renderer && this._renderer.domElement.parentElement) {
-      this._renderer.domElement.parentElement.removeChild(
-        this._renderer.domElement,
-      );
-    }
-    this._renderer.dispose();
+    this.clearScene();
+    this.sceneReady.next(false);
+  }
+
+  public override ngOnDestroy(): void {
+    this.dispose();
+    super.ngOnDestroy();
   }
 }

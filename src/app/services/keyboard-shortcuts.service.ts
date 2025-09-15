@@ -1,60 +1,106 @@
-import { Injectable } from '@angular/core';
-import { Subject } from 'rxjs';
-
-export interface KeyboardShortcutEvent {
-  type: 'transform' | 'space' | 'delete' | 'reset';
-  mode?: 'translate' | 'rotate' | 'scale' | 'local' | 'world';
-}
+import { inject, Injectable } from '@angular/core';
+import { ObjectSelectionService } from './object-selection.service';
+import { ContextMenuService } from './context-menu.service';
+import { MeshCreationService } from './mesh-creation.service';
+import { ContextMenuItem } from '@components/context-menu/context-menu.component';
 
 @Injectable({
   providedIn: 'root',
 })
 export class KeyboardShortcutsService {
-  private shortcutSubject = new Subject<KeyboardShortcutEvent>();
-  public shortcuts$ = this.shortcutSubject.asObservable();
+  private readonly objectSelectionService = inject(ObjectSelectionService);
+  private readonly contextMenuService = inject(ContextMenuService);
+  private readonly meshCreationService = inject(MeshCreationService);
 
-  constructor() {
-    this.initKeyboardListeners();
+  public initializeKeyboardListeners(): void {
+    document.addEventListener('keydown', (event) => this.onKeyDown(event));
   }
 
-  private initKeyboardListeners(): void {
-    document.addEventListener('keydown', (event) => {
-      // Ignore if target is an input field
-      if (
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement
-      ) {
-        return;
+  private onKeyDown(event: KeyboardEvent): void {
+    // Existing shortcut: Select All
+    if (event.key === 'a' || event.key === 'A') {
+      if (!event.shiftKey) {
+        this.objectSelectionService.selectAllMeshes();
       }
+    }
 
-      switch (event.key.toLowerCase()) {
-        case 'g':
-          // Translate mode
-          this.shortcutSubject.next({ type: 'transform', mode: 'translate' });
-          break;
-        case 'r':
-          // Rotate mode
-          this.shortcutSubject.next({ type: 'transform', mode: 'rotate' });
-          break;
-        case 's':
-          // Scale mode
-          this.shortcutSubject.next({ type: 'transform', mode: 'scale' });
-          break;
-        case 'space':
-          // Toggle local/world space
-          this.shortcutSubject.next({ type: 'space' });
-          event.preventDefault(); // Prevent browser scroll
-          break;
-        case 'delete':
-        case 'backspace':
-          // Delete selected object
-          this.shortcutSubject.next({ type: 'delete' });
-          break;
-        case 'escape':
-          // Reset transformation
-          this.shortcutSubject.next({ type: 'reset' });
-          break;
-      }
+    // New shortcut: Shift+A to open Add menu
+    if ((event.key === 'a' || event.key === 'A') && event.shiftKey) {
+      event.preventDefault();
+      this.openAddMenu(event);
+    }
+
+    // Escape key to close any open menus
+    if (event.key === 'Escape') {
+      this.contextMenuService.close();
+    }
+  }
+
+  private openAddMenu(event: KeyboardEvent): void {
+    // Get the center of the viewport for menu positioning
+    const centerX = window.innerWidth / 2;
+    const centerY = window.innerHeight / 2;
+
+    // Create a mock mouse event for positioning the context menu at screen center
+    const mockMouseEvent = new MouseEvent('contextmenu', {
+      clientX: centerX,
+      clientY: centerY,
+      bubbles: true,
+      cancelable: true,
     });
+
+    const addMenuItems: ContextMenuItem[] = [
+      {
+        label: 'Cube',
+        action: () => {
+          this.meshCreationService.addCube();
+          this.contextMenuService.close();
+        },
+      },
+      {
+        label: 'Sphere',
+        action: () => {
+          this.meshCreationService.addSphere();
+          this.contextMenuService.close();
+        },
+      },
+      {
+        label: 'Plane',
+        action: () => {
+          this.meshCreationService.addPlane();
+          this.contextMenuService.close();
+        },
+      },
+      {
+        label: 'Cylinder',
+        action: () => {
+          this.meshCreationService.addCylinder();
+          this.contextMenuService.close();
+        },
+      },
+      {
+        label: 'Cone',
+        action: () => {
+          this.meshCreationService.addCone();
+          this.contextMenuService.close();
+        },
+      },
+      {
+        label: 'Torus',
+        action: () => {
+          this.meshCreationService.addTorus();
+          this.contextMenuService.close();
+        },
+      },
+      {
+        label: 'Icosphere',
+        action: () => {
+          this.meshCreationService.addIcosphere();
+          this.contextMenuService.close();
+        },
+      },
+    ];
+
+    this.contextMenuService.openContextMenu(mockMouseEvent, addMenuItems);
   }
 }

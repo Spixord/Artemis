@@ -12,6 +12,7 @@ import { ExportConfig } from '@interfaces/scene-format';
 import { SceneCoreService } from '@services/scene-core.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBell } from '@ng-icons/lucide';
+import { VisibilityService } from '@services/visibility-service';
 
 @Component({
   selector: 'app-menubar',
@@ -25,7 +26,7 @@ export class MenubarComponent implements OnDestroy {
   @ViewChild('modelUploader') modelUploader!: ModelUploaderComponent;
 
   private readonly sceneExportService = inject(SceneExportService);
-  private readonly sceneCoreService = inject(SceneCoreService);
+  private readonly visibilityService = inject(VisibilityService);
 
   private destroy$ = new Subject<void>();
   public exportProgress: ExportProgress | null = null;
@@ -107,12 +108,6 @@ export class MenubarComponent implements OnDestroy {
               icon: 'fas fa-project-diagram',
               action: () => this.modelUploader.triggerDaeUpload(),
             },
-            {
-              id: 'import-3ds',
-              label: '3D Studio (.3ds)',
-              icon: 'fas fa-cubes',
-              action: () => this.modelUploader.trigger3dsUpload(),
-            },
           ],
         },
         {
@@ -182,6 +177,20 @@ export class MenubarComponent implements OnDestroy {
       ],
     },
     { id: 'view', label: 'View', type: 'tab' as const },
+    {
+      id: 'workspace',
+      label: 'Workspace',
+      type: 'dropdown' as const,
+      children: [
+        {
+          id: 'nodeEditor',
+          label: 'Material Node Editor',
+          action: () => {
+            this.handleWorkspaceAction('nodeEditor');
+          },
+        },
+      ],
+    },
   ];
 
   activeTab = '';
@@ -215,6 +224,15 @@ export class MenubarComponent implements OnDestroy {
         break;
       case 'export-glb':
         this.exportAsGLB();
+        break;
+    }
+  }
+
+  private handleWorkspaceAction(action: string): void {
+    //Later use enum in all switch cases text.
+    switch (action) {
+      case 'nodeEditor':
+        this.launchNodeEditor(action);
         break;
     }
   }
@@ -392,6 +410,11 @@ export class MenubarComponent implements OnDestroy {
   public cancelExport(): void {
     this.sceneExportService.cancelExport();
     console.log('Export operation cancelled');
+  }
+
+  launchNodeEditor(id: string): void {
+    if (!id) return;
+    this.visibilityService.toggle(id);
   }
 
   ngOnDestroy(): void {

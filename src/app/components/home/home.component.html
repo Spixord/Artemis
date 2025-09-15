@@ -1,7 +1,41 @@
-<div class="flex h-screen">
+@let isEditorEnable = isVisible$(getNodeEditor.editor) | async;
+@let isAttached = isVisible$(getNodeEditor.dock) | async;
+@let isLeftSiderBarVisible = isVisible$(sideBar.left) | async;
+@let isRightSiderBarVisible = isVisible$(sideBar.right) | async;
+<div class="flex h-screen relative bg-neutral-800">
   <app-menubar></app-menubar>
-  <div class="w-full h-screen">
+  @if (isEditorEnable) {
+    <div
+      cdkDrag
+      [cdkDragDisabled]="isAttached"
+      cdkDragHandle
+      class="border-purple-800 overflow-auto shadow-neutral-800 bg-neutral-800/90 shadow-2xl backdrop-blur-md"
+      [ngClass]="
+        !isAttached
+          ? 'resize fixed m-8 inset-0 rounded-3xl border-2 z-[99999]'
+          : 'border-r-2 my-8'
+      "
+      [style.width.%]="isAttached ? nodeEditorWidthPercent : null"
+    >
+      <app-node-editor></app-node-editor>
+    </div>
+    <!-- Resizer -->
+    @if (isAttached) {
+      <div
+        class="w-1 h-screen bg-purple-600/50 hover:bg-purple-400 cursor-col-resize z-10 relative"
+        (mousedown)="startResize($event)"
+      ></div>
+    }
+  }
+
+  <div
+    class="h-screen relative"
+    [style.width.%]="
+      isEditorEnable && isAttached ? 100 - nodeEditorWidthPercent - 0.25 : 100
+    "
+  >
     <app-three-canvas></app-three-canvas>
+    <app-tool-shelf></app-tool-shelf>
   </div>
   <app-statusbar></app-statusbar>
   <svg
@@ -14,7 +48,7 @@
     stroke="currentColor"
     class="bg-neutral-800 border-y border-r border-neutral-700 rounded-r-md w-6 h-8 fixed top-1/2 left-0 text-neutral-100 z-50 duration-100 ease-in-out"
     [ngClass]="{
-      'rotate-180': visibilityService.isVisible(sideBar.left),
+      'rotate-180': isLeftSiderBarVisible,
     }"
   >
     <path
@@ -25,10 +59,10 @@
   </svg>
   <div
     #leftTargetDiv
-    class="h-screen group flex fixed text-white left-0 top-0 z-10 w-0 backdrop-blur-xs bg-neutral-900/75"
+    class="group flex fixed text-white left-0 top-8 bottom-8 z-10 w-0 backdrop-blur-md bg-neutral-800/30"
   >
     <div #leftContents class="h-full w-full flex flex-col p-3 items-center">
-      @if (visibilityService.isVisible(sideBar.left)) {
+      @if (isLeftSiderBarVisible) {
         <span class="m-3 text-lg">Playground</span>
         <div class="w-full">
           <app-search-bar></app-search-bar>
@@ -68,7 +102,7 @@
     stroke="currentColor"
     class="bg-neutral-800 border-y border-l border-neutral-700 rounded-l-md w-6 h-8 fixed top-1/2 right-0 text-white z-50 duration-500 ease-in-out"
     [ngClass]="{
-      'rotate-180': visibilityService.isVisible(sideBar.right),
+      'rotate-180': isRightSiderBarVisible,
     }"
   >
     <path
@@ -79,19 +113,18 @@
   </svg>
   <div
     #rightTargetDiv
-    class="h-screen group flex fixed text-white right-0 top-0 z-10 w-0 backdrop-blur-xs bg-black/10"
+    class="group flex fixed text-white right-0 top-8 bottom-8 z-10 w-0 backdrop-blur-md bg-neutral-800/30"
   >
     <div #rightContents class="h-full w-full flex flex-col p-3 items-center">
-      @if (visibilityService.isVisible(sideBar.right)) {
+      @if (isRightSiderBarVisible) {
         <span class="m-3 text-lg">Playground</span>
         <div class="w-full">
           <app-search-bar></app-search-bar>
         </div>
-        <div class="w-full h-full overflow-hidden">
-          <app-material-properties></app-material-properties>
+        <div class="w-full space-y-2 max-h-full overflow-y-auto hide-scrollbar">
+          <app-transform-controls></app-transform-controls>
         </div>
       }
     </div>
   </div>
-  <app-tool-shelf></app-tool-shelf>
 </div>

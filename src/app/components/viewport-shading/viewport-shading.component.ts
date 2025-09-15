@@ -7,27 +7,25 @@ import {
   ViewportShadingService,
 } from '@services/viewport-shading.service';
 import { SceneFacadeService } from '@services/scene-facade.service';
-import { ViewportService } from '@services/viewport.service';
+import { FormsModule } from '@angular/forms';
 
 @Component({
   selector: 'app-viewport-shading',
   templateUrl: './viewport-shading.component.html',
-  imports: [NgClass],
+  imports: [NgClass, FormsModule],
 })
 export class ViewportShadingComponent implements OnInit, OnDestroy {
-  currentMode: ShadingMode = 'solid';
+  currentMode: ShadingMode = 'material';
+
   private sceneReadySubscription: Subscription | null = null;
   private modeSubscription: Subscription | null = null;
 
   private readonly viewportShadingService = inject(ViewportShadingService);
   private readonly sceneFacadeService = inject(SceneFacadeService);
-  private readonly viewportService = inject(ViewportService);
 
   ngOnInit() {
-    this.currentMode = this.viewportService.getCurrentShadingMode();
-    this.viewportShadingService.setMode(this.currentMode);
+    this.currentMode = this.viewportShadingService.currentMode;
 
-    // Subscribe to mode changes from service
     this.modeSubscription = this.viewportShadingService.currentMode$.subscribe(
       (mode) => {
         if (mode !== this.currentMode) {
@@ -36,31 +34,17 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
         }
       },
     );
-
-    this.sceneReadySubscription = this.sceneFacadeService.sceneReady$.subscribe(
-      (ready) => {
-        if (ready) {
-          this.applyModeToScene();
-        }
-      },
-    );
   }
 
-  ngOnDestroy() {
-    this.sceneReadySubscription?.unsubscribe();
-    this.modeSubscription?.unsubscribe();
-  }
-
-  setMode(mode: ShadingMode) {
+  public setMode(mode: ShadingMode): void {
     if (this.currentMode === mode) return;
 
     this.currentMode = mode;
-    this.viewportService.setShadingMode(mode);
     this.viewportShadingService.setMode(mode);
     this.applyModeToScene();
   }
 
-  private applyModeToScene() {
+  private applyModeToScene(): void {
     const scene = this.sceneFacadeService.scene;
     const allObjects: THREE.Object3D[] = [];
 
@@ -71,14 +55,12 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     });
 
     this.viewportShadingService.applyModeToObjects(allObjects);
+
+    this.sceneFacadeService.render();
   }
 
-  // Public methods for external control
-  public setMatcapVariant(matcapUrl: string) {
-    // Implementation moved to service if needed
-  }
-
-  public setSolidTint(color: THREE.Color) {
-    // Implementation moved to service if needed
+  ngOnDestroy() {
+    this.sceneReadySubscription?.unsubscribe();
+    this.modeSubscription?.unsubscribe();
   }
 }

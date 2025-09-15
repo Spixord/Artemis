@@ -2,11 +2,12 @@ import { EventEmitter, inject, Injectable } from '@angular/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ViewportGizmo } from 'three-viewport-gizmo';
 import { SceneCoreService } from './scene-core.service';
+import { BaseThreeService } from '@services/base-three.service';
 
 @Injectable({
   providedIn: 'root',
 })
-export class CameraControlsService {
+export class CameraControlsService extends BaseThreeService {
   private _controls!: OrbitControls;
   private _gizmo!: ViewportGizmo;
 
@@ -38,7 +39,6 @@ export class CameraControlsService {
     this._gizmo.attachControls(this._controls);
   }
 
-  /** Call each frame to drive damping */
   public update(): void {
     this._controls.update();
   }
@@ -49,6 +49,29 @@ export class CameraControlsService {
   }
 
   public dispose(): void {
-    this._controls.dispose();
+    if (this._controls) {
+      this._controls.dispose();
+    }
+
+    try {
+      (this._gizmo as any)?.detachControls?.();
+      (this._gizmo as any)?.dispose?.();
+    } catch {
+      const maybeDom =
+        (this._gizmo as any)?.domElement ??
+        (this._gizmo as any)?.renderer?.domElement;
+      if (maybeDom && maybeDom.parentNode)
+        maybeDom.parentNode.removeChild(maybeDom);
+    }
+
+    this.cameraChanged.complete();
+
+    this._controls = null as any;
+    this._gizmo = null as any;
+  }
+
+  public override ngOnDestroy(): void {
+    this.dispose();
+    super.ngOnDestroy();
   }
 }

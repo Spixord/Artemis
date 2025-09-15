@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
-import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, takeUntil } from 'rxjs';
 import { SceneCoreService } from './scene-core.service';
 import { SceneHelpersService } from './scene-helpers.service';
 import { SceneOutlinerService } from './scene-outliner.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
+import { BaseThreeService } from './base-three.service';
+import { MeshCreationService } from '@services/mesh-creation.service';
 import { SceneSaveService } from '@services/scene-save.service';
 
 export interface SavedObject {
@@ -29,25 +29,43 @@ export enum SupportedFormats {
   GLTF = 'gltf',
   GLB = 'glb',
   FBX = 'fbx',
-  PLY = 'ply',
-  STL = 'stl',
   DAE = 'dae',
+}
+
+interface LoaderCache {
+  obj: OBJLoader;
+  gltf: GLTFLoader;
+  fbx: FBXLoader;
+  dae: ColladaLoader;
+}
+
+interface LoadingTask {
+  id: string;
+  fileName: string;
+  fileType: string;
+  promise: Promise<THREE.Object3D[] | void>;
+  abortController: AbortController;
 }
 
 @Injectable({
   providedIn: 'root',
 })
-export class ModelStorageService {
-  private modelsSubject = new BehaviorSubject<SavedObject[]>([]);
-  public models$ = this.modelsSubject.asObservable();
-
-  private modelsLoadedSubject = new BehaviorSubject<boolean>(false);
-  public modelsLoaded$ = this.modelsLoadedSubject.asObservable();
+export class ModelStorageService extends BaseThreeService {
+  private loadingTasksSubject = new BehaviorSubject<LoadingTask[]>([]);
+  public loadingTasks$ = this.loadingTasksSubject.asObservable();
 
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly sceneHelpersService = inject(SceneHelpersService);
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
   private readonly viewportShadingService = inject(ViewportShadingService);
+  private readonly meshCreationService = inject(MeshCreationService);
+
+  private loaderCache!: LoaderCache;
+  private loadingTasks = new Map<string, LoadingTask>();
+
+  private outlinerUpdateSubject = this.createThrottledSubject<void>(100);
+  private shadingApplySubject =
+    this.createDebouncedSubject<THREE.Object3D[]>(50);
   private readonly sceneSaveService = inject(SceneSaveService);
 
   private readonly SUPPORTED_EXTENSIONS = [
@@ -55,10 +73,47 @@ export class ModelStorageService {
     '.gltf',
     '.glb',
     '.fbx',
-    '.ply',
-    '.stl',
     '.dae',
   ];
+
+  constructor() {
+    super();
+    this.initializeLoaderCache();
+    this.initializeCleanupListeners();
+    this.initializeRxJSOperations();
+  }
+
+  private initializeLoaderCache(): void {
+    this.loaderCache = {
+      obj: new OBJLoader(),
+      gltf: new GLTFLoader(),
+      fbx: new FBXLoader(),
+      dae: new ColladaLoader(),
+    };
+  }
+
+  private initializeCleanupListeners(): void {
+    this.loadingTasks$.pipe(takeUntil(this.destroy$)).subscribe((tasks) => {
+      tasks.forEach((task) => {
+        task.promise.finally(() => {
+          this.loadingTasks.delete(task.id);
+          this.updateLoadingTasksSubject();
+        });
+      });
+    });
+  }
+
+  private initializeRxJSOperations(): void {
+    this.outlinerUpdateSubject.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
+    });
+
+    this.shadingApplySubject
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((objects) => {
+        this.viewportShadingService.applyModeToObjects(objects);
+      });
+  }
 
   private getFileExtension(filename: string): string {
     return filename.toLowerCase().split('.').pop() || '';
@@ -73,59 +128,131 @@ export class ModelStorageService {
     return this.SUPPORTED_EXTENSIONS;
   }
 
-  public handleFileUpload(file: File): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if (!this.isSupportedFormat(file.name)) {
-        reject(
-          `Unsupported file format. Supported formats: ${this.SUPPORTED_EXTENSIONS.join(', ')}`,
-        );
+  public async handleFileUpload(file: File): Promise<void> {
+    if (!this.isSupportedFormat(file.name)) {
+      throw new Error(
+        `Unsupported file format. Supported formats: ${this.SUPPORTED_EXTENSIONS.join(', ')}`,
+      );
+    }
+
+    const taskId = `${file.name}-${Date.now()}`;
+    const abortController = new AbortController();
+
+    const loadingTask: LoadingTask = {
+      id: taskId,
+      fileName: file.name,
+      fileType: this.getFileExtension(file.name),
+      promise: this.processFileUpload(file, abortController.signal),
+      abortController,
+    };
+
+    this.loadingTasks.set(taskId, loadingTask);
+    this.updateLoadingTasksSubject();
+
+    try {
+      await loadingTask.promise;
+    } catch (error: any) {
+      if (error.name !== 'AbortError') {
+        console.error('Error loading model:', error);
+        throw error;
+      }
+    } finally {
+      this.loadingTasks.delete(taskId);
+      this.updateLoadingTasksSubject();
+    }
+  }
+
+  private updateLoadingTasksSubject(): void {
+    this.loadingTasksSubject.next(Array.from(this.loadingTasks.values()));
+  }
+
+  public cancelLoading(taskId: string): void {
+    const task = this.loadingTasks.get(taskId);
+    if (task) {
+      task.abortController.abort();
+      this.loadingTasks.delete(taskId);
+      this.updateLoadingTasksSubject();
+    }
+  }
+
+  public cancelAllLoading(): void {
+    this.loadingTasks.forEach((task) => task.abortController.abort());
+    this.loadingTasks.clear();
+    this.updateLoadingTasksSubject();
+  }
+
+  private async processFileUpload(
+    file: File,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const fileType = this.getFileExtension(file.name) as SupportedFormats;
+    const isBinaryFormat = [
+      SupportedFormats.GLB,
+      SupportedFormats.FBX,
+    ].includes(fileType);
+
+    return new Promise(async (resolve, reject) => {
+      if (signal.aborted) {
+        reject(new DOMException('Operation aborted', 'AbortError'));
         return;
       }
 
-      const fileType = this.getFileExtension(file.name);
-      const isBinaryFormat = ['glb', 'fbx', 'ply', 'stl'].includes(fileType);
-
       const reader = new FileReader();
 
+      const cleanup = () => {
+        signal.removeEventListener('abort', handleAbort);
+      };
+
+      const handleAbort = () => {
+        reader.abort();
+        cleanup();
+        reject(new DOMException('Operation aborted', 'AbortError'));
+      };
+
+      signal.addEventListener('abort', handleAbort);
+
       reader.onload = async (e) => {
+        cleanup();
         const content = e.target?.result;
         if (!content) {
-          reject('Failed to read file content');
+          reject(new Error('Failed to read file content'));
           return;
         }
 
         try {
-          const objects = await this.loadModelIntoScene(
-            content,
-            file.name,
-            fileType,
-          );
-
-          // Get scene ID from userData or reject if not available
-          const sceneId = this.sceneCoreService.scene.userData['sceneId'];
-          if (!sceneId) {
-            console.warn(
-              'No sceneId found - skipping working snapshot creation',
-            );
-            resolve();
-            return;
-          }
-
-          // Save scene with imported objects
-          await this.sceneSaveService.saveSceneAsWorkingSnapshot({
-            scene: this.sceneCoreService.scene,
-            sceneId,
-            message: `Imported ${file.name}`,
-          });
-
+          const objects = await this.loadModelIntoScene(content, file.name, fileType, signal);
           resolve();
-        } catch (err) {
-          console.error('Failed to import and save file:', err);
-          reject(err);
+        } catch (error) {
+          reject(error);
         }
       };
 
-      reader.onerror = () => reject('Error reading file');
+      const sceneId = this.sceneCoreService.scene.userData['sceneId'];
+      if (!sceneId) {
+        console.warn(
+          'No sceneId found - skipping working snapshot creation',
+        );
+        resolve();
+        return;
+      }
+
+      await this.sceneSaveService.saveSceneAsWorkingSnapshot({
+        scene: this.sceneCoreService.scene,
+        sceneId,
+        message: `Imported ${file.name}`,
+      });
+
+      resolve();
+
+      reader.onerror = () => {
+        cleanup();
+        reject(new Error('Error reading file'));
+      };
+
+      reader.onabort = () => {
+        cleanup();
+        reject(new DOMException('Operation aborted', 'AbortError'));
+      };
 
       if (isBinaryFormat) {
         reader.readAsArrayBuffer(file);
@@ -139,60 +266,77 @@ export class ModelStorageService {
     content: string | ArrayBuffer,
     fileName: string,
     fileType: string,
+    signal?: AbortSignal,
   ): Promise<THREE.Object3D[]> {
     const scene = this.sceneCoreService.scene;
     const individualObjects: THREE.Object3D[] = [];
 
     try {
+      if (signal?.aborted) {
+        throw new DOMException('Operation aborted', 'AbortError');
+      }
+
       let loadedObject: THREE.Object3D | THREE.Group;
 
       switch (fileType) {
-        case 'obj':
+        case SupportedFormats.OBJ:
           loadedObject = await this.loadOBJ(content as string);
           break;
-        case 'gltf':
+        case SupportedFormats.GLTF:
           loadedObject = await this.loadGLTF(content as string, fileName);
           break;
-        case 'glb':
+        case SupportedFormats.GLB:
           loadedObject = await this.loadGLB(content as ArrayBuffer);
           break;
-        case 'fbx':
+        case SupportedFormats.FBX:
           loadedObject = await this.loadFBX(content as ArrayBuffer);
           break;
-        case 'ply':
-          loadedObject = await this.loadPLY(content as ArrayBuffer);
-          break;
-        case 'stl':
-          loadedObject = await this.loadSTL(content as ArrayBuffer);
-          break;
-        case 'dae':
+        case SupportedFormats.DAE:
           loadedObject = await this.loadCollada(content as string);
           break;
         default:
           throw new Error(`Unsupported file format: ${fileType}`);
       }
 
+      if (signal?.aborted) {
+        this.disposeObject3D(loadedObject);
+        throw new DOMException('Operation aborted', 'AbortError');
+      }
+
       this.processLoadedObject(loadedObject, fileName, individualObjects);
       this.positionAndAddToScene(individualObjects, scene);
 
-      this.viewportShadingService.applyModeToObjects(individualObjects);
+      this.shadingApplySubject.next(individualObjects);
 
-      individualObjects.forEach((obj) => {
-        this.sceneHelpersService.updateGridForNewModel(obj);
-      });
+      this.updateHelpersForNewModels(individualObjects);
 
-      this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
+      this.outlinerUpdateSubject.next();
 
       return individualObjects;
-    } catch (error) {
-      console.error(`Error loading ${fileType.toUpperCase()} file:`, error);
-      return [];
+    } catch (error: any) {
+      if (error.name !== 'AbortError') {
+        console.error(`Error loading ${fileType.toUpperCase()} file:`, error);
+      }
+      individualObjects.forEach((obj) => this.disposeObject3D(obj));
+      throw error;
+    }
+  }
+
+  private updateHelpersForNewModels(objects: THREE.Object3D[]): void {
+    const boundingBox = new THREE.Box3();
+    objects.forEach((obj) => boundingBox.expandByObject(obj));
+
+    if (!boundingBox.isEmpty()) {
+      this.sceneHelpersService.updateGridForNewModel(objects[0]);
     }
   }
 
   private async loadOBJ(content: string): Promise<THREE.Group> {
-    const loader = new OBJLoader();
-    return loader.parse(content);
+    try {
+      return this.loaderCache.obj.parse(content);
+    } catch (error: any) {
+      throw new Error(`Failed to load OBJ: ${error.message}`);
+    }
   }
 
   private async loadGLTF(
@@ -200,64 +344,76 @@ export class ModelStorageService {
     fileName: string,
   ): Promise<THREE.Group> {
     return new Promise((resolve, reject) => {
-      const loader = new GLTFLoader();
-      loader.parse(
-        content,
-        '',
-        (gltf) => {
-          resolve(gltf.scene);
-        },
-        reject,
-      );
+      try {
+        this.loaderCache.gltf.parse(
+          content,
+          '',
+          (gltf) => {
+            if (!gltf.scene) {
+              reject(new Error('Invalid GLTF: Missing scene'));
+              return;
+            }
+            resolve(gltf.scene);
+          },
+          (error) =>
+            reject(new Error(`Failed to load GLTF: ${error.message || error}`)),
+        );
+      } catch (error: any) {
+        reject(new Error(`Failed to parse GLTF: ${error.message}`));
+      }
     });
   }
 
   private async loadGLB(content: ArrayBuffer): Promise<THREE.Group> {
     return new Promise((resolve, reject) => {
-      const loader = new GLTFLoader();
-      loader.parse(
-        content,
-        '',
-        (gltf) => {
-          resolve(gltf.scene);
-        },
-        reject,
-      );
+      try {
+        this.loaderCache.gltf.parse(
+          content,
+          '',
+          (gltf) => {
+            if (!gltf.scene) {
+              reject(new Error('Invalid GLB: Missing scene'));
+              return;
+            }
+            resolve(gltf.scene);
+          },
+          (error) =>
+            reject(new Error(`Failed to load GLB: ${error.message || error}`)),
+        );
+      } catch (error: any) {
+        reject(new Error(`Failed to parse GLB: ${error.message}`));
+      }
     });
   }
 
   private async loadFBX(content: ArrayBuffer): Promise<THREE.Group> {
-    const loader = new FBXLoader();
-    return loader.parse(content, '');
-  }
-
-  private async loadPLY(content: ArrayBuffer): Promise<THREE.Mesh> {
-    const loader = new PLYLoader();
-    const geometry = loader.parse(content);
-    const material = new THREE.MeshStandardMaterial({ color: 0xffffff });
-    return new THREE.Mesh(geometry, material);
-  }
-
-  private async loadSTL(content: ArrayBuffer): Promise<THREE.Mesh> {
-    const loader = new STLLoader();
-    const geometry = loader.parse(content);
-    const material = new THREE.MeshStandardMaterial({ color: 0xffffff });
-    return new THREE.Mesh(geometry, material);
+    try {
+      const result = this.loaderCache.fbx.parse(content, '');
+      if (!result) {
+        throw new Error('Failed to parse FBX file');
+      }
+      return result;
+    } catch (error: any) {
+      throw new Error(`Failed to load FBX: ${error.message}`);
+    }
   }
 
   private async loadCollada(content: string): Promise<THREE.Group> {
     return new Promise((resolve, reject) => {
-      const loader = new ColladaLoader();
       try {
-        const collada = loader.parse(content, '');
-        // Convert Scene to Group
+        const collada = this.loaderCache.dae.parse(content, '');
+        if (!collada.scene) {
+          reject(new Error('Invalid Collada: Missing scene'));
+          return;
+        }
+
         const group = new THREE.Group();
         while (collada.scene.children.length > 0) {
           group.add(collada.scene.children[0]);
         }
         resolve(group);
-      } catch (error) {
-        reject(error);
+      } catch (error: any) {
+        reject(new Error(`Failed to load Collada: ${error.message}`));
       }
     });
   }
@@ -268,7 +424,6 @@ export class ModelStorageService {
     individualObjects: THREE.Object3D[],
   ): void {
     const baseName = fileName.replace(/\.[^/.]+$/, ''); // Remove extension
-
     const modelGroup = new THREE.Group();
     modelGroup.name = baseName;
     modelGroup.userData['isUserAsset'] = true;
@@ -285,28 +440,10 @@ export class ModelStorageService {
       modelGroup.add(loadedObject);
     }
 
+    this.meshCreationService.applyGroupMaterial(modelGroup, baseName);
+
     modelGroup.traverse((child) => {
       child.userData['isUserAsset'] = true;
-
-      // Apply default material if needed
-      if ((child as THREE.Mesh).isMesh) {
-        const mesh = child as THREE.Mesh;
-        if (
-          !mesh.material ||
-          (Array.isArray(mesh.material) && mesh.material.length === 0)
-        ) {
-          mesh.material = new THREE.MeshStandardMaterial({
-            color: 0xffffff,
-            metalness: 0.0,
-            roughness: 0.5,
-            transparent: false,
-            opacity: 1.0,
-            emissive: 0x000000,
-            emissiveIntensity: 0,
-            flatShading: false,
-          });
-        }
-      }
     });
 
     individualObjects.push(modelGroup);
@@ -318,32 +455,49 @@ export class ModelStorageService {
   ): void {
     if (objects.length === 0) return;
 
+    objects.forEach((obj) => {
+      scene.add(obj);
+    });
+
     const boundingBox = new THREE.Box3();
     objects.forEach((obj) => boundingBox.expandByObject(obj));
-
-    if (objects.length === 1) {
-      scene.add(objects[0]);
-    } else {
-      // For multiple objects
-      objects.forEach((obj) => {
-        scene.add(obj);
-      });
-    }
   }
 
   public clearScene(): void {
     const scene = this.sceneCoreService.scene;
-
-    // Remove all objects except camera, lights, and helpers
     const objectsToRemove: THREE.Object3D[] = [];
+
     scene.traverse((object) => {
       if (object.userData['isUserAsset'] === true) {
         objectsToRemove.push(object);
       }
     });
 
-    objectsToRemove.forEach((obj) => scene.remove(obj));
+    objectsToRemove.forEach((obj) => {
+      scene.remove(obj);
+      this.disposeObject3D(obj);
+    });
 
-    this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
+    this.outlinerUpdateSubject.next();
+  }
+
+  public getLoadingProgress(): { active: number; total: number } {
+    const tasks = Array.from(this.loadingTasks.values());
+    return {
+      active: tasks.length,
+      total: tasks.length,
+    };
+  }
+
+  public override ngOnDestroy(): void {
+    this.cancelAllLoading();
+
+    Object.values(this.loaderCache).forEach((loader) => {
+      if (loader && typeof (loader as any).dispose === 'function') {
+        (loader as any).dispose();
+      }
+    });
+
+    super.ngOnDestroy();
   }
 }

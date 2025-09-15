@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  ComponentRef,
-  NgZone,
-} from '@angular/core';
+import { Injectable, ComponentRef, NgZone, inject } from '@angular/core';
 import {
   Overlay,
   OverlayRef,
@@ -22,12 +18,11 @@ export class ContextMenuService {
   private overlayRef!: OverlayRef;
   public menuClosed = new Subject<void>();
   public isMenuOpen = false;
+  private overlay = inject(Overlay);
+  private overlayPositionBuilder = inject(OverlayPositionBuilder);
+  private ngZone = inject(NgZone);
 
-  constructor(
-    private overlay: Overlay,
-    private positionBuilder: OverlayPositionBuilder,
-    private ngZone: NgZone,
-  ) {
+  constructor() {
     this.setupGlobalRightClickListener();
   }
 
@@ -54,7 +49,7 @@ export class ContextMenuService {
 
     this.close();
 
-    const positionStrategy = this.positionBuilder
+    const positionStrategy = this.overlayPositionBuilder
       .flexibleConnectedTo({ x: event.clientX, y: event.clientY })
       .withPositions([
         {
@@ -85,7 +80,6 @@ export class ContextMenuService {
       this.overlayRef.attach(contextMenuPortal);
     componentRef.instance.items = items;
 
-    // Set flag indicating menu is open
     this.isMenuOpen = true;
   }
 

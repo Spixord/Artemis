@@ -9,7 +9,6 @@ import { LoadingBarComponent } from '@shared/loading-bar/components/loading-bar/
   selector: 'app-root',
   imports: [RouterOutlet, NotificationCenterComponent, LoadingBarComponent],
   templateUrl: './app.component.html',
-  styleUrl: './app.component.css',
 })
 export class AppComponent {
   title = 'Playground';

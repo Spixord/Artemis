@@ -8,6 +8,10 @@ import { SceneHelpersService } from './scene-helpers.service';
 import { ObjectSelectionService } from './object-selection.service';
 import { SceneOutlinerService } from './scene-outliner.service';
 import { OutlineEffectService } from './outline-effect.service';
+import { KeyboardShortcutsService } from './keyboard-shortcuts.service';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import { SceneApiService } from '@services/scene-api.service';
 import { SceneSerializerService } from '@services/export/scene-serializer.service';
 
@@ -15,125 +19,117 @@ import { SceneSerializerService } from '@services/export/scene-serializer.servic
   providedIn: 'root',
 })
 export class SceneFacadeService {
-  private readonly sceneCore = inject(SceneCoreService);
-  private readonly cameraControls = inject(CameraControlsService);
-  private readonly sceneHelpers = inject(SceneHelpersService);
-  private readonly objectSelection = inject(ObjectSelectionService);
-  private readonly outlinerService = inject(SceneOutlinerService);
+  private _frame = 0;
+  private readonly sceneCoreService = inject(SceneCoreService);
+  private readonly cameraControlsService = inject(CameraControlsService);
+  private readonly sceneHelpersService = inject(SceneHelpersService);
+  private readonly objectSelectionService = inject(ObjectSelectionService);
+  private readonly sceneOutlinerService = inject(SceneOutlinerService);
+  private readonly outlineEffectService = inject(OutlineEffectService);
+  private readonly keyboardShortcutsService = inject(KeyboardShortcutsService);
   private readonly sceneApi = inject(SceneApiService);
   private readonly serializer = inject(SceneSerializerService);
-  public outlineEffect = inject(OutlineEffectService);
+  private readonly materialXWasmService = inject(MaterialXWasmService);
+  private readonly materialXShaderService = inject(MaterialXShaderService);
+
+  public get sceneCore(): SceneCoreService {
+    return this.sceneCoreService;
+  }
+
+  public get cameraControls(): CameraControlsService {
+    return this.cameraControlsService;
+  }
+
+  public get sceneHelpers(): SceneHelpersService {
+    return this.sceneHelpersService;
+  }
+
+  public get objectSelection(): ObjectSelectionService {
+    return this.objectSelectionService;
+  }
+
+  public get sceneOutliner(): SceneOutlinerService {
+    return this.sceneOutlinerService;
+  }
+
+  public get outlineEffect(): OutlineEffectService {
+    return this.outlineEffectService;
+  }
+
+  public get keyboardShortcuts(): KeyboardShortcutsService {
+    return this.keyboardShortcutsService;
+  }
 
   public get scene(): THREE.Scene {
-    return this.sceneCore.scene;
+    return this.sceneCoreService.scene;
   }
 
   public get camera(): THREE.PerspectiveCamera {
-    return this.sceneCore.camera;
+    return this.sceneCoreService.camera;
+  }
+
+  public get orbitControls(): OrbitControls {
+    return this.cameraControlsService.controls;
   }
 
   public get renderer(): THREE.WebGLRenderer {
-    return this.sceneCore.renderer;
+    return this.sceneCoreService.renderer;
   }
 
   public get sceneReady$(): Observable<boolean> {
-    return this.sceneCore.sceneReady$;
+    return this.sceneCoreService.sceneReady$;
   }
 
   public get getSelectedObject$() {
-    return this.objectSelection
-      .getSelectedObjects$()
-      .pipe(
-        map((objects: THREE.Object3D[]) =>
-          objects.length > 0 ? objects[0] : null,
-        ),
-      );
+    return this.objectSelectionService.getSelectedObject$();
   }
 
-  public get cameraChanged(): EventEmitter<void> {
-    return this.cameraControls.cameraChanged;
+  public async initializeAll(container: HTMLElement): Promise<void> {
+    this.keyboardShortcutsService.initializeKeyboardListeners();
+    this.sceneCoreService.initScene(container);
+    this.cameraControlsService.initControls();
+    await this.sceneHelpersService.updateGrid();
+    this.objectSelectionService.initialize();
+    await this.initializeOutlineEffects(container);
+    await this.materialXWasmService.initialize();
+    this.materialXShaderService.initDefaultConfig();
   }
 
-  public initializeAll(container: HTMLElement): void {
-    this.sceneCore.initScene(container);
-    this.cameraControls.initControls();
-    this.sceneHelpers.updateGrid();
-    this.objectSelection.initialize();
-    this.initializeOutlineEffects(container);
-  }
-
-  public initializeOutlineEffects(container: HTMLElement): void {
-    this.sceneReady$.subscribe((ready) => {
+  public async initializeOutlineEffects(container: HTMLElement): Promise<void> {
+    this.sceneReady$.subscribe(async (ready) => {
       if (ready) {
-        this.outlineEffect.init(
-          this.renderer,
-          this.scene,
-          this.camera,
+        await this.outlineEffectService.init(
           container.clientWidth,
           container.clientHeight,
         );
         this.updateSceneTree();
-
-        // Selection changes
-        this.objectSelection
-          .getSelectedObjects$()
-          .subscribe((selectedObjects) => {
-            this.outlineEffect.setSelectedObjects(selectedObjects);
-            this.render();
-          });
       }
     });
   }
 
   public updateSceneTree(): void {
-    this.outlinerService.resetGlobalStateTracking();
-    this.outlinerService.buildSceneTree(this.scene);
+    this.sceneOutlinerService.resetGlobalStateTracking();
+    this.sceneOutlinerService.buildSceneTree(this.scene);
   }
 
   public render(): void {
-    this.cameraControls.update();
-    this.sceneCore.render();
-    this.outlineEffect.render();
-    this.cameraControls.renderGizmo();
-  }
-
-  public updateGridForNewModel(model: THREE.Object3D): void {
-    this.sceneHelpers.updateGridForNewModel(model);
-  }
-
-  public clearSelection(): void {
-    this.objectSelection.clearSelection();
-  }
-
-  public getSelectedObject(): THREE.Object3D | null {
-    return this.objectSelection.getSelectedObject();
-  }
-
-  public getSelectedObjects(): THREE.Object3D[] {
-    return this.objectSelection.getSelectedObjects();
-  }
-
-  public addObject(object: THREE.Object3D): void {
-    this.scene.add(object);
-    this.updateGridForNewModel(object);
-    this.render();
-    this.updateSceneTree();
-  }
-
-  public removeObject(object: THREE.Object3D): void {
-    this.scene.remove(object);
-    this.render();
-    this.updateSceneTree();
+    this.cameraControlsService.update();
+    this.sceneCoreService.render();
+    this.outlineEffectService.setSelectedObjects(
+      this.objectSelectionService.getSelectedObjects(),
+    );
+    this.outlineEffectService.render();
+    this.cameraControlsService.renderGizmo();
   }
 
   public get objectsDeleted(): EventEmitter<string[]> {
-    return this.objectSelection.objectsDeleted;
+    return this.objectSelectionService.objectsDeleted;
   }
 
   public dispose(): void {
-    this.objectSelection.clearSelection();
-    this.cameraControls.dispose();
-    this.sceneCore.dispose();
+    this.objectSelectionService.clearSelection();
+    this.cameraControlsService.dispose();
+    this.sceneCoreService.dispose();
   }
 
   public async getRemoteHead(

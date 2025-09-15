@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, HostListener, inject } from '@angular/core';
 import { ThreeCanvasComponent } from '@three-canvas/three-canvas.component';
 import { SceneOutlinerComponent } from '../scene-outliner/scene-outliner.component';
 import { SearchBarComponent } from '../search-bar/search-bar.component';
@@ -12,6 +12,9 @@ import { StatusbarComponent } from '@components/statusbar/statusbar.component';
 import { ActivatedRoute } from '@angular/router';
 import { SceneFacadeService } from '@services/scene-facade.service';
 import { filter, firstValueFrom } from 'rxjs';
+import { TransformControlsComponent } from '@components/transform-controls/transform-controls.component';
+import { NodeEditorComponent } from '@app/materialx/components/materialx-node-editor/materialx-node-editor.component';
+import { DragDropModule } from '@angular/cdk/drag-drop';
 
 @Component({
   selector: 'app-home',
@@ -21,9 +24,12 @@ import { filter, firstValueFrom } from 'rxjs';
     SearchBarComponent,
     NgClass,
     ToolShelfComponent,
-    MaterialPropertiesComponent,
+    TransformControlsComponent,
     MenubarComponent,
     StatusbarComponent,
+    NodeEditorComponent,
+    AsyncPipe,
+    DragDropModule,
   ],
   templateUrl: './home.component.html',
 })
@@ -32,21 +38,24 @@ export class HomeComponent implements OnInit {
   @ViewChild('leftContents') leftContents!: ElementRef;
   @ViewChild('rightTargetDiv') rightTargetDiv!: ElementRef;
   @ViewChild('rightContents') rightContents!: ElementRef;
-  sideBar = {
-    left: 'leftSideBar',
-    right: 'rightSideBar',
-  };
-  visibilityService = new VisibilityService();
+  @ViewChild(ThreeCanvasComponent) threeCanvas!: ThreeCanvasComponent;
+  @ViewChild(NodeEditorComponent) nodeEditor!: NodeEditorComponent;
 
+  nodeEditorWidthPercent = 65;
+  private isResizing = false;
+  private startX = 0;
+  private startWidthPercent = 0;
   constructor(
     private route: ActivatedRoute,
     private sceneFacade: SceneFacadeService,
   ) {}
 
   private readonly tweenDuration = 0.15;
+  private readonly visibilityService = inject(VisibilityService);
 
   async ngOnInit() {
     this.registerVisibility();
+    this.setupSubscriptions();
 
     const sceneId = this.route.snapshot.paramMap.get('id');
     if (!sceneId) return;
@@ -69,9 +78,89 @@ export class HomeComponent implements OnInit {
     }
   }
 
+  private setupSubscriptions(): void {
+    this.isVisible$(this.getNodeEditor.editor).subscribe((): void => {
+      this.manageResize();
+    });
+
+    this.isVisible$(this.getNodeEditor.dock).subscribe(
+      (isDocked: boolean): void => {
+        if (isDocked) {
+          this.resetTailwindResize();
+          this.resetCdkDragPosition();
+        }
+        this.manageResize();
+      },
+    );
+  }
+
+  private resetCdkDragPosition(): void {
+    const dragElements = document.querySelectorAll('[cdkDrag]');
+    dragElements.forEach((element) => {
+      const htmlElement = element as HTMLElement;
+
+      htmlElement.style.transform = '';
+      htmlElement.style.position = '';
+      htmlElement.style.left = '';
+      htmlElement.style.top = '';
+      htmlElement.style.zIndex = '';
+
+      const dragRef = (htmlElement as any)._dragRef;
+      if (dragRef) {
+        dragRef.reset();
+        dragRef._initialTransform = '';
+        dragRef._pickupPositionInElement = { x: 0, y: 0 };
+        dragRef._pickupPositionOnPage = { x: 0, y: 0 };
+        dragRef._activeTransform = { x: 0, y: 0 };
+
+        dragRef.disabled = true;
+        setTimeout(() => {
+          if (dragRef) {
+            dragRef.disabled = false;
+          }
+        }, 0);
+      }
+    });
+  }
+
+  private resetTailwindResize(): void {
+    const nodeEditorElement = document.querySelector(
+      '[cdkDrag]',
+    ) as HTMLElement;
+    if (nodeEditorElement) {
+      nodeEditorElement.style.width = '';
+      nodeEditorElement.style.height = '';
+    }
+  }
+
   registerVisibility(): void {
     this.visibilityService.register(this.sideBar.left);
     this.visibilityService.register(this.sideBar.right);
+  }
+
+  private resizeBezier(): void {
+    if (this.visibilityService.isVisible(this.getNodeEditor.editor)) {
+      setTimeout(() => {
+        this.nodeEditor.updateConnectionPaths();
+      }, 10);
+    }
+  }
+
+  private manageResize(): void {
+    requestAnimationFrame(() => {
+      if (this.threeCanvas) {
+        this.threeCanvas.triggerResize();
+      }
+      this.resizeBezier();
+    });
+  }
+
+  public get sideBar() {
+    return this.visibilityService.visible.sideBar;
+  }
+
+  public get getNodeEditor() {
+    return this.visibilityService.visible.workspace.nodeEditor;
   }
 
   toggleSideBar(type: string): void {
@@ -103,7 +192,50 @@ export class HomeComponent implements OnInit {
         type === this.sideBar.left
           ? this.visibilityService.toggle(this.sideBar.left)
           : this.visibilityService.toggle(this.sideBar.right);
-      }) // Toggle only after width animation completes
+      })
       .to(toggle ? content : target, toggle ? contentConfig : targetConfig);
+  }
+
+  public isVisible$(type: string) {
+    return this.visibilityService.visibility$(type);
+  }
+
+  @HostListener('document:mousemove', ['$event'])
+  onMouseMove(event: MouseEvent): void {
+    if (!this.isResizing) return;
+
+    const deltaX = event.clientX - this.startX;
+    const viewportWidth = window.innerWidth;
+    const deltaPercent = (deltaX / viewportWidth) * 100;
+    const newWidthPercent = Math.max(
+      5,
+      Math.min(95, this.startWidthPercent + deltaPercent),
+    );
+
+    this.nodeEditorWidthPercent = newWidthPercent;
+    requestAnimationFrame(() => {
+      if (this.threeCanvas) {
+        this.threeCanvas.triggerResize();
+      }
+      this.resizeBezier();
+    });
+  }
+
+  @HostListener('document:mouseup')
+  onMouseUp(): void {
+    this.isResizing = false;
+    document.body.style.cursor = 'default';
+    document.body.style.userSelect = 'auto';
+  }
+
+  public startResize(event: MouseEvent): void {
+    this.isResizing = true;
+    this.startX = event.clientX;
+    this.startWidthPercent = this.nodeEditorWidthPercent;
+
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    event.preventDefault();
   }
 }
