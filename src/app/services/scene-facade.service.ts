@@ -281,9 +281,12 @@ export class SceneFacadeService {
    */
   private async resolveBlobsInSnapshot(snapshot: any): Promise<any> {
     const resolvedSnapshot = JSON.parse(JSON.stringify(snapshot));
-    const blobsToResolve: Array<{ path: string[]; blobId: string }> = [];
+    const blobsToResolve: Array<{
+      path: string[];
+      blobId: string;
+      metadata?: any;
+    }> = [];
 
-    // Find all blob references
     const findBlobs = (obj: any, path: string[] = []) => {
       if (!obj || typeof obj !== 'object') return;
 
@@ -292,6 +295,7 @@ export class SceneFacadeService {
           blobsToResolve.push({
             path: [...path, key],
             blobId: (value as any).blob,
+            metadata: value, // Preserve metadata for geometry attributes
           });
         } else if (value && typeof value === 'object') {
           findBlobs(value, [...path, key]);
@@ -301,70 +305,201 @@ export class SceneFacadeService {
 
     findBlobs(resolvedSnapshot);
 
-    // Resolve blobs in parallel
-    const blobPromises = blobsToResolve.map(async ({ path, blobId }) => {
-      try {
-        // Get blob URL from API
-        const blobUrl = await this.sceneApi.getBlobUrl(blobId);
-        const response = await fetch(blobUrl);
-        const arrayBuffer = await response.arrayBuffer();
+    const blobPromises = blobsToResolve.map(
+      async ({ path, blobId, metadata }) => {
+        try {
+          const blobUrl = await this.sceneApi.getBlobUrl(blobId);
+          const response = await fetch(blobUrl);
+          const arrayBuffer = await response.arrayBuffer();
 
-        // Convert to base64 data URL for Three.js compatibility
-        const base64 = btoa(
-          String.fromCharCode(...new Uint8Array(arrayBuffer)),
-        );
-        const mimeType =
-          response.headers.get('content-type') || 'application/octet-stream';
-        const dataUrl = `data:${mimeType};base64,${base64}`;
+          // Determine if this is geometry data based on path structure
+          const isGeometryData = this.isGeometryPath(path);
+          const isIndexData = path[path.length - 1] === 'index';
 
-        return { path, dataUrl };
-      } catch (err) {
-        console.error(`Failed to resolve blob ${blobId}:`, err);
-        return { path, dataUrl: null };
-      }
-    });
+          if (isGeometryData || isIndexData) {
+            // Handle geometry buffer attributes properly
+            await this.reconstructGeometryAttribute(
+              resolvedSnapshot,
+              path,
+              arrayBuffer,
+              metadata,
+            );
+          } else {
+            // Handle images - convert to data URL
+            await this.reconstructImageData(
+              resolvedSnapshot,
+              path,
+              arrayBuffer,
+              response,
+            );
+          }
 
-    const resolvedBlobs = await Promise.all(blobPromises);
+          return { success: true };
+        } catch (err) {
+          console.error(`Failed to resolve blob ${blobId}:`, err);
+          return { success: false };
+        }
+      },
+    );
 
-    // Replace blob references with resolved data
-    for (const { path, dataUrl } of resolvedBlobs) {
-      if (!dataUrl) continue;
-
-      let target = resolvedSnapshot;
-      for (let i = 0; i < path.length - 1; i++) {
-        target = target[path[i]];
-      }
-
-      const finalKey = path[path.length - 1];
-      if (path[0] === 'images') {
-        target[finalKey] = { ...target[finalKey], url: dataUrl };
-      } else {
-        // For geometry attributes, reconstruct typed arrays
-        const response = await fetch(dataUrl);
-        const buffer = await response.arrayBuffer();
-        const typedArray =
-          target[finalKey].type === 'Uint32Array'
-            ? new Uint32Array(buffer)
-            : new Float32Array(buffer);
-        target[finalKey] = {
-          ...target[finalKey],
-          array: Array.from(typedArray),
-        };
-      }
-    }
-
+    await Promise.all(blobPromises);
     return resolvedSnapshot;
   }
 
-  public async loadScene(sceneId: string): Promise<void> {
-    const headResp = await this.sceneApi.getScene(sceneId);
-    const headCommit = headResp.head_commit;
-    if (!headCommit) return;
+  /**
+   * Check if a path represents geometry data
+   */
+  private isGeometryPath(path: string[]): boolean {
+    return (
+      (path.length >= 2 && path[0] === 'geometries') ||
+      (path.length >= 3 && path[1] === 'attributes') ||
+      (path.length >= 4 && path[2] === 'attributes') ||
+      (path.length >= 3 && path[1] === 'data' && path[2] === 'attributes')
+    );
+  }
 
-    const snapResp = await this.sceneApi.getSnapshot(sceneId, headCommit);
-    let raw = snapResp.snapshot ?? snapResp;
+  /**
+   * Properly reconstruct geometry attributes for Three.js compatibility
+   */
+  private async reconstructGeometryAttribute(
+    snapshot: any,
+    path: string[],
+    arrayBuffer: ArrayBuffer,
+    metadata: any,
+  ): Promise<void> {
+    const arrayType = metadata?.type || 'Float32Array';
+    const itemSize = metadata?.itemSize || 3;
+    const normalized = metadata?.normalized || false;
+    const count = metadata?.count;
+
+    // Create the appropriate typed array
+    let typedArray: Float32Array | Uint32Array | Uint16Array;
+
+    switch (arrayType) {
+      case 'Uint32Array':
+        typedArray = new Uint32Array(arrayBuffer);
+        break;
+      case 'Uint16Array':
+        typedArray = new Uint16Array(arrayBuffer);
+        break;
+      case 'Float32Array':
+      default:
+        typedArray = new Float32Array(arrayBuffer);
+        break;
+    }
+
+    // Navigate to the target object
+    let target = snapshot;
+    for (let i = 0; i < path.length - 1; i++) {
+      if (!target[path[i]]) {
+        target[path[i]] = {};
+      }
+      target = target[path[i]];
+    }
+
+    const finalKey = path[path.length - 1];
+
+    // For index attributes
+    if (finalKey === 'index') {
+      target[finalKey] = {
+        array: Array.from(typedArray), // Three.js expects array property for JSON format
+        type: arrayType,
+      };
+      return;
+    }
+
+    // For regular attributes (position, normal, uv, etc.)
+    target[finalKey] = {
+      itemSize: itemSize,
+      type: arrayType,
+      array: Array.from(typedArray), // Three.js expects array property for JSON format
+      normalized: normalized,
+    };
+
+    // Add count if available for validation
+    if (count !== undefined) {
+      target[finalKey].count = count;
+    }
+  }
+
+  /**
+   * Reconstruct image data as data URLs
+   */
+  private async reconstructImageData(
+    snapshot: any,
+    path: string[],
+    arrayBuffer: ArrayBuffer,
+    response: Response,
+  ): Promise<void> {
+    const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
+    const mimeType =
+      response.headers.get('content-type') || 'application/octet-stream';
+    const dataUrl = `data:${mimeType};base64,${base64}`;
+
+    // Navigate to target
+    let target = snapshot;
+    for (let i = 0; i < path.length - 1; i++) {
+      target = target[path[i]];
+    }
+
+    const finalKey = path[path.length - 1];
+    target[finalKey] = {
+      ...target[finalKey],
+      url: dataUrl,
+    };
+  }
+
+  public async loadScene(
+    sceneId: string,
+    loadWorkingSnapshot = true,
+  ): Promise<void> {
+    let snapshotData: any;
+
+    if (loadWorkingSnapshot) {
+      try {
+        const workingSnapshots = await firstValueFrom(
+          this.sceneApi.getWorkingSnapshots(sceneId),
+        );
+        if (workingSnapshots.length > 0) {
+          // Get the most recent working snapshot by ID
+          const latestWorkingSnapshot = workingSnapshots[0];
+          snapshotData = await this.sceneApi.getWorkingSnapshot(
+            sceneId,
+            latestWorkingSnapshot.id,
+          );
+          this.scene.userData['currentWorkingSnapshotId'] =
+            latestWorkingSnapshot.id;
+          console.log(
+            'Loaded latest working snapshot:',
+            latestWorkingSnapshot.id,
+          );
+        }
+      } catch (err) {
+        console.warn(
+          'Failed to load working snapshot, falling back to head commit:',
+          err,
+        );
+      }
+    }
+
+    // Fallback to head commit if no working snapshot or if explicitly requested
+    if (!snapshotData) {
+      const headResp = await this.sceneApi.getScene(sceneId);
+      const headCommit = headResp.head_commit;
+      if (!headCommit) {
+        console.warn('No head commit found');
+        return;
+      }
+
+      snapshotData = await this.sceneApi.getSnapshot(sceneId, headCommit);
+      this.scene.userData['headCommitId'] = headCommit;
+      console.log('Loaded head commit snapshot:', headCommit);
+    }
 
     this.scene.userData['sceneId'] = sceneId;
+
+    // Extract the actual snapshot data
+    let raw = snapshotData.data || snapshotData;
 
     // Resolve blob references to actual data
     raw = await this.resolveBlobsInSnapshot(raw);

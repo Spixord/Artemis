@@ -162,7 +162,12 @@ export class SceneApiService {
 
   getWorkingSnapshot(sceneId: string, workingSnapshotId: string) {
     return firstValueFrom(
-      this.http.get<any>(
+      this.http.get<{
+        id: string;
+        data: any;
+        size_bytes: number;
+        created_at: string;
+      }>(
         `${this.base}scenes/${sceneId}/working-snapshots/${workingSnapshotId}/`,
       ),
     );

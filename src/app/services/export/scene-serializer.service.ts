@@ -24,6 +24,13 @@ interface ProcessedAssets {
   };
 }
 
+interface GeometryBlobMetadata {
+  itemSize: number;
+  normalized?: boolean;
+  arrayType: string;
+  count: number;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -131,7 +138,6 @@ export class SceneSerializerService {
     }
 
     const prunedMap = new Map<any, any>();
-
     while (outStack.length > 0) {
       const node = outStack.pop()!;
       const uuid = node?.uuid;
@@ -185,10 +191,15 @@ export class SceneSerializerService {
           const result = e.data.results.find((r: any) => r.id === id);
           if (result) {
             worker.removeEventListener('message', handler);
+            const finalMime =
+              mime === 'application/octet-stream' || !mime.includes('/')
+                ? 'application/octet-stream'
+                : mime;
+
             const blob: BlobData = {
               sha: result.sha,
-              data: new Blob([buffer], { type: mime }),
-              type: mime,
+              data: new Blob([buffer], { type: finalMime }),
+              type: finalMime,
             };
             resolve({ sha: result.sha, blob });
           }
@@ -261,9 +272,8 @@ export class SceneSerializerService {
             worker,
           );
           blobs.push(blob);
-
           raw.images[i] = {
-            __blobPlaceholder: sha, // Use SHA as placeholder key
+            __blobPlaceholder: sha,
             mime,
             uuid: img.uuid,
             name: img.name,
@@ -272,7 +282,7 @@ export class SceneSerializerService {
       }
     }
 
-    // Process geometries
+    // Process geometries with proper metadata preservation
     if (Array.isArray(raw.geometries)) {
       for (let i = 0; i < raw.geometries.length; i++) {
         const g = raw.geometries[i];
@@ -283,20 +293,28 @@ export class SceneSerializerService {
         const index = data.index;
         const geomBlobs: BlobData[] = [];
 
+        // Process attributes
         if (attributes && typeof attributes === 'object') {
           for (const attrName of Object.keys(attributes)) {
             const attr = attributes[attrName];
             const arrData = attr.array ?? attr.data?.array;
+
             if (!Array.isArray(arrData) || arrData.length === 0) continue;
 
             let buffer: ArrayBuffer;
             let arrayType: string;
 
-            if (attrName === 'index') {
+            // Determine appropriate typed array based on attribute type
+            if (attrName === 'index' || attr.type === 'Uint32Array') {
               const typedArray = new Uint32Array(arrData);
               buffer = typedArray.buffer.slice();
               arrayType = 'Uint32Array';
+            } else if (attr.type === 'Uint16Array') {
+              const typedArray = new Uint16Array(arrData);
+              buffer = typedArray.buffer.slice();
+              arrayType = 'Uint16Array';
             } else {
+              // Default to Float32Array for positions, normals, uvs, etc.
               const typedArray = new Float32Array(arrData);
               buffer = typedArray.buffer.slice();
               arrayType = 'Float32Array';
@@ -309,14 +327,18 @@ export class SceneSerializerService {
             );
             geomBlobs.push(blob);
 
+            // Preserve all essential attribute metadata
             attributes[attrName] = {
-              __blobPlaceholder: sha, // Use SHA as placeholder key
+              __blobPlaceholder: sha,
               itemSize: attr.itemSize,
-              type: arrayType,
-            };
+              arrayType: arrayType,
+              normalized: attr.normalized || false,
+              count: Math.floor(arrData.length / attr.itemSize),
+            } as GeometryBlobMetadata;
           }
         }
 
+        // Process index separately if it exists
         if (index?.array && Array.isArray(index.array)) {
           const typedArray = new Uint32Array(index.array);
           const buffer = typedArray.buffer.slice();
@@ -328,11 +350,20 @@ export class SceneSerializerService {
           );
           geomBlobs.push(blob);
 
-          const target = data.index || g;
-          target.index = {
-            __blobPlaceholder: sha,
-            type: 'Uint32Array',
-          };
+          // Update index reference
+          if (data.index) {
+            data.index = {
+              __blobPlaceholder: sha,
+              type: 'Uint32Array',
+              count: index.array.length,
+            };
+          } else {
+            g.index = {
+              __blobPlaceholder: sha,
+              type: 'Uint32Array',
+              count: index.array.length,
+            };
+          }
         }
 
         if (geomBlobs.length > 0) {
@@ -380,6 +411,7 @@ export class SceneSerializerService {
     // Node pruning
     const sceneNode =
       raw.scene?.object ?? raw.object ?? rawAny.scene?.object ?? rawAny.object;
+
     if (sceneNode) {
       const pruned = this.pruneNodes(
         sceneNode,

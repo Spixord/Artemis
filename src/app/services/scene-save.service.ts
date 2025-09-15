@@ -74,30 +74,22 @@ export class SceneSaveService {
     return result;
   }
 
-  public async commitWorkingSnapshot(opts: {
-    sceneId: string;
-    workingSnapshotId: string;
-    message?: string;
-  }): Promise<{ commit_id: string; snapshot_id: string }> {
-    return this.sceneApi.commitWorkingSnapshot(opts.sceneId, {
-      working_snapshot_id: opts.workingSnapshotId,
-      message: opts.message,
-    });
-  }
-
   private extFromMime(mime?: string): string {
     if (!mime) return 'bin';
+
+    // Geometry data should always be .bin
+    if (mime === 'application/octet-stream') return 'bin';
+
     const mimeMap: Record<string, string> = {
-      png: 'png',
-      jpeg: 'jpg',
-      jpg: 'jpg',
-      gif: 'gif',
-      webp: 'webp',
+      'image/png': 'png',
+      'image/jpeg': 'jpg',
+      'image/jpg': 'jpg',
+      'image/gif': 'gif',
+      'image/webp': 'webp',
+      'application/json': 'json',
     };
-    for (const [key, ext] of Object.entries(mimeMap)) {
-      if (mime.includes(key)) return ext;
-    }
-    return mime.split('/').pop() || 'bin';
+
+    return mimeMap[mime] || mime.split('/').pop() || 'bin';
   }
 
   private s3KeyForSha(sha: string, ext = 'bin'): string {
