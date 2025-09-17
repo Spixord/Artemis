@@ -1,5 +1,4 @@
 import { inject, Injectable } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
 import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
 import * as THREE from 'three';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
@@ -46,13 +45,31 @@ export class MaterialXShaderService {
     lookName: string = 'L_Default',
   ): void {
     const doc = this.materialXWasmService.getDocument;
-    const look = doc.getLook(lookName);
-    let materialAssign = look.getMaterialAssign(assignName);
+    if (!doc) {
+      throw new Error('MaterialX document not available');
+    }
+
+    let look = doc.getLook(lookName);
+    if (!look) {
+      look = doc.addLook(lookName);
+    }
+
+    let materialAssign = null;
+    try {
+      materialAssign = look.getMaterialAssign(assignName);
+    } catch (_) {
+      materialAssign = null;
+    }
     if (!materialAssign) {
       materialAssign = look.addMaterialAssign(assignName);
     }
-    materialAssign.setGeom(geomName);
-    materialAssign.setMaterial(materialName);
+
+    if (typeof materialAssign.setGeom === 'function') {
+      materialAssign.setGeom(geomName);
+    }
+    if (typeof materialAssign.setMaterial === 'function') {
+      materialAssign.setMaterial(materialName);
+    }
   }
 
   removeMaterialAssign(
@@ -86,13 +103,38 @@ export class MaterialXShaderService {
     if (!mx) {
       throw new Error('Wasm module not initialized');
     }
+
     const doc = this.materialXWasmService.getDocument;
+    if (!doc) return;
+
     const look = doc.getLook(lookName);
-    const assign = look.getMaterialAssign(assignName);
-    const material = assign.getReferencedMaterial();
-    if (!material || !doc.validate()) {
+    if (!look) return;
+
+    const assign = (() => {
+      try {
+        return look.getMaterialAssign(assignName);
+      } catch (_) {
+        return null;
+      }
+    })();
+
+    if (!assign) return;
+
+    const material = (() => {
+      try {
+        return assign.getReferencedMaterial();
+      } catch (_) {
+        return null;
+      }
+    })();
+
+    if (!material) return;
+
+    if (!doc.validate()) {
+      console.warn('MaterialX document validation failed');
       return;
     }
+
     return this.findShaderElement(material);
   }
 
@@ -176,6 +218,10 @@ export class MaterialXShaderService {
       blendDst: THREE.SrcAlphaFactor,
       side: THREE.DoubleSide,
       name: elem.getName(),
+      userData: {
+        isUserAsset: false,
+        __viewport: true,
+      },
     });
   }
 
@@ -230,6 +276,8 @@ export class MaterialXShaderService {
     }
     if (category !== 'mix') {
       const rawShaderMaterial = this.generateShaderMaterial(elem);
+      rawShaderMaterial.userData['isUserAsset'] = false;
+      rawShaderMaterial.userData['__viewport'] = true;
       const obj = this.sceneCoreService.scene.getObjectByProperty(
         'uuid',
         currentUuid,

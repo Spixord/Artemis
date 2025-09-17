@@ -282,7 +282,7 @@ export class SceneCoreService extends BaseThreeService {
     const objectsToRemove: THREE.Object3D[] = [];
 
     this._scene.traverse((object) => {
-      if ((object as any).isUserModel === true) {
+      if (object.userData['isUserAsset'] === true) {
         objectsToRemove.push(object);
       }
     });

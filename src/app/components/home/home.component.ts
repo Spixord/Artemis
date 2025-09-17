@@ -1,12 +1,18 @@
-import { Component, ElementRef, OnInit, ViewChild, HostListener, inject } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  inject,
+  OnInit,
+  ViewChild,
+} from '@angular/core';
 import { ThreeCanvasComponent } from '@three-canvas/three-canvas.component';
 import { SceneOutlinerComponent } from '../scene-outliner/scene-outliner.component';
 import { SearchBarComponent } from '../search-bar/search-bar.component';
 import { VisibilityService } from '@services/visibility-service';
-import { NgClass } from '@angular/common';
+import { AsyncPipe, NgClass } from '@angular/common';
 import gsap from 'gsap';
 import { ToolShelfComponent } from '../tool-shelf/tool-shelf.component';
-import { MaterialPropertiesComponent } from '../material-properties/material-properties.component';
 import { MenubarComponent } from '../menubar/menubar.component';
 import { StatusbarComponent } from '@components/statusbar/statusbar.component';
 import { ActivatedRoute } from '@angular/router';

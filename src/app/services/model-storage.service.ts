@@ -4,6 +4,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
+import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BehaviorSubject, takeUntil } from 'rxjs';
 import { SceneCoreService } from './scene-core.service';
 import { SceneHelpersService } from './scene-helpers.service';
@@ -220,29 +221,31 @@ export class ModelStorageService extends BaseThreeService {
         }
 
         try {
-          const objects = await this.loadModelIntoScene(content, file.name, fileType, signal);
+          const objects = await this.loadModelIntoScene(
+            content,
+            file.name,
+            fileType,
+            signal,
+          );
+
+          const sceneId = this.sceneCoreService.scene.userData['sceneId'];
+          if (sceneId) {
+            await this.sceneSaveService.saveSceneAsWorkingSnapshot({
+              scene: this.sceneCoreService.scene,
+              sceneId,
+              message: `Imported ${file.name}`,
+            });
+          } else {
+            console.warn(
+              'No sceneId found - skipping working snapshot creation',
+            );
+          }
+
           resolve();
         } catch (error) {
           reject(error);
         }
       };
-
-      const sceneId = this.sceneCoreService.scene.userData['sceneId'];
-      if (!sceneId) {
-        console.warn(
-          'No sceneId found - skipping working snapshot creation',
-        );
-        resolve();
-        return;
-      }
-
-      await this.sceneSaveService.saveSceneAsWorkingSnapshot({
-        scene: this.sceneCoreService.scene,
-        sceneId,
-        message: `Imported ${file.name}`,
-      });
-
-      resolve();
 
       reader.onerror = () => {
         cleanup();
@@ -333,11 +336,148 @@ export class ModelStorageService extends BaseThreeService {
 
   private async loadOBJ(content: string): Promise<THREE.Group> {
     try {
-      return this.loaderCache.obj.parse(content);
+      const loadedObject = this.loaderCache.obj.parse(content);
+
+      // Process each mesh in the loaded object
+      loadedObject.traverse((child: any) => {
+        if (child.isMesh) {
+          let geometry = child.geometry;
+
+          console.log(
+            'Original geometry attributes:',
+            Object.keys(geometry.attributes),
+          );
+
+          // Compute vertex normals if they don't exist
+          if (!geometry.attributes.normal) {
+            console.log('Computing vertex normals...');
+            geometry.computeVertexNormals();
+          }
+
+          // Ensure UV coordinates exist
+          if (!geometry.attributes.uv) {
+            console.warn('OBJ missing UV coordinates, generating box UVs');
+            this.generateBoxUVMapping(geometry);
+          }
+
+          // Convert to indexed geometry if it isn't already
+          if (!geometry.index) {
+            console.log('Converting to indexed geometry...');
+            geometry = BufferGeometryUtils.mergeVertices(geometry);
+          }
+
+          this.computeOrCreateTangents(geometry);
+
+          child.geometry = geometry;
+
+          console.log(
+            'Final geometry attributes:',
+            Object.keys(geometry.attributes),
+          );
+        }
+      });
+
+      return loadedObject;
     } catch (error: any) {
       throw new Error(`Failed to load OBJ: ${error.message}`);
     }
   }
+
+  private generateBoxUVMapping(geometry: THREE.BufferGeometry): void {
+    const positionAttribute = geometry.attributes['position'];
+    const uvs = [];
+
+    for (let i = 0; i < positionAttribute.count; i++) {
+      const x = positionAttribute.getX(i);
+      const y = positionAttribute.getY(i);
+      const z = positionAttribute.getZ(i);
+
+      let u, v;
+      if (Math.abs(x) > Math.abs(y) && Math.abs(x) > Math.abs(z)) {
+        // X face
+        u = (z + 1) / 2;
+        v = (y + 1) / 2;
+      } else if (Math.abs(y) > Math.abs(z)) {
+        // Y face
+        u = (x + 1) / 2;
+        v = (z + 1) / 2;
+      } else {
+        // Z face
+        u = (x + 1) / 2;
+        v = (y + 1) / 2;
+      }
+
+      uvs.push(u, v);
+    }
+
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  }
+
+  private computeOrCreateTangents(geometry: THREE.BufferGeometry): void {
+    // Only compute tangents if we have all required attributes
+    const hasRequiredAttributes =
+      geometry.attributes['position'] &&
+      geometry.attributes['normal'] &&
+      geometry.attributes['uv'] &&
+      geometry.index;
+
+    if (hasRequiredAttributes && !geometry.attributes['tangent']) {
+      try {
+        console.log('Computing tangents...');
+        geometry.computeTangents();
+      } catch (error) {
+        console.warn('Failed to compute tangents:', error);
+        this.createDefaultTangents(geometry);
+      }
+    } else if (!hasRequiredAttributes) {
+      console.warn(
+        'Missing required attributes for tangent computation, using default tangents',
+      );
+      this.createDefaultTangents(geometry);
+    }
+  }
+
+  private createDefaultTangents(geometry: THREE.BufferGeometry): void {
+    const tangents = [];
+    const count = geometry.attributes['position'].count;
+    for (let i = 0; i < count; i++) {
+      tangents.push(1, 0, 0, 1); // Default tangent vector
+    }
+    geometry.setAttribute(
+      'tangent',
+      new THREE.Float32BufferAttribute(tangents, 4),
+    );
+  }
+
+  // generic method for other loaders
+  // private processGeometryAttributes(object: THREE.Object3D): void {
+  //   object.traverse((child: any) => {
+  //     if (child.isMesh) {
+  //       let geometry = child.geometry;
+  //
+  //       // Compute vertex normals if they don't exist
+  //       if (!geometry.attributes.normal) {
+  //         geometry.computeVertexNormals();
+  //       }
+  //
+  //       // Ensure UV coordinates exist
+  //       if (!geometry.attributes.uv) {
+  //         this.generateBoxUVMapping(geometry);
+  //       }
+  //
+  //       // Convert to indexed geometry if it isn't already
+  //       if (!geometry.index) {
+  //         geometry = BufferGeometryUtils.mergeVertices(geometry);
+  //       }
+  //
+  //       // Compute tangents for normal mapping
+  //       this.computeOrCreateTangents(geometry);
+  //
+  //       // Update the child's geometry
+  //       child.geometry = geometry;
+  //     }
+  //   });
+  // }
 
   private async loadGLTF(
     content: string,
@@ -440,11 +580,39 @@ export class ModelStorageService extends BaseThreeService {
       modelGroup.add(loadedObject);
     }
 
-    this.meshCreationService.applyGroupMaterial(modelGroup, baseName);
-
+    // Mark all children as user assets and ensure proper mesh setup
     modelGroup.traverse((child) => {
       child.userData['isUserAsset'] = true;
+
+      if (child instanceof THREE.Mesh) {
+        child.userData['isUserAsset'] = true;
+
+        // Enable shadows
+        child.castShadow = true;
+        child.receiveShadow = true;
+
+        // Ensure geometry is properly computed
+        if (child.geometry) {
+          child.geometry.computeBoundingBox();
+          child.geometry.computeBoundingSphere();
+          if (!child.geometry.attributes.normal) {
+            child.geometry.computeVertexNormals();
+          }
+        }
+
+        // Dispose existing materials before applying new ones
+        if (child.material) {
+          if (Array.isArray(child.material)) {
+            child.material.forEach((mat) => mat.dispose());
+          } else {
+            child.material.dispose();
+          }
+        }
+      }
     });
+
+    // Apply MaterialX material
+    this.meshCreationService.applyGroupMaterial(modelGroup, baseName);
 
     individualObjects.push(modelGroup);
   }

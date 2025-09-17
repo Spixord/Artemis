@@ -1,8 +1,7 @@
 // src/app/materialx/services/materialx-wasm.service.ts
 import { inject, Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
-import * as THREE from 'three';
-import GenShaderModuleFactory from '../../../assets/wasm/JsMaterialXGenShader.js';
+import GenShaderModuleFactory from '@assets/wasm/JsMaterialXGenShader.js';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 
 @Injectable({
@@ -56,7 +55,7 @@ export class MaterialXWasmService {
   private async loadWasmModules(): Promise<void> {
     try {
       this.genShaderModule = await GenShaderModuleFactory({
-        locateFile: (path: string) => `/assets/wasm/${path}`,
+        locateFile: (path: string) => `/editor/assets/wasm/${path}`,
       });
       this.moduleSubject.next(this.genShaderModule);
     } catch (error) {

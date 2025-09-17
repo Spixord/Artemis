@@ -22,12 +22,13 @@ interface ProcessedAssets {
     geometries: Set<string>;
     images: Set<string>;
   };
+  filteredMaterialUuids: Set<string>;
 }
 
 interface GeometryBlobMetadata {
   itemSize: number;
   normalized?: boolean;
-  arrayType: string;
+  type: string;
   count: number;
 }
 
@@ -99,6 +100,7 @@ export class SceneSerializerService {
 
   private processAssets(scene: THREE.Scene): ProcessedAssets {
     const assets = this.assetDependency.extractAssets(scene);
+
     const allowedUuids = {
       objects: new Set(assets.objects.map((o) => o.uuid)),
       materials: new Set(assets.materials.map((m) => (m as any).uuid)),
@@ -118,10 +120,15 @@ export class SceneSerializerService {
       textures: assets.textures,
       geometries: assets.geometries,
       allowedUuids,
+      filteredMaterialUuids: assets.filteredMaterialUuids,
     };
   }
 
-  private pruneNodes(rootNode: any, allowedSet: Set<string>): any | null {
+  private pruneNodes(
+    rootNode: any,
+    allowedSet: Set<string>,
+    filteredMaterialUuids: Set<string>,
+  ): any | null {
     if (!rootNode) return null;
 
     const nodesStack: any[] = [rootNode];
@@ -148,6 +155,36 @@ export class SceneSerializerService {
       const newNode: any = {};
       for (const k of Object.keys(node)) {
         if (k === 'children') continue;
+
+        // Handle material reference cleanup
+        if (k === 'material') {
+          const materialValue = node[k];
+
+          if (
+            typeof materialValue === 'string' &&
+            filteredMaterialUuids.has(materialValue)
+          ) {
+            continue;
+          }
+
+          // Array of material references
+          if (Array.isArray(materialValue)) {
+            const validMaterials = materialValue.filter(
+              (matUuid) =>
+                typeof matUuid === 'string' &&
+                !filteredMaterialUuids.has(matUuid),
+            );
+
+            if (validMaterials.length > 0) {
+              newNode[k] =
+                validMaterials.length === 1
+                  ? validMaterials[0]
+                  : validMaterials;
+            }
+            continue;
+          }
+        }
+
         newNode[k] = node[k];
       }
 
@@ -293,7 +330,33 @@ export class SceneSerializerService {
         const index = data.index;
         const geomBlobs: BlobData[] = [];
 
-        // Process attributes
+        if (index?.array && Array.isArray(index.array)) {
+          // Determine correct array type based on the maximum value in the index array
+          const maxIndex = Math.max(...index.array);
+          const useUint16 = maxIndex <= 65535;
+          const arrayType = useUint16 ? 'Uint16Array' : 'Uint32Array';
+
+          const typedIndexArray = useUint16
+            ? new Uint16Array(index.array)
+            : new Uint32Array(index.array);
+          const buffer = typedIndexArray.buffer.slice();
+
+          const { sha, blob } = await this.hashAndCreateBlob(
+            buffer,
+            'application/octet-stream',
+            worker,
+          );
+          geomBlobs.push(blob);
+
+          // Store with proper metadata
+          data.index = {
+            __blobPlaceholder: sha,
+            type: arrayType,
+            count: index.array.length,
+          };
+        }
+
+        // Process other attributes
         if (attributes && typeof attributes === 'object') {
           for (const attrName of Object.keys(attributes)) {
             const attr = attributes[attrName];
@@ -305,7 +368,7 @@ export class SceneSerializerService {
             let arrayType: string;
 
             // Determine appropriate typed array based on attribute type
-            if (attrName === 'index' || attr.type === 'Uint32Array') {
+            if (attr.type === 'Uint32Array') {
               const typedArray = new Uint32Array(arrData);
               buffer = typedArray.buffer.slice();
               arrayType = 'Uint32Array';
@@ -314,7 +377,7 @@ export class SceneSerializerService {
               buffer = typedArray.buffer.slice();
               arrayType = 'Uint16Array';
             } else {
-              // Default to Float32Array for positions, normals, uvs, etc.
+              // Default to Float32Array for positions, normals, uvs
               const typedArray = new Float32Array(arrData);
               buffer = typedArray.buffer.slice();
               arrayType = 'Float32Array';
@@ -331,38 +394,10 @@ export class SceneSerializerService {
             attributes[attrName] = {
               __blobPlaceholder: sha,
               itemSize: attr.itemSize,
-              arrayType: arrayType,
+              type: arrayType,
               normalized: attr.normalized || false,
               count: Math.floor(arrData.length / attr.itemSize),
             } as GeometryBlobMetadata;
-          }
-        }
-
-        // Process index separately if it exists
-        if (index?.array && Array.isArray(index.array)) {
-          const typedArray = new Uint32Array(index.array);
-          const buffer = typedArray.buffer.slice();
-
-          const { sha, blob } = await this.hashAndCreateBlob(
-            buffer,
-            'application/octet-stream',
-            worker,
-          );
-          geomBlobs.push(blob);
-
-          // Update index reference
-          if (data.index) {
-            data.index = {
-              __blobPlaceholder: sha,
-              type: 'Uint32Array',
-              count: index.array.length,
-            };
-          } else {
-            g.index = {
-              __blobPlaceholder: sha,
-              type: 'Uint32Array',
-              count: index.array.length,
-            };
           }
         }
 
@@ -408,14 +443,19 @@ export class SceneSerializerService {
     const rawAny: any = scene.toJSON?.() ?? {};
     const raw: any = { ...rawAny };
 
-    // Node pruning
+    // Node pruning with material reference cleanup
     const sceneNode =
       raw.scene?.object ?? raw.object ?? rawAny.scene?.object ?? rawAny.object;
 
-    if (sceneNode) {
+    if (scene.userData['isRealBg'] === false) {
+      delete sceneNode.background;
+      delete sceneNode.backgroundRotation;
+      delete sceneNode.environmentRotation;
+
       const pruned = this.pruneNodes(
         sceneNode,
         processedAssets.allowedUuids.objects,
+        processedAssets.filteredMaterialUuids,
       );
       raw.object = pruned;
       if (raw.scene && typeof raw.scene === 'object') {
@@ -449,7 +489,6 @@ export class SceneSerializerService {
       processedAssets.allowedUuids.images,
     );
 
-    // Quick check for binary assets
     const hasBinary =
       raw.geometries?.length > 0 ||
       raw.images?.length > 0 ||
@@ -463,7 +502,6 @@ export class SceneSerializerService {
     // Extract blobs with content-addressed keys
     const blobs = await this.extractBlobs(raw);
 
-    // Canonicalize
     const snapshot = await this.canonicalizeWithWorker(raw);
 
     return { snapshot, blobs };

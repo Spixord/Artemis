@@ -374,12 +374,12 @@ export class ObjectSelectionService extends BaseThreeService {
   ): THREE.Intersection | undefined {
     return intersects.find((intersection) => {
       if (intersection.object.type === 'Mesh') {
-        if ((intersection.object as any).isUserModel === true) {
+        if (intersection.object.userData['isUserAsset'] === true) {
           return true;
         }
         let current: THREE.Object3D | null = intersection.object;
         while (current) {
-          if ((current as any).isUserModel === true) {
+          if (current.userData['isUserAsset'] === true) {
             return true;
           }
           current = current.parent;
@@ -408,7 +408,7 @@ export class ObjectSelectionService extends BaseThreeService {
     objects.forEach((obj) => {
       if (obj instanceof THREE.Mesh) {
         totalMeshCount++;
-      } else if ((obj as any).isUserModel) {
+      } else if (obj.userData['isUserAsset']) {
         obj.traverse((child) => {
           if (child instanceof THREE.Mesh) {
             totalMeshCount++;
@@ -563,7 +563,7 @@ export class ObjectSelectionService extends BaseThreeService {
 
     let current: THREE.Object3D | null = obj.parent;
     while (current && current.type !== 'Scene') {
-      if (current.userData['isUserModel']) {
+      if (current.userData['isUserAsset']) {
         parentModelsToCheck.add(current);
         modelsToDeleteFromDB.push(current.name);
         break;
@@ -576,7 +576,7 @@ export class ObjectSelectionService extends BaseThreeService {
     objectsToDelete.forEach((obj) => {
       if (obj instanceof THREE.Mesh) {
         this.disposeMesh(obj);
-      } else if ((obj as any).isUserModel && obj.parent) {
+      } else if (obj.userData['isUserAsset'] && obj.parent) {
         obj.parent.remove(obj);
         this.disposeObject3D(obj);
       }

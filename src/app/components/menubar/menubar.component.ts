@@ -13,11 +13,12 @@ import { SceneCoreService } from '@services/scene-core.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBell } from '@ng-icons/lucide';
 import { VisibilityService } from '@services/visibility-service';
+import { NgOptimizedImage } from '@angular/common';
 
 @Component({
   selector: 'app-menubar',
   standalone: true,
-  imports: [PanelModule, ModelUploaderComponent, NgIcon],
+  imports: [PanelModule, ModelUploaderComponent, NgIcon, NgOptimizedImage],
   templateUrl: './menubar.component.html',
   viewProviders: [provideIcons({ lucideBell })],
   styles: [],

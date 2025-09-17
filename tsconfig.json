@@ -16,6 +16,7 @@
     "experimentalDecorators": true,
     "allowJs": true,
     "resolveJsonModule": true,
+    "incremental": true,
     "moduleResolution": "bundler",
     "importHelpers": true,
     "target": "ES2022",

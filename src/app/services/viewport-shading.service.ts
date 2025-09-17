@@ -91,7 +91,7 @@ export class ViewportShadingService extends BaseThreeService {
   }
 
   private applyModeToMesh(mesh: THREE.Mesh, mode: ShadingMode) {
-    if (!(mesh as any).isUserModel) return;
+    if (!mesh.userData['isUserAsset']) return;
 
     if (!this.originalMaterials.has(mesh)) {
       this.originalMaterials.set(mesh, mesh.material);

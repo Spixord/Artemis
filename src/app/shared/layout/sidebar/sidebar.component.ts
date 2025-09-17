@@ -18,10 +18,10 @@ interface NavItem {
 export class SidebarComponent {
   navItems: NavItem[] = [
     { label: 'Home', icon: 'lucideHouse', path: '/home' },
-    { label: 'Recents', path: '/recents' },
-    { label: 'Folders', path: '/folders' },
-    { label: 'Favorites', path: '/favorites' },
-    { label: 'Bin', path: '/bin' },
+    { label: 'Recents', icon: 'lucideClock', path: '/recents' },
+    { label: 'Folders', icon: 'lucideFolder', path: '/folders' },
+    { label: 'Favorites', icon: 'lucideStar', path: '/favorites' },
+    { label: 'Bin', icon: 'lucideTrash2', path: '/bin' },
   ];
 
   isActive(path: string): boolean {

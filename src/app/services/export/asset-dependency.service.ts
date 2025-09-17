@@ -6,11 +6,13 @@ export interface ExtractedAssets {
   textures: THREE.Texture[];
   materials: THREE.Material[];
   geometries: THREE.BufferGeometry[];
+  filteredMaterialUuids: Set<string>;
 }
 
-@Injectable({ providedIn: 'root' })
+@Injectable({
+  providedIn: 'root',
+})
 export class AssetDependencyService {
-  // texture property names to scan on materials
   private readonly textureProps = new Set([
     'map',
     'alphaMap',
@@ -30,6 +32,7 @@ export class AssetDependencyService {
     const materialMap = new Map<string, THREE.Material>();
     const textureMap = new Map<string, THREE.Texture>();
     const geometryMap = new Map<string, THREE.BufferGeometry>();
+    const filteredMaterialUuids = new Set<string>();
 
     const traversalStack: THREE.Object3D[] = [scene];
 
@@ -45,7 +48,6 @@ export class AssetDependencyService {
 
       objects.push(obj);
 
-      // Add children to stack for processing
       if (obj.children?.length) {
         for (let i = obj.children.length - 1; i >= 0; i--) {
           traversalStack.push(obj.children[i]);
@@ -56,7 +58,6 @@ export class AssetDependencyService {
       if ((obj as any).isMesh) {
         const mesh = obj as THREE.Mesh;
 
-        // Geometry processing
         if (mesh.geometry?.uuid) {
           const geometry = mesh.geometry as THREE.BufferGeometry;
           if (!geometryMap.has(geometry.uuid)) {
@@ -68,18 +69,17 @@ export class AssetDependencyService {
         const materials = Array.isArray(mesh.material)
           ? mesh.material
           : [mesh.material];
-
         for (const material of materials) {
           if (!material?.uuid) continue;
 
-          // Skip viewport-only materials
           const materialUserData = material.userData ?? {};
-          if (materialUserData['__viewport'] === true) continue;
+          if (materialUserData['__viewport'] === true) {
+            filteredMaterialUuids.add(material.uuid);
+            continue;
+          }
 
           if (!materialMap.has(material.uuid)) {
             materialMap.set(material.uuid, material);
-
-            // Extract textures from material in single pass
             this.extractTexturesFromMaterial(material, textureMap);
           }
         }
@@ -91,6 +91,7 @@ export class AssetDependencyService {
       geometries: Array.from(geometryMap.values()),
       materials: Array.from(materialMap.values()),
       textures: Array.from(textureMap.values()),
+      filteredMaterialUuids,
     };
   }
 
@@ -112,7 +113,6 @@ export class AssetDependencyService {
     const materialKeys = Object.keys(materialAny);
     for (const key of materialKeys) {
       if (this.textureProps.has(key)) continue;
-
       const value = materialAny[key];
       if (this.isTextureObject(value)) {
         this.addTextureIfValid(value, textureMap);

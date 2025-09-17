@@ -14,6 +14,7 @@ import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.ser
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import { SceneApiService } from '@services/scene-api.service';
 import { SceneSerializerService } from '@services/export/scene-serializer.service';
+import { MeshCreationService } from '@services/mesh-creation.service';
 
 @Injectable({
   providedIn: 'root',
@@ -31,6 +32,7 @@ export class SceneFacadeService {
   private readonly serializer = inject(SceneSerializerService);
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
+  private readonly meshCreationService = inject(MeshCreationService);
 
   public get sceneCore(): SceneCoreService {
     return this.sceneCoreService;
@@ -203,7 +205,6 @@ export class SceneFacadeService {
       if (opts.name) providedName = opts.name;
     }
 
-    // Prepare the local scene
     this.prepareLocalEmptyScene(providedName);
 
     // If caller didn't provide scene id, create remote scene
@@ -363,12 +364,41 @@ export class SceneFacadeService {
     arrayBuffer: ArrayBuffer,
     metadata: any,
   ): Promise<void> {
+    const finalKey = path[path.length - 1];
+
+    // Navigate to the target object
+    let target = snapshot;
+    for (let i = 0; i < path.length - 1; i++) {
+      if (!target[path[i]]) {
+        target[path[i]] = {};
+      }
+      target = target[path[i]];
+    }
+
+    // Handle index attributes
+    if (finalKey === 'index') {
+      const arrayType = metadata?.type || 'Uint16Array';
+      let typedArray: Uint32Array | Uint16Array;
+
+      if (arrayType === 'Uint32Array') {
+        typedArray = new Uint32Array(arrayBuffer);
+      } else {
+        typedArray = new Uint16Array(arrayBuffer);
+      }
+
+      target[finalKey] = {
+        array: Array.from(typedArray),
+        type: arrayType,
+      };
+      return;
+    }
+
+    // Handle regular attributes
     const arrayType = metadata?.type || 'Float32Array';
     const itemSize = metadata?.itemSize || 3;
     const normalized = metadata?.normalized || false;
     const count = metadata?.count;
 
-    // Create the appropriate typed array
     let typedArray: Float32Array | Uint32Array | Uint16Array;
 
     switch (arrayType) {
@@ -384,31 +414,10 @@ export class SceneFacadeService {
         break;
     }
 
-    // Navigate to the target object
-    let target = snapshot;
-    for (let i = 0; i < path.length - 1; i++) {
-      if (!target[path[i]]) {
-        target[path[i]] = {};
-      }
-      target = target[path[i]];
-    }
-
-    const finalKey = path[path.length - 1];
-
-    // For index attributes
-    if (finalKey === 'index') {
-      target[finalKey] = {
-        array: Array.from(typedArray), // Three.js expects array property for JSON format
-        type: arrayType,
-      };
-      return;
-    }
-
-    // For regular attributes (position, normal, uv, etc.)
     target[finalKey] = {
       itemSize: itemSize,
       type: arrayType,
-      array: Array.from(typedArray), // Three.js expects array property for JSON format
+      array: Array.from(typedArray),
       normalized: normalized,
     };
 
@@ -457,7 +466,6 @@ export class SceneFacadeService {
           this.sceneApi.getWorkingSnapshots(sceneId),
         );
         if (workingSnapshots.length > 0) {
-          // Get the most recent working snapshot by ID
           const latestWorkingSnapshot = workingSnapshots[0];
           snapshotData = await this.sceneApi.getWorkingSnapshot(
             sceneId,
@@ -494,10 +502,8 @@ export class SceneFacadeService {
 
     this.scene.userData['sceneId'] = sceneId;
 
-    // Extract the actual snapshot data
     let raw = snapshotData.data || snapshotData;
 
-    // Resolve blob references to actual data
     raw = await this.resolveBlobsInSnapshot(raw);
 
     // Normalize common API wrappers into a Three.js toJSON shape
@@ -544,6 +550,15 @@ export class SceneFacadeService {
       console.error('Invalid snapshot structure for scene', raw);
       return;
     }
+
+    const jsonStr = JSON.stringify(raw, null, 2);
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'scene-raw.json';
+    a.click();
+    URL.revokeObjectURL(url);
 
     try {
       const loader = new THREE.ObjectLoader();

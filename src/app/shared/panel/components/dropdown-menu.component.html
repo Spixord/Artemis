@@ -1,4 +1,4 @@
-<div class="min-w-48 backdrop-blur-md bg-neutral-800/30 border border-neutral-700 rounded-md shadow-lg">
+<div class="min-w-48 backdrop-blur-lg bg-neutral-800/85 border border-neutral-700 rounded-md shadow-lg">
   @for (item of items; track item.id) {
     <ng-container>
       @if (item.separator) {
@@ -17,7 +17,7 @@
             #menuItem
             [disabled]="item.disabled"
             (click)="onSelect(item)"
-            class="w-full text-left px-3 py-2 text-xs text-neutral-200 hover:bg-purple-800 hover:text-neutral-100 disabled:text-neutral-400 disabled:cursor-not-allowed flex items-center justify-between"
+            class="w-full text-left px-3 py-2 text-xs text-neutral-200 hover:bg-purple-800/70 hover:text-neutral-100 disabled:text-neutral-400 disabled:cursor-not-allowed flex items-center justify-between"
           >
             <div class="flex items-center">
               <span>{{ item.label }}</span>

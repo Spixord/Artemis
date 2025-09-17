@@ -56,7 +56,7 @@ export class MaterialXLightsService {
       );
     });
 
-    const irradianceTexture = await new Promise((resolve, reject) => {
+    const irradianceTexture: any = await new Promise((resolve, reject) => {
       loader.load(
         'assets/hdri/Lights/irradiance/san_giuseppe_bridge_split.hdr',
         resolve,
@@ -73,6 +73,8 @@ export class MaterialXLightsService {
       irradianceTexture,
       renderer.capabilities,
     );
+
+    this.sceneCoreService.scene.userData['isRealBg'] = false;
     radianceTexture.mapping = THREE.EquirectangularReflectionMapping;
     this.sceneCoreService.setBackground(radianceTexture);
   }
