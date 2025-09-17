@@ -213,8 +213,22 @@ export class ObjectSelectionService extends BaseThreeService {
   private handleTransformChange(): void {
     if (!this.primaryObject || !this.isDragging) return;
 
+    // Update directional light helper if we're transforming a light
+    if (this.primaryObject instanceof THREE.DirectionalLight) {
+      // Find and update the helper
+      const helper = this.sceneCoreService.scene.getObjectByName(
+        'Default Directional Light Helper',
+      ) as THREE.DirectionalLightHelper;
+      if (helper) {
+        helper.update();
+      }
+    }
+
     const selectedObjects = this.getSelectedObjects();
-    if (selectedObjects.length <= 1) return;
+    if (selectedObjects.length <= 1) {
+      this.sceneCoreService.render();
+      return;
+    }
 
     const primaryOriginal = this.originalTransforms.get(
       this.primaryObject.uuid,
@@ -223,7 +237,6 @@ export class ObjectSelectionService extends BaseThreeService {
 
     this.applyTransformToSelection(selectedObjects, primaryOriginal);
   }
-
   private applyTransformToSelection(
     selectedObjects: THREE.Object3D[],
     primaryOriginal: OriginalTransform,
@@ -346,20 +359,50 @@ export class ObjectSelectionService extends BaseThreeService {
     this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
   }
 
+  private updateDirectionalLightTarget(): void {
+    const selectedObjects = this.getSelectedObjects();
+    selectedObjects.forEach((obj) => {
+      if (obj.type === 'DirectionalLightHelper') {
+        const helper = obj as THREE.DirectionalLightHelper;
+        const light = helper.light;
+
+        // Keep the target at origin when moving the light
+        if (this.transformControls.mode === 'translate') {
+          light.target.position.set(0, 0, 0);
+          light.target.updateMatrixWorld();
+        }
+      } else if (obj instanceof THREE.DirectionalLight) {
+        // Keep the target at origin when moving the light directly
+        if (this.transformControls.mode === 'translate') {
+          obj.target.position.set(0, 0, 0);
+          obj.target.updateMatrixWorld();
+        }
+      }
+    });
+  }
+
   private handleClickIntersections(
     intersects: THREE.Intersection[],
     event: MouseEvent,
   ): void {
     if (intersects.length > 0) {
-      const selectedObject = this.findSelectableObject(intersects);
+      const selectedIntersection = this.findSelectableObject(intersects);
 
-      if (selectedObject) {
-        const meshToSelect = selectedObject.object;
+      if (selectedIntersection) {
+        let objectToSelect: THREE.Object3D = selectedIntersection.object;
+
+        // Handle DirectionalLightHelper selection
+        if (
+          objectToSelect.type === 'Line' &&
+          objectToSelect.parent?.type === 'DirectionalLightHelper'
+        ) {
+          objectToSelect = objectToSelect.parent;
+        }
 
         if (event.shiftKey) {
-          this.toggleMeshSelection(meshToSelect);
+          this.toggleMeshSelection(objectToSelect);
         } else {
-          this.selectSingleMesh(meshToSelect);
+          this.selectSingleMesh(objectToSelect);
         }
       } else if (!event.shiftKey) {
         this.clearSelection();
@@ -373,11 +416,27 @@ export class ObjectSelectionService extends BaseThreeService {
     intersects: THREE.Intersection[],
   ): THREE.Intersection | undefined {
     return intersects.find((intersection) => {
-      if (intersection.object.type === 'Mesh') {
-        if ((intersection.object as any).isUserModel === true) {
+      const obj = intersection.object;
+
+      // Check for DirectionalLightHelper
+      if (
+        obj.type === 'Line' &&
+        obj.parent &&
+        obj.parent.type === 'DirectionalLightHelper'
+      ) {
+        return true;
+      }
+
+      // Check for DirectionalLightHelper itself
+      if (obj.type === 'DirectionalLightHelper') {
+        return true;
+      }
+
+      if (obj.type === 'Mesh') {
+        if ((obj as any).isUserModel === true) {
           return true;
         }
-        let current: THREE.Object3D | null = intersection.object;
+        let current: THREE.Object3D | null = obj;
         while (current) {
           if ((current as any).isUserModel === true) {
             return true;
@@ -385,7 +444,8 @@ export class ObjectSelectionService extends BaseThreeService {
           current = current.parent;
         }
       }
-      return false;
+
+      return obj instanceof THREE.Light;
     });
   }
 
@@ -533,6 +593,12 @@ export class ObjectSelectionService extends BaseThreeService {
           modelsToDeleteFromDB,
           parentModelsToCheck,
         );
+      } else if (obj instanceof THREE.Light) {
+        // Add light deletion handling
+        objectsToDelete.push(obj);
+        if (obj.name) {
+          modelsToDeleteFromDB.push(obj.name);
+        }
       }
     });
 
@@ -576,6 +642,19 @@ export class ObjectSelectionService extends BaseThreeService {
     objectsToDelete.forEach((obj) => {
       if (obj instanceof THREE.Mesh) {
         this.disposeMesh(obj);
+      } else if (obj instanceof THREE.Light) {
+        // Handle light removal
+        if (obj.parent) {
+          obj.parent.remove(obj);
+        }
+        // Remove light helper if it exists
+        const helper = obj.children.find((child) =>
+          child.name?.includes('Helper'),
+        );
+        if (helper && helper.parent) {
+          helper.parent.remove(helper);
+        }
+        this.disposeObject3D(obj);
       } else if ((obj as any).isUserModel && obj.parent) {
         obj.parent.remove(obj);
         this.disposeObject3D(obj);
@@ -645,7 +724,14 @@ export class ObjectSelectionService extends BaseThreeService {
   }
 
   private attachTransformControls(primaryObject: THREE.Object3D): void {
-    this.primaryObject = primaryObject;
+    // If it's a DirectionalLightHelper, attach to the actual light
+    let targetObject = primaryObject;
+    if (primaryObject.type === 'DirectionalLightHelper') {
+      const helper = primaryObject as THREE.DirectionalLightHelper;
+      targetObject = helper.light;
+    }
+
+    this.primaryObject = targetObject;
     this.transformControls.attach(this.primaryObject);
 
     const helper = this.transformControls.getHelper();

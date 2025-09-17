@@ -173,6 +173,33 @@ export class MaterialXUniformService {
     material.uniformsNeedUpdate = true;
   }
 
+  public updateLightUniforms(
+    material: THREE.RawShaderMaterial,
+    object: THREE.Mesh,
+    lightData: any[],
+  ): void {
+    const uniforms = material.uniforms;
+    if (!uniforms['u_lightData'] || !lightData.length) return;
+
+    // Create updated light data relative to this object's world position
+    const updatedLightData = lightData.map((light) => {
+      if (light.type === 1) {
+        // Directional light type
+        // For directional lights, direction stays the same regardless of object position
+        return {
+          type: light.type,
+          direction: light.direction,
+          color: light.color,
+          intensity: light.intensity,
+        };
+      }
+      // Add other light types here if needed
+      return light;
+    });
+
+    uniforms['u_lightData'].value = updatedLightData;
+  }
+
   /**
    * Get Three wrapping mode
    * @param {mx.TextureFilter.wrap} mode
