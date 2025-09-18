@@ -78,6 +78,8 @@ export class MaterialXWasmService {
           this.genContext,
           this.sceneCoreService.renderer,
         );
+
+      this.sceneCoreService.scene.userData['isRealBg'] = false;
       this.sceneCoreService.setBackground(radianceTexture);
     } catch (error) {
       console.error('Error loading standard libraries:', error);

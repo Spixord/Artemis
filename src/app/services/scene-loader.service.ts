@@ -39,7 +39,7 @@ export class SceneLoaderService {
       return;
     }
 
-    this.parseAndApplyScene(threeJson, context);
+    await this.parseAndApplyScene(threeJson, context);
   }
 
   private async getSnapshotData(
@@ -269,7 +269,10 @@ export class SceneLoaderService {
     };
   }
 
-  private parseAndApplyScene(threeJson: any, context: LoadSceneContext): void {
+  private async parseAndApplyScene(
+    threeJson: any,
+    context: LoadSceneContext,
+  ): Promise<void> {
     try {
       const loader = new THREE.ObjectLoader();
       const geometries = loader.parseGeometries(threeJson.geometries);
@@ -284,26 +287,18 @@ export class SceneLoaderService {
         animations,
       );
 
-      const jsonStr = JSON.stringify(threeJson, null, 2);
-      const blob = new Blob([jsonStr], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'scene-raw.json';
-      a.click();
-      URL.revokeObjectURL(url);
-
       if (!object) throw new Error('Parsed object is falsy');
 
       // Clean up existing user assets
       const toRemove = context.scene.children.filter(
         (child) => child.userData?.['isUserAsset'] === true,
       );
-
       toRemove.forEach((child) => {
         context.disposeObjectRecursive(child);
         context.scene.remove(child);
       });
+
+      const addedObjects: THREE.Object3D[] = [];
 
       // Add new objects
       if (object.type === 'Scene') {
@@ -311,6 +306,7 @@ export class SceneLoaderService {
         childrenToAdd.forEach((child) => {
           object.remove(child);
           context.scene.add(child);
+          addedObjects.push(child);
         });
 
         if (object.userData) {
@@ -321,81 +317,105 @@ export class SceneLoaderService {
         }
       } else {
         context.scene.add(object);
+        addedObjects.push(object);
       }
 
-      // Apply default materials to objects without materials - single traversal
-      this.applyDefaultMaterials(context.scene);
+      // Collect geometry UUIDs from the JSON that reference a geometry but do not have a 'material' key.
+      const geometryUuidsMissingMaterial = new Set<string>();
+      function collectGeometriesMissingMaterial(node: any) {
+        if (!node || typeof node !== 'object') return;
+        if (node.geometry && !('material' in node)) {
+          geometryUuidsMissingMaterial.add(node.geometry);
+        }
+        if (Array.isArray(node.children)) {
+          for (const c of node.children) collectGeometriesMissingMaterial(c);
+        }
+      }
+      collectGeometriesMissingMaterial(threeJson.object);
 
-      console.log('Scene loaded successfully:', object);
+      const snapshotHasMaterials =
+        Array.isArray(threeJson.materials) && threeJson.materials.length > 0;
+      const treatAllAsMissing = !snapshotHasMaterials;
+
+      const meshesNeedingMaterial: THREE.Mesh[] = [];
+
+      for (const root of addedObjects) {
+        root.traverse((child: any) => {
+          if (!(child instanceof THREE.Mesh)) return;
+
+          child.userData['isUserAsset'] = true;
+          child.castShadow = true;
+          child.receiveShadow = true;
+
+          // Ensure geometry attributes are valid
+          // if (child.geometry) {
+          //   child.geometry.computeBoundingBox?.();
+          //   child.geometry.computeBoundingSphere?.();
+          //   if (!child.geometry.attributes?.normal) {
+          //     child.geometry.computeVertexNormals?.();
+          //   }
+          // }
+
+          const geomUuid = child.geometry?.uuid;
+          const needsByJson = geomUuid
+            ? geometryUuidsMissingMaterial.has(geomUuid)
+            : false;
+          const needsMaterial = treatAllAsMissing || needsByJson;
+
+          if (needsMaterial) {
+            // Dispose any placeholder material ObjectLoader attached.
+            if (child.material) {
+              try {
+                if (Array.isArray(child.material)) {
+                  child.material.forEach((m: any) => m?.dispose?.());
+                } else {
+                  (child.material as any)?.dispose?.();
+                }
+              } catch (e) {
+                // ignore disposal errors for exotic materials
+              }
+              child.material = undefined as any;
+            }
+            meshesNeedingMaterial.push(child);
+            return;
+          }
+
+          // Preserve existing material. Mark for viewport and force update.
+          try {
+            (child.material as any).userData =
+              (child.material as any).userData || {};
+            (child.material as any).userData['__viewport'] = true;
+          } catch (e) {}
+          if (child.material) child.material.needsUpdate = true;
+        });
+      }
+
+      // Assign MaterialX material. Generate once and clone per mesh.
+      if (meshesNeedingMaterial.length > 0) {
+        const prototypeGroupName =
+          (addedObjects[0] && (addedObjects[0].name || 'ImportedDefault')) ||
+          'ImportedDefault';
+
+        const prototypeMat =
+          this.meshCreationService.generateGroupMaterial(prototypeGroupName);
+
+        for (const m of meshesNeedingMaterial) {
+          m.material = prototypeMat.clone();
+          m.material.needsUpdate = true;
+        }
+
+        // Dispose prototype if it holds GPU resources and is not needed further.
+        try {
+          prototypeMat.dispose?.();
+        } catch (e) {
+          // ignore
+        }
+      }
+
       context.render();
       context.updateSceneTree();
     } catch (err) {
       console.error('Failed to parse scene snapshot', err, threeJson);
     }
-  }
-
-  private applyDefaultMaterials(scene: THREE.Scene): void {
-    const objectsNeedingMaterials: { mesh: THREE.Mesh; groupName: string }[] =
-      [];
-
-    // Single traversal to find all meshes without materials
-    scene.traverse((child) => {
-      if (
-        child instanceof THREE.Mesh &&
-        child.userData?.['isUserAsset'] === true
-      ) {
-        const hasMaterial =
-          child.material && !this.isBasicViewportMaterial(child.material);
-
-        if (!hasMaterial) {
-          // Find the group name for this mesh (walk up the tree)
-          let groupName = 'DefaultMaterial';
-          let parent = child.parent;
-
-          while (parent && parent !== scene) {
-            if (parent.name && parent.userData?.['isUserAsset'] === true) {
-              groupName = parent.name;
-              break;
-            }
-            parent = parent.parent;
-          }
-
-          objectsNeedingMaterials.push({ mesh: child, groupName });
-        }
-      }
-    });
-
-    // Group by material name to minimize material creation
-    const materialGroups = new Map<string, THREE.Mesh[]>();
-
-    objectsNeedingMaterials.forEach(({ mesh, groupName }) => {
-      if (!materialGroups.has(groupName)) {
-        materialGroups.set(groupName, []);
-      }
-      materialGroups.get(groupName)!.push(mesh);
-    });
-
-    // Apply materials efficiently by group
-    materialGroups.forEach((meshes, groupName) => {
-      // Create a temporary group for material application
-      const tempGroup = new THREE.Group();
-      meshes.forEach((mesh) => tempGroup.add(mesh));
-
-      this.meshCreationService.applyGroupMaterial(tempGroup, groupName);
-
-      // Remove from temp group (they stay in original scene positions)
-      while (tempGroup.children.length > 0) {
-        tempGroup.remove(tempGroup.children[0]);
-      }
-    });
-  }
-
-  private isBasicViewportMaterial(
-    material: THREE.Material | THREE.Material[],
-  ): boolean {
-    if (Array.isArray(material)) {
-      return material.some((mat) => mat.userData?.['__viewport'] === true);
-    }
-    return material.userData?.['__viewport'] === true;
   }
 }

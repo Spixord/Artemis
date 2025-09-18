@@ -217,7 +217,6 @@ export class MaterialXShaderService {
       side: THREE.DoubleSide,
       name: elem.getName(),
       userData: {
-        isUserAsset: false,
         __viewport: true,
       },
     });
@@ -274,7 +273,6 @@ export class MaterialXShaderService {
     }
     if (category !== 'mix') {
       const rawShaderMaterial = this.generateShaderMaterial(elem);
-      rawShaderMaterial.userData['isUserAsset'] = false;
       rawShaderMaterial.userData['__viewport'] = true;
       const obj = this.sceneCoreService.scene.getObjectByProperty(
         'uuid',

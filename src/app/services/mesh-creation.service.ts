@@ -44,7 +44,7 @@ export class MeshCreationService extends BaseThreeService {
   }
 
   private createBasicMaterial(): THREE.MeshBasicMaterial {
-    const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const material = new THREE.MeshBasicMaterial({ color: 0x000000 });
     material.userData['__viewport'] = true;
     material.needsUpdate = true;
     return material;
@@ -156,6 +156,24 @@ export class MeshCreationService extends BaseThreeService {
         }
       });
     }
+  }
+
+  public generateGroupMaterial(
+    groupName: string,
+    materialName: string = 'M_Default',
+  ): THREE.Material {
+    const geomPath = `/geo/${groupName}/*`;
+    const assignName = `${groupName}`;
+
+    this.materialXShaderService.setAssignMaterial(
+      assignName,
+      geomPath,
+      materialName,
+    );
+
+    const elem = this.materialXShaderService.getMaterialElement(assignName);
+
+    return this.materialXShaderService.generateShaderMaterial(elem);
   }
 
   private createMesh(

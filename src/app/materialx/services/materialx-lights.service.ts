@@ -71,7 +71,6 @@ export class MaterialXLightsService {
       renderer.capabilities,
     );
 
-    this.sceneCoreService.scene.userData['isRealBg'] = false;
     radianceTexture.mapping = THREE.EquirectangularReflectionMapping;
     return radianceTexture;
   }

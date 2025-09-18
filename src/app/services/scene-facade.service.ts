@@ -21,6 +21,7 @@ import { SceneSerializerService } from '@services/export/scene-serializer.servic
 })
 export class SceneFacadeService {
   private _frame = 0;
+  private readyPromise: Promise<void> | null = null;
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly cameraControlsService = inject(CameraControlsService);
   private readonly sceneHelpersService = inject(SceneHelpersService);
@@ -84,8 +85,22 @@ export class SceneFacadeService {
     await this.sceneHelpersService.updateGrid();
     this.objectSelectionService.initialize();
     await this.initializeOutlineEffects(container);
-    await this.materialXWasmService.initialize();
+    await this.ensureWasmReady();
     this.materialXShaderService.initDefaultConfig();
+  }
+
+  public ensureWasmReady(): Promise<void> {
+    if (!this.readyPromise) {
+      this.readyPromise = (async () => {
+        try {
+          await this.materialXWasmService.initialize();
+        } catch (e) {
+          this.readyPromise = null;
+          throw e;
+        }
+      })();
+    }
+    return this.readyPromise;
   }
 
   public async initializeOutlineEffects(container: HTMLElement): Promise<void> {
@@ -260,6 +275,12 @@ export class SceneFacadeService {
       render: this.render.bind(this),
       updateSceneTree: this.updateSceneTree.bind(this),
     };
+
+    try {
+      await this.ensureWasmReady();
+    } catch (e) {
+      console.warn('MaterialX WASM not ready - skipping MaterialX assign', e);
+    }
 
     return this.sceneLoaderService.loadScene(
       sceneId,
