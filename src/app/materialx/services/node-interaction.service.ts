@@ -6,6 +6,7 @@ import {
   InteractionState,
   NodeDefinition,
 } from '@app/materialx/interfaces/materialx.types';
+import { ViewportShadingService } from '@services/viewport-shading.service';
 
 @Injectable({
   providedIn: 'root',
@@ -14,6 +15,7 @@ export class NodeInteractionService {
   private readonly graphModelService = inject(GraphModelService);
   private readonly commandService = inject(CommandService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
+  private readonly viewportShadingService = inject(ViewportShadingService);
 
   private interactionState: InteractionState = {
     isDragging: false,
@@ -117,7 +119,11 @@ export class NodeInteractionService {
     const uuid = this.graphModelService.getCurrentObjectUuid;
     if (uuid) {
       const attribute = this.graphModelService.createAssignNameAndGeomName();
-      this.materialXShaderService.updateShaderForGeometry(attribute[0], uuid);
+      this.materialXShaderService.updateShaderForGeometry(
+        attribute[0],
+        uuid,
+        this.viewportShadingService.currentMode,
+      );
     }
     return !!success;
   }
@@ -133,7 +139,11 @@ export class NodeInteractionService {
     const uuid = this.graphModelService.getCurrentObjectUuid;
     if (uuid) {
       const attribute = this.graphModelService.createAssignNameAndGeomName();
-      this.materialXShaderService.updateShaderForGeometry(attribute[0], uuid);
+      this.materialXShaderService.updateShaderForGeometry(
+        attribute[0],
+        uuid,
+        this.viewportShadingService.currentMode,
+      );
     }
   }
 
@@ -162,8 +172,14 @@ export class NodeInteractionService {
     this.commandService.executeCommand(command);
     const uuid = this.graphModelService.getCurrentObjectUuid;
     if (uuid) {
-      const attribute = this.graphModelService.createAssignNameAndGeomName();
-      this.materialXShaderService.updateShaderForGeometry(attribute[0], uuid);
+      const attribute = this.graphModelService.getMaterialRequiredAttributes();
+      if (attribute[0]) {
+        this.materialXShaderService.updateShaderForGeometry(
+          attribute[0],
+          uuid,
+          this.viewportShadingService.currentMode,
+        );
+      }
     }
   }
 }

@@ -31,6 +31,7 @@ import { SearchBarComponent } from '@components/search-bar/search-bar.component'
 import { MaterialNodeComponent } from '@app/materialx/components/materialx-node-editor/material-node/material-node.component';
 import { VisibilityService } from '@services/visibility-service';
 import { ObjectSelectionService } from '@services/object-selection.service';
+import * as THREE from 'three';
 
 @Component({
   selector: 'app-node-editor',
@@ -99,8 +100,10 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       .getLastSelectedObject$()
       .pipe(takeUntil(this.destroy$))
       .subscribe((selectedObject) => {
-        if (selectedObject) {
-          // Switch to this object's graph
+        if (
+          selectedObject &&
+          !(selectedObject instanceof THREE.DirectionalLightHelper)
+        ) {
           this.graphModelService.switchToObjectGraph(selectedObject.uuid);
         }
       });

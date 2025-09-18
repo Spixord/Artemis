@@ -1,7 +1,8 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { BehaviorSubject } from 'rxjs';
 import { BaseThreeService } from '@services/base-three.service';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 
 export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
 
@@ -9,15 +10,12 @@ export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
   providedIn: 'root',
 })
 export class ViewportShadingService extends BaseThreeService {
-  private currentModeSubject = new BehaviorSubject<ShadingMode>('material');
+  private currentModeSubject = new BehaviorSubject<ShadingMode>('solid');
   public currentMode$ = this.currentModeSubject.asObservable();
-
-  private originalMaterials = new Map<
-    THREE.Object3D,
-    THREE.Material | THREE.Material[]
-  >();
   private matcapTexture: THREE.Texture | null = null;
   private matcapMaterialCache = new Map<string, THREE.MeshMatcapMaterial>();
+
+  private readonly materialXShaderService = inject(MaterialXShaderService);
 
   constructor() {
     super();
@@ -79,30 +77,79 @@ export class ViewportShadingService extends BaseThreeService {
     objects.forEach((object) => {
       object.traverse((child) => {
         if (child instanceof THREE.Mesh) {
-          this.applyModeToMesh(child, targetMode);
+          this.applyModeToMesh(child, targetMode, object.name);
         }
       });
     });
   }
 
-  private applyModeToMesh(mesh: THREE.Mesh, mode: ShadingMode) {
+  private applyModeToMesh(
+    mesh: THREE.Mesh,
+    mode: ShadingMode,
+    groupName: string,
+  ) {
     if (!(mesh as any).isUserModel) return;
-
-    if (!this.originalMaterials.has(mesh)) {
-      this.originalMaterials.set(mesh, mesh.material);
-    }
-
-    const originalMaterial = this.originalMaterials.get(mesh);
 
     switch (mode) {
       case 'solid':
-        this.applySolidMode(mesh, originalMaterial);
+        this.applySolidMode(mesh, mesh.material);
         break;
       case 'wireframe':
         this.applyWireframeMode(mesh);
         break;
       case 'material':
+        this.applyMaterialMode(mesh, groupName);
         break;
+    }
+  }
+
+  private applyMaterialMode(
+    child: THREE.Mesh,
+    groupName: string,
+    materialName: string = 'M_Default',
+  ): void {
+    if (child.userData['MaterialX']) {
+      child.material = child.userData['MaterialX'];
+      return;
+    }
+
+    const geomPath = `/geo/${groupName}/*`;
+    const assignName = `${groupName}`;
+
+    this.materialXShaderService.setAssignMaterial(
+      assignName,
+      geomPath,
+      materialName,
+    );
+
+    const elem = this.materialXShaderService.getMaterialElement(assignName);
+    const rawShaderMaterial =
+      this.materialXShaderService.generateShaderMaterial(elem);
+
+    if (rawShaderMaterial) {
+      // Dispose old material if it exists
+      if (child.material && child.material !== rawShaderMaterial) {
+        if (Array.isArray(child.material)) {
+          child.material.forEach((mat) => mat.dispose());
+        } else {
+          child.material.dispose();
+        }
+      }
+
+      // Apply new material and force update
+      child.material = rawShaderMaterial.clone();
+      child.material.needsUpdate = true;
+
+      // Ensure geometry attributes are properly set
+      if (child.geometry) {
+        child.geometry.computeBoundingBox();
+        child.geometry.computeBoundingSphere();
+        if (!child.geometry.attributes['normal']) {
+          child.geometry.computeVertexNormals();
+        }
+      }
+
+      child.userData['MaterialX'] = child.material;
     }
   }
 
@@ -119,28 +166,10 @@ export class ViewportShadingService extends BaseThreeService {
         : originalMaterial;
       mesh.material = this.getMatcapMaterial(color, baseMaterial);
     } else {
-      this.applyStandardSolidMode(mesh, originalMaterial);
+      mesh.material = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+      });
     }
-  }
-
-  private applyStandardSolidMode(
-    mesh: THREE.Mesh,
-    originalMaterial: THREE.Material | THREE.Material[] | undefined,
-  ) {
-    if (!originalMaterial) return;
-
-    const standardMaterial = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      metalness: 0.0,
-      roughness: 0.8,
-      transparent: false,
-      opacity: 1.0,
-      emissive: 0x000000,
-      emissiveIntensity: 0,
-      flatShading: false,
-    });
-
-    mesh.material = standardMaterial;
   }
 
   private applyWireframeMode(mesh: THREE.Mesh) {
@@ -177,7 +206,6 @@ export class ViewportShadingService extends BaseThreeService {
     this.matcapTexture?.dispose();
     this.matcapMaterialCache.forEach((material) => material.dispose());
     this.matcapMaterialCache.clear();
-    this.originalMaterials.clear();
   }
 
   public override ngOnDestroy() {

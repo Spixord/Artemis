@@ -14,28 +14,6 @@ export class MaterialXShaderService {
   private readonly materialXUniformService = inject(MaterialXUniformService);
   private readonly sceneCoreService = inject(SceneCoreService);
 
-  public initDefaultConfig(): void {
-    const mx = this.materialXWasmService.module;
-    if (!mx) {
-      throw new Error('Wasm module not initialized');
-    }
-    const doc = this.materialXWasmService.getDocument;
-    const surfaceNode = doc.addNode(
-      'standard_surface',
-      'surface',
-      'surfaceshader',
-    );
-    const materialNode = doc.addMaterialNode(
-      doc.createValidChildName('M_Default'),
-    );
-    const surfaceShaderInput = materialNode.addInput(
-      'surfaceshader',
-      'surfaceshader',
-    );
-    surfaceShaderInput.setConnectedNode(surfaceNode);
-    doc.addLook('L_Default');
-  }
-
   setAssignMaterial(
     assignName: string,
     geomName: string,
@@ -86,22 +64,22 @@ export class MaterialXShaderService {
     const doc = this.materialXWasmService.getDocument;
     const look = doc.getLook(lookName);
     const assign = look.getMaterialAssign(assignName);
+    if (!assign) return null;
+
     const material = assign.getReferencedMaterial();
-    if (!material || !doc.validate()) {
-      return;
-    }
+    if (!material || !doc.validate()) return null;
+
     return this.findShaderElement(material);
   }
 
-  generateShaderMaterial(elem: any): THREE.RawShaderMaterial {
+  generateShaderMaterial(elem: any): THREE.RawShaderMaterial | null {
+    if (!elem) return null;
+
     const mx = this.materialXWasmService.module;
     if (!mx) {
       throw new Error('Wasm module not initialized');
     }
 
-    if (!elem) {
-      throw new Error('Material not found');
-    }
     const gen = this.materialXWasmService.gen;
     const genContext = this.materialXWasmService.genContext;
     const isTransparent = mx.isTransparentSurface(elem, gen.getTarget());
@@ -211,6 +189,7 @@ export class MaterialXShaderService {
   public updateShaderForGeometry(
     assignName: string,
     currentUuid: string,
+    currentMode: string = 'solid',
     lookName: string = 'L_Default',
   ): void {
     const elem = this.getMaterialElement(assignName, lookName);
@@ -232,7 +211,10 @@ export class MaterialXShaderService {
         currentUuid,
       );
       if (obj instanceof THREE.Mesh) {
-        obj.material = rawShaderMaterial;
+        obj.userData['MaterialX'] = rawShaderMaterial;
+        if (currentMode === 'material') {
+          obj.material = rawShaderMaterial;
+        }
       }
       this.sceneCoreService.render();
     }

@@ -418,16 +418,18 @@ export class ObjectSelectionService extends BaseThreeService {
     return intersects.find((intersection) => {
       const obj = intersection.object;
 
-      // Check for DirectionalLightHelper
+      if (!obj.visible) {
+        return false;
+      }
+
       if (
         obj.type === 'Line' &&
         obj.parent &&
         obj.parent.type === 'DirectionalLightHelper'
       ) {
-        return true;
+        return obj.parent.visible;
       }
 
-      // Check for DirectionalLightHelper itself
       if (obj.type === 'DirectionalLightHelper') {
         return true;
       }
@@ -439,7 +441,7 @@ export class ObjectSelectionService extends BaseThreeService {
         let current: THREE.Object3D | null = obj;
         while (current) {
           if ((current as any).isUserModel === true) {
-            return true;
+            return current.visible;
           }
           current = current.parent;
         }

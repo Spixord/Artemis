@@ -36,7 +36,6 @@
           'bg-purple-800': node?.selected,
           'bg-purple-900': node?.type === 'Model' && node?.selected,
         }"
-        [ngStyle]="{ 'padding-left': node.depth * 16 + 8 + 'px' }"
         (click)="onNodeSelect(node.id, $event)"
         cdkDrag
       >

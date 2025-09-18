@@ -49,7 +49,11 @@ export class SceneOutlinerService {
       parentId?: string,
     ): SceneNode | null => {
       // Skip objects that are not user models at the root level
-      if (depth === 0 && !(obj as any).isUserModel) {
+      if (
+        depth === 0 &&
+        !(obj as any).isUserModel &&
+        !(obj instanceof THREE.DirectionalLightHelper)
+      ) {
         return null;
       }
 
@@ -342,15 +346,20 @@ export class SceneOutlinerService {
     const targetObject = scene.getObjectByProperty('uuid', nodeId);
     if (!targetObject) return;
 
-    // Get the selectable object (mesh or user model)
+    if (!targetObject.visible) {
+      return;
+    }
+
     let selectableObject = this.getSelectableObject(targetObject, scene);
     if (!selectableObject) return;
 
+    if (!selectableObject.visible) {
+      return;
+    }
+
     if (isShiftHeld) {
-      // Toggle selection
       this.objectSelectionService.toggleObjectSelection(selectableObject);
     } else {
-      // Single selection
       this.objectSelectionService.selectObject(selectableObject);
     }
   }

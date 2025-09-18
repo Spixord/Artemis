@@ -128,7 +128,7 @@ export class MeshCreationService extends BaseThreeService {
     const rawShaderMaterial =
       this.materialXShaderService.generateShaderMaterial(elem);
 
-    if (group) {
+    if (group && rawShaderMaterial) {
       group.traverse((child) => {
         if (child instanceof THREE.Mesh) {
           // Dispose old material if it exists
@@ -170,7 +170,6 @@ export class MeshCreationService extends BaseThreeService {
     mesh.receiveShadow = true;
     (mesh as any).isUserModel = true;
     mesh.position.set(0, 0, 0);
-    this.applyGroupMaterial(mesh, name);
     return mesh;
   }
 

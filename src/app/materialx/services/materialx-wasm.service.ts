@@ -95,4 +95,26 @@ export class MaterialXWasmService {
     }
     return doc;
   }
+
+  public initDefaultConfig(): void {
+    const mx = this.module;
+    if (!mx) {
+      throw new Error('Wasm module not initialized');
+    }
+    const doc = this.getDocument;
+    const surfaceNode = doc.addNode(
+      'standard_surface',
+      'surface',
+      'surfaceshader',
+    );
+    const materialNode = doc.addMaterialNode(
+      doc.createValidChildName('M_Default'),
+    );
+    const surfaceShaderInput = materialNode.addInput(
+      'surfaceshader',
+      'surfaceshader',
+    );
+    surfaceShaderInput.setConnectedNode(surfaceNode);
+    doc.addLook('L_Default');
+  }
 }

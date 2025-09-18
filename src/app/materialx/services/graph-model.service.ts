@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import { ObjectSelectionService } from '@services/object-selection.service';
 import { SceneCoreService } from '@services/scene-core.service';
+import { ViewportShadingService } from '@services/viewport-shading.service';
 
 @Injectable({
   providedIn: 'root',
@@ -49,6 +50,7 @@ export class GraphModelService {
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
+  private readonly viewportShadingService = inject(ViewportShadingService);
 
   constructor() {
     this.initializeMaterialXDocument();
@@ -352,13 +354,10 @@ export class GraphModelService {
       if (materialXNode && materialXNode.getType() === 'material') {
         const currentUuid = this.getCurrentObjectUuid;
         if (currentUuid) {
-          // Check if the current object is using this material
-          const currentObjectKey = `${currentUuid}_`;
           const assignedGeometry = Array.from(
             this.materialAssignments.entries(),
           ).find(
             ([assignName, materialNodeId]) =>
-              assignName.startsWith(currentObjectKey) &&
               materialNodeId === connection.toNodeId,
           );
 
@@ -378,6 +377,7 @@ export class GraphModelService {
               this.materialXShaderService.updateShaderForGeometry(
                 assignName,
                 currentUuid,
+                this.viewportShadingService.currentMode,
               );
             }
           }
@@ -753,7 +753,6 @@ export class GraphModelService {
     value: any,
     type: string,
   ): void {
-    // Skip ignored uniforms
     if (this.shouldIgnoreUniform(inputName)) {
       return;
     }
@@ -764,13 +763,10 @@ export class GraphModelService {
     const materialNodes = this.getMaterialNodes();
 
     for (const materialNode of materialNodes) {
-      // Look for assignments specific to the current object
-      const currentObjectKey = `${currentUuid}_`;
       const assignedGeometry = Array.from(
         this.materialAssignments.entries(),
       ).find(
         ([assignName, assignedMaterialId]) =>
-          assignName.startsWith(currentObjectKey) &&
           assignedMaterialId === materialNode.id,
       );
 
@@ -789,7 +785,12 @@ export class GraphModelService {
           selectedObject instanceof THREE.Mesh &&
           selectedObject.material
         ) {
-          const material = selectedObject.material as THREE.RawShaderMaterial;
+          const material =
+            this.viewportShadingService.currentMode === 'material'
+              ? (selectedObject.material as THREE.RawShaderMaterial)
+              : (selectedObject.userData[
+                  'MaterialX'
+                ] as THREE.RawShaderMaterial);
 
           if ((material as any).uniforms) {
             const uniformName = this.getUniformNameForInput(nodeId, inputName);
@@ -934,10 +935,7 @@ export class GraphModelService {
     if (!currentUuid) return;
 
     // Store assignment
-    this.materialAssignments.set(
-      `${currentUuid}_${assignName}`,
-      materialNodeId,
-    );
+    this.materialAssignments.set(`${assignName}`, materialNodeId);
 
     if (materialNodeId === 'M_Default') {
       this.materialXShaderService.setAssignMaterial(assignName, geomName);
@@ -953,28 +951,13 @@ export class GraphModelService {
     this.materialXShaderService.updateShaderForGeometry(
       assignName,
       currentUuid,
+      this.viewportShadingService.currentMode,
     );
   }
 
   clearMaterialAssignment(assignName: string): void {
-    // Remove from MaterialX document - reset to default
-    const doc = this.materialXWasmService.getDocument;
-    const look = doc.getLook('L_Default');
-    const assign = look.getMaterialAssign(assignName);
-
-    // Clear the material assignment (sets it back to default)
-    assign.setMaterial('M_Default');
-    const material = assign.getReferencedMaterial();
-    // Remove from our tracking
+    this.materialXShaderService.removeMaterialAssign(assignName);
     this.materialAssignments.delete(assignName);
-    if (material) {
-      const shaderInput = material.getInput('surfaceshader');
-      const shaderElem = shaderInput?.getConnectedNode();
-
-      if (shaderElem && doc.validate()) {
-        // this.materialXShaderService.generateShaderMaterial(shaderElem);
-      }
-    }
   }
 
   private isNodeConnectedToMaterial(
@@ -1004,11 +987,17 @@ export class GraphModelService {
     return false;
   }
 
-  createAssignNameAndGeomName() {
+  getMaterialRequiredAttributes() {
     const uuid = this.currentObjectUuid;
     if (!uuid) return [];
     const [groupName, meshName] =
       this.objectSelectionService.getMaterialRequiredAttributes(uuid);
+    return [groupName, meshName];
+  }
+  createAssignNameAndGeomName() {
+    const uuid = this.currentObjectUuid;
+    if (!uuid) return [];
+    const [groupName, meshName] = this.getMaterialRequiredAttributes();
     if (!groupName || !meshName) return [];
 
     const assignName = this.materialXShaderService.makeAssignName(
