@@ -972,7 +972,7 @@ export class GraphModelService {
       const shaderElem = shaderInput?.getConnectedNode();
 
       if (shaderElem && doc.validate()) {
-        this.materialXShaderService.generateShaderMaterial(shaderElem);
+        // this.materialXShaderService.generateShaderMaterial(shaderElem);
       }
     }
   }

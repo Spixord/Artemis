@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 import { SceneCoreService } from '@services/scene-core.service';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
-import { ObjectSelectionService } from '@services/object-selection.service';
 
 @Injectable({
   providedIn: 'root',
@@ -13,7 +12,6 @@ export class MaterialXShaderService {
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly materialXLightsService = inject(MaterialXLightsService);
   private readonly materialXUniformService = inject(MaterialXUniformService);
-  private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly sceneCoreService = inject(SceneCoreService);
 
   public initDefaultConfig(): void {

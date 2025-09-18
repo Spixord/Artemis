@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import GenShaderModuleFactory from '@assets/wasm/JsMaterialXGenShader.js';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
+import { SceneCoreService } from '@services/scene-core.service';
 
 @Injectable({
   providedIn: 'root',
@@ -15,10 +16,7 @@ export class MaterialXWasmService {
   private moduleSubject = new BehaviorSubject<any | null>(null);
   private documentSubject = new BehaviorSubject<any | null>(null);
   private readonly materialXLightsService = inject(MaterialXLightsService);
-
-  get module$() {
-    return this.moduleSubject.asObservable();
-  }
+  private readonly sceneCoreService = inject(SceneCoreService);
 
   get module(): any | null {
     return this.moduleSubject.value;
@@ -34,7 +32,7 @@ export class MaterialXWasmService {
 
   async initialize(): Promise<void> {
     if (this.moduleSubject.value) {
-      return; // Already initialized
+      return;
     }
 
     try {
@@ -68,25 +66,25 @@ export class MaterialXWasmService {
     if (!module) throw new Error('MaterialX module not initialized');
 
     try {
-      // Create generator and context as shown in README
       this.gen = module.EsslShaderGenerator.create();
       this.genContext = new module.GenContext(this.gen);
 
-      // Load standard libraries using the correct API
       this.stdlib = module.loadStandardLibraries(this.genContext);
       this.setDocument(this.createDocument());
-      await this.materialXLightsService.initializeLighting(
-        this.module,
-        this.getDocument,
-        this.genContext,
-      );
+      const radianceTexture =
+        await this.materialXLightsService.initializeLighting(
+          this.module,
+          this.getDocument,
+          this.genContext,
+          this.sceneCoreService.renderer,
+        );
+      this.sceneCoreService.setBackground(radianceTexture);
     } catch (error) {
       console.error('Error loading standard libraries:', error);
       throw error;
     }
   }
 
-  // Convenience methods
   createDocument(): any {
     const module = this.moduleSubject.value;
     if (!module) throw new Error('MaterialX module not initialized');
@@ -94,18 +92,7 @@ export class MaterialXWasmService {
     const doc = module.createDocument();
     if (this.stdlib) {
       doc.setDataLibrary(this.stdlib);
-      // doc.importLibrary(this.stdlib);
     }
-    // const lib = doc.getDataLibrary();
-    // console.log('Library attached?', doc.hasDataLibrary());
-    //
-    // if (lib) {
-    //   console.log(
-    //     'Library nodedefs:',
-    //     (lib.getNodeDefs() as any[]).map((nd: any) => nd.getName()),
-    //   );
-    // }
-
     return doc;
   }
 }

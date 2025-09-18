@@ -1,7 +1,6 @@
-import { inject, Injectable } from '@angular/core';
+import { Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { RGBELoader } from 'three-stdlib';
-import { SceneCoreService } from '@services/scene-core.service';
 
 @Injectable({
   providedIn: 'root',
@@ -33,12 +32,11 @@ export class MaterialXLightsService {
     return this.irradianceTexture;
   }
 
-  private readonly sceneCoreService = inject(SceneCoreService);
-
   public async initializeLighting(
     mx: any,
     document: any,
     genContext: any,
+    renderer: THREE.WebGLRenderer,
   ): Promise<void> {
     this.lightrig = this.createLightMtlx(mx);
     document.importLibrary(this.lightrig);
@@ -64,7 +62,6 @@ export class MaterialXLightsService {
         reject,
       );
     });
-    const renderer = this.sceneCoreService.renderer;
     this.radianceTexture = this.prepareEnvTexture(
       radianceTexture,
       renderer.capabilities,
@@ -76,7 +73,7 @@ export class MaterialXLightsService {
 
     this.sceneCoreService.scene.userData['isRealBg'] = false;
     radianceTexture.mapping = THREE.EquirectangularReflectionMapping;
-    this.sceneCoreService.setBackground(radianceTexture);
+    return radianceTexture;
   }
 
   createLightMtlx(mx: any) {
@@ -133,6 +130,25 @@ export class MaterialXLightsService {
    */
   getLightRotation() {
     return new THREE.Matrix4().makeRotationY(Math.PI / 2);
+  }
+
+  public updateLightFromThreeJS(threeLight: THREE.DirectionalLight): void {
+    if (!this.lightData || this.lightData.length === 0) return;
+
+    // Get the direction from Three.js light position (normalized)
+    const direction = new THREE.Vector3()
+      .copy(threeLight.position)
+      .normalize()
+      .negate(); // MaterialX expects direction TO the light, Three.js stores position
+
+    // Update the first light data (assuming it's the main directional light)
+    this.lightData[0].direction = direction;
+    this.lightData[0].color = new THREE.Vector3(
+      threeLight.color.r,
+      threeLight.color.g,
+      threeLight.color.b,
+    );
+    this.lightData[0].intensity = threeLight.intensity;
   }
 
   /**

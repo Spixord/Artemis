@@ -4,6 +4,8 @@ import { BehaviorSubject, fromEvent, takeUntil } from 'rxjs';
 import { BaseThreeService } from '@services/base-three.service';
 import { CameraConfig, SceneConfig } from '@interfaces/scene-core';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
+import { DirectionalLightHelper } from 'three';
+import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 
 @Injectable({
   providedIn: 'root',
@@ -16,6 +18,7 @@ export class SceneCoreService extends BaseThreeService {
   private _container!: HTMLElement;
   private flipV: boolean = true;
   private readonly materialXUniformService = inject(MaterialXUniformService);
+  private readonly materialXLightsService = inject(MaterialXLightsService);
 
   private sceneReady = new BehaviorSubject<boolean>(false);
   public sceneReady$ = this.sceneReady.asObservable();
@@ -155,7 +158,34 @@ export class SceneCoreService extends BaseThreeService {
       this.initializeCamera(container, camConfig);
       this.initializeRenderer(container, config);
       this.setupEventListeners();
+      const color = new THREE.Color(1, 0.894474, 0.567234);
+      const intensity = 2.52776;
 
+      const directionalLight = new THREE.DirectionalLight(color, intensity);
+
+      // Direction in three.js is set by positioning the light
+      // and optionally aiming it at a target
+      directionalLight.position.set(5, 5, 5);
+
+      // By default, lights point at (0, 0, 0), but you can change the target
+      directionalLight.target.position.set(0, 0, 0);
+      directionalLight.castShadow = true; // if you want shadows
+
+      directionalLight.shadow.bias = -0.005;
+      directionalLight.shadow.normalBias = 0.02;
+      directionalLight.name = 'Default Directional Light';
+      directionalLight.shadow.camera.updateProjectionMatrix();
+
+      this.scene.add(directionalLight);
+      this.scene.add(directionalLight.target);
+      // Add DirectionalLightHelper
+      const directionalLightHelper = new THREE.DirectionalLightHelper(
+        directionalLight,
+        1,
+        0xff8800,
+      );
+      directionalLightHelper.name = 'Default Directional Light Helper';
+      this.scene.add(directionalLightHelper);
       this.sceneReady.next(true);
       this.render();
     } catch (error) {
@@ -214,6 +244,13 @@ export class SceneCoreService extends BaseThreeService {
     this.scene.traverse((child: any) => {
       if (!child.isMesh) return;
 
+      const directionalLight = this.scene.getObjectByName(
+        'Default Directional Light',
+      ) as THREE.DirectionalLight;
+      if (directionalLight) {
+        this.materialXLightsService.updateLightFromThreeJS(directionalLight);
+      }
+
       // ---- Time uniforms ----
       if (child.material && child.material.uniforms) {
         const uniforms = child.material.uniforms;
@@ -228,6 +265,19 @@ export class SceneCoreService extends BaseThreeService {
           child.material,
           this.camera,
         );
+
+        // Update light uniforms for each object
+        const lightData = this.materialXLightsService.getLightData;
+        if (lightData) {
+          this.materialXUniformService.updateLightUniforms(
+            child.material,
+            child,
+            lightData,
+          );
+        }
+
+        // Force uniform update
+        child.material.uniformsNeedUpdate = true;
       }
 
       // ---- Geometry fixes ----
