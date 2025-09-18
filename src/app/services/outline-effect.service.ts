@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import * as THREE from 'three';
@@ -141,6 +141,7 @@ export class OutlineEffectService {
 
     this.sceneCoreService.camera.layers.set(1);
 
+    this.outlineMaterial.userData['__viewport'] = true;
     this.sceneCoreService.scene.overrideMaterial = this.outlineMaterial;
     this.sceneCoreService.renderer.setRenderTarget(this.maskRenderTarget);
     this.sceneCoreService.renderer.setClearColor(0x000000, 0);

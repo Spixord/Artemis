@@ -98,6 +98,9 @@ export class ObjectSelectionService extends BaseThreeService {
     const helper = this.transformControls.getHelper();
     if (!helper) return;
 
+    // Exclude transformControls helpers from actual scene data
+    helper.userData['isUserAsset'] = false;
+
     let depth = 0;
     const originalUpdateMatrixWorld = helper.updateMatrixWorld.bind(helper);
 

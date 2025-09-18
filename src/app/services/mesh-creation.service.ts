@@ -45,6 +45,7 @@ export class MeshCreationService extends BaseThreeService {
 
   private createBasicMaterial(): THREE.MeshBasicMaterial {
     const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    material.userData['__viewport'] = true;
     material.needsUpdate = true;
     return material;
   }
@@ -168,7 +169,7 @@ export class MeshCreationService extends BaseThreeService {
     mesh.name = `${name}_${++this.meshCounter}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    (mesh as any).isUserModel = true;
+    mesh.userData['isUserAsset'] = true;
     mesh.position.set(0, 0, 0);
     this.applyGroupMaterial(mesh, name);
     return mesh;
