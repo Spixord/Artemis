@@ -4,7 +4,6 @@ import { BehaviorSubject, fromEvent, takeUntil } from 'rxjs';
 import { BaseThreeService } from '@services/base-three.service';
 import { CameraConfig, SceneConfig } from '@interfaces/scene-core';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
-import { DirectionalLightHelper } from 'three';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 
 @Injectable({
@@ -163,8 +162,7 @@ export class SceneCoreService extends BaseThreeService {
 
       const directionalLight = new THREE.DirectionalLight(color, intensity);
 
-      // Direction in three.js is set by positioning the light
-      // and optionally aiming it at a target
+      directionalLight.userData['isUserAsset'] = false;
       directionalLight.position.set(5, 5, 5);
 
       // By default, lights point at (0, 0, 0), but you can change the target
@@ -184,6 +182,7 @@ export class SceneCoreService extends BaseThreeService {
         1,
         0xff8800,
       );
+      directionalLightHelper.userData['isUserAsset'] = false;
       directionalLightHelper.name = 'Default Directional Light Helper';
       this.scene.add(directionalLightHelper);
       this.sceneReady.next(true);
