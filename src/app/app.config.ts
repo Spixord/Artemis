@@ -6,6 +6,7 @@ import {
 import { provideRouter } from '@angular/router';
 import {
   HTTP_INTERCEPTORS,
+  HttpClient,
   provideHttpClient,
   withInterceptorsFromDi,
   withXsrfConfiguration,
@@ -16,6 +17,8 @@ import { ApiInterceptor } from '@app/core/api.interceptor';
 import { ApolloClientOptions, InMemoryCache } from '@apollo/client/core';
 import { provideApollo } from 'apollo-angular';
 import { HttpLink } from 'apollo-angular/http';
+import { provideNgIconLoader } from '@ng-icons/core';
+import { firstValueFrom } from 'rxjs';
 
 export function apolloClientFactory(): ApolloClientOptions<any> {
   const httpLink = inject(HttpLink);
@@ -31,6 +34,19 @@ export function apolloClientFactory(): ApolloClientOptions<any> {
     },
     devtools: { enabled: true },
   };
+}
+
+const iconCache = new Map<string, Promise<string>>();
+
+export function ngIconLoader(name: string): Promise<string> {
+  if (!iconCache.has(name)) {
+    const http = inject(HttpClient);
+    const p = firstValueFrom(
+      http.get(`/editor/assets/icons/${name}.svg`, { responseType: 'text' }),
+    );
+    iconCache.set(name, p);
+  }
+  return iconCache.get(name)!;
 }
 
 export const appConfig: ApplicationConfig = {
@@ -51,6 +67,8 @@ export const appConfig: ApplicationConfig = {
       useClass: ApiInterceptor,
       multi: true,
     },
+
+    provideNgIconLoader(ngIconLoader),
 
     provideApollo(apolloClientFactory),
   ],

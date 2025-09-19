@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ViewportGizmo } from 'three-viewport-gizmo';
 import { SceneCoreService } from './scene-core.service';
 import { BaseThreeService } from '@services/base-three.service';
+import { Subscription } from 'rxjs';
+import { LayoutService } from '@core/layout.service';
 
 @Injectable({
   providedIn: 'root',
@@ -10,9 +12,12 @@ import { BaseThreeService } from '@services/base-three.service';
 export class CameraControlsService extends BaseThreeService {
   private _controls!: OrbitControls;
   private _gizmo!: ViewportGizmo;
+  private layoutSub: Subscription | null = null;
+  private readonly GIZMO_MARGIN = 8;
 
   public cameraChanged = new EventEmitter<void>();
   private sceneCoreService = inject(SceneCoreService);
+  private readonly layoutService = inject(LayoutService);
 
   public get controls(): OrbitControls {
     return this._controls;
@@ -37,6 +42,20 @@ export class CameraControlsService extends BaseThreeService {
       { className: '!top-8 !right-8 !w-20 !h-20' },
     );
     this._gizmo.attachControls(this._controls);
+
+    this.layoutSub = this.layoutService
+      .getRightSidebarWidth$()
+      .subscribe((px) => {
+        const dom = (this._gizmo as any)?.domElement as HTMLElement | undefined;
+        if (dom) {
+          dom.style.right = `${this.GIZMO_MARGIN + px}px`;
+        }
+      });
+
+    // set initial immediately
+    const initial = this.layoutService.getRightSidebarWidth();
+    const dom = (this._gizmo as any)?.domElement as HTMLElement | undefined;
+    if (dom) dom.style.right = `${this.GIZMO_MARGIN + initial}px`;
   }
 
   public update(): void {
@@ -49,6 +68,9 @@ export class CameraControlsService extends BaseThreeService {
   }
 
   public dispose(): void {
+    this.layoutSub?.unsubscribe();
+    this.layoutSub = null;
+
     if (this._controls) {
       this._controls.dispose();
     }

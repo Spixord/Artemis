@@ -1,0 +1,26 @@
+<div class="h-full flex flex-col">
+  @if (showSwitcher && availableWorkspaces.length > 0) {
+    <div class="flex-shrink-0 p-3 border-b border-neutral-700/30">
+      <app-workspace-switcher
+        [container]="container"
+        [compact]="compactSwitcher"
+      >
+      </app-workspace-switcher>
+    </div>
+  }
+
+  <div class="flex-1 overflow-hidden">
+    @if (activeWorkspace) {
+      <ng-container
+        *ngComponentOutlet="activeWorkspace.component"
+      ></ng-container>
+    } @else {
+      <div class="h-full flex items-center justify-center text-neutral-500">
+        <div class="text-center">
+          <div class="text-lg font-medium mb-2">No workspace active</div>
+          <div class="text-sm">Select a workspace to get started</div>
+        </div>
+      </div>
+    }
+  </div>
+</div>

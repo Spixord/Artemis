@@ -1,6 +1,5 @@
 @import "tailwindcss";
 
-
 html, body {
   margin: 0;
   padding: 0;
@@ -56,19 +55,18 @@ input[type='color']::-webkit-color-swatch {
 }
 
 .hide-scrollbar::-webkit-scrollbar {
-  width: 8px; /* Adjust scrollbar width */
+  width: 8px;
 }
 
 .hide-scrollbar::-webkit-scrollbar-track {
-  background: transparent; /* Hides the track */
+  background: transparent;
 }
 
 .hide-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(100, 100, 100, 0.5); /* Customize the thumb */
+  background: rgba(100, 100, 100, 0.5);
   border-radius: 4px;
 }
 
-/* For Firefox */
 .hide-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: rgba(100, 100, 100, 0.5) transparent;
@@ -90,4 +88,17 @@ body {
 .cdk-overlay-transparent-backdrop {
   background: transparent;
   pointer-events: auto;
+}
+
+:root {
+  --left-sidebar-width: 0px;
+  --right-sidebar-width: 0px;
+}
+
+.sidebars-open .right-toggle {
+  display: none;
+}
+
+.sidebars-open .left-toggle {
+  display: none;
 }

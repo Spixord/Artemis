@@ -206,10 +206,7 @@ export class ObjectSelectionService extends BaseThreeService {
 
   private clearOriginalTransforms(): void {
     // Dispose of cloned vectors/eulers if needed
-    this.originalTransforms.forEach((transform) => {
-      // Three.js Vector3 and Euler don't need explicit disposal
-      // but we clear the references
-    });
+    this.originalTransforms.forEach((transform) => {});
     this.originalTransforms.clear();
   }
 

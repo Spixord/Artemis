@@ -8,11 +8,14 @@ import {
 } from '@services/viewport-shading.service';
 import { SceneFacadeService } from '@services/scene-facade.service';
 import { FormsModule } from '@angular/forms';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideBox, lucideCodesandbox } from '@ng-icons/lucide';
 
 @Component({
   selector: 'app-viewport-shading',
   templateUrl: './viewport-shading.component.html',
-  imports: [NgClass, FormsModule],
+  imports: [NgClass, FormsModule, NgIcon],
+  viewProviders: [provideIcons({ lucideBox, lucideCodesandbox })],
 })
 export class ViewportShadingComponent implements OnInit, OnDestroy {
   currentMode: ShadingMode = 'material';
@@ -22,6 +25,38 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
 
   private readonly viewportShadingService = inject(ViewportShadingService);
   private readonly sceneFacadeService = inject(SceneFacadeService);
+
+  buttons: {
+    id: string;
+    mode: ShadingMode;
+    title: string;
+    iconName: string;
+  }[] = [
+    {
+      id: 'solid',
+      mode: 'solid' as const,
+      title: 'Solid',
+      iconName: 'lucideBox',
+    },
+    {
+      id: 'wireframe',
+      mode: 'wireframe' as const,
+      title: 'Wireframe',
+      iconName: 'viewport-wireframe',
+    },
+    {
+      id: 'material',
+      mode: 'material' as const,
+      title: 'Material',
+      iconName: 'lucideCodesandbox',
+    },
+    {
+      id: 'rendered',
+      mode: 'rendered' as const,
+      title: 'Rendered',
+      iconName: 'viewport-rendered',
+    },
+  ];
 
   ngOnInit() {
     this.currentMode = this.viewportShadingService.currentMode;

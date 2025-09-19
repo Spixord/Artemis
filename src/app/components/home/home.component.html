@@ -1,130 +1,74 @@
-@let isEditorEnable = isVisible$(getNodeEditor.editor) | async;
-@let isAttached = isVisible$(getNodeEditor.dock) | async;
-@let isLeftSiderBarVisible = isVisible$(sideBar.left) | async;
-@let isRightSiderBarVisible = isVisible$(sideBar.right) | async;
 <div class="flex h-screen relative bg-neutral-800">
   <app-menubar></app-menubar>
-  @if (isEditorEnable) {
-    <div
-      cdkDrag
-      [cdkDragDisabled]="isAttached"
-      cdkDragHandle
-      class="border-purple-800 overflow-auto shadow-neutral-800 bg-neutral-800/90 shadow-2xl backdrop-blur-md"
-      [ngClass]="
-        !isAttached
-          ? 'resize fixed m-8 inset-0 rounded-3xl border-2 z-[99999]'
-          : 'border-r-2 my-8'
-      "
-      [style.width.%]="isAttached ? nodeEditorWidthPercent : null"
-    >
-      <app-node-editor></app-node-editor>
-    </div>
-    <!-- Resizer -->
-    @if (isAttached) {
-      <div
-        class="w-1 h-screen bg-purple-600/50 hover:bg-purple-400 cursor-col-resize z-10 relative"
-        (mousedown)="startResize($event)"
-      ></div>
-    }
+
+  <!-- Left sidebar toggle button -->
+  @if (!isVisible(sideBar.left)) {
+    <ng-icon
+      name="lucideChevronRight"
+      (click)="toggleSideBar(sideBar.left)"
+      (keydown.enter)="toggleSideBar(sideBar.left)"
+      color="#ffffff"
+      size="24"
+      class="bg-neutral-800 border-y border-r border-neutral-700 rounded-r-md fixed top-1/2 left-0 text-neutral-100 z-50 duration-100 ease-in-out cursor-pointer"
+      tabindex="0"
+      role="button"
+      [attr.aria-label]="'Show left sidebar'"
+    ></ng-icon>
   }
 
-  <div
-    class="h-screen relative"
-    [style.width.%]="
-      isEditorEnable && isAttached ? 100 - nodeEditorWidthPercent - 0.25 : 100
-    "
-  >
-    <app-three-canvas></app-three-canvas>
-    <app-tool-shelf></app-tool-shelf>
-  </div>
-  <app-statusbar></app-statusbar>
-  <svg
-    (click)="toggleSideBar(sideBar.left)"
-    (keydown.enter)="toggleSideBar(sideBar.left)"
-    xmlns="http://www.w3.org/2000/svg"
-    fill="none"
-    viewBox="0 0 24 24"
-    stroke-width="1.5"
-    stroke="currentColor"
-    class="bg-neutral-800 border-y border-r border-neutral-700 rounded-r-md w-6 h-8 fixed top-1/2 left-0 text-neutral-100 z-50 duration-100 ease-in-out"
-    [ngClass]="{
-      'rotate-180': isLeftSiderBarVisible,
-    }"
-  >
-    <path
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      d="m8.25 4.5 7.5 7.5-7.5 7.5"
-    />
-  </svg>
+  <!-- Left sidebar -->
   <div
     #leftTargetDiv
     class="group flex fixed text-white left-0 top-8 bottom-8 z-10 w-0 backdrop-blur-md bg-neutral-800/30"
   >
-    <div #leftContents class="h-full w-full flex flex-col p-3 items-center">
-      @if (isLeftSiderBarVisible) {
-        <span class="m-3 text-lg">Playground</span>
-        <div class="w-full">
-          <app-search-bar></app-search-bar>
-        </div>
-        <div class="w-full h-full overflow-hidden">
-          <app-scene-outliner></app-scene-outliner>
-        </div>
-        <div class="flex flex-col gap-2 cursor-default w-full">
-          <div class="flex gap-2 hover:bg-purple-800 p-2 rounded-xl">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke-width="1.5"
-              stroke="currentColor"
-              class="size-6"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0 0 12 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75Z"
-              />
-            </svg>
-            <span>Library</span>
-          </div>
-        </div>
+    <div #leftContents class="h-full w-full flex flex-col opacity-0">
+      @if (isVisible(sideBar.left)) {
+        <app-workspace-container
+          container="left"
+          [showSwitcher]="true"
+          [compactSwitcher]="false">
+        </app-workspace-container>
       }
     </div>
   </div>
-  <svg
-    (click)="toggleSideBar(sideBar.right)"
-    (keydown.enter)="toggleSideBar(sideBar.right)"
-    xmlns="http://www.w3.org/2000/svg"
-    fill="none"
-    viewBox="0 0 24 24"
-    stroke-width="1.5"
-    stroke="currentColor"
-    class="bg-neutral-800 border-y border-l border-neutral-700 rounded-l-md w-6 h-8 fixed top-1/2 right-0 text-white z-50 duration-500 ease-in-out"
-    [ngClass]="{
-      'rotate-180': isRightSiderBarVisible,
-    }"
-  >
-    <path
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      d="M15.75 19.5 8.25 12l7.5-7.5"
-    />
-  </svg>
+
+  <!-- Right sidebar toggle button -->
+  @if (!isVisible(sideBar.right)) {
+    <ng-icon
+      name="lucideChevronLeft"
+      (click)="toggleSideBar(sideBar.right)"
+      (keydown.enter)="toggleSideBar(sideBar.right)"
+      color="#ffffff"
+      size="24"
+      class="bg-neutral-800 border-y border-l border-neutral-700 rounded-l-md fixed top-1/2 right-0 z-50 duration-500 ease-in-out cursor-pointer"
+      tabindex="0"
+      role="button"
+      [attr.aria-label]="'Show right sidebar'"
+    ></ng-icon>
+  }
+
+  <!-- Right sidebar -->
   <div
     #rightTargetDiv
-    class="group flex fixed text-white right-0 top-8 bottom-8 z-10 w-0 backdrop-blur-md bg-neutral-800/30"
+    class="group flex fixed text-neutral-100 py-2 right-2 top-8 bottom-8 z-10 w-0"
   >
-    <div #rightContents class="h-full w-full flex flex-col p-3 items-center">
-      @if (isRightSiderBarVisible) {
-        <span class="m-3 text-lg">Playground</span>
-        <div class="w-full">
-          <app-search-bar></app-search-bar>
-        </div>
-        <div class="w-full space-y-2 max-h-full overflow-y-auto hide-scrollbar">
-          <app-transform-controls></app-transform-controls>
-        </div>
+    <div #rightContents class="bg-neutral-900/90 border border-neutral-700 self-center rounded-xl h-full w-full flex flex-col backdrop-blur-xl opacity-0">
+      @if (isVisible(sideBar.right)) {
+        <app-workspace-container
+          container="right"
+          [showSwitcher]="true"
+          [compactSwitcher]="false">
+        </app-workspace-container>
       }
     </div>
   </div>
+
+  <div class="flex-1">
+    <app-workspace-container
+      container="main"
+      [showSwitcher]="true">
+    </app-workspace-container>
+  </div>
+
+  <app-statusbar></app-statusbar>
 </div>
