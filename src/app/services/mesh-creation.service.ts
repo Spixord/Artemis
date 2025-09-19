@@ -6,7 +6,6 @@ import { SceneHelpersService } from './scene-helpers.service';
 import { SceneOutlinerService } from './scene-outliner.service';
 import { ObjectSelectionService } from './object-selection.service';
 import { ViewportShadingService } from './viewport-shading.service';
-import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 
 interface GeometryConfig {
   type: string;
@@ -23,9 +22,8 @@ export class MeshCreationService extends BaseThreeService {
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly viewportShadingService = inject(ViewportShadingService);
-  private readonly materialXShaderService = inject(MaterialXShaderService);
 
-  private meshCounter = 0;
+  private meshCounters = new Map<string, number>();
   private readonly geometryCache = new Map<string, THREE.BufferGeometry>();
 
   constructor() {
@@ -44,7 +42,10 @@ export class MeshCreationService extends BaseThreeService {
   }
 
   private createBasicMaterial(): THREE.MeshBasicMaterial {
-    const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const material = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+    });
     material.needsUpdate = true;
     return material;
   }
@@ -109,52 +110,11 @@ export class MeshCreationService extends BaseThreeService {
     return geometry;
   }
 
-  public applyGroupMaterial(
-    group: THREE.Object3D,
-    groupName: string,
-    materialName: string = 'M_Default',
-  ): void {
-    const geomPath = `/geo/${groupName}/*`;
+  private getNextName(baseName: string): string {
+    const count = this.meshCounters.get(baseName) ?? 0;
+    this.meshCounters.set(baseName, count + 1);
 
-    const assignName = `${groupName}`;
-
-    this.materialXShaderService.setAssignMaterial(
-      assignName,
-      geomPath,
-      materialName,
-    );
-
-    const elem = this.materialXShaderService.getMaterialElement(assignName);
-    const rawShaderMaterial =
-      this.materialXShaderService.generateShaderMaterial(elem);
-
-    if (group && rawShaderMaterial) {
-      group.traverse((child) => {
-        if (child instanceof THREE.Mesh) {
-          // Dispose old material if it exists
-          if (child.material && child.material !== rawShaderMaterial) {
-            if (Array.isArray(child.material)) {
-              child.material.forEach((mat) => mat.dispose());
-            } else {
-              child.material.dispose();
-            }
-          }
-
-          // Apply new material and force update
-          child.material = rawShaderMaterial.clone();
-          child.material.needsUpdate = true;
-
-          // Ensure geometry attributes are properly set
-          if (child.geometry) {
-            child.geometry.computeBoundingBox();
-            child.geometry.computeBoundingSphere();
-            if (!child.geometry.attributes.normal) {
-              child.geometry.computeVertexNormals();
-            }
-          }
-        }
-      });
-    }
+    return count === 0 ? baseName : `${baseName}_${count}`;
   }
 
   private createMesh(
@@ -165,7 +125,7 @@ export class MeshCreationService extends BaseThreeService {
     const geometry = this.createOrGetGeometry(geometryType);
     const material = customMaterial || this.createBasicMaterial();
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = `${name}_${++this.meshCounter}`;
+    mesh.name = this.getNextName(name);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     (mesh as any).isUserModel = true;

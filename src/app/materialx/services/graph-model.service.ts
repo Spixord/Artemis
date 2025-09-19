@@ -20,6 +20,9 @@ import { ViewportShadingService } from '@services/viewport-shading.service';
   providedIn: 'root',
 })
 export class GraphModelService {
+  private objectCache = new Map<string, THREE.Object3D>();
+  private materialNodeCache = new Set<string>();
+  private uniformLocationCache = new Map<string, string>();
   private graphsMap = new Map<string, NodeGraph>();
   private currentObjectUuid: string | null = null;
   private graphSubject = new BehaviorSubject<NodeGraph>(
@@ -116,6 +119,9 @@ export class GraphModelService {
       selectedConnections: new Set(),
     };
 
+    if (this.currentObjectUuid) {
+      this.invalidateObjectCache(this.currentObjectUuid);
+    }
     this.graphSubject.next(objectGraph);
   }
 
@@ -221,6 +227,8 @@ export class GraphModelService {
     // Remove the node
     graph.nodes.delete(nodeId);
     graph.selectedNodes.delete(nodeId);
+    this.invalidateMaterialNodeCache(nodeId);
+    this.invalidateUniformCache(nodeId);
     this.graphSubject.next(graph);
   }
 
@@ -760,58 +768,100 @@ export class GraphModelService {
     const currentUuid = this.getCurrentObjectUuid;
     if (!currentUuid) return;
 
-    const materialNodes = this.getMaterialNodes();
-
-    for (const materialNode of materialNodes) {
-      const assignedGeometry = Array.from(
-        this.materialAssignments.entries(),
-      ).find(
-        ([assignName, assignedMaterialId]) =>
-          assignedMaterialId === materialNode.id,
+    // Use cached object lookup
+    let selectedObject = this.objectCache.get(currentUuid);
+    if (!selectedObject) {
+      selectedObject = this.sceneCoreService.scene.getObjectByProperty(
+        'uuid',
+        currentUuid,
       );
-
-      if (
-        assignedGeometry &&
-        this.isNodeConnectedToMaterial(nodeId, materialNode.id)
-      ) {
-        // Get the currently selected object directly by UUID
-        const selectedObject = this.sceneCoreService.scene.getObjectByProperty(
-          'uuid',
-          currentUuid,
-        );
-
-        if (
-          selectedObject &&
-          selectedObject instanceof THREE.Mesh &&
-          selectedObject.material
-        ) {
-          const material =
-            this.viewportShadingService.currentMode === 'material'
-              ? (selectedObject.material as THREE.RawShaderMaterial)
-              : (selectedObject.userData[
-                  'MaterialX'
-                ] as THREE.RawShaderMaterial);
-
-          if ((material as any).uniforms) {
-            const uniformName = this.getUniformNameForInput(nodeId, inputName);
-            const uniform =
-              material.uniforms[uniformName] ?? material.uniforms[inputName];
-
-            if (uniform) {
-              this.updateMaterialUniform(uniform, value, type);
-              this.sceneCoreService.render();
-              break;
-            }
-          }
-        }
+      if (selectedObject) {
+        this.objectCache.set(currentUuid, selectedObject);
+      } else {
+        return;
       }
+    }
+
+    // Early exit if not a mesh with material
+    if (!(selectedObject instanceof THREE.Mesh) || !selectedObject.material) {
+      return;
+    }
+
+    // Check if this node is connected to any assigned material (cached)
+    const connectedMaterialId = this.getConnectedMaterialId(nodeId);
+    if (!connectedMaterialId) return;
+
+    // Get material directly
+    const material =
+      this.viewportShadingService.currentMode === 'material'
+        ? (selectedObject.material as THREE.RawShaderMaterial)
+        : (selectedObject.userData['MaterialX'] as THREE.RawShaderMaterial);
+
+    if (!material?.uniforms) return;
+
+    // Try cached uniform name first, then fallback
+    const cacheKey = `${inputName}_${nodeId}`;
+    let uniformName = this.uniformLocationCache.get(cacheKey);
+
+    if (!uniformName) {
+      const materialXNode = this.nodeMap.get(nodeId);
+      uniformName = materialXNode
+        ? `${materialXNode.getName()}_${inputName}`
+        : inputName;
+      this.uniformLocationCache.set(cacheKey, uniformName);
+    }
+
+    const uniform =
+      material.uniforms[uniformName] ?? material.uniforms[inputName];
+
+    if (uniform) {
+      this.updateMaterialUniform(uniform, value, type);
+      this.sceneCoreService.render();
     }
   }
 
-  private getUniformNameForInput(nodeId: string, inputName: string): string {
-    const materialXNode = this.nodeMap.get(nodeId);
-    const nodeName = materialXNode.getName();
-    return `${nodeName}_${inputName}`;
+  private getConnectedMaterialId(nodeId: string): string | null {
+    // Check cache first
+    if (this.materialNodeCache.has(nodeId)) {
+      return nodeId;
+    }
+
+    // Check if any assigned material uses this node
+    for (const [assignName, materialId] of this.materialAssignments) {
+      if (
+        materialId === nodeId ||
+        this.isNodeConnectedToMaterial(nodeId, materialId)
+      ) {
+        this.materialNodeCache.add(nodeId);
+        return materialId;
+      }
+    }
+
+    return null;
+  }
+
+  private invalidateObjectCache(uuid: string): void {
+    this.objectCache.delete(uuid);
+  }
+
+  private invalidateMaterialNodeCache(nodeId?: string): void {
+    if (nodeId) {
+      this.materialNodeCache.delete(nodeId);
+    } else {
+      this.materialNodeCache.clear();
+    }
+  }
+
+  private invalidateUniformCache(nodeId?: string): void {
+    if (nodeId) {
+      // Remove all entries for this node
+      const keysToDelete = Array.from(this.uniformLocationCache.keys()).filter(
+        (key) => key.startsWith(`${nodeId}_`),
+      );
+      keysToDelete.forEach((key) => this.uniformLocationCache.delete(key));
+    } else {
+      this.uniformLocationCache.clear();
+    }
   }
 
   private updateMaterialUniform(uniform: any, value: any, type: string): void {

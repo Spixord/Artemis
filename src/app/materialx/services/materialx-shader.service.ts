@@ -9,6 +9,8 @@ import { MaterialXUniformService } from '@app/materialx/services/materialx-unifo
   providedIn: 'root',
 })
 export class MaterialXShaderService {
+  private materialXCache = new Map<string, THREE.RawShaderMaterial>();
+
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly materialXLightsService = inject(MaterialXLightsService);
   private readonly materialXUniformService = inject(MaterialXUniformService);
@@ -21,9 +23,9 @@ export class MaterialXShaderService {
     lookName: string = 'L_Default',
   ): void {
     const doc = this.materialXWasmService.getDocument;
-    const look = doc.getLook(lookName);
-    let materialAssign = look.getMaterialAssign(assignName);
+    let materialAssign = this.getAssignMaterial(doc, assignName, lookName);
     if (!materialAssign) {
+      const look = doc.getLook(lookName);
       materialAssign = look.addMaterialAssign(assignName);
     }
     materialAssign.setGeom(geomName);
@@ -35,11 +37,11 @@ export class MaterialXShaderService {
     lookName: string = 'L_Default',
   ): void {
     const doc = this.materialXWasmService.getDocument;
-    const look = doc.getLook(lookName);
-    const materialAssign = look.getMaterialAssign(assignName);
+    const materialAssign = this.getAssignMaterial(doc, assignName, lookName);
     if (!materialAssign) {
       return;
     }
+    const look = doc.getLook(lookName);
     look.removeMaterialAssign(assignName);
   }
 
@@ -56,18 +58,20 @@ export class MaterialXShaderService {
     return `/geo/${groupName}/${childName}_${uuid}`;
   }
 
-  getMaterialElement(assignName: string, lookName: string = 'L_Default'): any {
-    const mx = this.materialXWasmService.module;
-    if (!mx) {
-      throw new Error('Wasm module not initialized');
-    }
-    const doc = this.materialXWasmService.getDocument;
+  getAssignMaterial(
+    doc: any,
+    assignName: string,
+    lookName: string = 'L_Default',
+  ) {
     const look = doc.getLook(lookName);
-    const assign = look.getMaterialAssign(assignName);
-    if (!assign) return null;
+    return look.getMaterialAssign(assignName);
+  }
 
-    const material = assign.getReferencedMaterial();
-    if (!material || !doc.validate()) return null;
+  getMaterialElement(assignMaterial: any): any {
+    if (!assignMaterial) return null;
+
+    const material = assignMaterial.getReferencedMaterial();
+    if (!material) return null;
 
     return this.findShaderElement(material);
   }
@@ -192,7 +196,32 @@ export class MaterialXShaderService {
     currentMode: string = 'solid',
     lookName: string = 'L_Default',
   ): void {
-    const elem = this.getMaterialElement(assignName, lookName);
+    const doc = this.materialXWasmService.getDocument;
+    if (!doc.validate()) return;
+
+    const obj = this.sceneCoreService.scene.getObjectByProperty(
+      'uuid',
+      currentUuid,
+    ) as THREE.Mesh;
+
+    if (!obj) return;
+
+    const materialAssign = this.getAssignMaterial(doc, assignName, lookName);
+    const materialName = materialAssign
+      ? materialAssign.getMaterial()
+      : 'M_Default';
+    if (materialName === 'M_Default' && this.materialXCache.has(materialName)) {
+      this.loadMaterial(
+        this.materialXCache.get(materialName)!,
+        obj,
+        currentMode,
+      );
+      this.sceneCoreService.render();
+      return;
+    }
+
+    const elem = this.getMaterialElement(materialAssign);
+
     this.getValidationLog(
       this.materialXWasmService.module,
       this.materialXWasmService.getDocument,
@@ -204,20 +233,38 @@ export class MaterialXShaderService {
     if (category === 'dot' && !elem.getChild('in')?.getConnectedNode()) {
       return;
     }
+
     if (category !== 'mix') {
       const rawShaderMaterial = this.generateShaderMaterial(elem);
-      const obj = this.sceneCoreService.scene.getObjectByProperty(
-        'uuid',
-        currentUuid,
-      );
-      if (obj instanceof THREE.Mesh) {
-        obj.userData['MaterialX'] = rawShaderMaterial;
-        if (currentMode === 'material') {
-          obj.material = rawShaderMaterial;
+      if (rawShaderMaterial) {
+        this.loadMaterial(rawShaderMaterial, obj, currentMode);
+        this.materialXCache.set(
+          materialName,
+          obj.userData['MaterialX'] as THREE.RawShaderMaterial,
+        );
+        this.sceneCoreService.render();
+      }
+    }
+  }
+
+  loadMaterial(
+    rawShaderMaterial: THREE.RawShaderMaterial,
+    child: THREE.Mesh,
+    currentMode = 'solid',
+  ): void {
+    if (currentMode === 'material') {
+      // Dispose old material if it exists
+      if (child.material && child.material !== rawShaderMaterial) {
+        if (Array.isArray(child.material)) {
+          child.material.forEach((mat) => mat.dispose());
+        } else {
+          child.material.dispose();
         }
       }
-      this.sceneCoreService.render();
+      child.material = rawShaderMaterial.clone();
+      child.material.needsUpdate = true;
     }
+    child.userData['MaterialX'] = rawShaderMaterial.clone();
   }
 
   public findShaderElement(material: any): any {
@@ -232,6 +279,61 @@ export class MaterialXShaderService {
       allShaders.find((s) => s.shaderType === 'surfaceshader') || allShaders[0];
 
     return primaryShader.shaderElem;
+  }
+
+  buildMaterialForMesh(
+    child: THREE.Mesh,
+    groupName: string,
+    lookName: string = 'L_Default',
+    currentMode = 'material',
+  ): void {
+    const doc = this.materialXWasmService.getDocument;
+    if (!doc.validate()) return;
+
+    // Ensure geometry attributes are properly set
+    if (child.geometry) {
+      child.geometry.computeBoundingBox();
+      child.geometry.computeBoundingSphere();
+      if (!child.geometry.attributes['normal']) {
+        child.geometry.computeVertexNormals();
+      }
+    }
+
+    let assignName = this.makeAssignName(child.name, child.uuid);
+    let materialAssign = this.getAssignMaterial(doc, assignName, lookName);
+
+    if (!materialAssign) {
+      assignName = `${groupName}`;
+      materialAssign = this.getAssignMaterial(doc, assignName, lookName);
+    }
+
+    const materialName = materialAssign
+      ? materialAssign.getMaterial()
+      : 'M_Default';
+
+    if (materialName && this.materialXCache.has(materialName)) {
+      this.loadMaterial(
+        this.materialXCache.get(materialName)!,
+        child,
+        currentMode,
+      );
+      return;
+    }
+
+    const geomPath = `/geo/${groupName}/*`;
+    this.setAssignMaterial(assignName, geomPath, materialName, lookName);
+    const elem = this.getMaterialElement(
+      this.getAssignMaterial(doc, assignName, lookName),
+    );
+    const rawShaderMaterial = this.generateShaderMaterial(elem);
+
+    if (rawShaderMaterial) {
+      this.loadMaterial(rawShaderMaterial, child, currentMode);
+      this.materialXCache.set(
+        materialName,
+        child.userData['MaterialX'] as THREE.RawShaderMaterial,
+      );
+    }
   }
 
   getValidationLog(mx: any, doc: any): void {
