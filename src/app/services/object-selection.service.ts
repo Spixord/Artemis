@@ -46,6 +46,7 @@ export class ObjectSelectionService extends BaseThreeService {
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly cameraControlsService = inject(CameraControlsService);
   private readonly contextMenuService = inject(ContextMenuService);
+  private lastSelectedGroupName!: string;
 
   constructor() {
     super();
@@ -855,18 +856,13 @@ export class ObjectSelectionService extends BaseThreeService {
     super.ngOnDestroy();
   }
 
-  public getMaterialRequiredAttributes(currentUuid: string) {
-    const obj = this.sceneCoreService.scene.getObjectByProperty(
-      'uuid',
-      currentUuid,
-    );
-    let rootNode = obj;
+  public getMaterialRequiredAttributes(obj: THREE.Mesh) {
+    let rootNode: any = obj;
     while (rootNode?.parent) {
       rootNode = rootNode.parent;
     }
 
-    const groupName = rootNode?.name || obj?.name || null;
-    return [groupName, obj?.name];
+    this.lastSelectedGroupName = rootNode?.name || obj?.name || null;
   }
 
   public getLastSelectedObjects(): THREE.Object3D[] {
@@ -880,5 +876,9 @@ export class ObjectSelectionService extends BaseThreeService {
 
   setLastSelectedObjects(obj: THREE.Object3D[]): void {
     this.lastSelectedObjects.next(obj);
+  }
+
+  public get selectedGroupName(): string {
+    return this.lastSelectedGroupName;
   }
 }

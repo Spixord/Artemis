@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 export interface NodePosition {
   x: number;
   y: number;
@@ -93,7 +95,7 @@ export interface ViewportState {
 }
 
 export interface Command {
-  execute(): void;
-  undo(): void;
+  execute(obj?: THREE.Mesh): void;
+  undo(obj?: THREE.Mesh): void;
   description: string;
 }

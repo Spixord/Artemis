@@ -49,6 +49,7 @@ import * as THREE from 'three';
 export class NodeEditorComponent implements OnInit, OnDestroy {
   @ViewChild('graphContainer', { static: true })
   graphContainer!: ElementRef<HTMLDivElement>;
+  currentObject!: THREE.Mesh;
 
   private readonly graphModelService = inject(GraphModelService);
   private readonly nodePaletteService = inject(NodePaletteService);
@@ -105,6 +106,10 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
           !(selectedObject instanceof THREE.DirectionalLightHelper)
         ) {
           this.graphModelService.switchToObjectGraph(selectedObject.uuid);
+          this.currentObject = selectedObject as THREE.Mesh;
+          this.objectSelectionService.getMaterialRequiredAttributes(
+            this.currentObject,
+          );
         }
       });
     this.graphModelService.graph$
@@ -144,11 +149,12 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
 
   onMaterialToggle(event: { nodeId: string; activate: boolean }): void {
     const [assignName, geomName] =
-      this.graphModelService.createAssignNameAndGeomName();
+      this.graphModelService.createAssignNameAndGeomName(this.currentObject);
 
     if (event.activate) {
       // Activate this material (deactivates others automatically)
       this.graphModelService.assignMaterialToGeometry(
+        this.currentObject,
         assignName,
         geomName,
         event.nodeId,
@@ -156,6 +162,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     } else {
       // Deactivate - go back to default
       this.graphModelService.assignMaterialToGeometry(
+        this.currentObject,
         assignName,
         geomName,
         'M_Default',
@@ -362,6 +369,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     ) {
       // Attempt to create connection using nodeInteractionServiceService
       const success = this.nodeInteractionService.finishConnection(
+        this.currentObject,
         event.nodeId,
         event.socketId,
         event.type,
@@ -575,7 +583,10 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   }
 
   onConnectionDelete(connectionId: string): void {
-    this.nodeInteractionService.disconnectConnection(connectionId);
+    this.nodeInteractionService.disconnectConnection(
+      this.currentObject,
+      connectionId,
+    );
     this.selectedConnectionId = null;
   }
 
@@ -584,7 +595,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   }
 
   onNodeDelete(nodeId: string): void {
-    this.nodeInteractionService.deleteNode(nodeId);
+    this.nodeInteractionService.deleteNode(this.currentObject, nodeId);
   }
 
   onNodeDragMove(event: any): void {
@@ -628,7 +639,10 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       );
       if (connection) {
         // Disconnect the connection
-        this.nodeInteractionService.disconnectConnection(event.connectionId);
+        this.nodeInteractionService.disconnectConnection(
+          this.currentObject,
+          event.connectionId,
+        );
 
         // Find the source output socket to start connection from there
         const sourceNode = this.graphNodes.find(
@@ -814,6 +828,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
 
   onInputValueChange(event: any): void {
     this.graphModelService.updateUniformValueDirectly(
+      this.currentObject,
       event.nodeId,
       event.inputName,
       event.value,

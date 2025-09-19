@@ -7,6 +7,7 @@ import {
   NodeDefinition,
 } from '@app/materialx/interfaces/materialx.types';
 import { ViewportShadingService } from '@services/viewport-shading.service';
+import * as THREE from 'three';
 
 @Injectable({
   providedIn: 'root',
@@ -82,6 +83,7 @@ export class NodeInteractionService {
   }
 
   finishConnection(
+    obj: THREE.Mesh,
     targetNodeId: string,
     targetSocketId: string,
     targetType: 'input' | 'output',
@@ -109,6 +111,7 @@ export class NodeInteractionService {
     }
 
     const success = this.graphModelService.addConnection(
+      obj,
       fromNodeId,
       fromOutputId,
       toNodeId,
@@ -116,12 +119,9 @@ export class NodeInteractionService {
     );
 
     this.cancelConnection();
-    const uuid = this.graphModelService.getCurrentObjectUuid;
-    if (uuid) {
-      const attribute = this.graphModelService.createAssignNameAndGeomName();
+    if (obj) {
       this.materialXShaderService.updateShaderForGeometry(
-        attribute[0],
-        uuid,
+        obj,
         this.viewportShadingService.currentMode,
       );
     }
@@ -134,20 +134,17 @@ export class NodeInteractionService {
     this.interactionState.connectionPreview = undefined;
   }
 
-  disconnectConnection(connectionId: string): void {
-    this.graphModelService.removeConnection(connectionId);
-    const uuid = this.graphModelService.getCurrentObjectUuid;
-    if (uuid) {
-      const attribute = this.graphModelService.createAssignNameAndGeomName();
+  disconnectConnection(obj: THREE.Mesh, connectionId: string): void {
+    this.graphModelService.removeConnection(obj, connectionId);
+    if (obj) {
       this.materialXShaderService.updateShaderForGeometry(
-        attribute[0],
-        uuid,
+        obj,
         this.viewportShadingService.currentMode,
       );
     }
   }
 
-  deleteNode(nodeId: string): void {
+  deleteNode(obj: THREE.Mesh, nodeId: string): void {
     const graph = this.graphModelService.currentGraph;
     const node = graph.nodes.get(nodeId);
 
@@ -169,17 +166,12 @@ export class NodeInteractionService {
 
     // Use the existing removeNode command
     const command = new RemoveNodeCommand(this.graphModelService, nodeId);
-    this.commandService.executeCommand(command);
-    const uuid = this.graphModelService.getCurrentObjectUuid;
-    if (uuid) {
-      const attribute = this.graphModelService.getMaterialRequiredAttributes();
-      if (attribute[0]) {
-        this.materialXShaderService.updateShaderForGeometry(
-          attribute[0],
-          uuid,
-          this.viewportShadingService.currentMode,
-        );
-      }
+    this.commandService.executeCommand(obj, command);
+    if (obj) {
+      this.materialXShaderService.updateShaderForGeometry(
+        obj,
+        this.viewportShadingService.currentMode,
+      );
     }
   }
 }

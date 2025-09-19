@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 import { SceneCoreService } from '@services/scene-core.service';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
+import { ObjectSelectionService } from '@services/object-selection.service';
 
 @Injectable({
   providedIn: 'root',
@@ -15,6 +16,7 @@ export class MaterialXShaderService {
   private readonly materialXLightsService = inject(MaterialXLightsService);
   private readonly materialXUniformService = inject(MaterialXUniformService);
   private readonly sceneCoreService = inject(SceneCoreService);
+  private readonly objectSelectionService = inject(ObjectSelectionService);
 
   setAssignMaterial(
     assignName: string,
@@ -191,32 +193,32 @@ export class MaterialXShaderService {
   }
 
   public updateShaderForGeometry(
-    assignName: string,
-    currentUuid: string,
+    obj: THREE.Mesh,
     currentMode: string = 'solid',
     lookName: string = 'L_Default',
   ): void {
     const doc = this.materialXWasmService.getDocument;
-    if (!doc.validate()) return;
+    if (!obj || !doc.validate()) return;
 
-    const obj = this.sceneCoreService.scene.getObjectByProperty(
-      'uuid',
-      currentUuid,
-    ) as THREE.Mesh;
+    let assignName = this.makeAssignName(obj.name, obj.uuid);
+    let materialAssign = this.getAssignMaterial(doc, assignName, lookName);
 
-    if (!obj) return;
+    if (!materialAssign) {
+      const groupName = this.objectSelectionService.selectedGroupName;
+      assignName = `${groupName}`;
+      materialAssign = this.getAssignMaterial(doc, assignName, lookName);
+    }
 
-    const materialAssign = this.getAssignMaterial(doc, assignName, lookName);
     const materialName = materialAssign
       ? materialAssign.getMaterial()
       : 'M_Default';
+
     if (materialName === 'M_Default' && this.materialXCache.has(materialName)) {
       this.loadMaterial(
         this.materialXCache.get(materialName)!,
         obj,
         currentMode,
       );
-      this.sceneCoreService.render();
       return;
     }
 
@@ -226,7 +228,7 @@ export class MaterialXShaderService {
       this.materialXWasmService.module,
       this.materialXWasmService.getDocument,
     );
-    if (!elem || !currentUuid) return;
+    if (!elem) return;
 
     const category = elem.getCategory();
 

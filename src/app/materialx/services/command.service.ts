@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Command } from '@app/materialx/interfaces/materialx.types';
+import * as THREE from 'three';
 
 export class AddNodeCommand implements Command {
   constructor(
@@ -14,8 +15,8 @@ export class AddNodeCommand implements Command {
     this.graphService.addNode(this.nodeDefId, this.position, this.name);
   }
 
-  undo(): void {
-    this.graphService.removeNode(this.nodeId);
+  undo(obj: THREE.Mesh): void {
+    this.graphService.removeNode(obj, this.nodeId);
   }
 
   get description(): string {
@@ -42,8 +43,8 @@ export class RemoveNodeCommand implements Command {
     });
   }
 
-  execute(): void {
-    this.graphService.removeNode(this.nodeId);
+  execute(obj: THREE.Mesh): void {
+    this.graphService.removeNode(obj, this.nodeId);
   }
 
   undo(): void {
@@ -69,8 +70,8 @@ export class CommandService {
   private redoStack: Command[] = [];
   private maxStackSize = 50;
 
-  executeCommand(command: Command): void {
-    command.execute();
+  executeCommand(obj: THREE.Mesh, command: Command): void {
+    command.execute(obj);
 
     this.undoStack.push(command);
     this.redoStack = []; // Clear redo stack when new command is executed
@@ -81,20 +82,20 @@ export class CommandService {
     }
   }
 
-  undo(): boolean {
+  undo(obj: THREE.Mesh): boolean {
     const command = this.undoStack.pop();
     if (command) {
-      command.undo();
+      command.undo(obj);
       this.redoStack.push(command);
       return true;
     }
     return false;
   }
 
-  redo(): boolean {
+  redo(obj: THREE.Mesh): boolean {
     const command = this.redoStack.pop();
     if (command) {
-      command.execute();
+      command.execute(obj);
       this.undoStack.push(command);
       return true;
     }

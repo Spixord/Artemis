@@ -20,7 +20,6 @@ import { ViewportShadingService } from '@services/viewport-shading.service';
   providedIn: 'root',
 })
 export class GraphModelService {
-  private objectCache = new Map<string, THREE.Object3D>();
   private materialNodeCache = new Set<string>();
   private uniformLocationCache = new Map<string, string>();
   private graphsMap = new Map<string, NodeGraph>();
@@ -119,9 +118,6 @@ export class GraphModelService {
       selectedConnections: new Set(),
     };
 
-    if (this.currentObjectUuid) {
-      this.invalidateObjectCache(this.currentObjectUuid);
-    }
     this.graphSubject.next(objectGraph);
   }
 
@@ -184,7 +180,7 @@ export class GraphModelService {
   }
 
   // Modified removeNode to remove from MaterialX document
-  removeNode(nodeId: string): void {
+  removeNode(obj: THREE.Mesh, nodeId: string): void {
     const graph = this.currentGraph;
     const node = graph.nodes.get(nodeId);
 
@@ -222,7 +218,7 @@ export class GraphModelService {
       }
     });
 
-    connectionsToRemove.forEach((connId) => this.removeConnection(connId));
+    connectionsToRemove.forEach((connId) => this.removeConnection(obj, connId));
 
     // Remove the node
     graph.nodes.delete(nodeId);
@@ -234,6 +230,7 @@ export class GraphModelService {
 
   // Modified addConnection to create MaterialX connection
   addConnection(
+    obj: THREE.Mesh,
     fromNodeId: string,
     fromOutputId: string,
     toNodeId: string,
@@ -262,7 +259,7 @@ export class GraphModelService {
     );
 
     if (existingConnection) {
-      this.removeConnection(existingConnection.id);
+      this.removeConnection(obj, existingConnection.id);
     }
 
     // Create MaterialX connection
@@ -283,12 +280,11 @@ export class GraphModelService {
       toMaterialXNode.getType() === 'material' &&
       toInput.name === 'surfaceshader'
     ) {
-      const currentUuid = this.getCurrentObjectUuid;
-      if (currentUuid) {
-        const [assignName, geomName] = this.createAssignNameAndGeomName();
+      if (obj) {
+        const [assignName, geomName] = this.createAssignNameAndGeomName(obj);
 
         // Assign this material to the currently selected geometry
-        this.assignMaterialToGeometry(assignName, geomName, toNodeId);
+        this.assignMaterialToGeometry(obj, assignName, geomName, toNodeId);
       }
     }
 
@@ -313,7 +309,7 @@ export class GraphModelService {
   }
 
   // Modified removeConnection to remove from MaterialX
-  removeConnection(connectionId: string): void {
+  removeConnection(obj: THREE.Mesh, connectionId: string): void {
     const graph = this.currentGraph;
     const connection = graph.connections.get(connectionId);
 
@@ -360,8 +356,7 @@ export class GraphModelService {
       // Special handling for material shader disconnections
       const materialXNode = this.nodeMap.get(connection.toNodeId);
       if (materialXNode && materialXNode.getType() === 'material') {
-        const currentUuid = this.getCurrentObjectUuid;
-        if (currentUuid) {
+        if (obj) {
           const assignedGeometry = Array.from(
             this.materialAssignments.entries(),
           ).find(
@@ -370,12 +365,18 @@ export class GraphModelService {
           );
 
           if (assignedGeometry) {
-            const [assignName, geomName] = this.createAssignNameAndGeomName();
+            const [assignName, geomName] =
+              this.createAssignNameAndGeomName(obj);
 
             // Check which shader input was disconnected
             if (toInput && toInput.name === 'surfaceshader') {
               // For surfaceshader disconnection, fall back to default
-              this.assignMaterialToGeometry(assignName, geomName, 'M_Default');
+              this.assignMaterialToGeometry(
+                obj,
+                assignName,
+                geomName,
+                'M_Default',
+              );
             } else if (
               toInput &&
               (toInput.name === 'displacementshader' ||
@@ -383,8 +384,7 @@ export class GraphModelService {
             ) {
               // For other shader types, just update the shader but keep the material
               this.materialXShaderService.updateShaderForGeometry(
-                assignName,
-                currentUuid,
+                obj,
                 this.viewportShadingService.currentMode,
               );
             }
@@ -717,6 +717,7 @@ export class GraphModelService {
   }
 
   updateUniformValueDirectly(
+    obj: THREE.Mesh,
     nodeId: string,
     inputName: string,
     value: any,
@@ -738,6 +739,7 @@ export class GraphModelService {
 
     // Check if this node is part of a material chain and update uniforms directly
     this.updateUniformsDirectlyIfConnectedToMaterial(
+      obj,
       nodeId,
       inputName,
       value,
@@ -756,6 +758,7 @@ export class GraphModelService {
   }
 
   private updateUniformsDirectlyIfConnectedToMaterial(
+    selectedObject: THREE.Mesh,
     nodeId: string,
     inputName: string,
     value: any,
@@ -765,22 +768,7 @@ export class GraphModelService {
       return;
     }
 
-    const currentUuid = this.getCurrentObjectUuid;
-    if (!currentUuid) return;
-
-    // Use cached object lookup
-    let selectedObject = this.objectCache.get(currentUuid);
-    if (!selectedObject) {
-      selectedObject = this.sceneCoreService.scene.getObjectByProperty(
-        'uuid',
-        currentUuid,
-      );
-      if (selectedObject) {
-        this.objectCache.set(currentUuid, selectedObject);
-      } else {
-        return;
-      }
-    }
+    if (!selectedObject) return;
 
     // Early exit if not a mesh with material
     if (!(selectedObject instanceof THREE.Mesh) || !selectedObject.material) {
@@ -838,10 +826,6 @@ export class GraphModelService {
     }
 
     return null;
-  }
-
-  private invalidateObjectCache(uuid: string): void {
-    this.objectCache.delete(uuid);
   }
 
   private invalidateMaterialNodeCache(nodeId?: string): void {
@@ -970,19 +954,18 @@ export class GraphModelService {
 
   // Assign material to geometry
   assignMaterialToGeometry(
+    obj: THREE.Mesh,
     assignName: string,
     geomName: string,
     materialNodeId: string,
   ): void {
     const materialXNode = this.nodeMap.get(materialNodeId);
     if (
-      (!materialXNode || materialXNode.getType() !== 'material') &&
-      materialNodeId !== 'M_Default'
+      !obj ||
+      ((!materialXNode || materialXNode.getType() !== 'material') &&
+        materialNodeId !== 'M_Default')
     )
       return;
-
-    const currentUuid = this.currentObjectUuid;
-    if (!currentUuid) return;
 
     // Store assignment
     this.materialAssignments.set(`${assignName}`, materialNodeId);
@@ -999,8 +982,7 @@ export class GraphModelService {
 
     // Update shader
     this.materialXShaderService.updateShaderForGeometry(
-      assignName,
-      currentUuid,
+      obj,
       this.viewportShadingService.currentMode,
     );
   }
@@ -1037,28 +1019,22 @@ export class GraphModelService {
     return false;
   }
 
-  getMaterialRequiredAttributes() {
-    const uuid = this.currentObjectUuid;
-    if (!uuid) return [];
-    const [groupName, meshName] =
-      this.objectSelectionService.getMaterialRequiredAttributes(uuid);
-    return [groupName, meshName];
-  }
-  createAssignNameAndGeomName() {
-    const uuid = this.currentObjectUuid;
-    if (!uuid) return [];
-    const [groupName, meshName] = this.getMaterialRequiredAttributes();
-    if (!groupName || !meshName) return [];
+  createAssignNameAndGeomName(obj: THREE.Mesh) {
+    if (!obj) return [];
+
+    const groupName = this.objectSelectionService.selectedGroupName;
+
+    if (!groupName) return [];
 
     const assignName = this.materialXShaderService.makeAssignName(
-      meshName,
-      uuid,
+      obj.name,
+      obj.uuid,
     );
 
     const geomName = this.materialXShaderService.makeGeomName(
       groupName,
-      meshName,
-      uuid,
+      obj.name,
+      obj.uuid,
     );
 
     return [assignName, geomName];
