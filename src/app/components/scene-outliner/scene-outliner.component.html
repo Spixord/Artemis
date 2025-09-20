@@ -1,37 +1,23 @@
 <div
-  class="flex flex-col gap-1 items-center justify-between w-full max-h-full overflow-y-auto hide-scrollbar cursor-default p-2"
+  class="flex flex-col items-center justify-between w-full max-h-full overflow-y-auto hide-scrollbar cursor-default p-1"
 >
   <div
-    class="w-full flex justify-between items-center p-2 border-b border-purple-800"
+    class="w-full flex justify-between items-center text-neutral-400 text-sm"
   >
-    <span class="text-lg font-medium">Scene Collection</span>
     <button
       (click)="toggleAllCollections()"
-      class="p-1 rounded hover:bg-purple-800"
+      class="flex items-center gap-1 p-1 rounded"
       title="Expand All"
     >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke-width="1.5"
-        stroke="currentColor"
-        class="size-5 duration-500 ease-in-out"
-        [ngClass]="{ 'rotate-90': toggleAll }"
-      >
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          d="m8.25 4.5 7.5 7.5-7.5 7.5"
-        />
-      </svg>
+      <ng-icon name="lucideChevronDown" size="16" color="#ffffff" />
+      <span>Scene</span>
     </button>
   </div>
 
-  <div class="w-full" cdkDropList (cdkDropListDropped)="onDrop($event)">
+  <div class="text-sm text-neutral-400 w-full" cdkDropList (cdkDropListDropped)="onDrop($event)">
     @for (node of flattenedNodes; track $index) {
       <div
-        class="w-full py-1 px-2 rounded-lg flex gap-2 items-center justify-between hover:bg-purple-800 text-slate-300 my-1"
+        class="w-full py-1 px-2 rounded-lg flex gap-2 items-center justify-between hover:bg-neutral-800 my-1"
         [ngClass]="{
           'bg-purple-800': node?.selected,
           'bg-purple-900': node?.type === 'Model' && node?.selected,
@@ -44,24 +30,10 @@
           <!-- Expand/Collapse button -->
           @if (node.children.length > 0) {
             <button
-              class="flex-shrink-0 size-5 flex items-center justify-center hover:bg-purple-800 rounded"
+              class="size-5 flex items-center justify-center hover:bg-neutral-800/20 rounded"
               (click)="toggleExpand(node.id, $event)"
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke-width="1.5"
-                stroke="currentColor"
-                class="size-5 duration-500 ease-in-out"
-                [ngClass]="{ 'rotate-90': node?.expanded }"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="m8.25 4.5 7.5 7.5-7.5 7.5"
-                />
-              </svg>
+              <ng-icon name="lucideChevronRight" [ngClass]="{ 'rotate-90': node?.expanded }" />
             </button>
           } @else {
             <div class="size-5"></div>

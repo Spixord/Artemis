@@ -6,13 +6,13 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BehaviorSubject, takeUntil } from 'rxjs';
-import { SceneCoreService } from './scene-core.service';
-import { SceneHelpersService } from './scene-helpers.service';
-import { SceneOutlinerService } from './scene-outliner.service';
+import { SceneCoreService } from '@services/scene/scene-core.service';
+import { SceneHelpersService } from '../scene/scene-helpers.service';
+import { SceneOutlinerService } from '../scene/scene-outliner.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
-import { BaseThreeService } from './base-three.service';
+import { BaseThreeService } from '../core/base-three.service';
 import { MeshCreationService } from '@services/mesh-creation.service';
-import { SceneSaveService } from '@services/scene-save.service';
+import { SceneSaveService } from '@services/scene/scene-save.service';
 
 export interface SavedObject {
   id?: number;

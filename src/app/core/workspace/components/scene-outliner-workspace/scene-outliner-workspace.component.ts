@@ -1,12 +1,23 @@
-import { Component } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { SearchBarComponent } from '@components/search-bar/search-bar.component';
-import { SceneOutlinerComponent } from '@components/scene-outliner/scene-outliner.component';
+import {Component, Inject} from '@angular/core';
+import {CommonModule} from '@angular/common';
+import {SearchBarComponent} from '@components/search-bar/search-bar.component';
+import {SceneOutlinerComponent} from '@components/scene-outliner/scene-outliner.component';
+import {BaseWorkspaceComponent} from '@core/workspace/components/base-workspace/base-workspace.component';
+import {WorkspaceContainer} from '@core/workspace/models/workspace';
+import {WorkspaceSwitcherComponent} from '@core/workspace/components/workspace-switcher/workspace-switcher.component';
 
 @Component({
   selector: 'app-scene-outliner-workspace',
   standalone: true,
-  imports: [CommonModule, SearchBarComponent, SceneOutlinerComponent],
+  imports: [
+    CommonModule,
+    BaseWorkspaceComponent,
+    SearchBarComponent,
+    SceneOutlinerComponent,
+    WorkspaceSwitcherComponent,
+  ],
   templateUrl: './scene-outliner-workspace.component.html',
 })
-export class SceneOutlinerWorkspaceComponent {}
+export class SceneOutlinerWorkspaceComponent {
+  constructor(@Inject('container') public container: WorkspaceContainer) {}
+}

@@ -1,5 +1,5 @@
-import { Component, inject, ElementRef, ViewChild } from '@angular/core';
-import { ModelStorageService } from '@services/model-storage.service';
+import { Component, ElementRef, inject, ViewChild } from '@angular/core';
+import { ModelStorageService } from '@services/storage/model-storage.service';
 
 @Component({
   selector: 'app-model-uploader',

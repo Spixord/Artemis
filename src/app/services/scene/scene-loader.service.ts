@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { firstValueFrom } from 'rxjs';
 
-import { SceneApiService } from '@services/scene-api.service';
+import { SceneApiService } from '@services/core/scene-api.service';
 import { MeshCreationService } from '@services/mesh-creation.service';
 
 export interface LoadSceneContext {

@@ -1,4 +1,10 @@
-import { Component, HostListener, Input, OnDestroy, OnInit } from '@angular/core';
+import {
+  Component,
+  HostListener,
+  Input,
+  OnDestroy,
+  OnInit,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideWorkflow } from '@ng-icons/lucide';
@@ -19,8 +25,7 @@ import { Subscription } from 'rxjs';
   ],
 })
 export class WorkspaceSwitcherComponent implements OnInit, OnDestroy {
-  @Input() container!: WorkspaceContainer;
-  @Input() compact: boolean = false;
+  @Input({ required: true }) container!: WorkspaceContainer;
 
   currentWorkspace: WorkspaceDef | null = null;
   availableWorkspaces: WorkspaceDef[] = [];
@@ -31,13 +36,7 @@ export class WorkspaceSwitcherComponent implements OnInit, OnDestroy {
   constructor(private workspaceManager: WorkspaceManagerService) {}
 
   ngOnInit(): void {
-    if (!this.container) {
-      throw new Error(
-        'WorkspaceSwitcherComponent: container input is required',
-      );
-    }
-
-    // Subscribe to active workspace changes
+    // Subscribe to active workspace changes for this specific container
     this.subscription.add(
       this.workspaceManager
         .getActive$(this.container)
@@ -46,10 +45,8 @@ export class WorkspaceSwitcherComponent implements OnInit, OnDestroy {
         }),
     );
 
-    // Get available workspaces for this container
-    this.availableWorkspaces = this.workspaceManager.getByCategory(
-      this.container,
-    );
+    // Get all available workspaces (they're all in 'main' category)
+    this.availableWorkspaces = this.workspaceManager.getByCategory();
   }
 
   ngOnDestroy(): void {

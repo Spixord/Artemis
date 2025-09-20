@@ -9,7 +9,6 @@ import {
 } from '@services/export/scene-export.service';
 import { Subject, takeUntil } from 'rxjs';
 import { ExportConfig } from '@interfaces/scene-format';
-import { SceneCoreService } from '@services/scene-core.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBell } from '@ng-icons/lucide';
 import { VisibilityService } from '@services/visibility-service';

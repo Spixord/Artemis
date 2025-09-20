@@ -1,14 +1,14 @@
-import { Injectable, ComponentRef, NgZone, inject } from '@angular/core';
+import { ComponentRef, inject, Injectable, NgZone } from '@angular/core';
 import {
   Overlay,
-  OverlayRef,
   OverlayPositionBuilder,
+  OverlayRef,
 } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
 import {
   ContextMenuComponent,
   ContextMenuItem,
-} from '../components/context-menu/context-menu.component';
+} from '@components/context-menu/context-menu.component';
 import { Subject } from 'rxjs';
 
 @Injectable({

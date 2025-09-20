@@ -1,18 +1,25 @@
-import { Component } from '@angular/core';
+import { Component, Inject } from '@angular/core';
 import { ThreeCanvasComponent } from '@three-canvas/three-canvas.component';
 import { CommonModule } from '@angular/common';
 import { ToolShelfComponent } from '@components/tool-shelf/tool-shelf.component';
 import { ViewportShadingComponent } from '@components/viewport-shading/viewport-shading.component';
+import { BaseWorkspaceComponent } from '@core/workspace/components/base-workspace/base-workspace.component';
+import { WorkspaceContainer } from '@core/workspace/models/workspace';
+import {WorkspaceSwitcherComponent} from '@core/workspace/components/workspace-switcher/workspace-switcher.component';
 
 @Component({
   selector: 'app-viewport-workspace',
   standalone: true,
   imports: [
     CommonModule,
+    BaseWorkspaceComponent,
     ThreeCanvasComponent,
     ToolShelfComponent,
     ViewportShadingComponent,
+    WorkspaceSwitcherComponent,
   ],
   templateUrl: './viewport-workspace.component.html',
 })
-export class ViewportWorkspaceComponent {}
+export class ViewportWorkspaceComponent {
+  constructor(@Inject('container') public container: WorkspaceContainer) {}
+}

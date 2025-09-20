@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { BehaviorSubject } from 'rxjs';
-import { ObjectSelectionService } from './object-selection.service';
+import { ObjectSelectionService } from '../selection/object-selection.service';
 
 export interface SceneNode {
   id: string;

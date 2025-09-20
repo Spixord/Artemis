@@ -6,7 +6,7 @@ import {
   ShadingMode,
   ViewportShadingService,
 } from '@services/viewport-shading.service';
-import { SceneFacadeService } from '@services/scene-facade.service';
+import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { FormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBox, lucideCodesandbox } from '@ng-icons/lucide';

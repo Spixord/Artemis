@@ -2,18 +2,27 @@ import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import {
   SceneNode,
   SceneOutlinerService,
-} from '@services/scene-outliner.service';
+} from '@services/scene/scene-outliner.service';
 import { Subscription } from 'rxjs';
 import { NgClass, NgStyle } from '@angular/common';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
-import { SceneFacadeService } from '@services/scene-facade.service';
-import { ObjectSelectionService } from '@services/object-selection.service';
+import { SceneFacadeService } from '@services/scene/scene-facade.service';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import {
+  lucideChevronDown,
+  lucideChevronRight,
+  lucideGroup,
+} from '@ng-icons/lucide';
 
 @Component({
   selector: 'app-scene-outliner',
   templateUrl: './scene-outliner.component.html',
   standalone: true,
-  imports: [NgClass, NgStyle, DragDropModule],
+  imports: [NgClass, NgStyle, DragDropModule, NgIcon],
+  providers: [
+    provideIcons({ lucideChevronDown, lucideChevronRight, lucideGroup }),
+  ],
 })
 export class SceneOutlinerComponent implements OnInit, OnDestroy {
   toggleAll: boolean = true;

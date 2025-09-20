@@ -1,10 +1,10 @@
-import { Component, inject, OnInit, OnDestroy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ObjectSelectionService } from '@services/object-selection.service';
-import { SceneCoreService } from '@services/scene-core.service';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { SceneCoreService } from '@services/scene/scene-core.service';
 import * as THREE from 'three';
-import { Subscription, animationFrameScheduler } from 'rxjs';
+import { animationFrameScheduler, Subscription } from 'rxjs';
 import { observeOn } from 'rxjs/operators';
 
 interface TransformData {

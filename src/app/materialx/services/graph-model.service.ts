@@ -12,8 +12,8 @@ import { NodePaletteService } from '@app/materialx/services/node-palette.service
 import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
 import * as THREE from 'three';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
-import { ObjectSelectionService } from '@services/object-selection.service';
-import { SceneCoreService } from '@services/scene-core.service';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { SceneCoreService } from '@services/scene/scene-core.service';
 
 @Injectable({
   providedIn: 'root',

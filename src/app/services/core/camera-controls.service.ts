@@ -1,8 +1,8 @@
 import { EventEmitter, inject, Injectable } from '@angular/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ViewportGizmo } from 'three-viewport-gizmo';
-import { SceneCoreService } from './scene-core.service';
-import { BaseThreeService } from '@services/base-three.service';
+import { SceneCoreService } from '@services/scene/scene-core.service';
+import { BaseThreeService } from '@services/core/base-three.service';
 import { Subscription } from 'rxjs';
 import { LayoutService } from '@core/layout.service';
 

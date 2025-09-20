@@ -1,8 +1,13 @@
-<div class="h-full flex flex-col">
-  <div class="flex-shrink-0 p-3">
-    <app-search-bar></app-search-bar>
+<app-base-workspace [container]="container">
+  <div class="h-full flex-1 flex-col">
+    <div class="flex items-center p-2 gap-1">
+      <app-workspace-switcher [container]="container"></app-workspace-switcher>
+      <app-search-bar class="flex-1"></app-search-bar>
+    </div>
+
+    <!-- Scene outliner content -->
+    <div class="flex-1 overflow-hidden">
+      <app-scene-outliner></app-scene-outliner>
+    </div>
   </div>
-  <div class="flex-1 overflow-hidden">
-    <app-scene-outliner></app-scene-outliner>
-  </div>
-</div>
+</app-base-workspace>

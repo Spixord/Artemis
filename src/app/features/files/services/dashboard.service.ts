@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { map, Observable, of } from 'rxjs';
 import { Asset } from '../models/asset.model';
-import { SceneApiService } from '@services/scene-api.service';
+import { SceneApiService } from '@services/core/scene-api.service';
 
 @Injectable({ providedIn: 'root' })
 export class DashboardService {

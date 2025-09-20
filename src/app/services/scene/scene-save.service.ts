@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
-import { SceneSerializerService } from './export/scene-serializer.service';
-import { SceneApiService } from './scene-api.service';
+import { SceneSerializerService } from '@services/export/scene-serializer.service';
+import { SceneApiService } from '../core/scene-api.service';
 import * as THREE from 'three';
 
 @Injectable({

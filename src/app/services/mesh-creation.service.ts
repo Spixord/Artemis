@@ -1,10 +1,10 @@
 import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
-import { BaseThreeService } from './base-three.service';
-import { SceneCoreService } from './scene-core.service';
-import { SceneHelpersService } from './scene-helpers.service';
-import { SceneOutlinerService } from './scene-outliner.service';
-import { ObjectSelectionService } from './object-selection.service';
+import { BaseThreeService } from './core/base-three.service';
+import { SceneCoreService } from '@services/scene/scene-core.service';
+import { SceneHelpersService } from './scene/scene-helpers.service';
+import { SceneOutlinerService } from './scene/scene-outliner.service';
+import { ObjectSelectionService } from './selection/object-selection.service';
 import { ViewportShadingService } from './viewport-shading.service';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 

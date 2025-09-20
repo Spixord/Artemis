@@ -1,13 +1,13 @@
 import { EventEmitter, inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { SceneCoreService } from '@services/scene-core.service';
-import { CameraControlsService } from '@services/camera-controls.service';
+import { SceneCoreService } from '@services/scene/scene-core.service';
+import { CameraControlsService } from '@services/core/camera-controls.service';
 import { TransformMode } from '@components/tool-shelf/tool-shelf.component';
-import { ContextMenuService } from '@services/context-menu.service';
+import { ContextMenuService } from '@services/core/context-menu.service';
 import { ContextMenuItem } from '@components/context-menu/context-menu.component';
 import { BehaviorSubject, map, Subject, takeUntil } from 'rxjs';
-import { BaseThreeService } from '@services/base-three.service';
+import { BaseThreeService } from '@services/core/base-three.service';
 import { MousePosition, OriginalTransform } from '@interfaces/object-selection';
 
 @Injectable({

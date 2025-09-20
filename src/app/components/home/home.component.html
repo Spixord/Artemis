@@ -19,15 +19,11 @@
   <!-- Left sidebar -->
   <div
     #leftTargetDiv
-    class="group flex fixed text-white left-0 top-8 bottom-8 z-10 w-0 backdrop-blur-md bg-neutral-800/30"
+    class="group flex fixed text-neutral-100 py-2 left-2 top-8 bottom-8 z-10 w-0"
   >
-    <div #leftContents class="h-full w-full flex flex-col opacity-0">
+    <div #leftContents class="bg-neutral-900/90 border border-neutral-700 self-center rounded-xl h-full w-full flex flex-col backdrop-blur-xl opacity-0">
       @if (isVisible(sideBar.left)) {
-        <app-workspace-container
-          container="left"
-          [showSwitcher]="true"
-          [compactSwitcher]="false">
-        </app-workspace-container>
+        <app-workspace-container container="main-left"></app-workspace-container>
       }
     </div>
   </div>
@@ -54,20 +50,13 @@
   >
     <div #rightContents class="bg-neutral-900/90 border border-neutral-700 self-center rounded-xl h-full w-full flex flex-col backdrop-blur-xl opacity-0">
       @if (isVisible(sideBar.right)) {
-        <app-workspace-container
-          container="right"
-          [showSwitcher]="true"
-          [compactSwitcher]="false">
-        </app-workspace-container>
+        <app-workspace-container container="main-right"></app-workspace-container>
       }
     </div>
   </div>
 
-  <div class="flex-1">
-    <app-workspace-container
-      container="main"
-      [showSwitcher]="true">
-    </app-workspace-container>
+  <div class="flex-1 items-center transition-all duration-150 ease-in-out main-container">
+    <app-workspace-container container="main-center"></app-workspace-container>
   </div>
 
   <app-statusbar></app-statusbar>

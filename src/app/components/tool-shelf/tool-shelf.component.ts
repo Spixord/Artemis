@@ -1,6 +1,6 @@
 import { Component, inject, OnInit } from '@angular/core';
-import { ObjectSelectionService } from '@services/object-selection.service';
-import { SceneFacadeService } from '@services/scene-facade.service';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideExpand,

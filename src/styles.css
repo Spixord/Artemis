@@ -102,3 +102,17 @@ body {
 .sidebars-open .left-toggle {
   display: none;
 }
+
+.main-container {
+  width: calc(100vw - var(--left-sidebar-width) - var(--right-sidebar-width));
+  margin-left: var(--left-sidebar-width);
+  margin-right: var(--right-sidebar-width);
+  position: relative;
+}
+
+/* Ensure the main container doesn't get squeezed below minimum width */
+@media (max-width: 1200px) {
+  .main-container {
+    min-width: 400px;
+  }
+}

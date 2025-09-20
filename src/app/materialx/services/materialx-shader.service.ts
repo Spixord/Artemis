@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
 import * as THREE from 'three';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
-import { SceneCoreService } from '@services/scene-core.service';
+import { SceneCoreService } from '@services/scene/scene-core.service';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
 
 @Injectable({

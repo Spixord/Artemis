@@ -1,7 +1,7 @@
-import { Injectable, inject } from '@angular/core';
-import { BehaviorSubject, Observable, from, throwError } from 'rxjs';
+import { inject, Injectable } from '@angular/core';
+import { BehaviorSubject, from, Observable, throwError } from 'rxjs';
 import { catchError, finalize } from 'rxjs/operators';
-import { SceneCoreService } from '@services/scene-core.service';
+import { SceneCoreService } from '@services/scene/scene-core.service';
 import { GLTFExtendedExporterService } from '@services/export/gltf-extended-exporter.service';
 import { AssetBundlerService } from '@services/export/asset-bundler.service';
 import { ExportConfig, SceneBundle } from '@interfaces/scene-format';

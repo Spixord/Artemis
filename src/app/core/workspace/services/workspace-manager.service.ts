@@ -8,11 +8,10 @@ import { WorkspaceContainer, WorkspaceDef } from '../models/workspace';
 export class WorkspaceManagerService {
   private workspaces = new Map<string, WorkspaceDef>();
 
-  // Separate active workspace for each container
   private activeWorkspaces$ = {
-    main: new BehaviorSubject<WorkspaceDef | null>(null),
-    left: new BehaviorSubject<WorkspaceDef | null>(null),
-    right: new BehaviorSubject<WorkspaceDef | null>(null),
+    'main-center': new BehaviorSubject<WorkspaceDef | null>(null),
+    'main-left': new BehaviorSubject<WorkspaceDef | null>(null),
+    'main-right': new BehaviorSubject<WorkspaceDef | null>(null),
   };
 
   register(workspace: WorkspaceDef): void {
@@ -22,16 +21,22 @@ export class WorkspaceManagerService {
   unregister(id: string): void {
     const workspace = this.workspaces.get(id);
     if (workspace) {
-      if (this.activeWorkspaces$[workspace.category].value?.id === id) {
-        this.activeWorkspaces$[workspace.category].next(null);
-      }
+      // Clear from all containers if this workspace was active
+      Object.keys(this.activeWorkspaces$).forEach((container) => {
+        if (
+          this.activeWorkspaces$[container as WorkspaceContainer].value?.id ===
+          id
+        ) {
+          this.activeWorkspaces$[container as WorkspaceContainer].next(null);
+        }
+      });
     }
     this.workspaces.delete(id);
   }
 
   setActive(id: string, container: WorkspaceContainer): void {
     const workspace = this.workspaces.get(id);
-    if (workspace && workspace.category === container) {
+    if (workspace) {
       this.activeWorkspaces$[container].next(workspace);
     }
   }
@@ -48,10 +53,8 @@ export class WorkspaceManagerService {
     return Array.from(this.workspaces.values());
   }
 
-  getByCategory(category: WorkspaceContainer): WorkspaceDef[] {
-    return Array.from(this.workspaces.values()).filter(
-      (w) => w.category === category,
-    );
+  getByCategory(): WorkspaceDef[] {
+    return Array.from(this.workspaces.values());
   }
 
   get(id: string): WorkspaceDef | undefined {

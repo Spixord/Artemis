@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { BehaviorSubject } from 'rxjs';
-import { BaseThreeService } from '@services/base-three.service';
+import { BaseThreeService } from '@services/core/base-three.service';
 
 export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
 

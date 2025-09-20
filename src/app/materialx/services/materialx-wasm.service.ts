@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import GenShaderModuleFactory from '@assets/wasm/JsMaterialXGenShader.js';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
-import { SceneCoreService } from '@services/scene-core.service';
+import { SceneCoreService } from '@services/scene/scene-core.service';
 
 @Injectable({
   providedIn: 'root',

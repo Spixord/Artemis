@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import * as THREE from 'three';
-import { SceneCoreService } from './scene-core.service';
+import { SceneCoreService } from '@services/scene/scene-core.service';
 
 @Injectable({
   providedIn: 'root',

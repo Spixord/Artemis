@@ -1,34 +1,39 @@
-import { Component, Input, OnDestroy, OnInit } from '@angular/core';
+import { Component, Injector, Input, OnDestroy, OnInit } from '@angular/core';
 import { WorkspaceManagerService } from '../../services/workspace-manager.service';
 import { CommonModule } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { WorkspaceContainer, WorkspaceDef } from '../../models/workspace';
-import { WorkspaceSwitcherComponent } from '../workspace-switcher/workspace-switcher.component';
 
 @Component({
   selector: 'app-workspace-container',
-  standalone: true,
-  imports: [CommonModule, WorkspaceSwitcherComponent],
   templateUrl: './workspace-container.component.html',
+  standalone: true,
+  imports: [CommonModule],
 })
 export class WorkspaceContainerComponent implements OnInit, OnDestroy {
-  @Input() container!: WorkspaceContainer;
-  @Input() showSwitcher: boolean = true;
-  @Input() compactSwitcher: boolean = false;
+  @Input({ required: true }) container!: WorkspaceContainer;
 
   activeWorkspace: WorkspaceDef | null = null;
-  availableWorkspaces: WorkspaceDef[] = [];
+  workspaceInjector!: Injector;
 
   private subscription = new Subscription();
 
-  constructor(private workspaceManager: WorkspaceManagerService) {}
+  constructor(
+    private workspaceManager: WorkspaceManagerService,
+    private injector: Injector,
+  ) {}
 
   ngOnInit(): void {
-    if (!this.container) {
-      throw new Error(
-        'WorkspaceContainerComponent: container input is required',
-      );
-    }
+    // Provides the container to the workspace component
+    this.workspaceInjector = Injector.create({
+      providers: [
+        {
+          provide: 'container',
+          useValue: this.container,
+        },
+      ],
+      parent: this.injector,
+    });
 
     this.subscription.add(
       this.workspaceManager
@@ -36,11 +41,6 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
         .subscribe((workspace) => {
           this.activeWorkspace = workspace;
         }),
-    );
-
-    // Update available workspaces when workspaces are registered/unregistered
-    this.availableWorkspaces = this.workspaceManager.getByCategory(
-      this.container,
     );
   }
 

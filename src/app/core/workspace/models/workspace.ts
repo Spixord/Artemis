@@ -5,13 +5,11 @@ export interface WorkspaceDef {
   title: string;
   iconName?: string;
   component: Type<any>;
-  category: 'main' | 'left' | 'right';
+  category: 'main'; // Keep all workspaces in same category
 }
 
-export type WorkspaceContainer = 'main' | 'left' | 'right';
+export type WorkspaceContainer = 'main-center' | 'main-left' | 'main-right';
 
 export interface WorkspaceRegistry {
   main: WorkspaceDef[];
-  left: WorkspaceDef[];
-  right: WorkspaceDef[];
 }

@@ -9,7 +9,8 @@ import {
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 
-import { SceneFacadeService } from '@services/scene-facade.service';
+import { SceneFacadeService } from '@services/scene/scene-facade.service';
+import { LayoutService } from '@core/layout.service';
 
 @Component({
   selector: 'app-three-canvas',
@@ -21,11 +22,13 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
 
   private subs: Subscription[] = [];
   private readonly sceneFacadeService = inject(SceneFacadeService);
+  private readonly layoutService = inject(LayoutService);
 
   async ngAfterViewInit(): Promise<void> {
     await this.sceneFacadeService.initializeAll(
       this.canvasContainer.nativeElement,
     );
+
     if (
       typeof window !== 'undefined' &&
       (typeof (window as any).playwright !== 'undefined' ||
@@ -46,6 +49,19 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
         this.sceneFacadeService.outlineEffect.setSelectedObjects(
           sel ? [sel] : [],
         );
+      }),
+    );
+
+    // Listen to sidebar width changes and trigger resize
+    this.subs.push(
+      this.layoutService.getLeftSidebarWidth$().subscribe(() => {
+        this.triggerResize();
+      }),
+    );
+
+    this.subs.push(
+      this.layoutService.getRightSidebarWidth$().subscribe(() => {
+        this.triggerResize();
       }),
     );
 

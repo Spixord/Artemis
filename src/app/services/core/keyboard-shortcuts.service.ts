@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
-import { ObjectSelectionService } from './object-selection.service';
+import { ObjectSelectionService } from '../selection/object-selection.service';
 import { ContextMenuService } from './context-menu.service';
-import { MeshCreationService } from './mesh-creation.service';
+import { MeshCreationService } from '../mesh-creation.service';
 import { ContextMenuItem } from '@components/context-menu/context-menu.component';
 
 @Injectable({

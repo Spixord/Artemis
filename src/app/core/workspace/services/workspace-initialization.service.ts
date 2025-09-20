@@ -1,4 +1,3 @@
-// src/app/core/workspace/services/workspace-initialization.service.ts
 import { inject, Injectable } from '@angular/core';
 import { WorkspaceManagerService } from './workspace-manager.service';
 import { ViewportWorkspaceComponent } from '../components/viewport-workspace/viewport-workspace.component';
@@ -12,7 +11,6 @@ export class WorkspaceInitializationService {
   private workspaceManager = inject(WorkspaceManagerService);
 
   initializeDefaultWorkspaces(): void {
-    // Main workspace (viewport area)
     this.workspaceManager.register({
       id: 'viewport',
       title: 'Viewport',
@@ -21,28 +19,27 @@ export class WorkspaceInitializationService {
       category: 'main',
     });
 
-    // Left sidebar workspaces
     this.workspaceManager.register({
       id: 'library',
       title: 'Library',
       iconName: 'lucideLibrary',
       component: LibraryWorkspaceComponent,
-      category: 'left',
+      category: 'main',
     });
 
-    // Right sidebar workspaces
     this.workspaceManager.register({
       id: 'scene-outliner',
       title: 'Scene Outliner',
-      iconName: 'lucideList',
+      iconName: 'lucideListTree',
       component: SceneOutlinerWorkspaceComponent,
-      category: 'right',
+      category: 'main',
     });
   }
 
   setDefaultActiveWorkspaces(): void {
-    this.workspaceManager.setActive('viewport', 'main');
-    this.workspaceManager.setActive('library', 'left');
-    this.workspaceManager.setActive('scene-outliner', 'right');
+    // Set different workspaces active for different containers
+    this.workspaceManager.setActive('viewport', 'main-center');
+    this.workspaceManager.setActive('library', 'main-left');
+    this.workspaceManager.setActive('scene-outliner', 'main-right');
   }
 }

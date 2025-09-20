@@ -3,7 +3,7 @@ import { TopbarComponent } from '@shared/layout/topbar/topbar.component';
 import { SidebarComponent } from '@shared/layout/sidebar/sidebar.component';
 import { FileGridComponent } from '@features/files/components/file-grid/file-grid.component';
 import { Router } from '@angular/router';
-import { SceneApiService } from '@services/scene-api.service';
+import { SceneApiService } from '@services/core/scene-api.service';
 
 @Component({
   selector: 'app-dashboard',

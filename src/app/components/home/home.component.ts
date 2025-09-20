@@ -1,4 +1,3 @@
-// src/app/pages/home/home.component.ts
 import {
   Component,
   ElementRef,
@@ -13,25 +12,22 @@ import gsap from 'gsap';
 import { MenubarComponent } from '../menubar/menubar.component';
 import { StatusbarComponent } from '@components/statusbar/statusbar.component';
 import { ActivatedRoute } from '@angular/router';
-import { SceneFacadeService } from '@services/scene-facade.service';
+import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { DragDropModule } from '@angular/cdk/drag-drop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideChevronLeft,
   lucideChevronRight,
   lucideLibrary,
-  lucideList,
+  lucideListTree,
   lucideMonitor,
 } from '@ng-icons/lucide';
 import { LayoutService } from '@core/layout.service';
-import { WorkspaceManagerService } from '@core/workspace/services/workspace-manager.service';
-import { ViewportWorkspaceComponent } from '@core/workspace/components/viewport-workspace/viewport-workspace.component';
-import { SceneOutlinerWorkspaceComponent } from '@core/workspace/components/scene-outliner-workspace/scene-outliner-workspace.component';
-import { LibraryWorkspaceComponent } from '@core/workspace/components/library-workspace/library-workspace.component';
 import { WorkspaceContainerComponent } from '@core/workspace/components/workspace-container/workspace-container.component';
 import { ThreeCanvasComponent } from '@three-canvas/three-canvas.component';
 import { NodeEditorComponent } from '@app/materialx/components/materialx-node-editor/materialx-node-editor.component';
 import { filter, firstValueFrom } from 'rxjs';
+import { WorkspaceInitializationService } from '@core/workspace/services/workspace-initialization.service';
 
 @Component({
   selector: 'app-home',
@@ -51,7 +47,7 @@ import { filter, firstValueFrom } from 'rxjs';
       lucideChevronRight,
       lucideMonitor,
       lucideLibrary,
-      lucideList,
+      lucideListTree,
     }),
   ],
 })
@@ -68,13 +64,15 @@ export class HomeComponent implements OnInit {
   private startX = 0;
   private startWidthPercent = 0;
 
-  private readonly RIGHT_SIDEBAR_PX = 350;
-  private readonly LEFT_SIDEBAR_PX = 280;
+  public readonly RIGHT_SIDEBAR_PX = 350;
+  public readonly LEFT_SIDEBAR_PX = 280;
 
   private readonly visibilityService = inject(VisibilityService);
   private readonly sceneFacadeService = inject(SceneFacadeService);
   private readonly layoutService = inject(LayoutService);
-  private readonly workspaceManager = inject(WorkspaceManagerService);
+  private readonly workspaceInitializationService = inject(
+    WorkspaceInitializationService,
+  );
   private readonly route = inject(ActivatedRoute);
 
   private readonly tweenDuration = 0.15;
@@ -82,44 +80,9 @@ export class HomeComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     this.registerVisibility();
     this.setupSubscriptions();
-    this.registerWorkspaces();
-    this.setDefaultWorkspaces();
+    this.workspaceInitializationService.initializeDefaultWorkspaces();
+    this.workspaceInitializationService.setDefaultActiveWorkspaces();
     await this.initializeScene();
-  }
-
-  private registerWorkspaces(): void {
-    // Main workspace (viewport area)
-    this.workspaceManager.register({
-      id: 'viewport',
-      title: 'Viewport',
-      iconName: 'lucideMonitor',
-      component: ViewportWorkspaceComponent,
-      category: 'main',
-    });
-
-    // Left sidebar workspaces
-    this.workspaceManager.register({
-      id: 'library',
-      title: 'Library',
-      iconName: 'lucideLibrary',
-      component: LibraryWorkspaceComponent,
-      category: 'left',
-    });
-
-    // Right sidebar workspaces
-    this.workspaceManager.register({
-      id: 'scene-outliner',
-      title: 'Scene Outliner',
-      iconName: 'lucideList',
-      component: SceneOutlinerWorkspaceComponent,
-      category: 'right',
-    });
-  }
-
-  private setDefaultWorkspaces(): void {
-    this.workspaceManager.setActive('viewport', 'main');
-    this.workspaceManager.setActive('library', 'left');
-    this.workspaceManager.setActive('scene-outliner', 'right');
   }
 
   private async initializeScene(): Promise<void> {

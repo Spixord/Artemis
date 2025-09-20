@@ -3,17 +3,17 @@ import * as THREE from 'three';
 import { filter, firstValueFrom, Observable } from 'rxjs';
 
 import { SceneCoreService } from './scene-core.service';
-import { CameraControlsService } from './camera-controls.service';
+import { CameraControlsService } from '../core/camera-controls.service';
 import { SceneHelpersService } from './scene-helpers.service';
-import { ObjectSelectionService } from './object-selection.service';
+import { ObjectSelectionService } from '../selection/object-selection.service';
 import { SceneOutlinerService } from './scene-outliner.service';
-import { OutlineEffectService } from './outline-effect.service';
-import { KeyboardShortcutsService } from './keyboard-shortcuts.service';
+import { OutlineEffectService } from '../selection/outline-effect.service';
+import { KeyboardShortcutsService } from '../core/keyboard-shortcuts.service';
 import { LoadSceneContext, SceneLoaderService } from './scene-loader.service';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
-import { SceneApiService } from '@services/scene-api.service';
+import { SceneApiService } from '@services/core/scene-api.service';
 import { SceneSerializerService } from '@services/export/scene-serializer.service';
 
 @Injectable({

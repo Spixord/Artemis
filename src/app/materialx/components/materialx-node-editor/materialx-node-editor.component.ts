@@ -1,12 +1,12 @@
 // node-editor.component.ts
 import {
   Component,
-  OnInit,
-  OnDestroy,
-  inject,
-  ViewChild,
   ElementRef,
   HostListener,
+  inject,
+  OnDestroy,
+  OnInit,
+  ViewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -30,7 +30,7 @@ import { NodeInteractionService } from '@app/materialx/services/node-interaction
 import { SearchBarComponent } from '@components/search-bar/search-bar.component';
 import { MaterialNodeComponent } from '@app/materialx/components/materialx-node-editor/material-node/material-node.component';
 import { VisibilityService } from '@services/visibility-service';
-import { ObjectSelectionService } from '@services/object-selection.service';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
 
 @Component({
   selector: 'app-node-editor',
