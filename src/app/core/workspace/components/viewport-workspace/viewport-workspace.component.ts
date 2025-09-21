@@ -5,7 +5,9 @@ import { ToolShelfComponent } from '@components/tool-shelf/tool-shelf.component'
 import { ViewportShadingComponent } from '@components/viewport-shading/viewport-shading.component';
 import { BaseWorkspaceComponent } from '@core/workspace/components/base-workspace/base-workspace.component';
 import { WorkspaceContainer } from '@core/workspace/models/workspace';
-import {WorkspaceSwitcherComponent} from '@core/workspace/components/workspace-switcher/workspace-switcher.component';
+import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace-switcher/workspace-switcher.component';
+import { ModeManagerService } from '@core/mode/services/mode-manager.service';
+import { ModeSwitcherComponent } from '@core/mode/components/mode-switcher/mode-switcher.component';
 
 @Component({
   selector: 'app-viewport-workspace',
@@ -17,9 +19,14 @@ import {WorkspaceSwitcherComponent} from '@core/workspace/components/workspace-s
     ToolShelfComponent,
     ViewportShadingComponent,
     WorkspaceSwitcherComponent,
+    ModeSwitcherComponent,
   ],
   templateUrl: './viewport-workspace.component.html',
 })
 export class ViewportWorkspaceComponent {
-  constructor(@Inject('container') public container: WorkspaceContainer) {}
+  constructor(
+    @Inject('container')
+    public container: WorkspaceContainer,
+    public modeManager: ModeManagerService,
+  ) {}
 }

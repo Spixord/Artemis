@@ -19,8 +19,7 @@
       <div
         class="w-full py-1 px-2 rounded-lg flex gap-2 items-center justify-between hover:bg-neutral-800 my-1"
         [ngClass]="{
-          'bg-purple-800': node?.selected,
-          'bg-purple-900': node?.type === 'Model' && node?.selected,
+          'bg-neutral-700/50': node?.selected,
         }"
         [ngStyle]="{ 'padding-left': node.depth * 16 + 8 + 'px' }"
         (click)="onNodeSelect(node.id, $event)"
@@ -43,20 +42,7 @@
           <div class="flex-shrink-0">
             @switch (getNodeIcon(node)) {
               @case ("model") {
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke-width="1.5"
-                  stroke="currentColor"
-                  class="size-5 text-purple-400"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M21 7.5l-2.25-1.313M21 7.5v2.25m0-2.25l-2.25 1.313M3 7.5l2.25-1.313M3 7.5l2.25 1.313M3 7.5v2.25m18 0V18a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18V9.75m18 0V9.75"
-                  />
-                </svg>
+                <ng-icon name="lucideGroup" />
               }
               @case ("cube") {
                 <svg
@@ -168,14 +154,12 @@
           </div>
 
           <!-- Node name and type -->
-          <div [title]="node?.name" class="truncate flex-grow">
+          <div [title]="node?.name" class="truncate flex-grow items-center">
             <span
-              class="font-medium"
-              [ngClass]="{ 'text-purple-400': node?.type === 'Model' }"
+              [ngClass]="{ 'text-neutral-100 font-medium': node?.type === 'Model' }"
             >
               {{ node?.name }}
             </span>
-            <span class="text-xs text-slate-400"> ({{ node?.type }})</span>
 
             <!-- Show material color if available -->
             @if (node?.materialInfo) {

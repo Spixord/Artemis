@@ -5,24 +5,68 @@ import {
   HostListener,
   inject,
   OnDestroy,
+  OnInit,
   ViewChild,
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { LayoutService } from '@core/layout.service';
+import {
+  ModeManagerService,
+  ModeWasmProvider,
+} from '@core/mode/services/mode-manager.service';
+import { Mode } from '@core/mode/models/mode.model';
 
 @Component({
   selector: 'app-three-canvas',
   templateUrl: './three-canvas.component.html',
 })
-export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
+export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('canvasContainer', { static: true })
   canvasContainer!: ElementRef<HTMLDivElement>;
 
   private subs: Subscription[] = [];
   private readonly sceneFacadeService = inject(SceneFacadeService);
   private readonly layoutService = inject(LayoutService);
+  private readonly modeManagerService = inject(ModeManagerService);
+
+  private wasmProvider: ModeWasmProvider = {
+    load: async () => {
+      // lazy load your wasm bundle/module and initialize modeller UI layers
+      // example:
+      // await wasmLoader.init();
+      // this.modeller = wasmLoader.createModeller({ canvas, glContext, ... });
+      console.log('WASM provider load called (implement loader)');
+    },
+    unload: async () => {
+      // shutdown modeller, free memory, hide edit widgets
+      // await this.modeller?.dispose();
+      console.log('WASM provider unload called (implement cleanup)');
+    },
+    enterObject: (canonicalId: string) => {
+      // optional: tell modeller which object to open for editing
+      console.log('enter object', canonicalId);
+    },
+    exitObject: () => {
+      console.log('exit object');
+    },
+  };
+
+  ngOnInit(): void {
+    // register provider so manager will call load/unload when mode switches
+    this.modeManagerService.registerWasmProvider(this.wasmProvider);
+
+    this.subs.push(
+      this.modeManagerService.mode$.subscribe((m) => {
+        if (m === Mode.EDIT) {
+          this.showEditOverlay(true);
+        } else {
+          this.showEditOverlay(false);
+        }
+      }),
+    );
+  }
 
   async ngAfterViewInit(): Promise<void> {
     await this.sceneFacadeService.initializeAll(
@@ -71,6 +115,20 @@ export class ThreeCanvasComponent implements AfterViewInit, OnDestroy {
   private animate(): void {
     requestAnimationFrame(() => this.animate());
     this.sceneFacadeService.render();
+  }
+
+  onUserSelectedObject(canonicalId: string | null): void {
+    if (canonicalId && this.modeManagerService.isMode(Mode.EDIT)) {
+      this.modeManagerService.notifyEnterObject(canonicalId);
+    } else {
+      this.modeManagerService.notifyExitObject();
+    }
+  }
+
+  private showEditOverlay(show: boolean): void {
+    // implement UI changes: toggle CSS classes, enable vertex handle render pass, etc.
+    // keep this fast and use the ModeManager for state. Example:
+    // this.editOverlay.visible = show;
   }
 
   @HostListener('window:resize')
