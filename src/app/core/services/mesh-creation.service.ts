@@ -305,6 +305,7 @@ export class MeshCreationService extends BaseThreeService {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData['isUserAsset'] = true;
+    mesh.userData['geometryType'] = geometryType; // Store for topology overlay
     mesh.position.set(0, 0, 0);
     this.applyGroupMaterial(mesh, name);
     return mesh;

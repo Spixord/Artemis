@@ -19,6 +19,7 @@ import {
 import { Mode } from '@core/mode/models/mode.model';
 import { WasmLoaderService } from '@features/modeling/services/wasm-loader.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { TopologyOverlayService } from '@features/modeling/services/topology-overlay.service';
 
 @Component({
   selector: 'app-three-canvas',
@@ -34,9 +35,11 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly modeManagerService = inject(ModeManagerService);
   private readonly wasmLoaderService = inject(WasmLoaderService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
+  private readonly topologyOverlayService = inject(TopologyOverlayService);
 
   private isWasmInitialized = false;
   private editModeOverlayVisible = false;
+  private currentSelectedObject: any = null;
 
   private wasmProvider: ModeWasmProvider = {
     load: async () => {
@@ -50,14 +53,14 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
           console.log('WASM initialized for edit mode');
         }
 
-        // TODO: Initialize edit mode specific UI/overlays
-        // Example: vertex/edge/face selection handles, edit widgets, etc.
-        // this.initEditModeOverlays();
+        // Show topology overlay for currently selected object
+        if (this.currentSelectedObject) {
+          await this.showTopologyOverlay(this.currentSelectedObject);
+        }
 
         console.log('WASM provider loaded successfully');
       } catch (error) {
         console.error('Failed to load WASM provider:', error);
-        // Fallback to non-WASM edit mode if needed
         throw error;
       }
     },
@@ -66,12 +69,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       try {
         console.log('Unloading WASM provider...');
 
-        // TODO: Clean up edit mode UI/overlays
-        // Example: hide vertex handles, dispose edit widgets, etc.
-        // this.cleanupEditModeOverlays();
-
-        // Note: We don't dispose WASM module itself as it might be used by mesh creation
-        // Only clean up edit-mode specific resources
+        // Hide all topology overlays
+        this.hideAllTopologyOverlays();
 
         console.log('WASM provider unloaded successfully');
       } catch (error) {
@@ -82,14 +81,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     enterObject: (canonicalId: string) => {
       console.log('Entering object for editing:', canonicalId);
 
-      // TODO: Switch to object-level editing
-      // Example:
-      // - Hide other objects or make them semi-transparent
-      // - Enable vertex/edge/face selection for the target object
-      // - Show edit-specific UI panels
-      // - Load object data into WASM editing context if needed
-
-      // For now, just ensure the object is selected
       const scene = this.sceneFacadeService.sceneCore.scene;
       const targetObject = scene.getObjectByProperty(
         'userData.canonicalId',
@@ -103,15 +94,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     exitObject: () => {
       console.log('Exiting object editing mode');
-
-      // TODO: Return to scene-level view
-      // Example:
-      // - Restore normal object visibility
-      // - Disable vertex/edge/face selection
-      // - Hide object-specific edit UI
-      // - Clear WASM editing context
-
-      // For now, just clear selection
       this.objectSelectionService.clearSelection();
     },
   };
@@ -127,7 +109,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       }),
     );
 
-    // Subscribe to object selection changes for edit mode
+    // Subscribe to object selection changes
     this.subs.push(
       this.sceneFacadeService.getSelectedObject$.subscribe((selectedObject) => {
         this.handleObjectSelection(selectedObject);
@@ -198,17 +180,15 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  private enterEditMode(): void {
+  private async enterEditMode(): Promise<void> {
     console.log('Entering edit mode');
     this.showEditOverlay(true);
     this.editModeOverlayVisible = true;
 
-    // TODO: Enable edit mode specific features
-    // Example:
-    // - Show vertex/edge/face selection tools
-    // - Change cursor style
-    // - Enable edit mode shortcuts
-    // - Show edit-specific panels
+    // Show topology overlay for selected object
+    if (this.currentSelectedObject) {
+      await this.showTopologyOverlay(this.currentSelectedObject);
+    }
   }
 
   private exitEditMode(): void {
@@ -216,29 +196,83 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.showEditOverlay(false);
     this.editModeOverlayVisible = false;
 
-    // TODO: Disable edit mode specific features
-    // Example:
-    // - Hide edit tools
-    // - Restore normal cursor
-    // - Disable edit shortcuts
-    // - Hide edit panels
+    // Hide all topology overlays
+    this.hideAllTopologyOverlays();
   }
 
-  private handleObjectSelection(selectedObject: any): void {
-    // Only notify mode manager about object editing context when in edit mode
+  private async handleObjectSelection(selectedObject: any): Promise<void> {
+    const previousObject = this.currentSelectedObject;
+    this.currentSelectedObject = selectedObject;
+
+    // In edit mode, manage topology overlays based on selection
     if (this.modeManagerService.isMode(Mode.EDIT)) {
-      const canonicalId = selectedObject?.userData?.canonicalId;
-      if (canonicalId) {
-        this.modeManagerService.notifyEnterObject(canonicalId);
+      // Hide previous overlay
+      if (previousObject) {
+        this.hideTopologyOverlay(previousObject);
+      }
+
+      // Show new overlay
+      if (selectedObject) {
+        await this.showTopologyOverlay(selectedObject);
+        const canonicalId = selectedObject?.userData?.canonicalId;
+        if (canonicalId) {
+          this.modeManagerService.notifyEnterObject(canonicalId);
+        }
       } else {
         this.modeManagerService.notifyExitObject();
       }
     }
   }
 
+  private async showTopologyOverlay(targetObject: any): Promise<void> {
+    if (!targetObject || !this.isWasmInitialized) return;
+
+    try {
+      const overlay =
+        await this.topologyOverlayService.createTopologyOverlay(targetObject);
+      if (overlay) {
+        this.sceneFacadeService.sceneCore.scene.add(overlay);
+        this.sceneFacadeService.render();
+        console.log('Topology overlay shown for', targetObject.name);
+      }
+    } catch (error) {
+      console.error('Failed to show topology overlay:', error);
+    }
+  }
+
+  private hideTopologyOverlay(targetObject: any): void {
+    if (!targetObject) return;
+
+    const overlay =
+      this.topologyOverlayService.getTopologyOverlay(targetObject);
+    if (overlay) {
+      this.sceneFacadeService.sceneCore.scene.remove(overlay);
+      this.topologyOverlayService.removeTopologyOverlay(targetObject);
+      this.sceneFacadeService.render();
+      console.log('Topology overlay hidden for', targetObject.name);
+    }
+  }
+
+  private hideAllTopologyOverlays(): void {
+    // Get all objects that might have overlays
+    const scene = this.sceneFacadeService.sceneCore.scene;
+    scene.traverse((object) => {
+      if (object.userData['geometryType']) {
+        this.hideTopologyOverlay(object);
+      }
+    });
+  }
+
   private animate(): void {
     requestAnimationFrame(() => this.animate());
     this.sceneFacadeService.render();
+
+    // Update overlay transforms to match their target objects
+    if (this.editModeOverlayVisible && this.currentSelectedObject) {
+      this.topologyOverlayService.updateOverlayTransform(
+        this.currentSelectedObject,
+      );
+    }
   }
 
   private onUserSelectedObject(canonicalId: string | null): void {
@@ -252,16 +286,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private showEditOverlay(show: boolean): void {
-    // TODO: Implement UI changes for edit mode
-    // Examples:
-    // - Toggle CSS classes for edit mode styling
-    // - Enable vertex handle render pass
-    // - Show/hide edit mode toolbars
-    // - Change viewport shading options
-
     console.log(`Edit overlay ${show ? 'shown' : 'hidden'}`);
 
-    // Placeholder implementation
+    // Add/remove CSS class for edit mode styling
     const canvasElement = this.canvasContainer.nativeElement;
     if (show) {
       canvasElement.classList.add('edit-mode');
@@ -287,6 +314,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.sceneFacadeService.objectSelection;
     (window as any).wasmLoaderService = this.wasmLoaderService;
     (window as any).modeManagerService = this.modeManagerService;
+    (window as any).topologyOverlayService = this.topologyOverlayService;
     (window as any).testingServicesReady = true;
 
     // Expose useful debugging functions
@@ -299,6 +327,18 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       editModeVisible: this.editModeOverlayVisible,
       currentMode: this.modeManagerService.mode,
     });
+    (window as any).toggleTopologyOverlay = () => {
+      if (this.currentSelectedObject) {
+        const existing = this.topologyOverlayService.getTopologyOverlay(
+          this.currentSelectedObject,
+        );
+        if (existing) {
+          this.hideTopologyOverlay(this.currentSelectedObject);
+        } else {
+          this.showTopologyOverlay(this.currentSelectedObject);
+        }
+      }
+    };
   }
 
   @HostListener('window:resize')
@@ -350,6 +390,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.subs.forEach((s) => s.unsubscribe());
+    this.hideAllTopologyOverlays();
+    this.topologyOverlayService.ngOnDestroy();
     this.sceneFacadeService.sceneCore.dispose();
   }
 }

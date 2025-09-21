@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+pub use crate::core::primitives::QuadMesh;  // Re-export QuadMesh
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Mesh {
