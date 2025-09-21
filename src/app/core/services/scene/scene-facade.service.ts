@@ -1,0 +1,291 @@
+import { EventEmitter, inject, Injectable } from '@angular/core';
+import * as THREE from 'three';
+import { filter, firstValueFrom, Observable } from 'rxjs';
+
+import { SceneCoreService } from './scene-core.service';
+import { CameraControlsService } from '@services/core/camera-controls.service';
+import { SceneHelpersService } from './scene-helpers.service';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { SceneOutlinerService } from './scene-outliner.service';
+import { OutlineEffectService } from '@services/selection/outline-effect.service';
+import { KeyboardShortcutsService } from '@services/core/keyboard-shortcuts.service';
+import { LoadSceneContext, SceneLoaderService } from './scene-loader.service';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
+import { SceneApiService } from '@services/core/scene-api.service';
+import { SceneSerializerService } from '@services/export/scene-serializer.service';
+
+@Injectable({
+  providedIn: 'root',
+})
+export class SceneFacadeService {
+  private _frame = 0;
+  private readyPromise: Promise<void> | null = null;
+  private readonly sceneCoreService = inject(SceneCoreService);
+  private readonly cameraControlsService = inject(CameraControlsService);
+  private readonly sceneHelpersService = inject(SceneHelpersService);
+  private readonly objectSelectionService = inject(ObjectSelectionService);
+  private readonly sceneOutlinerService = inject(SceneOutlinerService);
+  private readonly outlineEffectService = inject(OutlineEffectService);
+  private readonly keyboardShortcutsService = inject(KeyboardShortcutsService);
+  private readonly sceneLoaderService = inject(SceneLoaderService);
+  private readonly sceneApiService = inject(SceneApiService);
+  private readonly serializerService = inject(SceneSerializerService);
+  private readonly materialXWasmService = inject(MaterialXWasmService);
+  private readonly materialXShaderService = inject(MaterialXShaderService);
+
+  public get sceneCore(): SceneCoreService {
+    return this.sceneCoreService;
+  }
+  public get cameraControls(): CameraControlsService {
+    return this.cameraControlsService;
+  }
+  public get sceneHelpers(): SceneHelpersService {
+    return this.sceneHelpersService;
+  }
+  public get objectSelection(): ObjectSelectionService {
+    return this.objectSelectionService;
+  }
+  public get sceneOutliner(): SceneOutlinerService {
+    return this.sceneOutlinerService;
+  }
+  public get outlineEffect(): OutlineEffectService {
+    return this.outlineEffectService;
+  }
+  public get keyboardShortcuts(): KeyboardShortcutsService {
+    return this.keyboardShortcutsService;
+  }
+  public get scene(): THREE.Scene {
+    return this.sceneCoreService.scene;
+  }
+  public get camera(): THREE.PerspectiveCamera {
+    return this.sceneCoreService.camera;
+  }
+  public get orbitControls(): OrbitControls {
+    return this.cameraControlsService.controls;
+  }
+  public get renderer(): THREE.WebGLRenderer {
+    return this.sceneCoreService.renderer;
+  }
+  public get sceneReady$(): Observable<boolean> {
+    return this.sceneCoreService.sceneReady$;
+  }
+  public get getSelectedObject$() {
+    return this.objectSelectionService.getSelectedObject$();
+  }
+  public get objectsDeleted(): EventEmitter<string[]> {
+    return this.objectSelectionService.objectsDeleted;
+  }
+
+  public async initializeAll(container: HTMLElement): Promise<void> {
+    this.keyboardShortcutsService.initializeKeyboardListeners();
+    this.sceneCoreService.initScene(container);
+    this.cameraControlsService.initControls();
+    await this.sceneHelpersService.updateGrid();
+    this.objectSelectionService.initialize();
+    await this.initializeOutlineEffects(container);
+    await this.ensureWasmReady();
+    this.materialXShaderService.initDefaultConfig();
+  }
+
+  public ensureWasmReady(): Promise<void> {
+    if (!this.readyPromise) {
+      this.readyPromise = (async () => {
+        try {
+          await this.materialXWasmService.initialize();
+        } catch (e) {
+          this.readyPromise = null;
+          throw e;
+        }
+      })();
+    }
+    return this.readyPromise;
+  }
+
+  public async initializeOutlineEffects(container: HTMLElement): Promise<void> {
+    this.sceneReady$.subscribe(async (ready) => {
+      if (ready) {
+        await this.outlineEffectService.init(
+          container.clientWidth,
+          container.clientHeight,
+        );
+        this.updateSceneTree();
+      }
+    });
+  }
+
+  public updateSceneTree(): void {
+    this.sceneOutlinerService.resetGlobalStateTracking();
+    this.sceneOutlinerService.buildSceneTree(this.scene);
+  }
+
+  public render(): void {
+    this.cameraControlsService.update();
+    this.sceneCoreService.render();
+    this.outlineEffectService.setSelectedObjects(
+      this.objectSelectionService.getSelectedObjects(),
+    );
+    this.outlineEffectService.render();
+    this.cameraControlsService.renderGizmo();
+  }
+
+  public dispose(): void {
+    this.objectSelectionService.clearSelection();
+    this.cameraControlsService.dispose();
+    this.sceneCoreService.dispose();
+  }
+
+  public async getRemoteHead(
+    sceneId: string,
+  ): Promise<string | null | undefined> {
+    const resp = await this.sceneApiService.getScene(sceneId);
+    if (!resp.head_commit) return null;
+    this.scene.userData['headCommitId'] = resp.head_commit;
+    return resp.head_commit;
+  }
+
+  public prepareLocalEmptyScene(name?: string) {
+    while (this.scene.children.length)
+      this.scene.remove(this.scene.children[0]);
+
+    (this.scene as any).userData = (this.scene as any).userData || {};
+    (this.scene as any).userData.editorId ||=
+      `scene-${Date.now().toString(36)}`;
+    if (name) (this.scene as any).userData.name = name;
+
+    this.sceneHelpers.updateGrid();
+
+    if (this.sceneCore && (this.sceneCore as any).renderer) {
+      this.render();
+      this.updateSceneTree?.();
+    }
+  }
+
+  public async createWorkingSnapshot(
+    sceneId: string,
+    message = 'Working changes',
+  ) {
+    await firstValueFrom(this.sceneReady$.pipe(filter((r) => !!r)));
+    return this.serializerService
+      .serializeSceneForCommit(this.scene)
+      .then(({ snapshot }) =>
+        this.sceneApiService.createWorkingSnapshot(sceneId, {
+          snapshot,
+          message,
+        }),
+      );
+  }
+
+  public async commitWorkingSnapshot(
+    sceneId: string,
+    workingSnapshotId: string,
+    message = 'Commit changes',
+  ) {
+    const result = await this.sceneApiService.commitWorkingSnapshot(sceneId, {
+      working_snapshot_id: workingSnapshotId,
+      message,
+    });
+    this.scene.userData['headCommitId'] = result.commit_id;
+    return result;
+  }
+
+  public async createAndPersistEmptyScene(
+    opts?: { sceneId?: string; name?: string } | string,
+  ) {
+    let providedSceneId: string | undefined;
+    let providedName = 'Untitled Scene';
+
+    if (typeof opts === 'string') providedName = opts;
+    else if (opts && typeof opts === 'object') {
+      providedSceneId = opts.sceneId;
+      if (opts.name) providedName = opts.name;
+    }
+
+    this.prepareLocalEmptyScene(providedName);
+
+    let created: { scene_id: string };
+    if (providedSceneId) {
+      created = { scene_id: providedSceneId };
+    } else {
+      created = await this.sceneApiService.createScene({ name: providedName });
+    }
+
+    const workingSnapshot = await this.createWorkingSnapshot(
+      created.scene_id,
+      'Initial commit',
+    );
+    await this.commitWorkingSnapshot(
+      created.scene_id,
+      workingSnapshot.working_snapshot_id,
+      'Initial commit',
+    );
+
+    this.scene.userData['sceneId'] = created.scene_id;
+    return { scene_id: created.scene_id };
+  }
+
+  private disposeObjectRecursive(obj: THREE.Object3D) {
+    obj.traverse((o: any) => {
+      if (o.isMesh) {
+        if (o.geometry) {
+          try {
+            o.geometry.dispose();
+          } catch (_) {}
+        }
+
+        const materials = Array.isArray(o.material) ? o.material : [o.material];
+        materials.forEach((mat: any) => {
+          if (!mat) return;
+          const texKeys = [
+            'map',
+            'alphaMap',
+            'aoMap',
+            'bumpMap',
+            'normalMap',
+            'displacementMap',
+            'roughnessMap',
+            'metalnessMap',
+            'emissiveMap',
+            'envMap',
+            'matcap',
+          ];
+          texKeys.forEach((k) => {
+            if (mat[k] && mat[k] instanceof THREE.Texture) {
+              try {
+                mat[k].dispose();
+              } catch (_) {}
+            }
+          });
+          try {
+            mat.dispose();
+          } catch (_) {}
+        });
+      }
+    });
+  }
+
+  public async loadScene(
+    sceneId: string,
+    loadWorkingSnapshot = true,
+  ): Promise<void> {
+    const context: LoadSceneContext = {
+      scene: this.scene,
+      disposeObjectRecursive: this.disposeObjectRecursive.bind(this),
+      render: this.render.bind(this),
+      updateSceneTree: this.updateSceneTree.bind(this),
+    };
+
+    try {
+      await this.ensureWasmReady();
+    } catch (e) {
+      console.warn('MaterialX WASM not ready - skipping MaterialX assign', e);
+    }
+
+    return this.sceneLoaderService.loadScene(
+      sceneId,
+      context,
+      loadWorkingSnapshot,
+    );
+  }
+}

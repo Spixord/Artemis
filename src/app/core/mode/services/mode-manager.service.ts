@@ -4,7 +4,7 @@ import { distinctUntilChanged, map, pairwise, startWith } from 'rxjs/operators';
 import { Mode, ModeChange } from '../models/mode.model';
 
 /**
- * Provider that handles WASM/modeler lifecycle on mode changes.
+ * Provider that handles WASM modeler lifecycle on mode changes.
  * Register a provider if you want the manager to call load/unload automatically.
  */
 export interface ModeWasmProvider {

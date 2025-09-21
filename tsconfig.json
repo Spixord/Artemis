@@ -26,12 +26,12 @@
       "@app/*": [
         "src/app/*"
       ],
+      "@core/*": ["src/app/core/*"],
       "@components/*": [
-        "src/app/components/*"
+        "src/app/core/components/*"
       ],
-      "@core/*":                  ["src/app/core/*"],
       "@directives/*": [
-        "src/app/directives/*"
+        "src/app/core/directives/*"
       ],
       "@extensions/*": [
         "src/app/extensions/*"
@@ -43,16 +43,16 @@
         "src/app/interfaces/*"
       ],
       "@services/*": [
-        "src/app/services/*"
+        "src/app/core/services/*"
       ],
       "@services/export/*": [
-        "src/app/services/export/*"
+        "src/app/core/services/export/*"
       ],
       "@shared/*": [
         "src/app/shared/*"
       ],
       "@three-canvas/*": [
-        "src/app/three-canvas/*"
+        "src/app/features/three-canvas/*"
       ],
       "@assets/*": [
         "src/assets/*"
@@ -62,6 +62,9 @@
       ],
       "@shaders/outline/*": [
         "src/assets/shaders/outline/*"
+      ],
+      "@workers/*": [
+        "src/workers/*"
       ],
       "@helpers/*": [
         "e2e/helpers/*"

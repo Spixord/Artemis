@@ -27,7 +27,7 @@ import {
   ViewportState,
 } from '@app/materialx/interfaces/materialx.types';
 import { NodeInteractionService } from '@app/materialx/services/node-interaction.service';
-import { SearchBarComponent } from '@components/search-bar/search-bar.component';
+import { SearchBarComponent } from '@core/components/search-bar/search-bar.component';
 import { MaterialNodeComponent } from '@app/materialx/components/materialx-node-editor/material-node/material-node.component';
 import { VisibilityService } from '@services/visibility-service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';

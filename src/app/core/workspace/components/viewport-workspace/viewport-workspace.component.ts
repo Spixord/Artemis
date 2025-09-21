@@ -1,8 +1,8 @@
 import { Component, Inject } from '@angular/core';
-import { ThreeCanvasComponent } from '@three-canvas/three-canvas.component';
+import { ThreeCanvasComponent } from '@features/three-canvas/three-canvas.component';
 import { CommonModule } from '@angular/common';
-import { ToolShelfComponent } from '@components/tool-shelf/tool-shelf.component';
-import { ViewportShadingComponent } from '@components/viewport-shading/viewport-shading.component';
+import { ToolShelfComponent } from '@core/components/tool-shelf/tool-shelf.component';
+import { ViewportShadingComponent } from '@core/components/viewport-shading/viewport-shading.component';
 import { BaseWorkspaceComponent } from '@core/workspace/components/base-workspace/base-workspace.component';
 import { WorkspaceContainer } from '@core/workspace/models/workspace';
 import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace-switcher/workspace-switcher.component';

@@ -1,10 +1,10 @@
-import {Component, Inject} from '@angular/core';
-import {CommonModule} from '@angular/common';
-import {SearchBarComponent} from '@components/search-bar/search-bar.component';
-import {TransformControlsComponent} from '@components/transform-controls/transform-controls.component';
-import {BaseWorkspaceComponent} from '@core/workspace/components/base-workspace/base-workspace.component';
-import {WorkspaceContainer} from '@core/workspace/models/workspace';
-import {WorkspaceSwitcherComponent} from '@core/workspace/components/workspace-switcher/workspace-switcher.component';
+import { Component, Inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { SearchBarComponent } from '@core/components/search-bar/search-bar.component';
+import { TransformControlsComponent } from '@core/components/transform-controls/transform-controls.component';
+import { BaseWorkspaceComponent } from '@core/workspace/components/base-workspace/base-workspace.component';
+import { WorkspaceContainer } from '@core/workspace/models/workspace';
+import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace-switcher/workspace-switcher.component';
 
 @Component({
   selector: 'app-library-workspace',
