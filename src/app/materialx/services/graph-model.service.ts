@@ -15,15 +15,18 @@ import { MaterialXShaderService } from '@app/materialx/services/materialx-shader
 import { ObjectSelectionService } from '@services/object-selection.service';
 import { SceneCoreService } from '@services/scene-core.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
+import { ShaderBallUtilsService } from '@app/materialx/services/shader-ball-utils.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class GraphModelService {
+  private lastUniformUpdate = 0;
+  private uniformUpdateCache = new Map<string, any>();
   private materialNodeCache = new Set<string>();
   private uniformLocationCache = new Map<string, string>();
   private graphsMap = new Map<string, NodeGraph>();
-  private currentObjectUuid: string | null = null;
+  public currentObjectUuid: string | null = null;
   private graphSubject = new BehaviorSubject<NodeGraph>(
     this.createEmptyGraph(),
   );
@@ -53,6 +56,7 @@ export class GraphModelService {
   private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly viewportShadingService = inject(ViewportShadingService);
+  private readonly shaderBallUtilsService = inject(ShaderBallUtilsService);
 
   constructor() {
     this.initializeMaterialXDocument();
@@ -71,6 +75,16 @@ export class GraphModelService {
     return this.graphSubject.value;
   }
 
+  private shouldUpdateUniforms(): boolean {
+    const now = performance.now();
+    if (now - this.lastUniformUpdate < 16) {
+      // Limit to 60fps
+      return false;
+    }
+    this.lastUniformUpdate = now;
+    return true;
+  }
+
   private createEmptyGraph(): NodeGraph {
     return {
       id: 'empty',
@@ -86,24 +100,6 @@ export class GraphModelService {
     // Save current graph state if there was one
     if (this.currentObjectUuid) {
       this.graphsMap.set(this.currentObjectUuid, this.graphSubject.value);
-    } else if (this.currentObjectUuid === null) {
-      // Handle the case where user created nodes without selecting an object first
-      const currentGraph = this.graphSubject.value;
-      if (currentGraph.id === 'empty' && currentGraph.nodes.size > 0) {
-        // Transfer the nodes from empty graph to the first selected object
-        this.graphsMap.set(objectUuid, {
-          id: objectUuid,
-          name: `Material Graph - ${objectUuid.substring(0, 8)}`,
-          nodes: currentGraph.nodes,
-          connections: currentGraph.connections,
-          selectedNodes: currentGraph.selectedNodes,
-          selectedConnections: currentGraph.selectedConnections,
-        });
-        this.currentObjectUuid = objectUuid;
-        const objectGraph = this.graphsMap.get(objectUuid)!;
-        this.graphSubject.next(objectGraph);
-        return;
-      }
     }
 
     this.currentObjectUuid = objectUuid;
@@ -124,10 +120,6 @@ export class GraphModelService {
   public clearObjectGraph(): void {
     this.currentObjectUuid = null;
     this.graphSubject.next(this.createEmptyGraph());
-  }
-
-  public get getCurrentObjectUuid(): string | null {
-    return this.currentObjectUuid;
   }
 
   // Modified addNode to create MaterialX node immediately
@@ -203,7 +195,6 @@ export class GraphModelService {
       }
     }
 
-    // ... rest of existing removeNode logic
     const materialXNode = this.nodeMap.get(nodeId);
     if (materialXNode) {
       this.materialXDoc.removeChild(materialXNode.getName());
@@ -737,7 +728,6 @@ export class GraphModelService {
       }
     }
 
-    // Check if this node is part of a material chain and update uniforms directly
     this.updateUniformsDirectlyIfConnectedToMaterial(
       obj,
       nodeId,
@@ -757,37 +747,18 @@ export class GraphModelService {
     return ignoreList.includes(uniformName);
   }
 
-  private updateUniformsDirectlyIfConnectedToMaterial(
-    selectedObject: THREE.Mesh,
+  // Replace updateShaderBallUniforms with a more generic approach
+  private updateMaterialUniforms(
+    material: THREE.RawShaderMaterial,
     nodeId: string,
     inputName: string,
     value: any,
     type: string,
-  ): void {
-    if (this.shouldIgnoreUniform(inputName)) {
-      return;
+  ): boolean {
+    if (!material?.uniforms || this.shouldIgnoreUniform(inputName)) {
+      return false;
     }
 
-    if (!selectedObject) return;
-
-    // Early exit if not a mesh with material
-    if (!(selectedObject instanceof THREE.Mesh) || !selectedObject.material) {
-      return;
-    }
-
-    // Check if this node is connected to any assigned material (cached)
-    const connectedMaterialId = this.getConnectedMaterialId(nodeId);
-    if (!connectedMaterialId) return;
-
-    // Get material directly
-    const material =
-      this.viewportShadingService.currentMode === 'material'
-        ? (selectedObject.material as THREE.RawShaderMaterial)
-        : (selectedObject.userData['MaterialX'] as THREE.RawShaderMaterial);
-
-    if (!material?.uniforms) return;
-
-    // Try cached uniform name first, then fallback
     const cacheKey = `${inputName}_${nodeId}`;
     let uniformName = this.uniformLocationCache.get(cacheKey);
 
@@ -804,7 +775,82 @@ export class GraphModelService {
 
     if (uniform) {
       this.updateMaterialUniform(uniform, value, type);
+      return true;
+    }
+
+    return false;
+  }
+
+  private updateUniformsDirectlyIfConnectedToMaterial(
+    selectedObject: THREE.Mesh,
+    nodeId: string,
+    inputName: string,
+    value: any,
+    type: string,
+  ): void {
+    if (!this.shouldUpdateUniforms()) {
+      return;
+    }
+
+    const cacheKey = `${nodeId}_${inputName}`;
+    const cachedValue = this.uniformUpdateCache.get(cacheKey);
+
+    // Only update if value actually changed
+    if (cachedValue === value) {
+      return;
+    }
+
+    this.uniformUpdateCache.set(cacheKey, value);
+
+    const connectedMaterialId = this.getConnectedMaterialId(nodeId);
+    if (!connectedMaterialId) return;
+
+    // Handle shader ball case when no real object is selected
+    if (!selectedObject || selectedObject.uuid === 'shaderball_default') {
+      this.updateShaderBallUniforms(nodeId, inputName, value, type);
+      return;
+    }
+
+    // Handle regular scene objects
+    if (!(selectedObject instanceof THREE.Mesh) || !selectedObject.material) {
+      return;
+    }
+
+    const material =
+      this.viewportShadingService.currentMode === 'material'
+        ? (selectedObject.material as THREE.RawShaderMaterial)
+        : (selectedObject.userData['MaterialX'] as THREE.RawShaderMaterial);
+
+    if (this.updateMaterialUniforms(material, nodeId, inputName, value, type)) {
       this.sceneCoreService.render();
+    }
+
+    // Also update shader ball if it exists
+    this.updateShaderBallUniforms(nodeId, inputName, value, type);
+  }
+
+  updateShaderBallUniforms(
+    nodeId: string,
+    inputName: string,
+    value: any,
+    type: string,
+  ): void {
+    const child = this.materialXShaderService.shaderBall;
+    if (
+      child instanceof THREE.Mesh &&
+      child.material instanceof THREE.RawShaderMaterial
+    ) {
+      if (
+        this.updateMaterialUniforms(
+          child.material,
+          nodeId,
+          inputName,
+          value,
+          type,
+        )
+      ) {
+        this.shaderBallUtilsService.render();
+      }
     }
   }
 
@@ -944,14 +990,6 @@ export class GraphModelService {
     return this.nodeMap;
   }
 
-  // Get all material nodes from current graph
-  getMaterialNodes(): GraphNode[] {
-    return Array.from(this.currentGraph.nodes.values()).filter((node) => {
-      const materialXNode = this.nodeMap.get(node.id);
-      return materialXNode?.getType() === 'material';
-    });
-  }
-
   // Assign material to geometry
   assignMaterialToGeometry(
     obj: THREE.Mesh,
@@ -1022,6 +1060,10 @@ export class GraphModelService {
   createAssignNameAndGeomName(obj: THREE.Mesh) {
     if (!obj) return [];
 
+    if (obj.uuid === 'shaderball_default') {
+      return ['ShaderBall_shaderball_default', '/geo/ShaderBall/*'];
+    }
+
     const groupName = this.objectSelectionService.selectedGroupName;
 
     if (!groupName) return [];
@@ -1038,5 +1080,20 @@ export class GraphModelService {
     );
 
     return [assignName, geomName];
+  }
+
+  public createShaderBallProxy(): any {
+    return {
+      name: 'ShaderBall',
+      uuid: 'shaderball_default',
+      material: null,
+      userData: {},
+    };
+  }
+
+  public clearCaches(): void {
+    this.materialNodeCache.clear();
+    this.uniformLocationCache.clear();
+    this.uniformUpdateCache?.clear();
   }
 }

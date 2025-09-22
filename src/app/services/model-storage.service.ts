@@ -10,19 +10,7 @@ import { SceneHelpersService } from './scene-helpers.service';
 import { SceneOutlinerService } from './scene-outliner.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
 import { BaseThreeService } from './base-three.service';
-import { MeshCreationService } from '@services/mesh-creation.service';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-
-export interface SavedObject {
-  id?: number;
-  name: string;
-  fileContent: string;
-  fileType: string;
-  dateAdded: number;
-  position?: { x: number; y: number; z: number };
-  rotation?: { x: number; y: number; z: number };
-  scale?: { x: number; y: number; z: number };
-}
 
 export enum SupportedFormats {
   OBJ = 'obj',
@@ -58,7 +46,6 @@ export class ModelStorageService extends BaseThreeService {
   private readonly sceneHelpersService = inject(SceneHelpersService);
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
   private readonly viewportShadingService = inject(ViewportShadingService);
-  private readonly meshCreationService = inject(MeshCreationService);
 
   private loaderCache!: LoaderCache;
   private loadingTasks = new Map<string, LoadingTask>();
@@ -528,8 +515,6 @@ export class ModelStorageService extends BaseThreeService {
     } else {
       modelGroup.add(loadedObject);
     }
-
-    // this.meshCreationService.applyGroupMaterial(modelGroup, baseName);
 
     modelGroup.traverse((child) => {
       (child as any).isUserModel = true;

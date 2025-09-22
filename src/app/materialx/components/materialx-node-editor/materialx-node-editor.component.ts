@@ -32,6 +32,10 @@ import { MaterialNodeComponent } from '@app/materialx/components/materialx-node-
 import { VisibilityService } from '@services/visibility-service';
 import { ObjectSelectionService } from '@services/object-selection.service';
 import * as THREE from 'three';
+import { ShaderBallComponent } from '@app/materialx/components/materialx-node-editor/shader-ball/shader-ball.component';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { tablerSphere } from '@ng-icons/tabler-icons';
 
 @Component({
   selector: 'app-node-editor',
@@ -43,7 +47,10 @@ import * as THREE from 'three';
     CdkDrag,
     MaterialNodeComponent,
     CdkDragHandle,
+    ShaderBallComponent,
+    NgIcon,
   ],
+  viewProviders: [provideIcons({ tablerSphere })],
   templateUrl: 'materialx-node-editor.component.html',
 })
 export class NodeEditorComponent implements OnInit, OnDestroy {
@@ -55,6 +62,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   private readonly nodePaletteService = inject(NodePaletteService);
   private readonly nodeInteractionService = inject(NodeInteractionService);
   private readonly visibilityService = inject(VisibilityService);
+  private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private destroy$ = new Subject<void>();
   private resizeObserver?: ResizeObserver;
@@ -82,6 +90,10 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   private isPanning = false;
   private panStartX = 0;
   private panStartY = 0;
+  private animationFrameId?: number;
+  private animationId?: number;
+  private lastViewportState: string = '';
+  private pathUpdatePending = false;
 
   ngOnInit(): void {
     this.setupSubscriptions();
@@ -110,8 +122,13 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
           this.objectSelectionService.getMaterialRequiredAttributes(
             this.currentObject,
           );
+          this.switchMaterialAtShaderBall(selectedObject.userData['MaterialX']);
+        } else {
+          this.currentObject = this.graphModelService.createShaderBallProxy();
+          this.graphModelService.switchToObjectGraph('shaderball_default');
         }
       });
+
     this.graphModelService.graph$
       .pipe(takeUntil(this.destroy$))
       .subscribe((graph) => {
@@ -128,10 +145,27 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       });
 
     this.updatePathsSubject
-      .pipe(debounceTime(8), takeUntil(this.destroy$))
+      .pipe(debounceTime(16), takeUntil(this.destroy$))
       .subscribe(() => {
-        this.updateConnectionPaths();
+        const currentViewportState = `${this.viewport.zoom}-${this.viewport.panX}-${this.viewport.panY}`;
+        if (
+          currentViewportState !== this.lastViewportState &&
+          !this.pathUpdatePending
+        ) {
+          this.pathUpdatePending = true;
+          this.lastViewportState = currentViewportState;
+          this.updateConnectionPaths();
+          setTimeout(() => {
+            this.pathUpdatePending = false;
+          }, 16);
+        }
       });
+  }
+
+  switchMaterialAtShaderBall(material: THREE.RawShaderMaterial): void {
+    if (material && this.materialXShaderService.shaderBall) {
+      this.materialXShaderService.setCurrentMaterial(material);
+    }
   }
 
   isNodeAssignedToGeometry(nodeId: string): boolean {
@@ -145,6 +179,11 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     }
 
     return false;
+  }
+
+  public switchToShaderBall(): void {
+    this.currentObject = this.graphModelService.createShaderBallProxy();
+    this.graphModelService.switchToObjectGraph('shaderball_default');
   }
 
   onMaterialToggle(event: { nodeId: string; activate: boolean }): void {
@@ -176,15 +215,30 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       return;
     }
 
-    // Force immediate recalculation
-    requestAnimationFrame(() => {
-      this.connectionPaths.clear();
+    // Cancel any pending frame request
+    if (this.animationFrameId) {
+      cancelAnimationFrame(this.animationFrameId);
+    }
+
+    // Only update if viewport or nodes have actually changed
+    this.animationFrameId = requestAnimationFrame(() => {
+      const newPaths = new Map<string, string>();
+      let hasChanges = false;
+
       for (const connection of this.connections) {
         const path = this.calculateBezierPath(connection);
         if (path) {
-          // Only store valid paths
-          this.connectionPaths.set(connection.id, path);
+          const existingPath = this.connectionPaths.get(connection.id);
+          if (existingPath !== path) {
+            hasChanges = true;
+          }
+          newPaths.set(connection.id, path);
         }
+      }
+
+      // Only update if paths actually changed
+      if (hasChanges || this.connectionPaths.size !== newPaths.size) {
+        this.connectionPaths = newPaths;
       }
     });
   }
@@ -409,7 +463,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   resetViewport(): void {
     this.viewport = { zoom: 1, panX: 0, panY: 0 };
     this.updateContainerSize();
-    requestAnimationFrame(() => {
+    this.animationId = requestAnimationFrame(() => {
       this.updateConnectionPaths();
       if (this.resizeObserver) {
         this.resizeObserver.disconnect();
@@ -444,7 +498,6 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     }
 
     if (!targetNodeElement) {
-      console.log('Node element not found for:', nodeId);
       return null;
     }
 
@@ -454,7 +507,6 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     ) as HTMLElement;
 
     if (!socketElement) {
-      console.log(`Socket not found: ${socketId} (${type})`);
       return null;
     }
 
@@ -878,9 +930,23 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
+      this.resizeObserver = undefined;
     }
     if (this.resizeDebounceTimer) {
       clearTimeout(this.resizeDebounceTimer);
+      this.resizeDebounceTimer = undefined;
     }
+    this.connectionPaths.clear();
+
+    this.connectionStart = null;
+    this.connectionPreview = null;
+    this.updatePathsSubject.complete();
+    this.graphModelService.clearCaches();
+    if (this.animationId) {
+      cancelAnimationFrame(this.animationId);
+    }
+
+    this.lastViewportState = '';
+    this.pathUpdatePending = false;
   }
 }

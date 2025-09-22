@@ -12,6 +12,7 @@ import { Subject, takeUntil } from 'rxjs';
 import { ExportConfig } from '@interfaces/scene-format';
 import { VisibilityService } from '@services/visibility-service';
 import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 
 @Component({
   selector: 'app-menubar',
@@ -25,6 +26,7 @@ export class MenubarComponent implements OnDestroy {
 
   private readonly sceneExportService = inject(SceneExportService);
   private readonly materialXWasmService = inject(MaterialXWasmService);
+  private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly visibilityService = inject(VisibilityService);
 
   private destroy$ = new Subject<void>();
@@ -425,7 +427,7 @@ export class MenubarComponent implements OnDestroy {
 
     if (!this.materialXWasmService.module) {
       await this.materialXWasmService.initialize();
-      this.materialXWasmService.initDefaultConfig();
+      await this.materialXShaderService.initDefaultConfig();
     }
     this.visibilityService.toggle(id);
   }

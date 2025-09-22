@@ -9,6 +9,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { SceneCoreService } from '@services/scene-core.service';
 import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 
 @Component({
   selector: 'app-viewport-shading',
@@ -24,6 +25,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   private readonly viewportShadingService = inject(ViewportShadingService);
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly materialXWasmService = inject(MaterialXWasmService);
+  private readonly materialXShaderService = inject(MaterialXShaderService);
 
   ngOnInit() {
     this.currentMode = this.viewportShadingService.currentMode;
@@ -46,9 +48,8 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
 
     if (!this.materialXWasmService.module) {
       await this.materialXWasmService.initialize();
-      this.materialXWasmService.initDefaultConfig();
+      await this.materialXShaderService.initDefaultConfig();
     }
-
     this.sceneCoreService.scene.background =
       this.sceneCoreService.getBackground;
   }
