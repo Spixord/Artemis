@@ -32,6 +32,8 @@ import { FormsModule } from '@angular/forms';
   ],
 })
 export class DraggableNumberInputComponent {
+  @Input() softmin?: number;
+  @Input() softmax?: number;
   @Input() value: number = 0;
   @Input() step: number = 0.001;
   @Input() inputType: 'float' | 'integer' = 'float';
@@ -52,6 +54,14 @@ export class DraggableNumberInputComponent {
     return this.inputType === 'integer'
       ? Math.round(this.value).toString()
       : this.value.toFixed(3);
+  }
+
+  get title(): string {
+    if (this.softmin != null && this.softmax != null)
+      return `softmin(${this.softmin}) - softmax(${this.softmax})`;
+    if (this.softmin != null) return `softmin(${this.softmin})`;
+    if (this.softmax != null) return `softmax(${this.softmax})`;
+    return '';
   }
 
   get fillPercentage(): number {

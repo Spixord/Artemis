@@ -15,17 +15,23 @@ export class VisibilityService {
         editor: 'nodeEditor',
         dock: 'nodeEditorDock',
         sideBar: 'nodeEditorSideBar',
+        showShaderBall: 'nodeEditorShaderBall',
       },
     },
   };
   private visibilityMap: Map<string, BehaviorSubject<boolean>> = new Map();
 
   registerVisibility(): void {
-    this.register(this.visible.sideBar.left);
-    this.register(this.visible.sideBar.right);
-    this.register(this.visible.workspace.nodeEditor.editor);
-    this.register(this.visible.workspace.nodeEditor.dock, true);
-    this.register(this.visible.workspace.nodeEditor.sideBar, true);
+    const items: [string, boolean?][] = [
+      [this.visible.sideBar.left],
+      [this.visible.sideBar.right],
+      [this.visible.workspace.nodeEditor.editor],
+      [this.visible.workspace.nodeEditor.dock, true],
+      [this.visible.workspace.nodeEditor.sideBar, true],
+      [this.visible.workspace.nodeEditor.showShaderBall, true],
+    ];
+
+    items.forEach(([id, isVisible = false]) => this.register(id, isVisible));
   }
 
   // Register an item with an initial visibility state

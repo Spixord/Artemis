@@ -370,7 +370,6 @@ export class MaterialXShaderService {
       return;
     }
 
-    console.log('Enter Fallback');
     //Fallback if material is not cached
     const elem = this.getMaterialElement(
       this.getAssignMaterial(doc, assignName, lookName),
@@ -415,6 +414,7 @@ export class MaterialXShaderService {
     }
   }
 
+  // //Geompath is MaterialX standard way to implement material assign will implement later
   // public getGeomPath(obj: THREE.Object3D, rootName = 'geo'): string {
   //   const path: string[] = [];
   //   let current: THREE.Object3D | null = obj;

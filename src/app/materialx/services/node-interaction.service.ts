@@ -1,6 +1,6 @@
+// node-interaction.service.ts (Updated)
 import { Injectable, inject } from '@angular/core';
 import { GraphModelService } from './graph-model.service';
-import { CommandService, RemoveNodeCommand } from './command.service';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import {
   InteractionState,
@@ -8,14 +8,17 @@ import {
 } from '@app/materialx/interfaces/materialx.types';
 import { ViewportShadingService } from '@services/viewport-shading.service';
 import * as THREE from 'three';
+import { MaterialXNodeOperationsService } from '@app/materialx/services/graph/materialx-node-operations.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class NodeInteractionService {
   private readonly graphModelService = inject(GraphModelService);
-  private readonly commandService = inject(CommandService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
+  private readonly materialXNodeService = inject(
+    MaterialXNodeOperationsService,
+  );
   private readonly viewportShadingService = inject(ViewportShadingService);
 
   private interactionState: InteractionState = {
@@ -33,7 +36,6 @@ export class NodeInteractionService {
     nodeDef: NodeDefinition,
     worldPos: { x: number; y: number },
   ): void {
-    // The worldPos is already calculated in the component, so we can use it directly
     const nodeId = this.graphModelService.addNode(
       nodeDef.id,
       worldPos,
@@ -41,7 +43,6 @@ export class NodeInteractionService {
     );
 
     if (nodeId) {
-      // Optionally select the newly created node
       this.graphModelService.selectNode(nodeId);
     }
   }
@@ -92,7 +93,6 @@ export class NodeInteractionService {
 
     const start = this.interactionState.connectionStart;
 
-    // Determine connection direction
     let fromNodeId, fromOutputId, toNodeId, toInputId;
 
     if (start.type === 'output' && targetType === 'input') {
@@ -151,7 +151,8 @@ export class NodeInteractionService {
     if (!node) return;
 
     // Check if this is a material node
-    const materialXNode = this.graphModelService.getNodeMap?.get(nodeId);
+    const nodeMap = this.materialXNodeService.getNodeMap;
+    const materialXNode = nodeMap.get(nodeId);
     const isMaterialNode = materialXNode?.getType() === 'material';
 
     if (isMaterialNode) {
@@ -164,9 +165,9 @@ export class NodeInteractionService {
       }
     }
 
-    // Use the existing removeNode command
-    const command = new RemoveNodeCommand(this.graphModelService, nodeId);
-    this.commandService.executeCommand(obj, command);
+    // Use the refactored removeNode method
+    this.graphModelService.removeNode(obj, nodeId);
+
     if (obj) {
       this.materialXShaderService.updateShaderForGeometry(
         obj,

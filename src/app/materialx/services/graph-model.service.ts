@@ -1,205 +1,70 @@
+// graph-model.service.ts (Refactored)
 import { inject, Injectable } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import { Observable } from 'rxjs';
 import {
-  GraphNode,
-  NodeConnection,
   NodeGraph,
-  NodeInput,
-  NodeOutput,
   NodePosition,
 } from '@app/materialx/interfaces/materialx.types';
-import { NodePaletteService } from '@app/materialx/services/node-palette.service';
-import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
-import * as THREE from 'three';
-import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import { ObjectSelectionService } from '@services/object-selection.service';
-import { SceneCoreService } from '@services/scene-core.service';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
-import { ShaderBallUtilsService } from '@app/materialx/services/shader-ball-utils.service';
+import * as THREE from 'three';
+import { GraphCoreService } from '@app/materialx/services/graph/graph-core.service';
+import { ConnectionOperationsService } from '@app/materialx/services/graph/connection-operations.service';
+import { MaterialXNodeOperationsService } from '@app/materialx/services/graph/materialx-node-operations.service';
+import { MaterialAssignmentService } from '@app/materialx/services/graph/material-assignment.service';
+import { ShaderIntegrationService } from '@app/materialx/services/graph/shader-integration.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class GraphModelService {
-  private lastUniformUpdate = 0;
-  private uniformUpdateCache = new Map<string, any>();
-  private materialNodeCache = new Set<string>();
-  private uniformLocationCache = new Map<string, string>();
-  private graphsMap = new Map<string, NodeGraph>();
-  public currentObjectUuid: string | null = null;
-  private graphSubject = new BehaviorSubject<NodeGraph>(
-    this.createEmptyGraph(),
+  private readonly graphCoreService = inject(GraphCoreService);
+  private readonly materialXNodeService = inject(
+    MaterialXNodeOperationsService,
   );
-
-  private materialXDoc: any = null;
-  private nodeMap = new Map<string, any>();
-  private materialAssignments = new Map<string, string>();
-  private readonly TYPE_DEFAULTS: Record<string, any> = {
-    integer: 0,
-    float: 0.0,
-    boolean: false,
-    vector2: [0, 0],
-    vector3: [0, 0, 0],
-    vector4: [0, 0, 0, 0],
-    color3: [0, 0, 0],
-    color4: [0, 0, 0, 0],
-    matrix33: [1, 0, 0, 0, 1, 0, 0, 0, 1],
-    matrix44: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
-    filename: '',
-    string: '',
-  };
-
-  public graph$ = this.graphSubject.asObservable();
-  private readonly materialXWasmService = inject(MaterialXWasmService);
-  private readonly nodePaletteService = inject(NodePaletteService);
-  private readonly sceneCoreService = inject(SceneCoreService);
-  private readonly materialXShaderService = inject(MaterialXShaderService);
+  private readonly connectionService = inject(ConnectionOperationsService);
+  private readonly materialAssignmentService = inject(
+    MaterialAssignmentService,
+  );
+  private readonly shaderIntegrationService = inject(ShaderIntegrationService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
+  private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly viewportShadingService = inject(ViewportShadingService);
-  private readonly shaderBallUtilsService = inject(ShaderBallUtilsService);
 
-  constructor() {
-    this.initializeMaterialXDocument();
+  constructor() {}
+
+  // Graph Core Operations
+  public get graph$(): Observable<NodeGraph> {
+    return this.graphCoreService.graph$;
   }
 
-  public get getMaterialAssignments() {
-    return this.materialAssignments;
+  public get currentGraph(): NodeGraph {
+    return this.graphCoreService.currentGraph;
   }
 
-  private initializeMaterialXDocument(): void {
-    this.materialXDoc = this.materialXWasmService.getDocument;
-    this.materialXDoc.setColorSpace('lin_rec709');
-  }
-
-  get currentGraph(): NodeGraph {
-    return this.graphSubject.value;
-  }
-
-  private shouldUpdateUniforms(): boolean {
-    const now = performance.now();
-    if (now - this.lastUniformUpdate < 16) {
-      // Limit to 60fps
-      return false;
-    }
-    this.lastUniformUpdate = now;
-    return true;
-  }
-
-  private createEmptyGraph(): NodeGraph {
-    return {
-      id: 'empty',
-      name: 'No Object Selected',
-      nodes: new Map(),
-      connections: new Map(),
-      selectedNodes: new Set(),
-      selectedConnections: new Set(),
-    };
+  public get currentObjectUuid(): string | null {
+    return this.graphCoreService.currentObjectUuid;
   }
 
   public switchToObjectGraph(objectUuid: string): void {
-    // Save current graph state if there was one
-    if (this.currentObjectUuid) {
-      this.graphsMap.set(this.currentObjectUuid, this.graphSubject.value);
-    }
-
-    this.currentObjectUuid = objectUuid;
-
-    // Load existing graph or show empty state for this object
-    const objectGraph = this.graphsMap.get(objectUuid) || {
-      id: objectUuid,
-      name: `Material Graph - ${objectUuid.substring(0, 8)}`,
-      nodes: new Map(),
-      connections: new Map(),
-      selectedNodes: new Set(),
-      selectedConnections: new Set(),
-    };
-
-    this.graphSubject.next(objectGraph);
+    this.graphCoreService.switchToObjectGraph(objectUuid);
   }
 
   public clearObjectGraph(): void {
-    this.currentObjectUuid = null;
-    this.graphSubject.next(this.createEmptyGraph());
+    this.graphCoreService.clearObjectGraph();
   }
 
-  // Modified addNode to create MaterialX node immediately
+  // Node Operations
   addNode(nodeDefId: string, position: NodePosition, name?: string): string {
-    const graph = this.currentGraph;
-
-    if (this.currentObjectUuid && !this.graphsMap.has(this.currentObjectUuid)) {
-      this.graphsMap.set(this.currentObjectUuid, graph);
-    }
-
-    const nodeId = this.generateId();
-    const nodeName = `${name}_${nodeId}` || `Node_${nodeId}`;
-
-    // Create MaterialX node first
-    const nodeDef = this.materialXDoc.getNodeDef(nodeDefId);
-    // this.logGraph(this.materialXWasmService.module, nodeDef);
-    if (!nodeDef) {
-      console.error(`NodeDef not found: ${nodeDefId}`);
-      return '';
-    }
-
-    const materialXNode = this.materialXDoc.addNodeInstance(
-      nodeDef,
-      this.materialXDoc.createValidChildName(nodeName),
-    );
-
-    this.nodeMap.set(nodeId, materialXNode);
-
-    // Extract inputs and outputs from MaterialX node
-    const inputs = this.extractInputsFromMaterialXNode(nodeDef, materialXNode);
-    const outputs = this.extractOutputsFromMaterialXNode(
-      nodeDef,
-      materialXNode,
-    );
-
-    const node: GraphNode = {
-      id: nodeId,
-      name: nodeName,
-      category: this.nodePaletteService.getCategoryFromNodeDef(nodeDefId),
-      nodeDefId,
-      position,
-      inputs,
-      outputs,
-      collapsed: false,
-    };
-
-    graph.nodes.set(nodeId, node);
-    this.graphSubject.next(graph);
-    return nodeId;
+    return this.materialXNodeService.addNode(nodeDefId, position, name);
   }
 
-  // Modified removeNode to remove from MaterialX document
   removeNode(obj: THREE.Mesh, nodeId: string): void {
     const graph = this.currentGraph;
-    const node = graph.nodes.get(nodeId);
 
-    // If removing a material node, clear any assignments to it
-    if (node) {
-      const materialXNode = this.nodeMap.get(nodeId);
-      if (materialXNode?.getType() === 'material') {
-        // Find and clear any assignments using this material
-        const assignmentsToRemove: string[] = [];
-        this.materialAssignments.forEach((assignedMaterialId, assignName) => {
-          if (assignedMaterialId === nodeId) {
-            assignmentsToRemove.push(assignName);
-          }
-        });
-
-        // Clear those assignments
-        assignmentsToRemove.forEach((assignName) => {
-          this.clearMaterialAssignment(assignName);
-        });
-      }
-    }
-
-    const materialXNode = this.nodeMap.get(nodeId);
-    if (materialXNode) {
-      this.materialXDoc.removeChild(materialXNode.getName());
-      this.nodeMap.delete(nodeId);
-    }
+    // Clear material assignments for this node
+    this.materialAssignmentService.clearNodeAssignments(nodeId);
 
     // Remove all connections to/from this node
     const connectionsToRemove: string[] = [];
@@ -211,15 +76,23 @@ export class GraphModelService {
 
     connectionsToRemove.forEach((connId) => this.removeConnection(obj, connId));
 
-    // Remove the node
-    graph.nodes.delete(nodeId);
-    graph.selectedNodes.delete(nodeId);
-    this.invalidateMaterialNodeCache(nodeId);
-    this.invalidateUniformCache(nodeId);
-    this.graphSubject.next(graph);
+    // Remove the MaterialX node and graph node
+    this.materialXNodeService.removeNode(nodeId);
+
+    // Clear caches
+    this.shaderIntegrationService.invalidateMaterialNodeCache(nodeId);
+    this.shaderIntegrationService.invalidateUniformCache(nodeId);
   }
 
-  // Modified addConnection to create MaterialX connection
+  updateNodePosition(nodeId: string, position: NodePosition): void {
+    this.graphCoreService.updateNodePosition(nodeId, position);
+  }
+
+  selectNode(nodeId: string, addToSelection = false): void {
+    this.graphCoreService.selectNode(nodeId, addToSelection);
+  }
+
+  // Connection Operations
   addConnection(
     obj: THREE.Mesh,
     fromNodeId: string,
@@ -227,873 +100,163 @@ export class GraphModelService {
     toNodeId: string,
     toInputId: string,
   ): string | null {
-    if (!this.canConnect(fromNodeId, fromOutputId, toNodeId, toInputId)) {
-      return null;
-    }
-
-    const graph = this.currentGraph;
-    const connectionId = this.generateId();
-
-    const fromNode = graph.nodes.get(fromNodeId);
-    const toNode = graph.nodes.get(toNodeId);
-
-    if (!fromNode || !toNode) return null;
-
-    const fromOutput = fromNode.outputs.find((o) => o.id === fromOutputId);
-    const toInput = toNode.inputs.find((i) => i.id === toInputId);
-
-    if (!fromOutput || !toInput) return null;
-
-    // Remove existing connection to the input
-    const existingConnection = Array.from(graph.connections.values()).find(
-      (conn) => conn.toNodeId === toNodeId && conn.toInputId === toInputId,
-    );
-
-    if (existingConnection) {
-      this.removeConnection(obj, existingConnection.id);
-    }
-
-    // Create MaterialX connection
-    const fromMaterialXNode = this.nodeMap.get(fromNodeId);
-    const toMaterialXNode = this.nodeMap.get(toNodeId);
-
-    if (fromMaterialXNode && toMaterialXNode) {
-      try {
-        toMaterialXNode.setConnectedNode(toInput.name, fromMaterialXNode);
-      } catch (error) {
-        console.error('Failed to create MaterialX connection:', error);
-        return null;
-      }
-    }
-
-    if (
-      toMaterialXNode &&
-      toMaterialXNode.getType() === 'material' &&
-      toInput.name === 'surfaceshader'
-    ) {
-      if (obj) {
-        const [assignName, geomName] = this.createAssignNameAndGeomName(obj);
-
-        // Assign this material to the currently selected geometry
-        this.assignMaterialToGeometry(obj, assignName, geomName, toNodeId);
-      }
-    }
-
-    const connection: NodeConnection = {
-      id: connectionId,
+    const connectionId = this.connectionService.addConnection(
       fromNodeId,
       fromOutputId,
       toNodeId,
       toInputId,
-      type: fromOutput.type,
-    };
+    );
 
-    graph.connections.set(connectionId, connection);
+    if (connectionId && obj) {
+      // Handle material shader connections
+      const graph = this.currentGraph;
+      const toNode = graph.nodes.get(toNodeId);
+      const toInput = toNode?.inputs.find((i) => i.id === toInputId);
 
-    // Update node states
-    fromOutput.connections.push(toInputId);
-    toInput.connected = true;
-    toInput.connectionId = connectionId;
+      const nodeMap = this.materialXNodeService.getNodeMap;
+      const toMaterialXNode = nodeMap.get(toNodeId);
 
-    this.graphSubject.next(graph);
+      if (
+        toMaterialXNode &&
+        toMaterialXNode.getType() === 'material' &&
+        toInput?.name === 'surfaceshader'
+      ) {
+        const [assignName, geomName] =
+          this.materialAssignmentService.createAssignNameAndGeomName(obj);
+        this.materialAssignmentService.assignMaterialToGeometry(
+          obj,
+          assignName,
+          geomName,
+          toNodeId,
+        );
+      }
+    }
+
     return connectionId;
   }
 
-  // Modified removeConnection to remove from MaterialX
   removeConnection(obj: THREE.Mesh, connectionId: string): void {
     const graph = this.currentGraph;
     const connection = graph.connections.get(connectionId);
 
-    if (!connection) return;
-
-    const fromNode = graph.nodes.get(connection.fromNodeId);
-    const toNode = graph.nodes.get(connection.toNodeId);
-
-    if (fromNode && toNode) {
-      // Remove MaterialX connection
-      const toMaterialXNode = this.nodeMap.get(connection.toNodeId);
-      const toInput = toNode.inputs.find((i) => i.id === connection.toInputId);
-
-      if (toMaterialXNode && toInput) {
-        try {
-          // Store the current UI value before disconnecting
-          const currentUIValue = toInput.value;
-
-          // Remove the connection
-          toMaterialXNode.removeInput(toInput.name);
-
-          // Re-add the input but set it to the last UI value, not default
-          const nodeDef = this.materialXDoc.getNodeDef(toNode.nodeDefId);
-          if (nodeDef) {
-            toMaterialXNode.addInputFromNodeDef(toInput.name);
-
-            // Restore the last manually-set value
-            if (currentUIValue !== undefined && currentUIValue !== null) {
-              this.setValue(
-                toMaterialXNode,
-                toInput.type,
-                toInput.name,
-                'input',
-                currentUIValue,
-                null,
-              );
-            }
-          }
-        } catch (error) {
-          console.error('Failed to remove MaterialX connection:', error);
-        }
-      }
+    if (connection && obj) {
+      const nodeMap = this.materialXNodeService.getNodeMap;
+      const materialXNode = nodeMap.get(connection.toNodeId);
+      const toNode = graph.nodes.get(connection.toNodeId);
+      const toInput = toNode?.inputs.find((i) => i.id === connection.toInputId);
 
       // Special handling for material shader disconnections
-      const materialXNode = this.nodeMap.get(connection.toNodeId);
       if (materialXNode && materialXNode.getType() === 'material') {
-        if (obj) {
-          const assignedGeometry = Array.from(
-            this.materialAssignments.entries(),
-          ).find(
-            ([assignName, materialNodeId]) =>
-              materialNodeId === connection.toNodeId,
-          );
+        const assignedGeometry = Array.from(
+          this.materialAssignmentService.getMaterialAssignments.entries(),
+        ).find(
+          ([assignName, materialNodeId]) =>
+            materialNodeId === connection.toNodeId,
+        );
 
-          if (assignedGeometry) {
-            const [assignName, geomName] =
-              this.createAssignNameAndGeomName(obj);
+        if (assignedGeometry) {
+          const [assignName, geomName] =
+            this.materialAssignmentService.createAssignNameAndGeomName(obj);
 
-            // Check which shader input was disconnected
-            if (toInput && toInput.name === 'surfaceshader') {
-              // For surfaceshader disconnection, fall back to default
-              this.assignMaterialToGeometry(
-                obj,
-                assignName,
-                geomName,
-                'M_Default',
-              );
-            } else if (
-              toInput &&
-              (toInput.name === 'displacementshader' ||
-                toInput.name === 'backsurfaceshader')
-            ) {
-              // For other shader types, just update the shader but keep the material
-              this.materialXShaderService.updateShaderForGeometry(
-                obj,
-                this.viewportShadingService.currentMode,
-              );
-            }
+          if (toInput && toInput.name === 'surfaceshader') {
+            // For surfaceshader disconnection, fall back to default
+            this.materialAssignmentService.assignMaterialToGeometry(
+              obj,
+              assignName,
+              geomName,
+              'M_Default',
+            );
+          } else if (
+            toInput &&
+            (toInput.name === 'displacementshader' ||
+              toInput.name === 'backsurfaceshader')
+          ) {
+            // For other shader types, just update the shader but keep the material
+            this.materialXShaderService.updateShaderForGeometry(
+              obj,
+              this.viewportShadingService.currentMode,
+            );
           }
         }
       }
-
-      const fromOutput = fromNode.outputs.find(
-        (o) => o.id === connection.fromOutputId,
-      );
-
-      if (fromOutput) {
-        fromOutput.connections = fromOutput.connections.filter(
-          (id) => id !== connection.toInputId,
-        );
-      }
-
-      if (toInput) {
-        toInput.connected = false;
-        delete toInput.connectionId;
-      }
     }
 
-    graph.connections.delete(connectionId);
-    this.graphSubject.next(graph);
+    this.connectionService.removeConnection(connectionId);
   }
 
-  private createVectorOrMatrix(type: string, value: any): any {
-    const mx = this.materialXWasmService.module;
-    const constructors: Record<string, any> = {
-      vector2: mx.Vector2,
-      vector3: mx.Vector3,
-      vector4: mx.Vector4,
-      color3: mx.Color3,
-      color4: mx.Color4,
-      matrix33: mx.Matrix33,
-      matrix44: mx.Matrix44,
-    };
-
-    return constructors[type] ? new constructors[type](...value) : value;
-  }
-
-  private setValue(
-    target: any,
-    type: string,
-    name: string,
-    mode: 'input' | 'output',
-    value?: any,
-    materialXNode?: any, // Only needed for output mode
-  ): void {
-    const safeValue =
-      mode === 'input' ? (value ?? this.TYPE_DEFAULTS[type]) : value;
-
-    // For output mode, create the output first
-    const actualTarget =
-      mode === 'output' ? materialXNode.addOutput(name, type) : target;
-
-    const inputHandlers: Record<string, (val: any) => void> = {
-      integer: (v) => actualTarget.setInputValueInteger(name, v),
-      float: (v) => actualTarget.setInputValueFloat(name, v),
-      boolean: (v) => actualTarget.setInputValueBoolean(name, v),
-      vector2: (v) =>
-        actualTarget.setInputValueVector2(
-          name,
-          this.createVectorOrMatrix(type, v),
-        ),
-      vector3: (v) =>
-        actualTarget.setInputValueVector3(
-          name,
-          this.createVectorOrMatrix(type, v),
-        ),
-      vector4: (v) =>
-        actualTarget.setInputValueVector4(
-          name,
-          this.createVectorOrMatrix(type, v),
-        ),
-      color3: (v) =>
-        actualTarget.setInputValueColor3(
-          name,
-          this.createVectorOrMatrix(type, v),
-        ),
-      color4: (v) =>
-        actualTarget.setInputValueColor4(
-          name,
-          this.createVectorOrMatrix(type, v),
-        ),
-      matrix33: (v) =>
-        actualTarget.setInputValueMatrix33(
-          name,
-          this.createVectorOrMatrix(type, v),
-        ),
-      matrix44: (v) =>
-        actualTarget.setInputValueMatrix44(
-          name,
-          this.createVectorOrMatrix(type, v),
-        ),
-      filename: (v) => actualTarget.setInputValueString(name, v, type),
-      string: (v) => actualTarget.setInputValueString(name, v, type),
-    };
-
-    const outputHandlers: Record<string, (val: any) => void> = {
-      integer: (v) => actualTarget.setValueInteger(v, type),
-      float: (v) => actualTarget.setValueFloat(v, type),
-      boolean: (v) => actualTarget.setValueBoolean(v, type),
-      vector2: (v) =>
-        actualTarget.setValueVector2(this.createVectorOrMatrix(type, v), type),
-      vector3: (v) =>
-        actualTarget.setValueVector3(this.createVectorOrMatrix(type, v), type),
-      vector4: (v) =>
-        actualTarget.setValueVector4(this.createVectorOrMatrix(type, v), type),
-      color3: (v) =>
-        actualTarget.setValueColor3(this.createVectorOrMatrix(type, v), type),
-      color4: (v) =>
-        actualTarget.setValueColor4(this.createVectorOrMatrix(type, v), type),
-      matrix33: (v) =>
-        actualTarget.setValueMatrix33(this.createVectorOrMatrix(type, v), type),
-      matrix44: (v) =>
-        actualTarget.setValueMatrix44(this.createVectorOrMatrix(type, v), type),
-      filename: (v) => actualTarget.setAttribute('value', v),
-      string: (v) => actualTarget.setValueString(v),
-    };
-
-    const handlers = mode === 'input' ? inputHandlers : outputHandlers;
-
-    if (handlers[type]) {
-      handlers[type](safeValue);
-    } else {
-      const fallbackValue = safeValue ?? '';
-      if (mode === 'input') {
-        actualTarget.setInputValueString(name, fallbackValue, type);
-      } else {
-        actualTarget.setAttribute('value', fallbackValue);
-      }
-    }
-  }
-
-  // Helper methods
-  private extractInputsFromMaterialXNode(
-    nodeDef: any,
-    materialXNode: any,
-  ): NodeInput[] {
-    const inputs: NodeInput[] = [];
-    const nodeInputs = nodeDef.getInputs() as any[];
-
-    nodeInputs.forEach((input: any) => {
-      materialXNode.addInputFromNodeDef(input.getName());
-      if (input.getValue() === null) {
-        this.setValue(
-          materialXNode,
-          input.getType(),
-          input.getName(),
-          'input',
-          null,
-          null,
-        );
-      }
-      inputs.push({
-        id: this.generateId(),
-        name: input.getName(),
-        type: input.getType(),
-        value: this.getNodeValue(input),
-        connected: !!input.getConnectedNode(),
-      });
-    });
-
-    return inputs;
-  }
-
-  private extractOutputsFromMaterialXNode(
-    nodeDef: any,
-    materialXNode: any,
-  ): NodeOutput[] {
-    const outputs: NodeOutput[] = [];
-    const nodeOutputs = nodeDef.getOutputs() as any[];
-
-    nodeOutputs.forEach((output: any) => {
-      if (output.getValue() !== null) {
-        this.setValue(
-          null,
-          output.getType(),
-          output.getName(),
-          'output',
-          this.getNodeValue(output),
-          materialXNode,
-        );
-        materialXNode.getOutput(output.getName());
-      } else {
-        materialXNode.addOutput(output.getName(), output.getType());
-      }
-
-      outputs.push({
-        id: this.generateId(),
-        name: output.getName(),
-        type: output.getType(),
-        connections: [],
-      });
-    });
-
-    return outputs;
-  }
-
-  private getNodeValue(materialXNode: any): any {
-    if (!materialXNode.hasValue()) return undefined;
-
-    const type = materialXNode.getType();
-    const value = materialXNode.getValue();
-    const data = value.getData();
-
-    const typeToSize: Record<string, number> = {
-      vector2: 2,
-      vector3: 3,
-      color3: 3,
-      vector4: 4,
-      color4: 4,
-      matrix33: 3,
-      matrix44: 4,
-    };
-
-    const size = typeToSize[type];
-    if (size !== undefined) {
-      const result = [];
-      if (type !== 'matrix33' && type !== 'matrix44') {
-        for (let i = 0; i < size; i++) {
-          result.push(data.getItem(i));
-        }
-      } else {
-        for (let i = 0; i < size; i++) {
-          for (let j = 0; j < size; j++) {
-            result.push(data.getItem(i, j));
-          }
-        }
-      }
-      return result;
-    }
-
-    return data;
-  }
-
-  updateNodePosition(nodeId: string, position: NodePosition): void {
-    const graph = this.currentGraph;
-    const node = graph.nodes.get(nodeId);
-    if (node) {
-      node.position = position;
-      this.graphSubject.next(graph);
-    }
-  }
-
-  // Selection operations
-  selectNode(nodeId: string, addToSelection = false): void {
-    const graph = this.currentGraph;
-    if (!addToSelection) {
-      graph.selectedNodes.clear();
-      graph.selectedConnections.clear();
-    }
-    graph.selectedNodes.add(nodeId);
-    this.graphSubject.next(graph);
-  }
-
-  // Validation
-  public canConnect(
+  canConnect(
     fromNodeId: string,
     fromOutputId: string,
     toNodeId: string,
     toInputId: string,
   ): boolean {
-    // Prevent self-connection
-    if (fromNodeId === toNodeId) return false;
-
-    const graph = this.currentGraph;
-    const fromNode = graph.nodes.get(fromNodeId);
-    const toNode = graph.nodes.get(toNodeId);
-
-    if (!fromNode || !toNode) return false;
-
-    const fromOutput = fromNode.outputs.find((o) => o.id === fromOutputId);
-    const toInput = toNode.inputs.find((i) => i.id === toInputId);
-
-    if (!fromOutput || !toInput) return false;
-
-    // Type compatibility check (simplified for MVP)
-    if (
-      fromOutput.type !== toInput.type &&
-      !this.isTypeCompatible(fromOutput.type, toInput.type)
-    ) {
-      return false;
-    }
-
-    // Check for circular dependencies
-    return !this.wouldCreateCycle(fromNodeId, toNodeId);
-  }
-
-  private isTypeCompatible(fromType: string, toType: string): boolean {
-    // Basic type compatibility rules
-    const compatibilityMap: Record<string, string[]> = {
-      float: ['color3', 'vector3'],
-      color3: ['vector3'],
-      vector3: ['color3'],
-    };
-
-    return compatibilityMap[fromType]?.includes(toType) || false;
-  }
-
-  private wouldCreateCycle(fromNodeId: string, toNodeId: string): boolean {
-    // Simple cycle detection - traverse from toNode to see if we reach fromNode
-    const visited = new Set<string>();
-    const queue = [toNodeId];
-
-    while (queue.length > 0) {
-      const currentNodeId = queue.shift()!;
-
-      if (currentNodeId === fromNodeId) return true;
-      if (visited.has(currentNodeId)) continue;
-
-      visited.add(currentNodeId);
-
-      // Add all nodes that this node outputs to
-      const graph = this.currentGraph;
-      graph.connections.forEach((conn) => {
-        if (conn.fromNodeId === currentNodeId) {
-          queue.push(conn.toNodeId);
-        }
-      });
-    }
-
-    return false;
-  }
-
-  private generateId(): string {
-    return crypto.randomUUID().replace(/-/g, '_');
-  }
-
-  updateUniformValueDirectly(
-    obj: THREE.Mesh,
-    nodeId: string,
-    inputName: string,
-    value: any,
-    type: string,
-  ): void {
-    // Update the MaterialX document first
-    this.updateNodeInputValue(nodeId, inputName, value, type);
-
-    // Update the graph node's input value for UI display
-    const graph = this.currentGraph;
-    const node = graph.nodes.get(nodeId);
-    if (node) {
-      const input = node.inputs.find((inp) => inp.name === inputName);
-      if (input) {
-        input.value = value;
-        this.graphSubject.next(graph);
-      }
-    }
-
-    this.updateUniformsDirectlyIfConnectedToMaterial(
-      obj,
-      nodeId,
-      inputName,
-      value,
-      type,
+    return this.connectionService.canConnect(
+      fromNodeId,
+      fromOutputId,
+      toNodeId,
+      toInputId,
     );
   }
 
-  private shouldIgnoreUniform(uniformName: string): boolean {
-    const ignoreList = [
-      'u_envRadianceMips',
-      'u_envRadianceSamples',
-      'u_alphaThreshold',
-    ];
-
-    return ignoreList.includes(uniformName);
+  // Material Assignment Operations
+  public get getMaterialAssignments() {
+    return this.materialAssignmentService.getMaterialAssignments;
   }
 
-  // Replace updateShaderBallUniforms with a more generic approach
-  private updateMaterialUniforms(
-    material: THREE.RawShaderMaterial,
-    nodeId: string,
-    inputName: string,
-    value: any,
-    type: string,
-  ): boolean {
-    if (!material?.uniforms || this.shouldIgnoreUniform(inputName)) {
-      return false;
-    }
-
-    const cacheKey = `${inputName}_${nodeId}`;
-    let uniformName = this.uniformLocationCache.get(cacheKey);
-
-    if (!uniformName) {
-      const materialXNode = this.nodeMap.get(nodeId);
-      uniformName = materialXNode
-        ? `${materialXNode.getName()}_${inputName}`
-        : inputName;
-      this.uniformLocationCache.set(cacheKey, uniformName);
-    }
-
-    const uniform =
-      material.uniforms[uniformName] ?? material.uniforms[inputName];
-
-    if (uniform) {
-      this.updateMaterialUniform(uniform, value, type);
-      return true;
-    }
-
-    return false;
-  }
-
-  private updateUniformsDirectlyIfConnectedToMaterial(
-    selectedObject: THREE.Mesh,
-    nodeId: string,
-    inputName: string,
-    value: any,
-    type: string,
-  ): void {
-    if (!this.shouldUpdateUniforms()) {
-      return;
-    }
-
-    const cacheKey = `${nodeId}_${inputName}`;
-    const cachedValue = this.uniformUpdateCache.get(cacheKey);
-
-    // Only update if value actually changed
-    if (cachedValue === value) {
-      return;
-    }
-
-    this.uniformUpdateCache.set(cacheKey, value);
-
-    const connectedMaterialId = this.getConnectedMaterialId(nodeId);
-    if (!connectedMaterialId) return;
-
-    // Handle shader ball case when no real object is selected
-    if (!selectedObject || selectedObject.uuid === 'shaderball_default') {
-      this.updateShaderBallUniforms(nodeId, inputName, value, type);
-      return;
-    }
-
-    // Handle regular scene objects
-    if (!(selectedObject instanceof THREE.Mesh) || !selectedObject.material) {
-      return;
-    }
-
-    const material =
-      this.viewportShadingService.currentMode === 'material'
-        ? (selectedObject.material as THREE.RawShaderMaterial)
-        : (selectedObject.userData['MaterialX'] as THREE.RawShaderMaterial);
-
-    if (this.updateMaterialUniforms(material, nodeId, inputName, value, type)) {
-      this.sceneCoreService.render();
-    }
-
-    // Also update shader ball if it exists
-    this.updateShaderBallUniforms(nodeId, inputName, value, type);
-  }
-
-  updateShaderBallUniforms(
-    nodeId: string,
-    inputName: string,
-    value: any,
-    type: string,
-  ): void {
-    const child = this.materialXShaderService.shaderBall;
-    if (
-      child instanceof THREE.Mesh &&
-      child.material instanceof THREE.RawShaderMaterial
-    ) {
-      if (
-        this.updateMaterialUniforms(
-          child.material,
-          nodeId,
-          inputName,
-          value,
-          type,
-        )
-      ) {
-        this.shaderBallUtilsService.render();
-      }
-    }
-  }
-
-  private getConnectedMaterialId(nodeId: string): string | null {
-    // Check cache first
-    if (this.materialNodeCache.has(nodeId)) {
-      return nodeId;
-    }
-
-    // Check if any assigned material uses this node
-    for (const [assignName, materialId] of this.materialAssignments) {
-      if (
-        materialId === nodeId ||
-        this.isNodeConnectedToMaterial(nodeId, materialId)
-      ) {
-        this.materialNodeCache.add(nodeId);
-        return materialId;
-      }
-    }
-
-    return null;
-  }
-
-  private invalidateMaterialNodeCache(nodeId?: string): void {
-    if (nodeId) {
-      this.materialNodeCache.delete(nodeId);
-    } else {
-      this.materialNodeCache.clear();
-    }
-  }
-
-  private invalidateUniformCache(nodeId?: string): void {
-    if (nodeId) {
-      // Remove all entries for this node
-      const keysToDelete = Array.from(this.uniformLocationCache.keys()).filter(
-        (key) => key.startsWith(`${nodeId}_`),
-      );
-      keysToDelete.forEach((key) => this.uniformLocationCache.delete(key));
-    } else {
-      this.uniformLocationCache.clear();
-    }
-  }
-
-  private updateMaterialUniform(uniform: any, value: any, type: string): void {
-    switch (type) {
-      case 'float':
-      case 'integer':
-      case 'boolean':
-        uniform.value = value;
-        break;
-      case 'vector2':
-      case 'vector3':
-      case 'vector4':
-      case 'color3':
-      case 'color4':
-        if (Array.isArray(value)) {
-          uniform.value = value;
-        }
-        break;
-      default:
-        uniform.value = value;
-    }
-  }
-
-  updateNodeInputValue(
-    nodeId: string,
-    inputName: string,
-    value: any,
-    type: string,
-  ): void {
-    const graph = this.currentGraph;
-    const node = graph.nodes.get(nodeId);
-
-    if (!node) return;
-
-    const materialXNode = this.nodeMap.get(nodeId);
-
-    if (materialXNode) {
-      const input = materialXNode.getInput(inputName);
-      if (input && !input.getConnectedNode()) {
-        this.setValue(materialXNode, type, inputName, 'input', value, null);
-        // Update graph node input value
-        const graphInput = node.inputs.find((inp) => inp.name === inputName);
-        if (graphInput) {
-          graphInput.value = value;
-        }
-      }
-    }
-  }
-
-  logGraph(mx: any, node: any) {
-    for (let elem of node.traverseTree()) {
-      if (elem instanceof mx.Node) {
-        console.log(
-          'Node:',
-          elem.getName(),
-          elem.getCategory(),
-          elem.getType(),
-        );
-      }
-      if (elem instanceof mx.Input) {
-        let info: any = {
-          name: elem.getName(),
-          type: elem.getType(),
-          value: elem.getValue() || null,
-          valueData: elem?.getValue()?.getData() || null,
-          valueDataInString: elem.getValueString() || null,
-          connectedNode: elem.getConnectedNode()
-            ? elem.getConnectedNode().getName()
-            : null,
-          connectedOutput: elem.hasOutputString()
-            ? elem.getOutputString()
-            : null,
-          interface: elem.getInterfaceName() || null,
-        };
-        console.log('Input:', info);
-      }
-
-      if (elem instanceof mx.Output) {
-        let info: any = {
-          name: elem.getName(),
-          type: elem.getType(),
-          value: elem.getValue() || null,
-          valueData: elem?.getValue()?.getData() || null,
-          valueDataInString: elem.getValueString() || null,
-          connectedNode: elem.getConnectedNode()
-            ? elem.getConnectedNode().getName()
-            : null,
-          interface: elem.getInterfaceName() || null,
-        };
-        console.log('Output:', info);
-      }
-    }
-  }
-
-  public get getNodeMap() {
-    return this.nodeMap;
-  }
-
-  // Assign material to geometry
   assignMaterialToGeometry(
     obj: THREE.Mesh,
     assignName: string,
     geomName: string,
     materialNodeId: string,
   ): void {
-    const materialXNode = this.nodeMap.get(materialNodeId);
-    if (
-      !obj ||
-      ((!materialXNode || materialXNode.getType() !== 'material') &&
-        materialNodeId !== 'M_Default')
-    )
-      return;
-
-    // Store assignment
-    this.materialAssignments.set(`${assignName}`, materialNodeId);
-
-    if (materialNodeId === 'M_Default') {
-      this.materialXShaderService.setAssignMaterial(assignName, geomName);
-    } else {
-      this.materialXShaderService.setAssignMaterial(
-        assignName,
-        geomName,
-        materialXNode.getName(),
-      );
-    }
-
-    // Update shader
-    this.materialXShaderService.updateShaderForGeometry(
+    this.materialAssignmentService.assignMaterialToGeometry(
       obj,
-      this.viewportShadingService.currentMode,
+      assignName,
+      geomName,
+      materialNodeId,
     );
   }
 
-  clearMaterialAssignment(assignName: string): void {
-    this.materialXShaderService.removeMaterialAssign(assignName);
-    this.materialAssignments.delete(assignName);
+  createAssignNameAndGeomName(obj: THREE.Mesh): [string, string] {
+    return this.materialAssignmentService.createAssignNameAndGeomName(obj);
   }
 
-  private isNodeConnectedToMaterial(
+  createShaderBallProxy(): any {
+    return this.materialAssignmentService.createShaderBallProxy();
+  }
+
+  isNodeAssignedToGeometry(nodeId: string): boolean {
+    return this.materialAssignmentService.isNodeAssignedToGeometry(nodeId);
+  }
+
+  // Shader Integration Operations
+  updateUniformValueDirectly(
+    obj: THREE.Mesh,
     nodeId: string,
-    materialNodeId: string,
-  ): boolean {
-    const graph = this.currentGraph;
-    const visited = new Set<string>();
-    const queue = [nodeId];
-
-    while (queue.length > 0) {
-      const currentNodeId = queue.shift()!;
-
-      if (currentNodeId === materialNodeId) return true;
-      if (visited.has(currentNodeId)) continue;
-
-      visited.add(currentNodeId);
-
-      // Find all nodes this node connects to (as output)
-      graph.connections.forEach((conn) => {
-        if (conn.fromNodeId === currentNodeId) {
-          queue.push(conn.toNodeId);
-        }
-      });
-    }
-
-    return false;
-  }
-
-  createAssignNameAndGeomName(obj: THREE.Mesh) {
-    if (!obj) return [];
-
-    if (obj.uuid === 'shaderball_default') {
-      return ['ShaderBall_shaderball_default', '/geo/ShaderBall/*'];
-    }
-
-    const groupName = this.objectSelectionService.selectedGroupName;
-
-    if (!groupName) return [];
-
-    const assignName = this.materialXShaderService.makeAssignName(
-      obj.name,
-      obj.uuid,
+    inputName: string,
+    value: any,
+    inputType: string,
+  ): void {
+    this.shaderIntegrationService.updateUniformValueDirectly(
+      obj,
+      nodeId,
+      inputName,
+      value,
+      inputType,
     );
-
-    const geomName = this.materialXShaderService.makeGeomName(
-      groupName,
-      obj.name,
-      obj.uuid,
-    );
-
-    return [assignName, geomName];
   }
 
-  public createShaderBallProxy(): any {
-    return {
-      name: 'ShaderBall',
-      uuid: 'shaderball_default',
-      material: null,
-      userData: {},
-    };
+  switchMaterialAtShaderBall(material: THREE.RawShaderMaterial): void {
+    this.shaderIntegrationService.switchMaterialAtShaderBall(material);
   }
 
-  public clearCaches(): void {
-    this.materialNodeCache.clear();
-    this.uniformLocationCache.clear();
-    this.uniformUpdateCache?.clear();
+  // Utility Methods
+  public get getNodeMap() {
+    return this.materialXNodeService.getNodeMap;
+  }
+
+  clearCaches(): void {
+    this.materialXNodeService.clearCaches();
+    this.shaderIntegrationService.clearCaches();
   }
 }

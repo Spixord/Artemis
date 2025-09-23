@@ -1,11 +1,20 @@
 // material-node.component.ts
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { GraphNode } from '@app/materialx/interfaces/materialx.types';
 import { ColorInputComponent } from '@app/materialx/components/materialx-node-editor/material-node/color-input/color-input.component';
 import { VectorInputComponent } from '@app/materialx/components/materialx-node-editor/material-node/vector-input/vector-input.component';
 import { DraggableNumberInputComponent } from '@app/materialx/components/materialx-node-editor/material-node/draggable-number-input/draggable-number-input.component';
+import { GraphModelService } from '@app/materialx/services/graph-model.service';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import {
+  tablerCrystalBall,
+  tablerInfoCircle,
+  tablerLayoutSidebarLeftCollapse,
+  tablerLayoutSidebarLeftExpand,
+  tablerSphere,
+} from '@ng-icons/tabler-icons';
 
 interface SocketEvent {
   nodeId: string;
@@ -34,6 +43,12 @@ interface InputValueChangeEvent {
     ColorInputComponent,
     VectorInputComponent,
     DraggableNumberInputComponent,
+    NgIcon,
+  ],
+  viewProviders: [
+    provideIcons({
+      tablerInfoCircle,
+    }),
   ],
   templateUrl: 'material-node.component.html',
   styles: [
@@ -46,6 +61,8 @@ interface InputValueChangeEvent {
   ],
 })
 export class MaterialNodeComponent {
+  private vectorTypes = ['vector2', 'vector3', 'vector4'];
+
   @Input() node!: GraphNode;
   @Input() isSelected = false;
   @Input() isConnecting = false;
@@ -59,14 +76,12 @@ export class MaterialNodeComponent {
   @Output() socketMouseLeave = new EventEmitter<SocketEvent>();
   @Output() inputValueChange = new EventEmitter<InputValueChangeEvent>();
   @Output() socketMouseUp = new EventEmitter<SocketEvent>();
-
-  private vectorTypes = ['vector2', 'vector3', 'vector4'];
-
-  // Add to existing @Output declarations
   @Output() materialToggle = new EventEmitter<{
     nodeId: string;
     activate: boolean;
   }>();
+
+  private readonly graphModelService = inject(GraphModelService);
 
   get isMaterialAssigned(): boolean {
     return this.isAssignedToGeometry;
@@ -84,12 +99,47 @@ export class MaterialNodeComponent {
     });
   }
 
-  get canConnect(): boolean {
-    if (!this.isConnecting || !this.connectionStart) return false;
+  public step(row: any): number {
+    const uimax = Number(row?.input?.attributes?.uimax || 0);
+    const uisoftmax = Number(row?.input?.attributes?.uisoftmax || 0);
 
-    // Add logic to determine if this node can accept a connection
-    // Based on socket types, etc.
-    return true;
+    if (uimax || uisoftmax) {
+      return uimax > 1 || uisoftmax > 1 ? 0.01 : 0.001;
+    }
+    return 0.001;
+  }
+
+  get connectionValidation(): 'valid' | 'invalid' | 'none' {
+    if (!this.isConnecting || !this.connectionStart) return 'none';
+
+    const compatibleSocket = this.findCompatibleSocket();
+    return compatibleSocket ? 'valid' : 'invalid';
+  }
+
+  private findCompatibleSocket(): any {
+    if (!this.connectionStart) return null;
+
+    const targetSockets =
+      this.connectionStart.type === 'output'
+        ? this.node.inputs
+        : this.node.outputs;
+
+    return targetSockets.find((socket) => {
+      return this.graphModelService.canConnect(
+        this.connectionStart.type === 'output'
+          ? this.connectionStart.nodeId
+          : this.node.id,
+        this.connectionStart.type === 'output'
+          ? this.connectionStart.socketId
+          : socket.id,
+        this.connectionStart.type === 'output'
+          ? this.node.id
+          : this.connectionStart.nodeId,
+        this.connectionStart.type === 'output'
+          ? socket.id
+          : this.connectionStart.socketId,
+      );
+    });
   }
 
   public formatName(str: string): string {
@@ -310,4 +360,6 @@ export class MaterialNodeComponent {
       updateType: 'direct',
     });
   }
+
+  protected readonly Number = Number;
 }

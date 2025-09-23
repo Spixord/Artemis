@@ -35,7 +35,12 @@ import * as THREE from 'three';
 import { ShaderBallComponent } from '@app/materialx/components/materialx-node-editor/shader-ball/shader-ball.component';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { tablerSphere } from '@ng-icons/tabler-icons';
+import {
+  tablerCrystalBall,
+  tablerLayoutSidebarLeftCollapse,
+  tablerLayoutSidebarLeftExpand,
+  tablerSphere,
+} from '@ng-icons/tabler-icons';
 
 @Component({
   selector: 'app-node-editor',
@@ -50,7 +55,14 @@ import { tablerSphere } from '@ng-icons/tabler-icons';
     ShaderBallComponent,
     NgIcon,
   ],
-  viewProviders: [provideIcons({ tablerSphere })],
+  viewProviders: [
+    provideIcons({
+      tablerCrystalBall,
+      tablerLayoutSidebarLeftCollapse,
+      tablerLayoutSidebarLeftExpand,
+      tablerSphere,
+    }),
+  ],
   templateUrl: 'materialx-node-editor.component.html',
 })
 export class NodeEditorComponent implements OnInit, OnDestroy {
@@ -184,6 +196,10 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   public switchToShaderBall(): void {
     this.currentObject = this.graphModelService.createShaderBallProxy();
     this.graphModelService.switchToObjectGraph('shaderball_default');
+  }
+
+  public get currentId(): string | null {
+    return this.graphModelService.currentObjectUuid;
   }
 
   onMaterialToggle(event: { nodeId: string; activate: boolean }): void {
@@ -908,13 +924,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   }
 
   toggleVisibility(id: string): void {
-    if (id === this.workspace.nodeEditor.editor) {
-      this.visibilityService.setVisibility(id, false);
-    } else if (id === this.workspace.nodeEditor.dock) {
-      this.visibilityService.toggle(id);
-    } else if (id === this.workspace.nodeEditor.sideBar) {
-      this.visibilityService.toggle(id);
-    }
+    this.visibilityService.toggle(id);
   }
 
   public get workspace(): any {

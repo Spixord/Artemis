@@ -95,7 +95,8 @@ export class ShaderBallUtilsService extends BaseThreeService {
   private animate(): void {
     this.animateFrameId = requestAnimationFrame(() => this.animate());
 
-    if (this.controls && this.controls.update()) {
+    if (this.controls) {
+      this.controls.update();
       this.render();
     }
   }
