@@ -21,6 +21,7 @@ export interface ModeWasmProvider {
 export class ModeManagerService {
   private readonly _mode$ = new BehaviorSubject<Mode>(Mode.OBJECT);
   public readonly modeChanges$: Observable<ModeChange>;
+  private modeValidator?: (mode: Mode) => boolean;
 
   private wasmProviders = new Set<ModeWasmProvider>();
 
@@ -48,7 +49,15 @@ export class ModeManagerService {
     return this._mode$.value === m;
   }
 
+  setModeValidator(validator: (mode: Mode) => boolean): void {
+    this.modeValidator = validator;
+  }
+
   async setMode(m: Mode): Promise<void> {
+    if (this.modeValidator && !this.modeValidator(m)) {
+      return; // Don't switch mode if validation fails
+    }
+
     const prev = this._mode$.value;
     if (prev === m) return;
 

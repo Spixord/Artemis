@@ -4,38 +4,55 @@ export interface WasmMeshData {
   positions: Float32Array;
   indices: Uint32Array;
   normals?: Float32Array;
-}
-
-export interface WasmQuadMeshData {
-  positions: Float32Array;
-  quadIndices: Uint32Array; // groups of 4 indices per quad
-  faceNormals?: Float32Array; // 3 floats per quad face
+  uvs?: Float32Array;
 }
 
 @Injectable({
   providedIn: 'root',
 })
 export class WasmLoaderService {
+  private static instance: WasmLoaderService;
   private wasmModule: any = null;
+  private exports: any = null;
   private initialized = false;
+  private initPromise: Promise<void> | null = null;
 
-  // Path to wasm-pack generated JS entry
-  private readonly wasmPath = '/editor/assets/wasm/rust_core.js';
+  constructor() {
+    if (WasmLoaderService.instance) {
+      return WasmLoaderService.instance;
+    }
+    WasmLoaderService.instance = this;
+  }
 
-  /** Initialize the WASM module. */
   async init(): Promise<void> {
     if (this.initialized) return;
+    if (this.initPromise) return this.initPromise;
 
+    this.initPromise = this.doInit();
+    return this.initPromise;
+  }
+
+  private async doInit(): Promise<void> {
     try {
-      const imported = await import(/* @vite-ignore */ this.wasmPath);
-      const initFn = imported.default ?? imported;
-      this.wasmModule = await initFn();
-      if (this.wasmModule.init) {
-        this.wasmModule.init();
+      const wasmPath = '/editor/assets/wasm/rust_core.js';
+      const mod = await import(/* @vite-ignore */ wasmPath);
+
+      if (typeof mod.default === 'function') {
+        await mod.default();
       }
+
+      this.wasmModule = mod;
+      this.exports = mod;
+
+      if (typeof mod.init === 'function') {
+        mod.init();
+      }
+
       this.initialized = true;
+      console.log('WASM initialized');
     } catch (err) {
-      console.error('WasmLoaderService.init error', err);
+      this.initPromise = null;
+      console.error('WASM init failed', err);
       throw err;
     }
   }
@@ -44,29 +61,46 @@ export class WasmLoaderService {
     return this.initialized;
   }
 
-  /** -------- Handle-based creation -------- */
-
-  async createCubeHandle(): Promise<number> {
-    if (!this.initialized) await this.init();
-    if (!this.wasmModule) throw new Error('WASM module not loaded');
-    const fn =
-      this.wasmModule.create_cube_handle ?? this.wasmModule.createCubeHandle;
-    if (typeof fn !== 'function') {
-      throw new Error('WASM export create_test_cube_handle not found');
-    }
-    return Number(fn());
+  getModule(): any {
+    if (!this.initialized) throw new Error('WASM not initialized');
+    return this.exports;
   }
 
-  async createCubeQuadHandle(): Promise<number> {
-    if (!this.initialized) await this.init();
-    if (!this.wasmModule) throw new Error('WASM module not loaded');
-    const fn =
-      this.wasmModule.create_cube_quad_handle ??
-      this.wasmModule.createCubeQuadHandle;
-    if (typeof fn !== 'function') {
-      throw new Error('WASM export create_cube_quad_handle not found');
+  private getMemoryBuffer(): ArrayBuffer | null {
+    if (!this.wasmModule) return null;
+
+    const mod = this.wasmModule;
+
+    // Try accessor function first
+    if (typeof mod.wasm_memory === 'function') {
+      try {
+        const memObj = mod.wasm_memory();
+        if (memObj?.buffer instanceof ArrayBuffer) return memObj.buffer;
+      } catch (e) {}
     }
-    return Number(fn());
+
+    // Try common exports
+    const candidates = [
+      mod.memory,
+      mod.wasm?.memory,
+      mod.__wbg_memory,
+      (window as any).wasm_bindgen?.memory,
+    ];
+
+    for (const c of candidates) {
+      if (c instanceof WebAssembly.Memory) return c.buffer;
+      if (c?.buffer instanceof ArrayBuffer) return c.buffer;
+    }
+
+    return null;
+  }
+
+  // Handle creation
+  async createCubeHandle(size = 1): Promise<number> {
+    if (!this.exports?.create_cube_handle) {
+      throw new Error('WASM: create_cube_handle not exported');
+    }
+    return this.exports.create_cube_handle(size);
   }
 
   async createSphereHandle(
@@ -74,252 +108,120 @@ export class WasmLoaderService {
     widthSegments = 32,
     heightSegments = 16,
   ): Promise<number> {
-    if (!this.initialized) await this.init();
-    if (!this.wasmModule) throw new Error('WASM module not loaded');
-    const fn =
-      this.wasmModule.create_sphere_handle ??
-      this.wasmModule.createSphereHandle;
-    if (typeof fn !== 'function') {
-      throw new Error('WASM export create_sphere_handle not found');
+    if (!this.exports?.create_sphere_handle) {
+      throw new Error('WASM: create_sphere_handle not exported');
     }
-    return Number(fn(radius, widthSegments, heightSegments));
+    return this.exports.create_sphere_handle(
+      radius,
+      widthSegments,
+      heightSegments,
+    );
   }
 
-  async createSphereQuadHandle(
-    radius = 1,
-    widthSegments = 32,
-    heightSegments = 16,
-  ): Promise<number> {
-    if (!this.initialized) await this.init();
-    if (!this.wasmModule) throw new Error('WASM module not loaded');
-    const fn =
-      this.wasmModule.create_sphere_quad_handle ??
-      this.wasmModule.createSphereQuadHandle;
-    if (typeof fn !== 'function') {
-      throw new Error('WASM export create_sphere_quad_handle not found');
-    }
-    return Number(fn(radius, widthSegments, heightSegments));
-  }
-
-  /** -------- Pointer / length getters (values are element counts, ptrs are byte offsets) -------- */
-
-  positionsPtr(handle: number): number {
-    this.assertInitialized();
-    const fn = this.wasmModule.positions_ptr ?? this.wasmModule.positionsPtr;
-    if (typeof fn !== 'function')
-      throw new Error('WASM export positions_ptr not found');
-    return Number(fn(handle));
+  // Pointer getters
+  positionsPtr(handle: number): number | null {
+    const v = this.exports?.positions_ptr?.(handle);
+    return v === 0 ? null : v;
   }
 
   positionsLen(handle: number): number {
-    this.assertInitialized();
-    const fn = this.wasmModule.positions_len ?? this.wasmModule.positionsLen;
-    if (typeof fn !== 'function')
-      throw new Error('WASM export positions_len not found');
-    return Number(fn(handle));
+    return this.exports?.positions_len?.(handle) || 0;
   }
 
-  indicesPtr(handle: number): number {
-    this.assertInitialized();
-    const fn = this.wasmModule.indices_ptr ?? this.wasmModule.indicesPtr;
-    if (typeof fn !== 'function')
-      throw new Error('WASM export indices_ptr not found');
-    return Number(fn(handle));
+  indicesPtr(handle: number): number | null {
+    const v = this.exports?.indices_ptr?.(handle);
+    return v === 0 ? null : v;
   }
 
   indicesLen(handle: number): number {
-    this.assertInitialized();
-    const fn = this.wasmModule.indices_len ?? this.wasmModule.indicesLen;
-    if (typeof fn !== 'function')
-      throw new Error('WASM export indices_len not found');
-    return Number(fn(handle));
+    return this.exports?.indices_len?.(handle) || 0;
   }
 
-  normalsPtr(handle: number): number {
-    this.assertInitialized();
-    const fn = this.wasmModule.normals_ptr ?? this.wasmModule.normalsPtr;
-    if (typeof fn !== 'function') return 0;
-    return Number(fn(handle));
+  normalsPtr(handle: number): number | null {
+    const v = this.exports?.normals_ptr?.(handle);
+    return v === 0 ? null : v;
   }
 
   normalsLen(handle: number): number {
-    this.assertInitialized();
-    const fn = this.wasmModule.normals_len ?? this.wasmModule.normalsLen;
-    if (typeof fn !== 'function') return 0;
-    return Number(fn(handle));
+    return this.exports?.normals_len?.(handle) || 0;
   }
 
-  // Quad mesh accessors
-  quadPositionsPtr(handle: number): number {
-    this.assertInitialized();
-    const fn =
-      this.wasmModule.quad_positions_ptr ?? this.wasmModule.quadPositionsPtr;
-    if (typeof fn !== 'function')
-      throw new Error('WASM export quad_positions_ptr not found');
-    return Number(fn(handle));
+  uvsPtr(handle: number): number | null {
+    const v = this.exports?.uvs_ptr?.(handle);
+    return v === 0 ? null : v;
   }
 
-  quadPositionsLen(handle: number): number {
-    this.assertInitialized();
-    const fn =
-      this.wasmModule.quad_positions_len ?? this.wasmModule.quadPositionsLen;
-    if (typeof fn !== 'function')
-      throw new Error('WASM export quad_positions_len not found');
-    return Number(fn(handle));
+  uvsLen(handle: number): number {
+    return this.exports?.uvs_len?.(handle) || 0;
   }
 
-  quadIndicesPtr(handle: number): number {
-    this.assertInitialized();
-    const fn =
-      this.wasmModule.quad_indices_ptr ?? this.wasmModule.quadIndicesPtr;
-    if (typeof fn !== 'function')
-      throw new Error('WASM export quad_indices_ptr not found');
-    return Number(fn(handle));
+  edgePairsPtr(handle: number): number | null {
+    const v = this.exports?.edge_pairs_ptr?.(handle);
+    return v === 0 ? null : v;
   }
 
-  quadIndicesLen(handle: number): number {
-    this.assertInitialized();
-    const fn =
-      this.wasmModule.quad_indices_len ?? this.wasmModule.quadIndicesLen;
-    if (typeof fn !== 'function')
-      throw new Error('WASM export quad_indices_len not found');
-    return Number(fn(handle));
+  edgePairsLen(handle: number): number {
+    return this.exports?.edge_pairs_len?.(handle) || 0;
   }
 
-  quadFaceNormalsPtr(handle: number): number {
-    this.assertInitialized();
-    const fn =
-      this.wasmModule.quad_face_normals_ptr ??
-      this.wasmModule.quadFaceNormalsPtr;
-    if (typeof fn !== 'function') return 0;
-    return Number(fn(handle));
-  }
-
-  quadFaceNormalsLen(handle: number): number {
-    this.assertInitialized();
-    const fn =
-      this.wasmModule.quad_face_normals_len ??
-      this.wasmModule.quadFaceNormalsLen;
-    if (typeof fn !== 'function') return 0;
-    return Number(fn(handle));
-  }
-
-  /** Free a mesh handle in WASM. */
+  // Cleanup
   async freeMesh(handle: number): Promise<void> {
-    this.assertInitialized();
-    const fn = this.wasmModule.free_mesh ?? this.wasmModule.freeMesh;
-    if (typeof fn !== 'function') {
-      console.warn('WASM free_mesh not found for handle', handle);
-      return;
-    }
-    // free may be synchronous
-    const res = fn(handle);
-    if (res instanceof Promise) await res;
+    this.exports?.free_mesh_handle?.(handle);
   }
 
-  /** Free a quad mesh handle in WASM. */
-  async freeQuadMesh(handle: number): Promise<void> {
-    this.assertInitialized();
-    const fn = this.wasmModule.free_quad_mesh ?? this.wasmModule.freeQuadMesh;
-    if (typeof fn !== 'function') {
-      console.warn('WASM free_quad_mesh not found for handle', handle);
-      return;
-    }
-    const res = fn(handle);
-    if (res instanceof Promise) await res;
+  async freeEdgeBuffer(handle: number): Promise<void> {
+    this.exports?.free_edge_buffer_for_handle?.(handle);
   }
 
-  /** Return the wasm memory ArrayBuffer */
-  getMemoryBuffer(): ArrayBuffer {
-    const mem = this.wasmModule.memory ?? this.wasmModule.wasmMemory ?? null;
-    return mem.buffer;
-  }
-
-  async createMeshCopyFromHandle(handle: number): Promise<WasmMeshData> {
-    this.assertInitialized();
+  async readMeshDataFromHandle(handle: number): Promise<WasmMeshData> {
     const mem = this.getMemoryBuffer();
+    if (!mem) throw new Error('WASM memory not available');
 
     const posPtr = this.positionsPtr(handle);
     const posLen = this.positionsLen(handle);
-    if (posLen <= 0) {
-      await this.freeMesh(handle);
-      throw new Error('Invalid positions length from WASM');
-    }
+    if (!posPtr || !posLen) throw new Error('WASM positions not present');
+
     const idxPtr = this.indicesPtr(handle);
     const idxLen = this.indicesLen(handle);
-    if (idxLen <= 0) {
-      await this.freeMesh(handle);
-      throw new Error('Invalid indices length from WASM');
-    }
+    if (!idxPtr || !idxLen) throw new Error('WASM indices not present');
 
-    // posPtr/idxPtr are byte offsets; create views
-    const positionsView = new Float32Array(mem, posPtr, posLen);
     const positions = new Float32Array(posLen);
-    positions.set(positionsView);
+    positions.set(new Float32Array(mem, posPtr, posLen));
 
-    const indicesView = new Uint32Array(mem, idxPtr, idxLen);
     const indices = new Uint32Array(idxLen);
-    indices.set(indicesView);
+    indices.set(new Uint32Array(mem, idxPtr, idxLen));
 
-    // normals
+    let normals: Float32Array | undefined;
     const nPtr = this.normalsPtr(handle);
     const nLen = this.normalsLen(handle);
-    let normals: Float32Array | undefined;
-    if (nLen > 0 && nPtr > 0) {
-      const normalsView = new Float32Array(mem, nPtr, nLen);
+    if (nPtr && nLen) {
       normals = new Float32Array(nLen);
-      normals.set(normalsView);
+      normals.set(new Float32Array(mem, nPtr, nLen));
     }
 
-    await this.freeMesh(handle);
-    return { positions, indices, normals };
+    let uvs: Float32Array | undefined;
+    const uvPtr = this.uvsPtr(handle);
+    const uvLen = this.uvsLen(handle);
+    if (uvPtr && uvLen) {
+      uvs = new Float32Array(uvLen);
+      uvs.set(new Float32Array(mem, uvPtr, uvLen));
+    }
+
+    return { positions, indices, normals, uvs };
   }
 
-  async createQuadMeshCopyFromHandle(
-    handle: number,
-  ): Promise<WasmQuadMeshData> {
-    this.assertInitialized();
+  async readEdgePairsAndFree(handle: number): Promise<Uint32Array> {
     const mem = this.getMemoryBuffer();
+    if (!mem) throw new Error('WASM memory not available');
 
-    const posPtr = this.quadPositionsPtr(handle);
-    const posLen = this.quadPositionsLen(handle);
-    if (posLen <= 0) {
-      await this.freeQuadMesh(handle);
-      throw new Error('Invalid quad positions length from WASM');
-    }
-    const idxPtr = this.quadIndicesPtr(handle);
-    const idxLen = this.quadIndicesLen(handle);
-    if (idxLen <= 0) {
-      await this.freeQuadMesh(handle);
-      throw new Error('Invalid quad indices length from WASM');
-    }
+    const ptr = this.edgePairsPtr(handle);
+    const len = this.edgePairsLen(handle);
+    if (!ptr || !len) return new Uint32Array(0);
 
-    // posPtr/idxPtr are byte offsets; create views
-    const positionsView = new Float32Array(mem, posPtr, posLen);
-    const positions = new Float32Array(posLen);
-    positions.set(positionsView);
+    const copy = new Uint32Array(len);
+    copy.set(new Uint32Array(mem, ptr, len));
 
-    const quadIndicesView = new Uint32Array(mem, idxPtr, idxLen);
-    const quadIndices = new Uint32Array(idxLen);
-    quadIndices.set(quadIndicesView);
-
-    // face normals
-    const nPtr = this.quadFaceNormalsPtr(handle);
-    const nLen = this.quadFaceNormalsLen(handle);
-    let faceNormals: Float32Array | undefined;
-    if (nLen > 0 && nPtr > 0) {
-      const normalsView = new Float32Array(mem, nPtr, nLen);
-      faceNormals = new Float32Array(nLen);
-      faceNormals.set(normalsView);
-    }
-
-    await this.freeQuadMesh(handle);
-    return { positions, quadIndices, faceNormals };
-  }
-
-  /** Internal helper */
-  private assertInitialized(): void {
-    if (!this.initialized || !this.wasmModule)
-      throw new Error('WASM module not initialized.');
+    await this.freeEdgeBuffer(handle);
+    return copy;
   }
 }

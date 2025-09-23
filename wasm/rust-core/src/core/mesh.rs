@@ -1,28 +1,24 @@
-use serde::{Deserialize, Serialize};
-pub use crate::core::primitives::QuadMesh;  // Re-export QuadMesh
+use std::collections::HashSet;
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Clone)]
 pub struct Mesh {
     pub positions: Vec<f32>,
-    pub indices: Vec<u32>,
+    pub loops: Vec<u32>,
+    pub face_counts: Vec<u32>,
+    pub triangles: Vec<u32>,
     pub normals: Vec<f32>,
-    // future: uvs, corner_normals, stable_ids, attributes...
+    pub uvs: Vec<f32>,
 }
 
 impl Mesh {
     pub fn new() -> Self {
         Self {
             positions: Vec::new(),
-            indices: Vec::new(),
+            loops: Vec::new(),
+            face_counts: Vec::new(),
+            triangles: Vec::new(),
             normals: Vec::new(),
-        }
-    }
-
-    pub fn with_capacity(vert_count: usize, idx_count: usize) -> Self {
-        Self {
-            positions: Vec::with_capacity(vert_count * 3),
-            indices: Vec::with_capacity(idx_count),
-            normals: Vec::with_capacity(vert_count * 3),
+            uvs: Vec::new(),
         }
     }
 
@@ -30,7 +26,30 @@ impl Mesh {
         self.positions.len() / 3
     }
 
-    pub fn index_count(&self) -> usize {
-        self.indices.len()
+    /// produce deduped edge pairs for overlay as flattened pairs [v0,v1, v2,v3, ...]
+    /// dedupe by canonical min/max ordering.
+    pub fn edge_index_pairs(&self) -> Vec<u32> {
+        let mut set = HashSet::<u64>::new();
+        let mut out = Vec::<u32>::new();
+        let mut off = 0usize;
+        for &count in &self.face_counts {
+            let k = count as usize;
+            if k < 2 {
+                off += k;
+                continue;
+            }
+            for i in 0..k {
+                let a = self.loops[off + i] as u64;
+                let b = self.loops[off + ((i + 1) % k)] as u64;
+                let (mn, mx) = if a < b { (a, b) } else { (b, a) };
+                let key = (mn << 32) | mx;
+                if set.insert(key) {
+                    out.push(mn as u32);
+                    out.push(mx as u32);
+                }
+            }
+            off += k;
+        }
+        out
     }
 }

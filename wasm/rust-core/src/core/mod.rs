@@ -1,5 +1,5 @@
-pub(crate) mod mesh;
-mod uv;
-mod normals;
-pub(crate) mod primitives;
-pub(crate) mod registry;
+pub mod mesh;
+pub mod primitives;
+pub mod registry;
+pub mod builder;
+mod ops;

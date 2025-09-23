@@ -1,240 +1,146 @@
-use crate::core::mesh::Mesh;
+use crate::core::builder::MeshBuilder;
+use crate::core::ops::UVProjection;
 
-pub fn make_cube() -> Mesh {
-    let mut m = Mesh::with_capacity(24, 36);
-    // positions (24 verts)
-    m.positions = vec![
-        // Front
-        -1.0, -1.0,  1.0,
-        1.0, -1.0,  1.0,
-        1.0,  1.0,  1.0,
-        -1.0,  1.0,  1.0,
-        // Back
-        -1.0, -1.0, -1.0,
-        -1.0,  1.0, -1.0,
-        1.0,  1.0, -1.0,
-        1.0, -1.0, -1.0,
-        // Top
-        -1.0,  1.0, -1.0,
-        -1.0,  1.0,  1.0,
-        1.0,  1.0,  1.0,
-        1.0,  1.0, -1.0,
-        // Bottom
-        -1.0, -1.0, -1.0,
-        1.0, -1.0, -1.0,
-        1.0, -1.0,  1.0,
-        -1.0, -1.0,  1.0,
-        // Right
-        1.0, -1.0,  1.0,
-        1.0, -1.0, -1.0,
-        1.0,  1.0, -1.0,
-        1.0,  1.0,  1.0,
-        // Left
-        -1.0, -1.0, -1.0,
-        -1.0, -1.0,  1.0,
-        -1.0,  1.0,  1.0,
-        -1.0,  1.0, -1.0,
-    ];
+pub fn make_cube(size: f32) -> crate::core::mesh::Mesh {
+    let h = size * 0.5;
+    let mut b = MeshBuilder::new();
 
-    // indices (36)
-    m.indices = vec![
-        0,  1,  2,  0,  2,  3,
-        4,  5,  6,  4,  6,  7,
-        8,  9, 10,  8, 10, 11,
-        12, 13, 14, 12, 14, 15,
-        16, 17, 18, 16, 18, 19,
-        20, 21, 22, 20, 22, 23,
-    ];
+    // Front face
+    b.begin_face();
+    let v0 = b.add_vertex(-h, -h, h); // bottom right
+    let v1 = b.add_vertex(h, -h, h);
+    let v2 = b.add_vertex(h, h, h);
+    let v3 = b.add_vertex(-h, h, h);
+    b.push_face_vertex(v0);
+    b.push_face_vertex(v1);
+    b.push_face_vertex(v2);
+    b.push_face_vertex(v3);
+    b.close_face();
 
-    // normals (per-vertex face normals)
-    m.normals = vec![
-        // Front (0,0,1)
-        0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0,
-        // Back (0,0,-1)
-        0.0, 0.0,-1.0, 0.0, 0.0,-1.0, 0.0, 0.0,-1.0, 0.0, 0.0,-1.0,
-        // Top (0,1,0)
-        0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0,
-        // Bottom (0,-1,0)
-        0.0,-1.0, 0.0, 0.0,-1.0, 0.0, 0.0,-1.0, 0.0, 0.0,-1.0, 0.0,
-        // Right (1,0,0)
-        1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
-        // Left (-1,0,0)
-        -1.0, 0.0, 0.0,-1.0, 0.0, 0.0,-1.0, 0.0, 0.0,-1.0, 0.0, 0.0,
-    ];
+    // Back face
+    b.begin_face();
+    let v0 = b.add_vertex(h, -h, -h);
+    let v1 = b.add_vertex(-h, -h, -h);
+    let v2 = b.add_vertex(-h, h, -h);
+    let v3 = b.add_vertex(h, h, -h);
+    b.push_face_vertex(v0);
+    b.push_face_vertex(v1);
+    b.push_face_vertex(v2);
+    b.push_face_vertex(v3);
+    b.close_face();
 
-    m
+    // Left face
+    b.begin_face();
+    let v0 = b.add_vertex(-h, -h, -h);
+    let v1 = b.add_vertex(-h, -h, h);
+    let v2 = b.add_vertex(-h, h, h);
+    let v3 = b.add_vertex(-h, h, -h);
+    b.push_face_vertex(v0);
+    b.push_face_vertex(v1);
+    b.push_face_vertex(v2);
+    b.push_face_vertex(v3);
+    b.close_face();
+
+    // Right face
+    b.begin_face();
+    let v0 = b.add_vertex(h, -h, h);
+    let v1 = b.add_vertex(h, -h, -h);
+    let v2 = b.add_vertex(h, h, -h);
+    let v3 = b.add_vertex(h, h, h);
+    b.push_face_vertex(v0);
+    b.push_face_vertex(v1);
+    b.push_face_vertex(v2);
+    b.push_face_vertex(v3);
+    b.close_face();
+
+    // Top face
+    b.begin_face();
+    let v0 = b.add_vertex(-h, h, h);
+    let v1 = b.add_vertex(h, h, h);
+    let v2 = b.add_vertex(h, h, -h);
+    let v3 = b.add_vertex(-h, h, -h);
+    b.push_face_vertex(v0);
+    b.push_face_vertex(v1);
+    b.push_face_vertex(v2);
+    b.push_face_vertex(v3);
+    b.close_face();
+
+    // Bottom face
+    b.begin_face();
+    let v0 = b.add_vertex(-h, -h, -h);
+    let v1 = b.add_vertex(h, -h, -h);
+    let v2 = b.add_vertex(h, -h, h);
+    let v3 = b.add_vertex(-h, -h, h);
+    b.push_face_vertex(v0);
+    b.push_face_vertex(v1);
+    b.push_face_vertex(v2);
+    b.push_face_vertex(v3);
+    b.close_face();
+
+    b.finalize(UVProjection::Box)
 }
 
-// NEW: Quad-based cube for topology overlay
-pub fn make_cube_quads() -> QuadMesh {
-    let mut m = QuadMesh::with_capacity(8, 6);
-
-    // 8 unique vertices (no duplication)
-    m.positions = vec![
-        -1.0, -1.0, -1.0,  // 0: back-bottom-left
-        1.0, -1.0, -1.0,   // 1: back-bottom-right
-        1.0,  1.0, -1.0,   // 2: back-top-right
-        -1.0,  1.0, -1.0,  // 3: back-top-left
-        -1.0, -1.0,  1.0,  // 4: front-bottom-left
-        1.0, -1.0,  1.0,   // 5: front-bottom-right
-        1.0,  1.0,  1.0,   // 6: front-top-right
-        -1.0,  1.0,  1.0,  // 7: front-top-left
-    ];
-
-    // 6 quad faces (4 indices each)
-    m.quad_indices = vec![
-        4, 5, 6, 7,  // front
-        1, 0, 3, 2,  // back
-        0, 4, 7, 3,  // left
-        5, 1, 2, 6,  // right
-        3, 7, 6, 2,  // top
-        0, 1, 5, 4,  // bottom
-    ];
-
-    // Face normals for each quad
-    m.face_normals = vec![
-        0.0, 0.0, 1.0,   // front
-        0.0, 0.0, -1.0,  // back
-        -1.0, 0.0, 0.0,  // left
-        1.0, 0.0, 0.0,   // right
-        0.0, 1.0, 0.0,   // top
-        0.0, -1.0, 0.0,  // bottom
-    ];
-
-    m
-}
-
-pub fn make_sphere(radius: f32, width_segments: u32, height_segments: u32) -> Mesh {
-    let ws = width_segments.max(3) as usize;
-    let hs = height_segments.max(2) as usize;
-    let mut m = Mesh::with_capacity((ws+1)*(hs+1), ws*hs*6);
-
-    // vertices & normals
-    for y in 0..=hs {
-        let v = y as f32 / hs as f32;
-        let phi = v * std::f32::consts::PI;
-        for x in 0..=ws {
-            let u = x as f32 / ws as f32;
-            let theta = u * std::f32::consts::PI * 2.0;
-
-            let sx = phi.sin() * theta.cos();
-            let sy = phi.cos();
-            let sz = phi.sin() * theta.sin();
-
-            m.positions.push(radius * sx);
-            m.positions.push(radius * sy);
-            m.positions.push(radius * sz);
-
-            // normals
-            m.normals.push(sx);
-            m.normals.push(sy);
-            m.normals.push(sz);
-        }
-    }
-
-    // indices
-    for y in 0..hs {
-        for x in 0..ws {
-            let first = (y * (ws + 1) + x) as u32;
-            let second = (first + ws as u32 + 1) as u32;
-
-            m.indices.push(first);
-            m.indices.push(second);
-            m.indices.push(first + 1);
-
-            m.indices.push(second);
-            m.indices.push(second + 1);
-            m.indices.push(first + 1);
-        }
-    }
-
-    m
-}
-
-// NEW: Quad-based sphere for topology overlay
-pub fn make_sphere_quads(radius: f32, width_segments: u32, height_segments: u32) -> QuadMesh {
-    let ws = width_segments.max(3) as usize;
-    let hs = height_segments.max(2) as usize;
-    let mut m = QuadMesh::with_capacity((ws+1)*(hs+1), ws*hs);
+pub fn make_uv_sphere(radius: f32, width_segments: usize, height_segments: usize) -> crate::core::mesh::Mesh {
+    let ws = width_segments.max(3);
+    let hs = height_segments.max(2);
+    let mut b = MeshBuilder::new();
 
     // Generate vertices
     for y in 0..=hs {
         let v = y as f32 / hs as f32;
         let phi = v * std::f32::consts::PI;
+        let cos_phi = phi.cos();
+        let sin_phi = phi.sin();
+
         for x in 0..=ws {
             let u = x as f32 / ws as f32;
             let theta = u * std::f32::consts::PI * 2.0;
+            let cos_theta = theta.cos();
+            let sin_theta = theta.sin();
 
-            let sx = phi.sin() * theta.cos();
-            let sy = phi.cos();
-            let sz = phi.sin() * theta.sin();
+            let px = radius * sin_phi * cos_theta;
+            let py = radius * cos_phi;
+            let pz = radius * sin_phi * sin_theta;
 
-            m.positions.push(radius * sx);
-            m.positions.push(radius * sy);
-            m.positions.push(radius * sz);
+            b.add_vertex(px, py, pz);
         }
     }
 
-    // Generate quad indices and face normals
+    // Generate faces as quads
     for y in 0..hs {
         for x in 0..ws {
-            let first = (y * (ws + 1) + x) as u32;
-            let second = (first + ws as u32 + 1) as u32;
+            // Calculate vertex indices
+            let current = y * (ws + 1) + x;
+            let next = y * (ws + 1) + ((x + 1) % (ws + 1));
+            let current_next_row = (y + 1) * (ws + 1) + x;
+            let next_next_row = (y + 1) * (ws + 1) + ((x + 1) % (ws + 1));
 
-            // Quad: first -> first+1 -> second+1 -> second
-            m.quad_indices.push(first);
-            m.quad_indices.push(first + 1);
-            m.quad_indices.push(second + 1);
-            m.quad_indices.push(second);
-
-            // Calculate face normal (simplified - use center of quad)
-            let center_u = (x as f32 + 0.5) / ws as f32;
-            let center_v = (y as f32 + 0.5) / hs as f32;
-            let center_phi = center_v * std::f32::consts::PI;
-            let center_theta = center_u * std::f32::consts::PI * 2.0;
-
-            let nx = center_phi.sin() * center_theta.cos();
-            let ny = center_phi.cos();
-            let nz = center_phi.sin() * center_theta.sin();
-
-            m.face_normals.push(nx);
-            m.face_normals.push(ny);
-            m.face_normals.push(nz);
+            // Handle poles specially
+            if y == 0 {
+                // Top cap - triangle
+                b.begin_face();
+                b.push_face_vertex(current as u32);
+                b.push_face_vertex(next_next_row as u32);
+                b.push_face_vertex(current_next_row as u32);
+                b.close_face();
+            } else if y == hs - 1 {
+                // Bottom cap - triangle
+                b.begin_face();
+                b.push_face_vertex(current as u32);
+                b.push_face_vertex(next as u32);
+                b.push_face_vertex(current_next_row as u32);
+                b.close_face();
+            } else {
+                // Middle section - quad
+                b.begin_face();
+                b.push_face_vertex(current as u32);
+                b.push_face_vertex(next as u32);
+                b.push_face_vertex(next_next_row as u32);
+                b.push_face_vertex(current_next_row as u32);
+                b.close_face();
+            }
         }
     }
 
-    m
-}
-
-#[derive(Debug, Clone)]
-pub struct QuadMesh {
-    pub positions: Vec<f32>,
-    pub quad_indices: Vec<u32>,  // groups of 4 indices per quad
-    pub face_normals: Vec<f32>,  // 3 floats per quad face
-}
-
-impl QuadMesh {
-    pub fn new() -> Self {
-        Self {
-            positions: Vec::new(),
-            quad_indices: Vec::new(),
-            face_normals: Vec::new(),
-        }
-    }
-
-    pub fn with_capacity(vert_count: usize, quad_count: usize) -> Self {
-        Self {
-            positions: Vec::with_capacity(vert_count * 3),
-            quad_indices: Vec::with_capacity(quad_count * 4),
-            face_normals: Vec::with_capacity(quad_count * 3),
-        }
-    }
-
-    pub fn vertex_count(&self) -> usize {
-        self.positions.len() / 3
-    }
-
-    pub fn quad_count(&self) -> usize {
-        self.quad_indices.len() / 4
-    }
+    b.finalize(UVProjection::Sphere)
 }

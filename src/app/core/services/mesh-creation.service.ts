@@ -12,11 +12,15 @@ import {
   WasmMeshData,
 } from '@features/modeling/services/wasm-loader.service';
 
+interface GeometryResult {
+  geometry: THREE.BufferGeometry;
+  wasmHandle?: number;
+}
+
 interface GeometryConfig {
   type: string;
-  params: any[];
-  createFn: () => THREE.BufferGeometry;
-  wasmFn?: () => Promise<WasmMeshData>;
+  threeFn: () => THREE.BufferGeometry;
+  wasmFn?: () => Promise<{ data: WasmMeshData; handle: number }>;
 }
 
 @Injectable({
@@ -32,38 +36,20 @@ export class MeshCreationService extends BaseThreeService {
   private readonly wasmLoaderService = inject(WasmLoaderService);
 
   private meshCounter = 0;
-  private readonly geometryCache = new Map<string, THREE.BufferGeometry>();
-  private wasmInitialized = this.wasmLoaderService.isInitialized();
 
   constructor() {
     super();
     this.setupObjectDeletionListener();
-    this.initializeWasm();
-  }
-
-  private async initializeWasm(): Promise<void> {
-    if (this.wasmInitialized) return;
-    try {
-      await this.wasmLoaderService.init();
-      this.wasmInitialized = true;
-      console.log('WASM initialized in MeshCreationService');
-    } catch (error) {
-      console.error('Failed to initialize WASM:', error);
-    }
   }
 
   private setupObjectDeletionListener(): void {
     this.objectSelectionService.objectsDeleted.subscribe(() => {
-      this.clearGeometryCache();
+      // Cleanup handled by scene object deletion hooks
     });
   }
 
-  private clearGeometryCache(): void {
-    this.geometryCache.clear();
-  }
-
   private createBasicMaterial(): THREE.MeshBasicMaterial {
-    const material = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
     material.userData['__viewport'] = true;
     material.needsUpdate = true;
     return material;
@@ -73,30 +59,31 @@ export class MeshCreationService extends BaseThreeService {
     const configs: Record<string, GeometryConfig> = {
       box: {
         type: 'box',
-        params: [2, 2, 2],
-        createFn: () => new THREE.BoxGeometry(2, 2, 2),
+        threeFn: () => new THREE.BoxGeometry(2, 2, 2),
         wasmFn: async () => {
-          const handle = await this.wasmLoaderService.createCubeHandle();
-          return await this.readMeshFromHandleAndFree(handle);
+          const handle = await this.wasmLoaderService.createCubeHandle(1);
+          const data =
+            await this.wasmLoaderService.readMeshDataFromHandle(handle);
+          return { data, handle };
         },
       },
       sphere: {
         type: 'sphere',
-        params: [1, 32, 16],
-        createFn: () => new THREE.SphereGeometry(1, 32, 16),
+        threeFn: () => new THREE.SphereGeometry(1, 32, 16),
         wasmFn: async () => {
           const handle = await this.wasmLoaderService.createSphereHandle(
             1,
             32,
             16,
           );
-          return await this.readMeshFromHandleAndFree(handle);
+          const data =
+            await this.wasmLoaderService.readMeshDataFromHandle(handle);
+          return { data, handle };
         },
       },
       plane: {
         type: 'plane',
-        params: [2, 2],
-        createFn: () => {
+        threeFn: () => {
           const geo = new THREE.PlaneGeometry(2, 2);
           geo.rotateX(-Math.PI / 2);
           return geo;
@@ -104,23 +91,19 @@ export class MeshCreationService extends BaseThreeService {
       },
       cylinder: {
         type: 'cylinder',
-        params: [1, 1, 2, 32],
-        createFn: () => new THREE.CylinderGeometry(1, 1, 2, 32),
+        threeFn: () => new THREE.CylinderGeometry(1, 1, 2, 32),
       },
       cone: {
         type: 'cone',
-        params: [1, 2, 32],
-        createFn: () => new THREE.ConeGeometry(1, 2, 32),
+        threeFn: () => new THREE.ConeGeometry(1, 2, 32),
       },
       torus: {
         type: 'torus',
-        params: [1, 0.3, 16, 100],
-        createFn: () => new THREE.TorusGeometry(1, 0.3, 16, 100),
+        threeFn: () => new THREE.TorusGeometry(1, 0.3, 16, 100),
       },
       icosahedron: {
         type: 'icosahedron',
-        params: [1, 1],
-        createFn: () => {
+        threeFn: () => {
           const geo = new THREE.IcosahedronGeometry(1, 1);
           geo.computeVertexNormals();
           return geo;
@@ -130,68 +113,16 @@ export class MeshCreationService extends BaseThreeService {
     return configs[type];
   }
 
-  // Read raw pointers from WASM memory, copy into new JS-owned typed arrays,
-  // free the WASM handle, return WasmMeshData.
-  private async readMeshFromHandleAndFree(
-    handle: number,
-  ): Promise<WasmMeshData> {
-    const memBuffer = this.wasmLoaderService.getMemoryBuffer();
-    if (!memBuffer) {
-      return await this.wasmLoaderService.createMeshCopyFromHandle(handle);
-    }
-
-    // positions
-    const posPtr = this.wasmLoaderService.positionsPtr(handle);
-    const posLen = this.wasmLoaderService.positionsLen(handle);
-    if (!posPtr || !posLen) {
-      await this.wasmLoaderService.freeMesh(handle);
-      throw new Error('WASM: invalid positions pointer/length');
-    }
-    const positionsView = new Float32Array(memBuffer, posPtr, posLen);
-    const positions = new Float32Array(posLen);
-    positions.set(positionsView);
-
-    // indices
-    const idxPtr = this.wasmLoaderService.indicesPtr(handle);
-    const idxLen = this.wasmLoaderService.indicesLen(handle);
-    if (!idxPtr || !idxLen) {
-      await this.wasmLoaderService.freeMesh(handle);
-      throw new Error('WASM: invalid indices pointer/length');
-    }
-    const indicesView = new Uint32Array(memBuffer, idxPtr, idxLen);
-    const indices = new Uint32Array(idxLen);
-    indices.set(indicesView);
-
-    // normals
-    let normals: Float32Array | undefined;
-    const nPtr = this.wasmLoaderService.normalsPtr(handle);
-    const nLen = this.wasmLoaderService.normalsLen(handle);
-    if (nPtr && nLen) {
-      const normalsView = new Float32Array(memBuffer, nPtr, nLen);
-      normals = new Float32Array(nLen);
-      normals.set(normalsView);
-    }
-
-    // free WASM handle
-    await this.wasmLoaderService.freeMesh(handle);
-
-    return { positions, indices, normals };
-  }
-
   private createGeometryFromWasm(wasmData: WasmMeshData): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
 
-    // Set positions
     geometry.setAttribute(
       'position',
       new THREE.BufferAttribute(wasmData.positions, 3),
     );
-
-    // Set indices
     geometry.setIndex(new THREE.BufferAttribute(wasmData.indices, 1));
 
-    // Set normals if available
-    if (wasmData.normals && wasmData.normals.length > 0) {
+    if (wasmData.normals?.length) {
       geometry.setAttribute(
         'normal',
         new THREE.BufferAttribute(wasmData.normals, 3),
@@ -200,47 +131,45 @@ export class MeshCreationService extends BaseThreeService {
       geometry.computeVertexNormals();
     }
 
+    // Add UV attribute
+    if (wasmData.uvs?.length) {
+      geometry.setAttribute('uv', new THREE.BufferAttribute(wasmData.uvs, 2));
+    }
+
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
-
     return geometry;
   }
 
-  private async createOrGetGeometry(
-    type: string,
-  ): Promise<THREE.BufferGeometry> {
+  private async createOrGetGeometry(type: string): Promise<GeometryResult> {
     const config = this.getGeometryConfig(type);
-    if (!config) {
-      throw new Error(`Unknown geometry type: ${type}`);
-    }
+    if (!config) throw new Error(`Unknown geometry type: ${type}`);
 
-    if (this.wasmInitialized && config.wasmFn) {
+    // Try WASM first if available and initialized
+    if (this.wasmLoaderService.isInitialized() && config.wasmFn) {
       try {
-        console.log(`Creating ${type} geometry via WASM...`);
-        const wasmData = await config.wasmFn();
-        const geometry = this.createGeometryFromWasm(wasmData);
-        console.log(`Successfully created ${type} via WASM`);
-        return geometry;
+        const { data, handle } = await config.wasmFn();
+        const geometry = this.createGeometryFromWasm(data);
+        return { geometry, wasmHandle: handle };
       } catch (error) {
         console.warn(
           `WASM creation failed for ${type}, falling back to Three.js:`,
           error,
         );
-        // fallthrough to Three.js
       }
     }
 
-    console.log(`Creating ${type} geometry via Three.js...`);
-    const geometry = config.createFn();
+    // Fallback to Three.js
+    const geometry = config.threeFn();
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
-    return geometry;
+    return { geometry };
   }
 
   public applyGroupMaterial(
     group: THREE.Object3D,
     groupName: string,
-    materialName: string = 'M_Default',
+    materialName = 'M_Default',
   ): void {
     const geomPath = `/geo/${groupName}/*`;
     const assignName = `${groupName}`;
@@ -254,36 +183,32 @@ export class MeshCreationService extends BaseThreeService {
     const rawShaderMaterial =
       this.materialXShaderService.generateShaderMaterial(elem);
 
-    if (group) {
-      group.traverse((child) => {
-        if (child instanceof THREE.Mesh) {
-          if (child.material && child.material !== rawShaderMaterial) {
-            if (Array.isArray(child.material)) {
-              child.material.forEach((mat) => mat.dispose());
-            } else {
-              child.material.dispose();
-            }
-          }
-
-          child.material = rawShaderMaterial.clone();
-          child.material.needsUpdate = true;
-
-          if (child.geometry) {
-            child.geometry.computeBoundingBox();
-            child.geometry.computeBoundingSphere();
+    group.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        if (child.material && child.material !== rawShaderMaterial) {
+          if (Array.isArray(child.material)) {
+            child.material.forEach((mat) => mat.dispose());
+          } else {
+            child.material.dispose();
           }
         }
-      });
-    }
+        child.material = rawShaderMaterial.clone();
+        child.material.needsUpdate = true;
+
+        if (child.geometry) {
+          child.geometry.computeBoundingBox();
+          child.geometry.computeBoundingSphere();
+        }
+      }
+    });
   }
 
   public generateGroupMaterial(
     groupName: string,
-    materialName: string = 'M_Default',
+    materialName = 'M_Default',
   ): THREE.Material {
     const geomPath = `/geo/${groupName}/*`;
     const assignName = `${groupName}`;
-
     this.materialXShaderService.setAssignMaterial(
       assignName,
       geomPath,
@@ -298,17 +223,32 @@ export class MeshCreationService extends BaseThreeService {
     name: string,
     customMaterial?: THREE.Material,
   ): Promise<THREE.Mesh> {
-    const geometry = await this.createOrGetGeometry(geometryType);
+    const { geometry, wasmHandle } =
+      await this.createOrGetGeometry(geometryType);
     const material = customMaterial || this.createBasicMaterial();
     const mesh = new THREE.Mesh(geometry, material);
+
     mesh.name = `${name}_${++this.meshCounter}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData['isUserAsset'] = true;
-    mesh.userData['geometryType'] = geometryType; // Store for topology overlay
-    mesh.position.set(0, 0, 0);
+    mesh.userData['geometryType'] = geometryType;
+
+    if (wasmHandle !== undefined) {
+      mesh.userData['wasmHandle'] = wasmHandle;
+    }
+
+    // mesh.position.set(0, 0, 0);
     this.applyGroupMaterial(mesh, name);
     return mesh;
+  }
+
+  public async freeWasmHandleForObject(obj: THREE.Object3D): Promise<void> {
+    const handle = obj.userData['wasmHandle'];
+    if (typeof handle === 'number') {
+      await this.wasmLoaderService.freeMesh(handle);
+      delete obj.userData['wasmHandle'];
+    }
   }
 
   private addObjectToScene(object: THREE.Object3D): void {
@@ -331,64 +271,64 @@ export class MeshCreationService extends BaseThreeService {
     });
   }
 
-  private disposeGeometryCache(): void {
-    this.geometryCache.forEach((geometry) => {
-      this.disposeGeometry(geometry);
-    });
-    this.geometryCache.clear();
+  private async createAndAdd(type: string, name: string): Promise<void> {
+    const mesh = await this.createMesh(type, name);
+    // const jsonStr = JSON.stringify(mesh, null, 2);
+    // const blob = new Blob([jsonStr], { type: 'application/json' });
+    // const url = URL.createObjectURL(blob);
+    // const a = document.createElement('a');
+    // a.href = url;
+    // a.download = 'scene-raw.json';
+    // a.click();
+    // URL.revokeObjectURL(url);
+    // mesh.material = new THREE.ShaderMaterial({
+    //   uniforms: {},
+    //   vertexShader: `
+    //   varying vec2 vUv;
+    //   void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }
+    // `,
+    //   fragmentShader: `
+    //   varying vec2 vUv;
+    //   void main(){
+    //     // display U and V separately so tiny ranges are obvious
+    //     gl_FragColor = vec4(fract(vUv.x*8.0), fract(vUv.y*8.0), 0.0, 1.0);
+    //   }
+    // `,
+    // });
+    // mesh.material.needsUpdate = true;
+    this.addObjectToScene(mesh);
+    this.selectObjectAfterCreation(mesh);
   }
 
   public async addCube(): Promise<void> {
-    const mesh = await this.createMesh('box', 'Cube');
-    this.addObjectToScene(mesh);
-    this.selectObjectAfterCreation(mesh);
+    await this.createAndAdd('box', 'Cube');
   }
 
   public async addSphere(): Promise<void> {
-    const mesh = await this.createMesh('sphere', 'Sphere');
-    this.addObjectToScene(mesh);
-    this.selectObjectAfterCreation(mesh);
+    await this.createAndAdd('sphere', 'Sphere');
   }
 
   public async addPlane(): Promise<void> {
-    const mesh = await this.createMesh('plane', 'Plane');
-    this.addObjectToScene(mesh);
-    this.selectObjectAfterCreation(mesh);
+    await this.createAndAdd('plane', 'Plane');
   }
 
   public async addCylinder(): Promise<void> {
-    const mesh = await this.createMesh('cylinder', 'Cylinder');
-    this.addObjectToScene(mesh);
-    this.selectObjectAfterCreation(mesh);
+    await this.createAndAdd('cylinder', 'Cylinder');
   }
 
   public async addCone(): Promise<void> {
-    const mesh = await this.createMesh('cone', 'Cone');
-    this.addObjectToScene(mesh);
-    this.selectObjectAfterCreation(mesh);
+    await this.createAndAdd('cone', 'Cone');
   }
 
   public async addTorus(): Promise<void> {
-    const mesh = await this.createMesh('torus', 'Torus');
-    this.addObjectToScene(mesh);
-    this.selectObjectAfterCreation(mesh);
+    await this.createAndAdd('torus', 'Torus');
   }
 
   public async addIcosphere(): Promise<void> {
-    const mesh = await this.createMesh('icosahedron', 'Icosphere');
-    this.addObjectToScene(mesh);
-    this.selectObjectAfterCreation(mesh);
+    await this.createAndAdd('icosahedron', 'Icosphere');
   }
 
-  /**
-   * Get WASM initialization status
-   */
   public isWasmInitialized(): boolean {
-    return this.wasmInitialized;
-  }
-
-  public override ngOnDestroy(): void {
-    super.ngOnDestroy();
-    this.disposeGeometryCache();
+    return this.wasmLoaderService.isInitialized();
   }
 }

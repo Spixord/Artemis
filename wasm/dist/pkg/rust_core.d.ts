@@ -1,48 +1,42 @@
 /* tslint:disable */
 /* eslint-disable */
+export function wasm_memory(): any;
 export function init(): void;
-export function create_cube_handle(): number;
+export function create_cube_handle(size: number): number;
 export function create_sphere_handle(radius: number, width_segments: number, height_segments: number): number;
-export function create_cube_quad_handle(): number;
-export function create_sphere_quad_handle(radius: number, width_segments: number, height_segments: number): number;
 export function positions_ptr(handle: number): number;
 export function positions_len(handle: number): number;
 export function indices_ptr(handle: number): number;
 export function indices_len(handle: number): number;
 export function normals_ptr(handle: number): number;
 export function normals_len(handle: number): number;
-export function quad_positions_ptr(handle: number): number;
-export function quad_positions_len(handle: number): number;
-export function quad_indices_ptr(handle: number): number;
-export function quad_indices_len(handle: number): number;
-export function quad_face_normals_ptr(handle: number): number;
-export function quad_face_normals_len(handle: number): number;
+export function uvs_ptr(handle: number): number;
+export function uvs_len(handle: number): number;
+export function edge_pairs_ptr(handle: number): number;
+export function edge_pairs_len(handle: number): number;
+export function free_edge_buffer_for_handle(handle: number): void;
 export function free_mesh_handle(handle: number): void;
-export function free_quad_mesh_handle(handle: number): void;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
   readonly memory: WebAssembly.Memory;
-  readonly create_cube_handle: () => number;
+  readonly create_cube_handle: (a: number) => number;
   readonly create_sphere_handle: (a: number, b: number, c: number) => number;
-  readonly create_cube_quad_handle: () => number;
-  readonly create_sphere_quad_handle: (a: number, b: number, c: number) => number;
   readonly positions_ptr: (a: number) => number;
   readonly positions_len: (a: number) => number;
   readonly indices_ptr: (a: number) => number;
   readonly indices_len: (a: number) => number;
   readonly normals_ptr: (a: number) => number;
   readonly normals_len: (a: number) => number;
-  readonly quad_positions_ptr: (a: number) => number;
-  readonly quad_positions_len: (a: number) => number;
-  readonly quad_indices_ptr: (a: number) => number;
-  readonly quad_indices_len: (a: number) => number;
-  readonly quad_face_normals_ptr: (a: number) => number;
-  readonly quad_face_normals_len: (a: number) => number;
+  readonly uvs_ptr: (a: number) => number;
+  readonly uvs_len: (a: number) => number;
+  readonly edge_pairs_ptr: (a: number) => number;
+  readonly edge_pairs_len: (a: number) => number;
   readonly init: () => void;
+  readonly wasm_memory: () => any;
+  readonly free_edge_buffer_for_handle: (a: number) => void;
   readonly free_mesh_handle: (a: number) => void;
-  readonly free_quad_mesh_handle: (a: number) => void;
   readonly __wbindgen_export_0: WebAssembly.Table;
   readonly __wbindgen_start: () => void;
 }

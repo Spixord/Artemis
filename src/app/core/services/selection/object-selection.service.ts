@@ -39,6 +39,8 @@ export class ObjectSelectionService extends BaseThreeService {
   private ignoreNextClick = false;
   private mouseDownPosition: MousePosition | null = null;
   private primaryObject: THREE.Object3D | null = null;
+  private enabled = true;
+  private selectionLocked = false;
 
   public readonly sceneTreeUpdateRequested = new EventEmitter<void>();
   public readonly objectsDeleted = new EventEmitter<string[]>();
@@ -55,6 +57,13 @@ export class ObjectSelectionService extends BaseThreeService {
     this.initializeTransformControls();
     this.setupEventListeners();
     this.setupRxJSSubscriptions();
+  }
+
+  public setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) {
+      this.clearSelection();
+    }
   }
 
   private initializeTransformControls(): void {
@@ -306,11 +315,21 @@ export class ObjectSelectionService extends BaseThreeService {
     }
   }
 
+  public setSelectionLocked(locked: boolean): void {
+    this.selectionLocked = locked;
+
+    if (locked) {
+      return;
+    }
+  }
+
   private onMouseDown(event: MouseEvent): void {
+    if (this.selectionLocked) return;
     this.mouseDownPosition = { x: event.clientX, y: event.clientY };
   }
 
   private onMouseUp(event: MouseEvent): void {
+    if (this.selectionLocked) return;
     if (!this.mouseDownPosition) return;
 
     const distance = this.calculateMouseDistance(event, this.mouseDownPosition);
@@ -322,16 +341,8 @@ export class ObjectSelectionService extends BaseThreeService {
     this.mouseDownPosition = null;
   }
 
-  private calculateMouseDistance(
-    event: MouseEvent,
-    startPosition: MousePosition,
-  ): number {
-    const dx = event.clientX - startPosition.x;
-    const dy = event.clientY - startPosition.y;
-    return Math.sqrt(dx * dx + dy * dy);
-  }
-
   private onMouseClick(event: MouseEvent): void {
+    if (this.selectionLocked) return;
     if (this.shouldIgnoreClick()) {
       this.ignoreNextClick = false;
       return;
@@ -346,6 +357,29 @@ export class ObjectSelectionService extends BaseThreeService {
     );
 
     this.handleClickIntersections(intersects, event);
+  }
+
+  private onMouseRightClick(event: MouseEvent): void {
+    if (this.selectionLocked) return;
+    event.preventDefault();
+    this.contextMenuService.close();
+
+    const selectedObjects = this.getSelectedObjects();
+    if (selectedObjects.length === 0) return;
+
+    const totalMeshCount = this.calculateTotalMeshCount(selectedObjects);
+    const contextItems = this.createContextMenuItems(totalMeshCount);
+
+    this.contextMenuService.openContextMenu(event, contextItems);
+  }
+
+  private calculateMouseDistance(
+    event: MouseEvent,
+    startPosition: MousePosition,
+  ): number {
+    const dx = event.clientX - startPosition.x;
+    const dy = event.clientY - startPosition.y;
+    return Math.sqrt(dx * dx + dy * dy);
   }
 
   private shouldIgnoreClick(): boolean {
@@ -449,19 +483,6 @@ export class ObjectSelectionService extends BaseThreeService {
     });
   }
 
-  private onMouseRightClick(event: MouseEvent): void {
-    event.preventDefault();
-    this.contextMenuService.close();
-
-    const selectedObjects = this.getSelectedObjects();
-    if (selectedObjects.length === 0) return;
-
-    const totalMeshCount = this.calculateTotalMeshCount(selectedObjects);
-    const contextItems = this.createContextMenuItems(totalMeshCount);
-
-    this.contextMenuService.openContextMenu(event, contextItems);
-  }
-
   private calculateTotalMeshCount(objects: THREE.Object3D[]): number {
     let totalMeshCount = 0;
 
@@ -493,6 +514,7 @@ export class ObjectSelectionService extends BaseThreeService {
   }
 
   public selectAllMeshes(): void {
+    if (this.selectionLocked) return;
     const allMeshes = this.findAllUserMeshes();
 
     if (allMeshes.length > 0) {
@@ -779,6 +801,7 @@ export class ObjectSelectionService extends BaseThreeService {
   }
 
   public selectObject(object: THREE.Object3D): void {
+    if (this.selectionLocked) return;
     const currentSelection = this.getSelectedObjects();
     if (currentSelection.includes(object)) return;
 
@@ -788,6 +811,7 @@ export class ObjectSelectionService extends BaseThreeService {
   }
 
   public clearSelection(): void {
+    if (this.selectionLocked) return;
     const objects = this.getSelectedObjects();
     if (objects.length === 0) return;
 
@@ -797,6 +821,7 @@ export class ObjectSelectionService extends BaseThreeService {
   }
 
   public toggleObjectSelection(object: THREE.Object3D): void {
+    if (this.selectionLocked) return;
     const currentSelection = this.getSelectedObjects();
     const index = currentSelection.findIndex((obj) => obj.uuid === object.uuid);
 
