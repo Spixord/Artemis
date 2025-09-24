@@ -271,6 +271,54 @@
                         >
                         </app-color-input>
                       }
+                      @case ("filename") {
+                        <div class="w-32 h-6">
+                          <input
+                            type="file"
+                            [accept]="getFileAcceptTypes()"
+                            (change)="
+                              onFileChange(
+                                row.input.name,
+                                $event,
+                                row.input.type
+                              )
+                            "
+                            class="hidden"
+                            #fileInput
+                          />
+                          @if (row.input?.value) {
+                            <div
+                              class="w-full flex items-center justify-center space-x-1 text-xs ring ring-purple-500 rounded p-1 cursor-pointer hover:bg-purple-500 duration-500 ease-in-out w-full h-full"
+                            >
+                              <button
+                                (click)="fileInput.click()"
+                                class="text-xs truncate w-full"
+                                [title]="row.input.value"
+                              >
+                                {{ getFileName(row.input.value) }}
+                              </button>
+                              <ng-icon
+                                name="tablerX"
+                                (click)="
+                                  onFileClear(
+                                    row.input.name,
+                                    row.input.type,
+                                    fileInput
+                                  )
+                                "
+                              />
+                            </div>
+                          } @else {
+                            <button
+                              (click)="fileInput.click()"
+                              class="w-full h-full flex justify-center items-center space-x-1 ring ring-purple-500 rounded cursor-pointer hover:bg-purple-500 duration-500 ease-in-out"
+                            >
+                              <span class="text-xs">upload</span>
+                              <ng-icon name="tablerFileUpload" />
+                            </button>
+                          }
+                        </div>
+                      }
                       @case ("string") {
                         @if (row.input?.attributes?.enum) {
                           <select

@@ -7,6 +7,7 @@ import { ShaderBallUtilsService } from '@app/materialx/services/shader-ball-util
 import { MaterialXNodeOperationsService } from './materialx-node-operations.service';
 import { GraphCoreService } from './graph-core.service';
 import * as THREE from 'three';
+import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
 
 @Injectable({
   providedIn: 'root',
@@ -20,6 +21,7 @@ export class ShaderIntegrationService {
     MaterialXNodeOperationsService,
   );
   private readonly graphCoreService = inject(GraphCoreService);
+  private readonly materialXUniformService = inject(MaterialXUniformService);
 
   private lastUniformUpdate = 0;
   private uniformUpdateCache = new Map<string, any>();
@@ -128,6 +130,14 @@ export class ShaderIntegrationService {
     const connectedMaterialId = this.getConnectedMaterialId(nodeId);
     if (!connectedMaterialId) return;
 
+    if (selectedObject && type === 'filename') {
+      this.materialXShaderService.updateShaderForGeometry(
+        selectedObject,
+        this.viewportShadingService.currentMode,
+      );
+      return;
+    }
+
     // Handle shader ball case when no real object is selected
     if (!selectedObject || selectedObject.uuid === 'shaderball_default') {
       this.updateShaderBallUniforms(nodeId, inputName, value, type);
@@ -231,8 +241,6 @@ export class ShaderIntegrationService {
           uniform.value = value;
         }
         break;
-      default:
-        uniform.value = value;
     }
   }
 

@@ -8,13 +8,8 @@ import { VectorInputComponent } from '@app/materialx/components/materialx-node-e
 import { DraggableNumberInputComponent } from '@app/materialx/components/materialx-node-editor/material-node/draggable-number-input/draggable-number-input.component';
 import { GraphModelService } from '@app/materialx/services/graph-model.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import {
-  tablerCrystalBall,
-  tablerInfoCircle,
-  tablerLayoutSidebarLeftCollapse,
-  tablerLayoutSidebarLeftExpand,
-  tablerSphere,
-} from '@ng-icons/tabler-icons';
+import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
+import { tablerFileUpload, tablerX } from '@ng-icons/tabler-icons';
 
 interface SocketEvent {
   nodeId: string;
@@ -47,7 +42,8 @@ interface InputValueChangeEvent {
   ],
   viewProviders: [
     provideIcons({
-      tablerInfoCircle,
+      tablerFileUpload,
+      tablerX,
     }),
   ],
   templateUrl: 'material-node.component.html',
@@ -82,6 +78,7 @@ export class MaterialNodeComponent {
   }>();
 
   private readonly graphModelService = inject(GraphModelService);
+  private readonly materialXUniformService = inject(MaterialXUniformService);
 
   get isMaterialAssigned(): boolean {
     return this.isAssignedToGeometry;
@@ -114,6 +111,21 @@ export class MaterialNodeComponent {
 
     const compatibleSocket = this.findCompatibleSocket();
     return compatibleSocket ? 'valid' : 'invalid';
+  }
+
+  onFileClear(
+    inputName: string,
+    inputType: string,
+    fileInput: HTMLInputElement,
+  ): void {
+    fileInput.value = '';
+    this.inputValueChange.emit({
+      nodeId: this.node.id,
+      inputName,
+      value: '',
+      inputType,
+      updateType: 'direct',
+    });
   }
 
   private findCompatibleSocket(): any {
@@ -322,6 +334,34 @@ export class MaterialNodeComponent {
       type,
       event,
     });
+  }
+
+  getFileAcceptTypes(): string {
+    return '.jpg,.jpeg,.png,.tiff,.tif,.exr,.hdr,.bmp,.tga,.psd,.gif,.webp';
+  }
+
+  getFileName(filePath: string): string {
+    return filePath
+      ? filePath.split('/').pop() || filePath.split('\\').pop() || filePath
+      : '';
+  }
+
+  onFileChange(inputName: string, event: Event, inputType: string): void {
+    const target = event.target as HTMLInputElement;
+    const file = target.files?.[0];
+
+    if (file) {
+      const value = file.name;
+      this.materialXUniformService.storeUploadedFile(value, file);
+
+      this.inputValueChange.emit({
+        nodeId: this.node.id,
+        inputName,
+        value,
+        inputType,
+        updateType: 'direct',
+      });
+    }
   }
 
   onInputValueChange(
