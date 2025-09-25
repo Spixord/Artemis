@@ -9,6 +9,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import { Subscription } from 'rxjs';
+import * as THREE from 'three';
 
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { LayoutService } from '@core/layout.service';
@@ -19,7 +20,8 @@ import {
 import { Mode } from '@core/mode/models/mode.model';
 import { WasmLoaderService } from '@features/modeling/services/wasm-loader.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
-import { TopologyOverlayService } from '@features/modeling/services/topology-overlay.service';
+import { OverlayService } from '../modeling/services/overlay/overlay.service';
+import { OverlayType, SelectionResult } from '../modeling/types/overlay.types';
 
 @Component({
   selector: 'app-three-canvas',
@@ -35,20 +37,40 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly modeManagerService = inject(ModeManagerService);
   private readonly wasmLoaderService = inject(WasmLoaderService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
-  private readonly topologyOverlayService = inject(TopologyOverlayService);
+  private readonly overlayService = inject(OverlayService);
 
   private editModeOverlayVisible = false;
   private currentSelectedObject: any = null;
+  private entries = new Map<string, any>();
+
+  private pointerDownPos: { x: number; y: number } | null = null;
+  private pointerDownId: number | null = null;
+  private isDragging = false;
+  private readonly dragThresholdPx = 5; // pixels
+  // pointer handlers bound for add/remove
+  private pointerMoveHandler = this.onPointerMove.bind(this);
+  private pointerUpHandler = this.onPointerUp.bind(this);
+  private pointerDownHandler = this.onPointerDown.bind(this);
 
   private wasmProvider: ModeWasmProvider = {
     load: async () => {
       if (this.currentSelectedObject) {
-        await this.showTopologyOverlay(this.currentSelectedObject);
+        await this.overlayService.createOverlay(this.currentSelectedObject);
+        this.overlayService.addToScene(
+          this.currentSelectedObject.uuid,
+          this.sceneFacadeService.sceneCore.scene,
+        );
       }
     },
 
     unload: async () => {
-      this.hideAllTopologyOverlays();
+      if (this.currentSelectedObject) {
+        this.overlayService.removeFromScene(
+          this.currentSelectedObject.uuid,
+          this.sceneFacadeService.sceneCore.scene,
+        );
+        this.overlayService.dispose(this.currentSelectedObject.uuid);
+      }
     },
 
     enterObject: (canonicalId: string) => {
@@ -57,7 +79,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         'userData.canonicalId',
         canonicalId,
       );
-
       if (targetObject) {
         this.objectSelectionService.selectObject(targetObject);
       }
@@ -75,12 +96,13 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.modeManagerService.mode$.subscribe((mode) => {
         this.handleModeChange(mode);
       }),
-      this.sceneFacadeService.getSelectedObject$.subscribe((selectedObject) => {
-        this.handleObjectSelection(selectedObject);
-      }),
+      this.objectSelectionService
+        .getSelectedObject$()
+        .subscribe((selectedObject) => {
+          this.handleObjectSelection(selectedObject);
+        }),
     );
 
-    // Set up mode validation
     this.modeManagerService.setModeValidator((targetMode: Mode) => {
       if (targetMode === Mode.EDIT) {
         return this.currentSelectedObject !== null;
@@ -96,22 +118,16 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.canvasContainer.nativeElement,
     );
 
-    // Initialize overlay resolution
     const c = this.canvasContainer.nativeElement;
-    this.topologyOverlayService.updateResolution(c.clientWidth, c.clientHeight);
+
+    // attach pointer handling now that renderer exists
+    this.attachPointerHandlers();
 
     if (this.isDevelopmentEnvironment()) {
       this.setupDevelopmentGlobals();
     }
 
     this.subs.push(
-      this.sceneFacadeService.getSelectedObject$.subscribe((sel) => {
-        if (!this.editModeOverlayVisible) {
-          this.sceneFacadeService.outlineEffect.setSelectedObjects(
-            sel ? [sel] : [],
-          );
-        }
-      }),
       this.layoutService.getLeftSidebarWidth$().subscribe(() => {
         this.triggerResize();
       }),
@@ -121,6 +137,125 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     );
 
     this.animate();
+  }
+
+  private attachPointerHandlers(): void {
+    const canvas = this.sceneFacadeService.sceneCore?.renderer?.domElement;
+    if (!canvas) return;
+    canvas.addEventListener('pointerdown', this.pointerDownHandler, {
+      passive: false,
+    });
+    canvas.addEventListener('pointermove', this.pointerMoveHandler, {
+      passive: true,
+    });
+    canvas.addEventListener('pointerup', this.pointerUpHandler, {
+      passive: true,
+    });
+    canvas.addEventListener('pointercancel', this.pointerUpHandler, {
+      passive: true,
+    });
+  }
+
+  private detachPointerHandlers(): void {
+    const canvas = this.sceneFacadeService.sceneCore?.renderer?.domElement;
+    if (!canvas) return;
+    canvas.removeEventListener('pointerdown', this.pointerDownHandler);
+    canvas.removeEventListener('pointermove', this.pointerMoveHandler);
+    canvas.removeEventListener('pointerup', this.pointerUpHandler);
+    canvas.removeEventListener('pointercancel', this.pointerUpHandler);
+  }
+
+  private onPointerDown(event: PointerEvent): void {
+    if (!this.modeManagerService.isMode(Mode.EDIT)) return;
+    if (!this.objectSelectionService.isSelectionLocked()) return;
+
+    const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
+    const rect = canvas.getBoundingClientRect();
+
+    // store starting position and pointer id
+    this.pointerDownPos = {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+    };
+    this.pointerDownId = event.pointerId;
+    this.isDragging = false;
+
+    // capture pointer so we continue to receive move/up
+    try {
+      (event.target as Element)?.setPointerCapture?.(event.pointerId);
+    } catch (e) {}
+  }
+
+  private onPointerMove(event: PointerEvent): void {
+    if (this.pointerDownPos === null || this.pointerDownId !== event.pointerId)
+      return;
+
+    const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
+    const rect = canvas.getBoundingClientRect();
+    const dx = event.clientX - rect.left - this.pointerDownPos.x;
+    const dy = event.clientY - rect.top - this.pointerDownPos.y;
+    const distSq = dx * dx + dy * dy;
+    if (distSq > this.dragThresholdPx * this.dragThresholdPx) {
+      this.isDragging = true;
+    }
+  }
+
+  private onPointerUp(event: PointerEvent): void {
+    // only handle the same pointer that started the press
+    if (this.pointerDownId !== event.pointerId) {
+      this.pointerDownPos = null;
+      this.pointerDownId = null;
+      this.isDragging = false;
+      return;
+    }
+
+    const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
+    const rect = canvas.getBoundingClientRect();
+    const canvasStyle = getComputedStyle(canvas);
+    const canvasWidth = parseInt(canvasStyle.width, 10);
+    const canvasHeight = parseInt(canvasStyle.height, 10);
+
+    // if it was a click (not a drag), perform pick
+    if (!this.isDragging) {
+      const ndc = new THREE.Vector2(
+        ((event.clientX - rect.left) / canvasWidth) * 2 - 1,
+        -((event.clientY - rect.top) / canvasHeight) * 2 + 1,
+      );
+
+      const pickResult = this.overlayService.pick(
+        ndc,
+        this.sceneFacadeService.sceneCore.camera,
+      );
+
+      if (!pickResult) {
+        console.log('No element picked');
+      } else {
+        console.log('Picked:', pickResult);
+        this.handlePickResult(pickResult);
+      }
+    }
+
+    // release pointer capture and clear state
+    try {
+      (event.target as Element)?.releasePointerCapture?.(event.pointerId);
+    } catch (e) {}
+    this.pointerDownPos = null;
+    this.pointerDownId = null;
+    this.isDragging = false;
+  }
+
+  private handlePickResult(result: SelectionResult): void {
+    switch (result.type) {
+      case OverlayType.VERTEX:
+        this.objectSelectionService.selectVertex(result.object, result.index);
+        break;
+      case OverlayType.EDGE:
+        this.objectSelectionService.selectEdge(result.object, result.index);
+        break;
+      case OverlayType.FACE:
+        this.objectSelectionService.selectFace(result.object, result.index);
+        break;
+    }
   }
 
   private handleModeChange(mode: Mode): void {
@@ -135,7 +270,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.showEditOverlay(true);
     this.editModeOverlayVisible = true;
 
-    // Lock the current selection and disable outline effect
     this.objectSelectionService.setSelectionLocked(true);
     this.sceneFacadeService.outlineEffect.setSelectedObjects([]);
 
@@ -148,7 +282,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.showEditOverlay(false);
     this.editModeOverlayVisible = false;
 
-    // Unlock selection and restore outline effect
     this.objectSelectionService.setSelectionLocked(false);
     const selectedObjects = this.objectSelectionService.getSelectedObjects();
     this.sceneFacadeService.outlineEffect.setSelectedObjects(
@@ -183,47 +316,48 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!targetObject) return;
 
     try {
-      const overlay =
-        await this.topologyOverlayService.createTopologyOverlay(targetObject);
-      if (overlay) {
-        this.sceneFacadeService.sceneCore.scene.add(overlay);
+      await this.overlayService.createOverlay(targetObject);
+      this.overlayService.addToScene(
+        targetObject.uuid,
+        this.sceneFacadeService.sceneCore.scene,
+      );
+
+      requestAnimationFrame(() => {
         this.sceneFacadeService.render();
-      }
+      });
     } catch (error) {
-      console.error('Failed to show topology overlay:', error);
+      console.error('Failed to show overlay:', error);
     }
   }
 
   private hideTopologyOverlay(targetObject: any): void {
     if (!targetObject) return;
 
-    const overlay =
-      this.topologyOverlayService.getTopologyOverlay(targetObject);
-    if (overlay) {
-      this.sceneFacadeService.sceneCore.scene.remove(overlay);
-      this.topologyOverlayService.removeTopologyOverlay(targetObject);
+    this.overlayService.removeFromScene(
+      targetObject.uuid,
+      this.sceneFacadeService.sceneCore.scene,
+    );
+    this.overlayService.dispose(targetObject.uuid);
+
+    requestAnimationFrame(() => {
       this.sceneFacadeService.render();
-    }
+    });
   }
 
   private hideAllTopologyOverlays(): void {
-    const scene = this.sceneFacadeService.sceneCore.scene;
-    scene.traverse((object) => {
-      if (object.userData['geometryType']) {
-        this.hideTopologyOverlay(object);
-      }
-    });
+    if (this.currentSelectedObject) {
+      this.hideTopologyOverlay(this.currentSelectedObject);
+    }
   }
 
   private animate(): void {
     requestAnimationFrame(() => this.animate());
-    this.sceneFacadeService.render();
 
     if (this.editModeOverlayVisible && this.currentSelectedObject) {
-      this.topologyOverlayService.updateOverlayTransform(
-        this.currentSelectedObject,
-      );
+      this.overlayService.updateTransform(this.currentSelectedObject.uuid);
     }
+
+    this.sceneFacadeService.render();
   }
 
   private showEditOverlay(show: boolean): void {
@@ -251,33 +385,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       objectSelectionService: this.sceneFacadeService.objectSelection,
       wasmLoaderService: this.wasmLoaderService,
       modeManagerService: this.modeManagerService,
-      topologyOverlayService: this.topologyOverlayService,
       testingServicesReady: true,
-      switchToEditMode: () => this.modeManagerService.setMode(Mode.EDIT),
-      switchToObjectMode: () => this.modeManagerService.setMode(Mode.OBJECT),
-      getWasmStatus: () => ({
-        initialized: this.wasmLoaderService.isInitialized(),
-        editModeVisible: this.editModeOverlayVisible,
-        currentMode: this.modeManagerService.mode,
-      }),
-      toggleTopologyOverlay: () => {
-        if (this.currentSelectedObject) {
-          const existing = this.topologyOverlayService.getTopologyOverlay(
-            this.currentSelectedObject,
-          );
-          if (existing) {
-            this.hideTopologyOverlay(this.currentSelectedObject);
-          } else {
-            this.showTopologyOverlay(this.currentSelectedObject);
-          }
-        }
-      },
-      setOverlayThickness: (thickness: number) => {
-        this.topologyOverlayService.setThickness(thickness);
-      },
-      setOverlayColor: (color: number) => {
-        this.topologyOverlayService.setColor(color);
-      },
     });
   }
 
@@ -287,7 +395,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     const w = c.clientWidth;
     const h = c.clientHeight;
     this.sceneFacadeService.outlineEffect.onWindowResize(w, h);
-    this.topologyOverlayService.updateResolution(w, h);
+    this.overlayService.updateResolution(w, h);
   }
 
   public triggerResize(): void {
@@ -300,32 +408,16 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
       this.sceneFacadeService.sceneCore.renderer.setSize(w, h);
       this.sceneFacadeService.outlineEffect.onWindowResize(w, h);
-      this.topologyOverlayService.updateResolution(w, h);
+      this.overlayService.updateResolution(w, h);
       this.sceneFacadeService.render();
     }, 100);
   }
 
-  public isWasmReady(): boolean {
-    return this.wasmLoaderService.isInitialized();
-  }
-
-  public async ensureWasmInitialized(): Promise<boolean> {
-    if (!this.wasmLoaderService.isInitialized()) {
-      try {
-        await this.wasmLoaderService.init();
-        return true;
-      } catch (error) {
-        console.error('Failed to initialize WASM:', error);
-        return false;
-      }
-    }
-    return true;
-  }
-
   ngOnDestroy(): void {
     this.subs.forEach((s) => s.unsubscribe());
+    this.detachPointerHandlers();
     this.hideAllTopologyOverlays();
-    this.topologyOverlayService.ngOnDestroy();
+    this.overlayService.disposeAll();
     this.sceneFacadeService.sceneCore.dispose();
   }
 }

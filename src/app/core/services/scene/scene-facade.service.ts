@@ -38,42 +38,55 @@ export class SceneFacadeService {
   public get sceneCore(): SceneCoreService {
     return this.sceneCoreService;
   }
+
   public get cameraControls(): CameraControlsService {
     return this.cameraControlsService;
   }
+
   public get sceneHelpers(): SceneHelpersService {
     return this.sceneHelpersService;
   }
+
   public get objectSelection(): ObjectSelectionService {
     return this.objectSelectionService;
   }
+
   public get sceneOutliner(): SceneOutlinerService {
     return this.sceneOutlinerService;
   }
+
   public get outlineEffect(): OutlineEffectService {
     return this.outlineEffectService;
   }
+
   public get keyboardShortcuts(): KeyboardShortcutsService {
     return this.keyboardShortcutsService;
   }
+
   public get scene(): THREE.Scene {
     return this.sceneCoreService.scene;
   }
+
   public get camera(): THREE.PerspectiveCamera {
     return this.sceneCoreService.camera;
   }
+
   public get orbitControls(): OrbitControls {
     return this.cameraControlsService.controls;
   }
+
   public get renderer(): THREE.WebGLRenderer {
     return this.sceneCoreService.renderer;
   }
+
   public get sceneReady$(): Observable<boolean> {
     return this.sceneCoreService.sceneReady$;
   }
+
   public get getSelectedObject$() {
     return this.objectSelectionService.getSelectedObject$();
   }
+
   public get objectsDeleted(): EventEmitter<string[]> {
     return this.objectSelectionService.objectsDeleted;
   }

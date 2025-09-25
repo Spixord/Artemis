@@ -1,7 +1,9 @@
 use crate::core::builder::MeshBuilder;
+use crate::core::mesh::Mesh;
 use crate::core::ops::UVProjection;
+use std::f32::consts::PI;
 
-pub fn make_cube(size: f32) -> crate::core::mesh::Mesh {
+pub fn make_cube(size: f32) -> Mesh {
     let h = size * 0.5;
     let mut b = MeshBuilder::new();
 
@@ -80,67 +82,102 @@ pub fn make_cube(size: f32) -> crate::core::mesh::Mesh {
     b.finalize(UVProjection::Box)
 }
 
-pub fn make_uv_sphere(radius: f32, width_segments: usize, height_segments: usize) -> crate::core::mesh::Mesh {
+pub fn make_uv_sphere(radius: f32, width_segments: usize, height_segments: usize) -> Mesh {
     let ws = width_segments.max(3);
     let hs = height_segments.max(2);
+
     let mut b = MeshBuilder::new();
 
-    // Generate vertices
-    for y in 0..=hs {
-        let v = y as f32 / hs as f32;
-        let phi = v * std::f32::consts::PI;
-        let cos_phi = phi.cos();
+    let pos_for = |xi: usize, yi: usize| -> (f32, f32, f32) {
+        let u = xi as f32 / ws as f32; // 0..1
+        let v = yi as f32 / hs as f32; // 0..1
+        let theta = u * 2.0 * PI; // longitude
+        let phi = v * PI; // latitude (0..PI)
         let sin_phi = phi.sin();
+        let cos_phi = phi.cos();
+        let x = radius * sin_phi * theta.cos();
+        let y = radius * cos_phi;
+        let z = radius * sin_phi * theta.sin();
+        (x, y, z)
+    };
 
-        for x in 0..=ws {
-            let u = x as f32 / ws as f32;
-            let theta = u * std::f32::consts::PI * 2.0;
-            let cos_theta = theta.cos();
-            let sin_theta = theta.sin();
+    // Instead we duplicate vertices for each face for flat shading
+    let mut next_index: u32 = 0;
 
-            let px = radius * sin_phi * cos_theta;
-            let py = radius * cos_phi;
-            let pz = radius * sin_phi * sin_theta;
-
-            b.add_vertex(px, py, pz);
-        }
-    }
-
-    // Generate faces as quads
     for y in 0..hs {
         for x in 0..ws {
-            // Calculate vertex indices
-            let current = y * (ws + 1) + x;
-            let next = y * (ws + 1) + ((x + 1) % (ws + 1));
-            let current_next_row = (y + 1) * (ws + 1) + x;
-            let next_next_row = (y + 1) * (ws + 1) + ((x + 1) % (ws + 1));
+            // corner coordinates in grid
+            let xi0 = x;
+            let xi1 = x + 1; // up to ws
+            let yi0 = y;
+            let yi1 = y + 1; // up to hs
 
-            // Handle poles specially
+            let (ax, ay, az) = pos_for(xi0, yi0);
+            let (bx, by, bz) = pos_for(xi1, yi0);
+            let (cx, cy, cz) = pos_for(xi1, yi1);
+            let (dx, dy, dz) = pos_for(xi0, yi1);
+
             if y == 0 {
-                // Top cap - triangle
+                // top cap - triangles that meet at the top ring (yi0 = 0)
+                // Make triangle (A, C, D) where A is on the top row
+                // Add three unique vertices
+                b.add_vertex(ax, ay, az); // A
+                let ia = next_index;
+                next_index += 1;
+                b.add_vertex(cx, cy, cz); // C (x+1, y+1)
+                let ic = next_index;
+                next_index += 1;
+                b.add_vertex(dx, dy, dz); // D (x, y+1)
+                let id = next_index;
+                next_index += 1;
+
                 b.begin_face();
-                b.push_face_vertex(current as u32);
-                b.push_face_vertex(next_next_row as u32);
-                b.push_face_vertex(current_next_row as u32);
+                b.push_face_vertex(ia);
+                b.push_face_vertex(ic);
+                b.push_face_vertex(id);
                 b.close_face();
             } else if y == hs - 1 {
-                // Bottom cap - triangle
+                // bottom cap - triangles that meet at bottom ring (yi1 = hs)
+                // Make triangle (A, B, C)
+                b.add_vertex(ax, ay, az); // A (x, y)
+                let ia = next_index;
+                next_index += 1;
+                b.add_vertex(bx, by, bz); // B (x+1, y)
+                let ib = next_index;
+                next_index += 1;
+                b.add_vertex(cx, cy, cz); // C (x+1, y+1 = hs)
+                let ic = next_index;
+                next_index += 1;
+
                 b.begin_face();
-                b.push_face_vertex(current as u32);
-                b.push_face_vertex(next as u32);
-                b.push_face_vertex(current_next_row as u32);
+                b.push_face_vertex(ia);
+                b.push_face_vertex(ib);
+                b.push_face_vertex(ic);
                 b.close_face();
             } else {
-                // Middle section - quad
+                // middle quad -> create quad face with 4 unique vertices (A,B,C,D)
+                b.add_vertex(ax, ay, az); // A
+                let ia = next_index;
+                next_index += 1;
+                b.add_vertex(bx, by, bz); // B
+                let ib = next_index;
+                next_index += 1;
+                b.add_vertex(cx, cy, cz); // C
+                let ic = next_index;
+                next_index += 1;
+                b.add_vertex(dx, dy, dz); // D
+                let id = next_index;
+                next_index += 1;
+
                 b.begin_face();
-                b.push_face_vertex(current as u32);
-                b.push_face_vertex(next as u32);
-                b.push_face_vertex(next_next_row as u32);
-                b.push_face_vertex(current_next_row as u32);
+                b.push_face_vertex(ia);
+                b.push_face_vertex(ib);
+                b.push_face_vertex(ic);
+                b.push_face_vertex(id);
                 b.close_face();
             }
         }
     }
 
-    b.finalize(UVProjection::Sphere)
+    b.finalize(UVProjection::Equirectangular)
 }

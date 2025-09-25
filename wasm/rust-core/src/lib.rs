@@ -2,15 +2,7 @@ use wasm_bindgen::prelude::*;
 
 mod core;
 use crate::core::primitives::{make_cube, make_uv_sphere};
-use crate::core::registry::{
-    insert_mesh, free_mesh,
-    mesh_positions_ptr, mesh_positions_len,
-    mesh_indices_ptr, mesh_indices_len,
-    mesh_normals_ptr, mesh_normals_len,
-    mesh_uvs_ptr, mesh_uvs_len,
-    mesh_edge_pairs_ptr, mesh_edge_pairs_len, free_edge_buffer,
-    Handle
-};
+use crate::core::registry::{Handle, export_topology_if_dirty, free_mesh, insert_mesh, mesh_indices_len, mesh_indices_ptr, mesh_normals_len, mesh_normals_ptr, mesh_positions_len, mesh_positions_ptr, mesh_topology_version, mesh_uvs_len, mesh_uvs_ptr, topology_edge_faces_len, topology_edge_faces_ptr, topology_face_centers_len, topology_face_centers_ptr, topology_face_ids_len, topology_face_ids_ptr, topology_face_normals_len, topology_face_normals_ptr, topology_face_to_edge_len, topology_face_to_edge_ptr, topology_triangle_face_ids_len, topology_triangle_face_ids_ptr, topology_vertex_face_offsets_len, topology_vertex_face_offsets_ptr, topology_vertex_faces_len, topology_vertex_faces_ptr, topology_edge_pairs_ptr, topology_edge_pairs_len};
 
 #[wasm_bindgen]
 pub fn wasm_memory() -> JsValue {
@@ -85,21 +77,104 @@ pub fn uvs_len(handle: Handle) -> usize {
     mesh_uvs_len(handle).unwrap_or(0)
 }
 
-// deduped edge pairs for overlay
+#[wasm_bindgen]
+pub fn topology_version(handle: Handle) -> u32 {
+    mesh_topology_version(handle).unwrap_or(0)
+}
+
+#[wasm_bindgen]
+pub fn ensure_topology(handle: Handle) -> u32 {
+    export_topology_if_dirty(handle).unwrap_or(0)
+}
+
 #[wasm_bindgen]
 pub fn edge_pairs_ptr(handle: Handle) -> *const u32 {
-    mesh_edge_pairs_ptr(handle).unwrap_or(std::ptr::null())
+    topology_edge_pairs_ptr(handle).unwrap_or(std::ptr::null())
 }
 
 #[wasm_bindgen]
 pub fn edge_pairs_len(handle: Handle) -> usize {
-    mesh_edge_pairs_len(handle).unwrap_or(0)
+    topology_edge_pairs_len(handle).unwrap_or(0)
 }
 
-// free the generated edge buffer
 #[wasm_bindgen]
-pub fn free_edge_buffer_for_handle(handle: Handle) {
-    free_edge_buffer(handle);
+pub fn edge_faces_ptr(handle: Handle) -> *const i32 {
+    topology_edge_faces_ptr(handle).unwrap_or(std::ptr::null())
+}
+
+#[wasm_bindgen]
+pub fn edge_faces_len(handle: Handle) -> usize {
+    topology_edge_faces_len(handle).unwrap_or(0)
+}
+
+#[wasm_bindgen]
+pub fn vertex_face_offsets_ptr(handle: Handle) -> *const u32 {
+    topology_vertex_face_offsets_ptr(handle).unwrap_or(std::ptr::null())
+}
+
+#[wasm_bindgen]
+pub fn vertex_face_offsets_len(handle: Handle) -> usize {
+    topology_vertex_face_offsets_len(handle).unwrap_or(0)
+}
+
+#[wasm_bindgen]
+pub fn vertex_faces_ptr(handle: Handle) -> *const u32 {
+    topology_vertex_faces_ptr(handle).unwrap_or(std::ptr::null())
+}
+
+#[wasm_bindgen]
+pub fn vertex_faces_len(handle: Handle) -> usize {
+    topology_vertex_faces_len(handle).unwrap_or(0)
+}
+
+#[wasm_bindgen]
+pub fn face_centers_ptr(handle: Handle) -> *const f32 {
+    topology_face_centers_ptr(handle).unwrap_or(std::ptr::null())
+}
+
+#[wasm_bindgen]
+pub fn face_centers_len(handle: Handle) -> usize {
+    topology_face_centers_len(handle).unwrap_or(0)
+}
+
+#[wasm_bindgen]
+pub fn face_normals_ptr(handle: Handle) -> *const f32 {
+    topology_face_normals_ptr(handle).unwrap_or(std::ptr::null())
+}
+
+#[wasm_bindgen]
+pub fn face_normals_len(handle: Handle) -> usize {
+    topology_face_normals_len(handle).unwrap_or(0)
+}
+
+#[wasm_bindgen]
+pub fn face_to_edge_ptr(handle: Handle) -> *const u32 {
+    topology_face_to_edge_ptr(handle).unwrap_or(std::ptr::null())
+}
+
+#[wasm_bindgen]
+pub fn face_to_edge_len(handle: Handle) -> usize {
+    topology_face_to_edge_len(handle).unwrap_or(0)
+}
+
+#[wasm_bindgen]
+pub fn triangle_face_ids_ptr(handle: Handle) -> *const u32 {
+    topology_triangle_face_ids_ptr(handle).unwrap_or(std::ptr::null())
+}
+
+#[wasm_bindgen]
+pub fn triangle_face_ids_len(handle: Handle) -> usize {
+    topology_triangle_face_ids_len(handle).unwrap_or(0)
+}
+
+#[wasm_bindgen]
+pub fn face_ids_ptr(handle: Handle) -> *const u32 {
+    topology_face_ids_ptr(handle).unwrap_or(std::ptr::null())
+}
+
+#[wasm_bindgen]
+pub fn face_ids_len(handle: Handle) -> usize {
+    topology_face_ids_len(handle).unwrap_or(0)
 }
 
 #[wasm_bindgen]

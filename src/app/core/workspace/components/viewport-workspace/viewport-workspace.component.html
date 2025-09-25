@@ -1,12 +1,13 @@
 <app-base-workspace class="flex-1" [container]="container">
     <!-- Viewport content -->
-    <div class="flex-1 self-center relative">
-      <div class="absolute flex p-2 gap-2 z-50 top-10">
-        <app-workspace-switcher [container]="container"></app-workspace-switcher>
-        <app-mode-switcher></app-mode-switcher>
-      </div>
-      <app-three-canvas class="px-2 rounded-lg border border-neutral-700"></app-three-canvas>
-      <app-tool-shelf></app-tool-shelf>
-      <app-viewport-shading></app-viewport-shading>
+    <div class="flex-1 self-center">
+        <div class="absolute flex p-2 gap-2 z-50 top-10">
+            <app-workspace-switcher [container]="container"></app-workspace-switcher>
+            <app-mode-switcher></app-mode-switcher>
+            <app-overlay-switcher></app-overlay-switcher>
+        </div>
+        <app-three-canvas class="px-2 rounded-lg border border-neutral-700"></app-three-canvas>
+        <app-tool-shelf></app-tool-shelf>
+        <app-viewport-shading></app-viewport-shading>
     </div>
 </app-base-workspace>

@@ -1,51 +1,51 @@
 <div class="workspace-switcher relative">
-  @if (currentWorkspace) {
-    <!-- Current workspace button -->
-    <button
-      type="button"
-      (click)="toggleDropdown()"
-      class="flex items-center 1 p-2 bg-neutral-700/80 hover:bg-neutral-600/40 border border-neutral-500/30 rounded-md text-neutral-100 text-sm font-medium transition-all duration-200 backdrop-blur-sm w-full"
-    >
-      @if (currentWorkspace.iconName) {
-        <ng-icon [name]="currentWorkspace.iconName" class="w-4 h-4 flex-shrink-0" />
-      }
-      <ng-icon
-        name="lucideChevronDown"
-        class="w-4 h-4 transition-transform duration-200 flex-shrink-0"
-        [class.rotate-180]="isDropdownOpen"
-      />
-    </button>
-
-    <!-- Dropdown menu -->
-    @if (isDropdownOpen && availableWorkspaces.length > 1) {
-      <div class="absolute z-50 mt-2 left-0 right-0 bg-neutral-800/95 border border-neutral-600/50 rounded-lg shadow-xl backdrop-blur-md">
-        <div class="py-1">
-          @for (workspace of availableWorkspaces; track workspace.id) {
-            <button
-              type="button"
-              (click)="selectWorkspace(workspace)"
-              class="flex items-center gap-3 w-full px-3 py-2 text-left text-sm text-neutral-200 hover:bg-neutral-600/50 transition-colors duration-150"
-              [class.bg-neutral-600]="workspace.id === currentWorkspace.id"
-              [class.text-neutral-100]="workspace.id === currentWorkspace.id"
-              >
-            @if (workspace.iconName) {
-              <ng-icon [name]="workspace.iconName" class="w-4 h-4 flex-shrink-0" />
-            } @else {
-              <ng-icon name="lucideWorkflow" class="w-4 h-4 flex-shrink-0 text-neutral-500" />
+    @if (currentWorkspace) {
+        <!-- Current workspace button -->
+        <button
+                type="button"
+                (click)="toggleDropdown()"
+                class="flex items-center 1 p-2 bg-neutral-700/80 hover:bg-neutral-600/40 border border-neutral-500/30 rounded-md text-neutral-100 text-sm font-medium transition-all duration-200 backdrop-blur-sm w-full"
+        >
+            @if (currentWorkspace.iconName) {
+                <ng-icon [name]="currentWorkspace.iconName" class="w-4 h-4 flex-shrink-0"/>
             }
-            <span class="truncate">{{ workspace.title }}</span>
-            </button>
-          }
+            <ng-icon
+                    name="lucideChevronDown"
+                    class="w-4 h-4 transition-transform duration-200 flex-shrink-0"
+                    [class.rotate-180]="isDropdownOpen"
+            />
+        </button>
+
+        <!-- Dropdown menu -->
+        @if (isDropdownOpen && availableWorkspaces.length > 1) {
+            <div class="absolute z-50 mt-2 left-0 right-0 bg-neutral-800/80 border border-neutral-600/50 rounded-lg shadow-xl backdrop-blur-md">
+                <div class="py-1">
+                    @for (workspace of availableWorkspaces; track workspace.id) {
+                        <button
+                                type="button"
+                                (click)="selectWorkspace(workspace)"
+                                class="flex items-center gap-3 w-full px-3 py-2 text-left text-sm text-neutral-200 hover:bg-neutral-600/50 transition-colors duration-150"
+                                [class.bg-neutral-600]="workspace.id === currentWorkspace.id"
+                                [class.text-neutral-100]="workspace.id === currentWorkspace.id"
+                        >
+                            @if (workspace.iconName) {
+                                <ng-icon [name]="workspace.iconName" class="w-4 h-4 flex-shrink-0"/>
+                            } @else {
+                                <ng-icon name="lucideWorkflow" class="w-4 h-4 flex-shrink-0 text-neutral-500"/>
+                            }
+                            <span class="truncate">{{ workspace.title }}</span>
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+    } @else {
+        <!-- No workspace active -->
+        <div class="px-3 py-2 text-neutral-400 text-sm font-medium bg-neutral-700/20 border border-neutral-600/30 rounded-lg">
+            <div class="flex items-center gap-2">
+                <ng-icon name="lucideWorkflow" class="w-4 h-4"/>
+                <span>No workspace</span>
+            </div>
         </div>
-      </div>
     }
-  } @else {
-    <!-- No workspace active -->
-    <div class="px-3 py-2 text-neutral-400 text-sm font-medium bg-neutral-700/20 border border-neutral-600/30 rounded-lg">
-      <div class="flex items-center gap-2">
-        <ng-icon name="lucideWorkflow" class="w-4 h-4" />
-        <span>No workspace</span>
-      </div>
-    </div>
-  }
 </div>

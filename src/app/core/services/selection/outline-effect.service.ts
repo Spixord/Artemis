@@ -1,8 +1,10 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
 import * as THREE from 'three';
 import { SceneCoreService } from '@services/scene/scene-core.service';
+import { ShaderLoaderService } from '@core/shader-loader.service';
+import { Mode } from '@core/mode/models/mode.model';
+import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 
 @Injectable({ providedIn: 'root' })
 export class OutlineEffectService {
@@ -13,33 +15,13 @@ export class OutlineEffectService {
   private http = inject(HttpClient);
 
   private readonly sceneCoreService = inject(SceneCoreService);
-  private shaderCache = new Map<string, string>();
-
-  private async loadShader(path: string): Promise<string> {
-    if (this.shaderCache.has(path)) {
-      return this.shaderCache.get(path)!;
-    }
-
-    try {
-      const shaderUrl = `./assets/shaders/${path}`;
-      const shader = await firstValueFrom(
-        this.http.get(shaderUrl, {
-          responseType: 'text',
-        }),
-      );
-
-      this.shaderCache.set(path, shader);
-      return shader;
-    } catch (error) {
-      console.error(`Failed to load shader: ${path}`, error);
-      throw error;
-    }
-  }
+  private readonly shaderLoaderService = inject(ShaderLoaderService);
+  private readonly modeManagerService = inject(ModeManagerService);
 
   async init(width: number, height: number) {
     const [vertexShader, fragmentShader] = await Promise.all([
-      this.loadShader('outline/vertex.glsl'),
-      this.loadShader('outline/fragment.glsl'),
+      this.shaderLoaderService.load('outline/vertex.glsl'),
+      this.shaderLoaderService.load('outline/fragment.glsl'),
     ]);
 
     this.maskRenderTarget = new THREE.WebGLRenderTarget(width, height, {
@@ -78,7 +60,8 @@ export class OutlineEffectService {
     if (
       !this.sceneCoreService.renderer ||
       !this.sceneCoreService.scene ||
-      !this.sceneCoreService.camera
+      !this.sceneCoreService.camera ||
+      this.modeManagerService.isMode(Mode.EDIT)
     )
       return;
 

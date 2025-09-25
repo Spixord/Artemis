@@ -8,6 +8,7 @@ import { WorkspaceContainer } from '@core/workspace/models/workspace';
 import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace-switcher/workspace-switcher.component';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { ModeSwitcherComponent } from '@core/mode/components/mode-switcher/mode-switcher.component';
+import { OverlaySwitcherComponent } from '@features/modeling/components/overlay-switcher/overlay-switcher.component';
 
 @Component({
   selector: 'app-viewport-workspace',
@@ -20,6 +21,7 @@ import { ModeSwitcherComponent } from '@core/mode/components/mode-switcher/mode-
     ViewportShadingComponent,
     WorkspaceSwitcherComponent,
     ModeSwitcherComponent,
+    OverlaySwitcherComponent,
   ],
   templateUrl: './viewport-workspace.component.html',
 })
