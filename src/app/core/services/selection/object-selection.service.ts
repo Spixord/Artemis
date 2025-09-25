@@ -6,9 +6,24 @@ import { CameraControlsService } from '@services/core/camera-controls.service';
 import { TransformMode } from '@core/components/tool-shelf/tool-shelf.component';
 import { ContextMenuService } from '@services/core/context-menu.service';
 import { ContextMenuItem } from '@core/components/context-menu/context-menu.component';
-import { BehaviorSubject, map, Subject, takeUntil } from 'rxjs';
+import { BehaviorSubject, map, Observable, Subject, takeUntil } from 'rxjs';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { MousePosition, OriginalTransform } from '@interfaces/object-selection';
+
+export interface VertexSelection {
+  object: THREE.Object3D;
+  vertexIndex: number;
+}
+
+export interface EdgeSelection {
+  object: THREE.Object3D;
+  edgeIndex: number;
+}
+
+export interface FaceSelection {
+  object: THREE.Object3D;
+  faceIndex: number;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -44,6 +59,19 @@ export class ObjectSelectionService extends BaseThreeService {
 
   public readonly sceneTreeUpdateRequested = new EventEmitter<void>();
   public readonly objectsDeleted = new EventEmitter<string[]>();
+
+  private readonly selectedVertex = new BehaviorSubject<VertexSelection | null>(
+    null,
+  );
+  private readonly hoveredVertex = new BehaviorSubject<VertexSelection | null>(
+    null,
+  );
+  private readonly selectedEdge = new BehaviorSubject<EdgeSelection | null>(
+    null,
+  );
+  private readonly selectedFace = new BehaviorSubject<FaceSelection | null>(
+    null,
+  );
 
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly cameraControlsService = inject(CameraControlsService);
@@ -246,6 +274,7 @@ export class ObjectSelectionService extends BaseThreeService {
 
     this.applyTransformToSelection(selectedObjects, primaryOriginal);
   }
+
   private applyTransformToSelection(
     selectedObjects: THREE.Object3D[],
     primaryOriginal: OriginalTransform,
@@ -580,6 +609,10 @@ export class ObjectSelectionService extends BaseThreeService {
     }
   }
 
+  public isSelectionLocked(): boolean {
+    return this.selectionLocked;
+  }
+
   private deleteSelectedObjects(): void {
     const selectedObjects = this.getSelectedObjects();
     const { objectsToDelete, modelsToDeleteFromDB, parentModelsToCheck } =
@@ -808,16 +841,91 @@ export class ObjectSelectionService extends BaseThreeService {
     this.setSelectedObjects([object]);
     this.storeOriginalTransform(object);
     this.updateTransformControls();
+
+    // Clear sub-selections when object changes
+    this.selectedVertex.next(null);
+    this.selectedEdge.next(null);
+    this.selectedFace.next(null);
+    this.hoveredVertex.next(null);
+  }
+
+  public getSelectedVertex$(): Observable<VertexSelection | null> {
+    return this.selectedVertex.asObservable().pipe(takeUntil(this.destroy$));
+  }
+
+  public getHoveredVertex$(): Observable<VertexSelection | null> {
+    return this.hoveredVertex.asObservable().pipe(takeUntil(this.destroy$));
+  }
+
+  public getSelectedEdge$(): Observable<EdgeSelection | null> {
+    return this.selectedEdge.asObservable().pipe(takeUntil(this.destroy$));
+  }
+
+  public getSelectedFace$(): Observable<FaceSelection | null> {
+    return this.selectedFace.asObservable().pipe(takeUntil(this.destroy$));
+  }
+
+  public selectVertex(object: THREE.Object3D, vertexIndex: number): void {
+    this.selectedVertex.next({ object, vertexIndex });
+    // Clear other sub-selections
+    this.selectedEdge.next(null);
+    this.selectedFace.next(null);
+  }
+
+  public hoverVertex(object: THREE.Object3D, vertexIndex: number): void {
+    this.hoveredVertex.next({ object, vertexIndex });
+  }
+
+  public clearVertexHover(): void {
+    this.hoveredVertex.next(null);
+  }
+
+  public selectEdge(object: THREE.Object3D, edgeIndex: number): void {
+    this.selectedEdge.next({ object, edgeIndex });
+    // Clear other sub-selections
+    this.selectedVertex.next(null);
+    this.selectedFace.next(null);
+  }
+
+  public selectFace(object: THREE.Object3D, faceIndex: number): void {
+    this.selectedFace.next({ object, faceIndex });
+    // Clear other sub-selections
+    this.selectedVertex.next(null);
+    this.selectedEdge.next(null);
+  }
+
+  public getSelectedVertex(): VertexSelection | null {
+    return this.selectedVertex.value;
+  }
+
+  public getSelectedEdge(): EdgeSelection | null {
+    return this.selectedEdge.value;
+  }
+
+  public getSelectedFace(): FaceSelection | null {
+    return this.selectedFace.value;
   }
 
   public clearSelection(): void {
     if (this.selectionLocked) return;
     const objects = this.getSelectedObjects();
-    if (objects.length === 0) return;
+    if (
+      objects.length === 0 &&
+      !this.selectedVertex.value &&
+      !this.selectedEdge.value &&
+      !this.selectedFace.value
+    )
+      return;
 
     this.setSelectedObjects([]);
     this.clearOriginalTransforms();
     this.updateTransformControls();
+
+    // Clear sub-selections
+    this.selectedVertex.next(null);
+    this.selectedEdge.next(null);
+    this.selectedFace.next(null);
+    this.hoveredVertex.next(null);
   }
 
   public toggleObjectSelection(object: THREE.Object3D): void {
@@ -871,6 +979,11 @@ export class ObjectSelectionService extends BaseThreeService {
 
     this.selectedObjects.complete();
     this.draggingChangedSubject.complete();
+
+    this.selectedVertex.complete();
+    this.hoveredVertex.complete();
+    this.selectedEdge.complete();
+    this.selectedFace.complete();
 
     this.sceneTreeUpdateRequested.complete();
     this.objectsDeleted.complete();

@@ -164,13 +164,73 @@ export class WasmLoaderService {
     return this.exports?.edge_pairs_len?.(handle) || 0;
   }
 
+  // Topology version tracking
+  topologyVersion(handle: number): number {
+    return this.exports?.topology_version?.(handle) || 0;
+  }
+
+  ensureTopology(handle: number): number {
+    return this.exports?.ensure_topology?.(handle) || 0;
+  }
+
+  // Topology data pointers
+  edgeFacesPtr(handle: number): number | null {
+    const v = this.exports?.edge_faces_ptr?.(handle);
+    return v === 0 ? null : v;
+  }
+
+  edgeFacesLen(handle: number): number {
+    return this.exports?.edge_faces_len?.(handle) || 0;
+  }
+
+  vertexFaceOffsetsPtr(handle: number): number | null {
+    const v = this.exports?.vertex_face_offsets_ptr?.(handle);
+    return v === 0 ? null : v;
+  }
+
+  vertexFaceOffsetsLen(handle: number): number {
+    return this.exports?.vertex_face_offsets_len?.(handle) || 0;
+  }
+
+  vertexFacesPtr(handle: number): number | null {
+    const v = this.exports?.vertex_faces_ptr?.(handle);
+    return v === 0 ? null : v;
+  }
+
+  vertexFacesLen(handle: number): number {
+    return this.exports?.vertex_faces_len?.(handle) || 0;
+  }
+
+  faceCentersPtr(handle: number): number | null {
+    const v = this.exports?.face_centers_ptr?.(handle);
+    return v === 0 ? null : v;
+  }
+
+  faceCentersLen(handle: number): number {
+    return this.exports?.face_centers_len?.(handle) || 0;
+  }
+
+  faceNormalsPtr(handle: number): number | null {
+    const v = this.exports?.face_normals_ptr?.(handle);
+    return v === 0 ? null : v;
+  }
+
+  faceNormalsLen(handle: number): number {
+    return this.exports?.face_normals_len?.(handle) || 0;
+  }
+
+  faceToEdgePtr(handle: number): number | null {
+    const v = this.exports?.face_to_edge_ptr?.(handle);
+    return v === 0 ? null : v;
+  }
+
+  faceToEdgeLen(handle: number): number {
+    return this.exports?.face_to_edge_len?.(handle) || 0;
+  }
+
   // Cleanup
   async freeMesh(handle: number): Promise<void> {
     this.exports?.free_mesh_handle?.(handle);
-  }
-
-  async freeEdgeBuffer(handle: number): Promise<void> {
-    this.exports?.free_edge_buffer_for_handle?.(handle);
   }
 
   async readMeshDataFromHandle(handle: number): Promise<WasmMeshData> {
@@ -221,7 +281,96 @@ export class WasmLoaderService {
     const copy = new Uint32Array(len);
     copy.set(new Uint32Array(mem, ptr, len));
 
-    await this.freeEdgeBuffer(handle);
     return copy;
+  }
+
+  async readTopologyData(handle: number): Promise<{
+    edgeFaces: Int32Array;
+    vertexFaceOffsets: Uint32Array;
+    vertexFaces: Uint32Array;
+    faceCenters: Float32Array;
+    faceNormals: Float32Array;
+    faceToEdge: Uint32Array;
+  }> {
+    const mem = this.getMemoryBuffer();
+    if (!mem) throw new Error('WASM memory not available');
+
+    // Ensure topology is built
+    this.ensureTopology(handle);
+
+    const result = {
+      edgeFaces: new Int32Array(0),
+      vertexFaceOffsets: new Uint32Array(0),
+      vertexFaces: new Uint32Array(0),
+      faceCenters: new Float32Array(0),
+      faceNormals: new Float32Array(0),
+      faceToEdge: new Uint32Array(0),
+    };
+
+    // Read edge_faces
+    const efPtr = this.edgeFacesPtr(handle);
+    const efLen = this.edgeFacesLen(handle);
+    if (efPtr && efLen) {
+      result.edgeFaces = new Int32Array(efLen);
+      result.edgeFaces.set(new Int32Array(mem, efPtr, efLen));
+    }
+
+    // Read vertex_face_offsets
+    const vfoPtr = this.vertexFaceOffsetsPtr(handle);
+    const vfoLen = this.vertexFaceOffsetsLen(handle);
+    if (vfoPtr && vfoLen) {
+      result.vertexFaceOffsets = new Uint32Array(vfoLen);
+      result.vertexFaceOffsets.set(new Uint32Array(mem, vfoPtr, vfoLen));
+    }
+
+    // Read vertex_faces
+    const vfPtr = this.vertexFacesPtr(handle);
+    const vfLen = this.vertexFacesLen(handle);
+    if (vfPtr && vfLen) {
+      result.vertexFaces = new Uint32Array(vfLen);
+      result.vertexFaces.set(new Uint32Array(mem, vfPtr, vfLen));
+    }
+
+    // Read face_centers
+    const fcPtr = this.faceCentersPtr(handle);
+    const fcLen = this.faceCentersLen(handle);
+    if (fcPtr && fcLen) {
+      result.faceCenters = new Float32Array(fcLen);
+      result.faceCenters.set(new Float32Array(mem, fcPtr, fcLen));
+    }
+
+    // Read face_normals
+    const fnPtr = this.faceNormalsPtr(handle);
+    const fnLen = this.faceNormalsLen(handle);
+    if (fnPtr && fnLen) {
+      result.faceNormals = new Float32Array(fnLen);
+      result.faceNormals.set(new Float32Array(mem, fnPtr, fnLen));
+    }
+
+    // Read face_to_edge
+    const ftePtr = this.faceToEdgePtr(handle);
+    const fteLen = this.faceToEdgeLen(handle);
+    if (ftePtr && fteLen) {
+      result.faceToEdge = new Uint32Array(fteLen);
+      result.faceToEdge.set(new Uint32Array(mem, ftePtr, fteLen));
+    }
+
+    return result;
+  }
+
+  async getVertexAdjacentFaces(
+    handle: number,
+    vertexIndex: number,
+  ): Promise<number[]> {
+    const topology = await this.readTopologyData(handle);
+
+    if (vertexIndex >= topology.vertexFaceOffsets.length - 1) {
+      return [];
+    }
+
+    const start = topology.vertexFaceOffsets[vertexIndex];
+    const end = topology.vertexFaceOffsets[vertexIndex + 1];
+
+    return Array.from(topology.vertexFaces.slice(start, end));
   }
 }

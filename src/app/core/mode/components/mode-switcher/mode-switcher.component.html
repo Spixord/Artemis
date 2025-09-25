@@ -12,11 +12,12 @@
 </button>
 
 <ng-template #menuTpl>
-  <ul role="menu" class="mode-menu text-sm text-neutral-100 p-1 shadow rounded bg-neutral-700/40">
+  <ul role="menu" class="mode-menu w-[80px] text-sm text-neutral-100 mt-2 rounded-md bg-neutral-700/80 border-neutral-500/30">
     <li
       role="menuitemradio"
       tabindex="0"
       data-mode-item
+      class="px-2 py-1"
       [attr.data-mode]="modes.OBJECT"
       [attr.aria-checked]="currentMode === modes.OBJECT"
       (click)="select(modes.OBJECT)"
@@ -28,6 +29,7 @@
       role="menuitemradio"
       tabindex="-1"
       data-mode-item
+      class="px-2 py-1"
       [attr.data-mode]="modes.EDIT"
       [attr.aria-checked]="currentMode === modes.EDIT"
       (click)="select(modes.EDIT)"

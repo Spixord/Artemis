@@ -1,8 +1,8 @@
+use crate::core::mesh::Mesh;
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
-use crate::core::mesh::Mesh;
+use std::sync::Mutex;
 
 pub type Handle = u32;
 
@@ -61,30 +61,128 @@ pub fn mesh_uvs_len(handle: Handle) -> Option<usize> {
     map.get(&handle).map(|m| m.uvs.len())
 }
 
-// edge overlay helpers
 pub fn mesh_edge_pairs_ptr(handle: Handle) -> Option<*const u32> {
-    let map = REGISTRY.lock().unwrap();
-    map.get(&handle).map(|m| {
-        // we generate on the fly and leak into Box so pointer remains stable until freed;
-        // store as Box to persist memory for wasm pointer consumption.
-        let edges = m.edge_index_pairs();
-        // allocate boxed slice and leak (caller must ensure to free using free_edge_buffer)
-        let boxed = edges.into_boxed_slice();
-        let ptr = boxed.as_ptr();
-        // store boxed in a global store keyed by handle to free later
-        EDGE_BUFFER_STORE.lock().unwrap().insert(handle, boxed);
-        ptr
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.edge_pairs.as_ptr()
     })
 }
 
+//overlay helpers
 pub fn mesh_edge_pairs_len(handle: Handle) -> Option<usize> {
-    let map = REGISTRY.lock().unwrap();
-    map.get(&handle).map(|m| m.edge_index_pairs().len())
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.edge_pairs.len()
+    })
 }
 
-// store boxed edge buffers so wasm pointers are stable
-static EDGE_BUFFER_STORE: Lazy<Mutex<HashMap<Handle, Box<[u32]>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+pub fn mesh_topology_version(handle: Handle) -> Option<u32> {
+    let map = REGISTRY.lock().unwrap();
+    map.get(&handle).map(|m| m.topology_version)
+}
 
-pub fn free_edge_buffer(handle: Handle) {
-    EDGE_BUFFER_STORE.lock().unwrap().remove(&handle);
+pub fn export_topology_if_dirty(handle: Handle) -> Option<u32> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        m.ensure_topology();
+        m.topology_version
+    })
+}
+
+pub fn topology_edge_faces_ptr(handle: Handle) -> Option<*const i32> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.edge_faces.as_ptr()
+    })
+}
+
+pub fn topology_edge_faces_len(handle: Handle) -> Option<usize> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.edge_faces.len()
+    })
+}
+
+pub fn topology_vertex_face_offsets_ptr(handle: Handle) -> Option<*const u32> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.vertex_face_offsets.as_ptr()
+    })
+}
+
+pub fn topology_vertex_face_offsets_len(handle: Handle) -> Option<usize> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.vertex_face_offsets.len()
+    })
+}
+
+pub fn topology_vertex_faces_ptr(handle: Handle) -> Option<*const u32> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.vertex_faces.as_ptr()
+    })
+}
+
+pub fn topology_vertex_faces_len(handle: Handle) -> Option<usize> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.vertex_faces.len()
+    })
+}
+
+pub fn topology_face_centers_ptr(handle: Handle) -> Option<*const f32> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.face_centers.as_ptr()
+    })
+}
+
+pub fn topology_face_centers_len(handle: Handle) -> Option<usize> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.face_centers.len()
+    })
+}
+
+pub fn topology_face_normals_ptr(handle: Handle) -> Option<*const f32> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.face_normals.as_ptr()
+    })
+}
+
+pub fn topology_face_normals_len(handle: Handle) -> Option<usize> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.face_normals.len()
+    })
+}
+
+pub fn topology_face_to_edge_ptr(handle: Handle) -> Option<*const u32> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.face_to_edge.as_ptr()
+    })
+}
+
+pub fn topology_face_to_edge_len(handle: Handle) -> Option<usize> {
+    let mut map = REGISTRY.lock().unwrap();
+    map.get_mut(&handle).map(|m| {
+        let topology = m.ensure_topology();
+        topology.face_to_edge.len()
+    })
 }

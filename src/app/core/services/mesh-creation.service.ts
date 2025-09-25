@@ -61,7 +61,7 @@ export class MeshCreationService extends BaseThreeService {
         type: 'box',
         threeFn: () => new THREE.BoxGeometry(2, 2, 2),
         wasmFn: async () => {
-          const handle = await this.wasmLoaderService.createCubeHandle(1);
+          const handle = await this.wasmLoaderService.createCubeHandle(2);
           const data =
             await this.wasmLoaderService.readMeshDataFromHandle(handle);
           return { data, handle };

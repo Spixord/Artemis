@@ -3,15 +3,13 @@ import { BehaviorSubject, Observable } from 'rxjs';
 import { distinctUntilChanged, map, pairwise, startWith } from 'rxjs/operators';
 import { Mode, ModeChange } from '../models/mode.model';
 
-/**
- * Provider that handles WASM modeler lifecycle on mode changes.
- * Register a provider if you want the manager to call load/unload automatically.
- */
 export interface ModeWasmProvider {
   load(): Promise<void> | void;
+
   unload(): Promise<void> | void;
-  // Notify provider of which object is being edited
+
   enterObject?(canonicalId: string): void;
+
   exitObject?(): void;
 }
 
@@ -26,7 +24,6 @@ export class ModeManagerService {
   private wasmProviders = new Set<ModeWasmProvider>();
 
   constructor() {
-    // produce pairwise changes with null as previous for first emission
     this.modeChanges$ = this._mode$.pipe(
       startWith<Mode | null>(null),
       pairwise(),
@@ -55,7 +52,7 @@ export class ModeManagerService {
 
   async setMode(m: Mode): Promise<void> {
     if (this.modeValidator && !this.modeValidator(m)) {
-      return; // Don't switch mode if validation fails
+      return;
     }
 
     const prev = this._mode$.value;
