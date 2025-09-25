@@ -28,7 +28,6 @@ export class GraphModelService {
     MaterialAssignmentService,
   );
   private readonly shaderIntegrationService = inject(ShaderIntegrationService);
-  private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly viewportShadingService = inject(ViewportShadingService);
 
@@ -49,6 +48,7 @@ export class GraphModelService {
 
   public switchToObjectGraph(objectUuid: string): void {
     this.graphCoreService.switchToObjectGraph(objectUuid);
+    this.shaderIntegrationService.invalidateConnectivityCache();
   }
 
   public clearObjectGraph(): void {
@@ -244,10 +244,6 @@ export class GraphModelService {
       value,
       inputType,
     );
-  }
-
-  switchMaterialAtShaderBall(material: THREE.RawShaderMaterial): void {
-    this.shaderIntegrationService.switchMaterialAtShaderBall(material);
   }
 
   // Utility Methods

@@ -13,8 +13,6 @@ import { BehaviorSubject } from 'rxjs';
 export class MaterialXShaderService {
   private shaderBallMesh!: THREE.Mesh;
   private materialCache = new Map<string, THREE.RawShaderMaterial>();
-  private currentMaterialSubject =
-    new BehaviorSubject<THREE.RawShaderMaterial | null>(null);
 
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly materialXLightsService = inject(MaterialXLightsService);
@@ -23,15 +21,15 @@ export class MaterialXShaderService {
   private readonly objectSelectionService = inject(ObjectSelectionService);
 
   get currentMaterial$() {
-    return this.currentMaterialSubject.asObservable();
+    return this.materialXUniformService.currentMeshSubject.asObservable();
   }
 
-  public setCurrentMaterial(material: THREE.RawShaderMaterial): void {
-    this.currentMaterialSubject.next(material);
+  public setCurrentMesh(mesh: THREE.Mesh): void {
+    this.materialXUniformService.currentMeshSubject.next(mesh);
   }
 
-  get getCurrentMaterial() {
-    return this.currentMaterialSubject.value;
+  get getCurrentMesh() {
+    return this.materialXUniformService.currentMeshSubject.value;
   }
 
   get shaderBall(): THREE.Mesh {
@@ -297,7 +295,7 @@ export class MaterialXShaderService {
       child.material.needsUpdate = true;
     }
     child.userData['MaterialX'] = material;
-    this.setCurrentMaterial(material);
+    this.setCurrentMesh(child);
   }
 
   public findShaderElement(material: any): any {
@@ -343,15 +341,6 @@ export class MaterialXShaderService {
   ): void {
     const doc = this.materialXWasmService.getDocument;
     if (!doc.validate()) return;
-
-    // Ensure geometry attributes are properly set
-    if (child.geometry) {
-      child.geometry.computeBoundingBox();
-      child.geometry.computeBoundingSphere();
-      if (!child.geometry.attributes['normal']) {
-        child.geometry.computeVertexNormals();
-      }
-    }
 
     const [assignName, materialName, materialAssign] =
       this.getAssignNameAndMaterialName(doc, child, groupName, lookName);

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import * as THREE from 'three';
+import { BehaviorSubject } from 'rxjs';
 
 @Injectable({
   providedIn: 'root',
@@ -13,9 +14,16 @@ export class MaterialXUniformService {
   private readonly FILTER_TYPE_SUFFIX =
     this.IMAGE_PROPERTY_SEPARATOR + 'filtertype';
   private readonly IMAGE_PATH_SEPARATOR = '/';
+  public currentMeshSubject = new BehaviorSubject<THREE.Mesh | null>(null);
 
   // Add this at the top of the class
   private uploadedFiles = new Map<string, File>();
+
+  private pendingTexturePromises = new Set<Promise<void>>();
+
+  public hasPendingTextureLoads(): boolean {
+    return this.pendingTexturePromises.size > 0;
+  }
 
   // Add these static methods
   public storeUploadedFile(filename: string, file: File): void {
@@ -121,7 +129,6 @@ export class MaterialXUniformService {
           if (uploadedFile) {
             texturePath = URL.createObjectURL(uploadedFile);
             checkCache = false;
-            console.log('Load uploaded file:', texturePath);
           } else if (value.startsWith('blob:')) {
             texturePath = value;
             checkCache = false;
@@ -138,22 +145,31 @@ export class MaterialXUniformService {
           if (cachedTexture) {
             outValue = cachedTexture;
           } else {
-            outValue = textureLoader.load(
+            let resolveLoad: () => void;
+            let rejectLoad: (e?: any) => void;
+            const loadPromise = new Promise<void>((res, rej) => {
+              resolveLoad = res;
+              rejectLoad = rej;
+            });
+            this.pendingTexturePromises.add(loadPromise);
+            const placeholder = textureLoader.load(
               texturePath,
-              (texture: any) => {
-                console.log('Load new texture: ' + texturePath, texture);
-                outValue = texture;
+              (texture: THREE.Texture) => {
+                this.setTextureParameters(texture, name, uniforms, flipY);
+                texture.needsUpdate = true;
                 if (checkCache) THREE.Cache.add(texturePath, texture);
+                resolveLoad();
               },
               undefined,
               (error: any) => {
                 console.error('Error loading texture: ', texturePath, error);
+                rejectLoad(error);
               },
             );
-
-            if (outValue) {
-              this.setTextureParameters(outValue, name, uniforms, flipY);
-            }
+            loadPromise.finally(() =>
+              this.pendingTexturePromises.delete(loadPromise),
+            );
+            outValue = placeholder;
           }
         }
         break;

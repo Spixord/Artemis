@@ -106,12 +106,24 @@ export class MaterialXNodeOperationsService {
     type: string,
   ): void {
     const materialXNode = this.nodeMap.get(nodeId);
+    const actualValue = type === 'string' ? value?.xmlValue || value : value;
 
     if (materialXNode) {
       const input = materialXNode.getInput(inputName);
       if (input && !input.getConnectedNode()) {
-        this.setValue(materialXNode, type, inputName, 'input', value, null);
-        this.graphCoreService.updateNodeInputValue(nodeId, inputName, value);
+        this.setValue(
+          materialXNode,
+          type,
+          inputName,
+          'input',
+          actualValue,
+          null,
+        );
+        this.graphCoreService.updateNodeInputValue(
+          nodeId,
+          inputName,
+          actualValue,
+        );
       }
     }
   }
@@ -229,30 +241,70 @@ export class MaterialXNodeOperationsService {
     materialXNode: any,
   ): NodeInput[] {
     const inputs: NodeInput[] = [];
-    const nodeInputs = nodeDef.getInputs() as any[];
+    const processedInputs = new Set<string>();
 
-    nodeInputs.forEach((input: any) => {
-      materialXNode.addInputFromNodeDef(input.getName());
-      if (input.getValue() === null) {
-        this.setValue(
-          materialXNode,
-          input.getType(),
-          input.getName(),
-          'input',
-          null,
-          null,
+    // Function to recursively collect inputs from inheritance chain
+    const collectInputsFromNodeDef = (currentNodeDef: any) => {
+      if (!currentNodeDef) return;
+
+      // First, process inherited inputs
+      if (currentNodeDef.hasInheritString()) {
+        const inheritedNodeDef = this.materialXDoc.getNodeDef(
+          currentNodeDef.getInheritString(),
         );
+        if (inheritedNodeDef) {
+          collectInputsFromNodeDef(inheritedNodeDef);
+        }
       }
 
-      inputs.push({
-        id: this.graphCoreService.generateNodeId(),
-        name: input.getName(),
-        type: input.getType(),
-        value: this.getNodeValue(input),
-        connected: !!input.getConnectedNode(),
-        attributes: this.getAttributes(input),
+      // Then process current nodedef inputs (these will override inherited ones)
+      const nodeInputs = currentNodeDef.getInputs() as any[];
+      nodeInputs.forEach((input: any) => {
+        const inputName = input.getName();
+
+        // Add or update the input in MaterialX node
+        if (!materialXNode.getInput(inputName)) {
+          materialXNode.addInputFromNodeDef(inputName);
+        }
+
+        // Set value if needed
+        if (input.getValue() === null) {
+          this.setValue(
+            materialXNode,
+            input.getType(),
+            inputName,
+            'input',
+            null,
+            null,
+          );
+        }
+
+        // Create or update the input in our list (override if exists)
+        const existingIndex = inputs.findIndex((inp) => inp.name === inputName);
+        const inputData = {
+          id:
+            existingIndex >= 0
+              ? inputs[existingIndex].id
+              : this.graphCoreService.generateNodeId(),
+          name: inputName,
+          type: input.getType(),
+          value: this.getNodeValue(input),
+          connected: !!input.getConnectedNode(),
+          attributes: this.getAttributes(input),
+        };
+
+        if (existingIndex >= 0) {
+          inputs[existingIndex] = inputData; // Override existing
+        } else {
+          inputs.push(inputData); // Add new
+        }
+
+        processedInputs.add(inputName);
       });
-    });
+    };
+
+    // Start the recursive collection from the current nodedef
+    collectInputsFromNodeDef(nodeDef);
 
     return inputs;
   }
@@ -262,31 +314,72 @@ export class MaterialXNodeOperationsService {
     materialXNode: any,
   ): NodeOutput[] {
     const outputs: NodeOutput[] = [];
-    const nodeOutputs = nodeDef.getOutputs() as any[];
+    const processedOutputs = new Set<string>();
 
-    nodeOutputs.forEach((output: any) => {
-      if (output.getValue() !== null) {
-        this.setValue(
-          null,
-          output.getType(),
-          output.getName(),
-          'output',
-          this.getNodeValue(output),
-          materialXNode,
+    // Function to recursively collect outputs from inheritance chain
+    const collectOutputsFromNodeDef = (currentNodeDef: any) => {
+      if (!currentNodeDef) return;
+
+      // First, process inherited outputs
+      if (currentNodeDef.hasInheritString()) {
+        const inheritedNodeDef = this.materialXDoc.getNodeDef(
+          currentNodeDef.getInheritString(),
         );
-        materialXNode.getOutput(output.getName());
-      } else {
-        materialXNode.addOutput(output.getName(), output.getType());
+        if (inheritedNodeDef) {
+          collectOutputsFromNodeDef(inheritedNodeDef);
+        }
       }
 
-      outputs.push({
-        id: this.graphCoreService.generateNodeId(),
-        name: output.getName(),
-        type: output.getType(),
-        connections: [],
-        attributes: this.getAttributes(output),
+      // Then process current nodedef outputs (these will override inherited ones)
+      const nodeOutputs = currentNodeDef.getOutputs() as any[];
+      nodeOutputs.forEach((output: any) => {
+        const outputName = output.getName();
+
+        // Handle output creation/update in MaterialX node
+        if (output.getValue() !== null) {
+          this.setValue(
+            null,
+            output.getType(),
+            outputName,
+            'output',
+            this.getNodeValue(output),
+            materialXNode,
+          );
+          materialXNode.getOutput(outputName);
+        } else {
+          if (!materialXNode.getOutput(outputName)) {
+            materialXNode.addOutput(outputName, output.getType());
+          }
+        }
+
+        // Create or update the output in our list (override if exists)
+        const existingIndex = outputs.findIndex(
+          (out) => out.name === outputName,
+        );
+        const outputData = {
+          id:
+            existingIndex >= 0
+              ? outputs[existingIndex].id
+              : this.graphCoreService.generateNodeId(),
+          name: outputName,
+          type: output.getType(),
+          connections:
+            existingIndex >= 0 ? outputs[existingIndex].connections : [],
+          attributes: this.getAttributes(output),
+        };
+
+        if (existingIndex >= 0) {
+          outputs[existingIndex] = outputData; // Override existing
+        } else {
+          outputs.push(outputData); // Add new
+        }
+
+        processedOutputs.add(outputName);
       });
-    });
+    };
+
+    // Start the recursive collection from the current nodedef
+    collectOutputsFromNodeDef(nodeDef);
 
     return outputs;
   }

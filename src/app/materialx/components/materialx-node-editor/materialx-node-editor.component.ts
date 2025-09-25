@@ -134,7 +134,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
           this.objectSelectionService.getMaterialRequiredAttributes(
             this.currentObject,
           );
-          this.switchMaterialAtShaderBall(selectedObject.userData['MaterialX']);
+          this.switchMaterialAtShaderBall(this.currentObject);
         } else {
           this.currentObject = this.graphModelService.createShaderBallProxy();
           this.graphModelService.switchToObjectGraph('shaderball_default');
@@ -174,9 +174,9 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       });
   }
 
-  switchMaterialAtShaderBall(material: THREE.RawShaderMaterial): void {
-    if (material && this.materialXShaderService.shaderBall) {
-      this.materialXShaderService.setCurrentMaterial(material);
+  switchMaterialAtShaderBall(mesh: THREE.Mesh): void {
+    if (mesh && this.materialXShaderService.shaderBall) {
+      this.materialXShaderService.setCurrentMesh(mesh);
     }
   }
 

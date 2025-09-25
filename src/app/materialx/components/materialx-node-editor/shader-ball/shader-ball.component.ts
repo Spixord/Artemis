@@ -65,9 +65,8 @@ export class ShaderBallComponent implements AfterViewInit {
         }
         this.materialXShaderService.setShaderBall(modelMesh);
       } else {
-        this.materialXShaderService.setCurrentMaterial(
-          this.materialXShaderService.shaderBall
-            .material as THREE.RawShaderMaterial,
+        this.materialXShaderService.setCurrentMesh(
+          this.materialXShaderService.shaderBall,
         );
       }
 
@@ -106,10 +105,13 @@ export class ShaderBallComponent implements AfterViewInit {
         ),
       )
       .subscribe({
-        next: (material) => {
+        next: (mesh) => {
           let child = this.shaderBallUtilsService.shaderBall;
-          if (material && child) {
-            if (child instanceof THREE.Mesh) {
+          if (mesh instanceof THREE.Mesh && child instanceof THREE.Mesh) {
+            const material =
+              (mesh.userData['MaterialX'] as THREE.RawShaderMaterial) ||
+              (mesh.material as THREE.RawShaderMaterial);
+            if (material) {
               this.materialXShaderService.disposeMaterial(child);
               child.material = material.clone();
               child.material.needsUpdate = true;

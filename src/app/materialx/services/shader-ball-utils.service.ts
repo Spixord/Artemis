@@ -3,11 +3,13 @@ import * as THREE from 'three';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 import { BaseThreeService } from '@services/base-three.service';
+import { RenderControlService } from '@services/render-control.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class ShaderBallUtilsService extends BaseThreeService {
+  private _renderPaused = false;
   public _frame = 0;
   public scene!: THREE.Scene;
   public camera!: THREE.PerspectiveCamera;
@@ -18,8 +20,29 @@ export class ShaderBallUtilsService extends BaseThreeService {
 
   private readonly materialXUniformService = inject(MaterialXUniformService);
   private readonly materialXLightsService = inject(MaterialXLightsService);
+  private readonly renderControl = inject(RenderControlService);
+
+  constructor() {
+    super();
+    this.renderControl.paused$.subscribe(
+      (paused) => (this._renderPaused = paused),
+    );
+  }
 
   public render(): void {
+    if (
+      this.materialXUniformService.hasPendingTextureLoads() ||
+      this._renderPaused
+    ) {
+      if (this.shaderBall) {
+        this.shaderBall.visible = false;
+      }
+    } else {
+      if (this.shaderBall) {
+        this.shaderBall.visible = true;
+      }
+    }
+
     this.updateFrameState();
     if (this.renderer && this.scene && this.camera) {
       this.renderer.render(this.scene, this.camera);
@@ -140,7 +163,7 @@ export class ShaderBallUtilsService extends BaseThreeService {
         }
 
         // Force uniform update
-        child.material.uniformsNeedUpdate = true;
+        // child.material.uniformsNeedUpdate = true;
       }
 
       // ---- Geometry fixes ----

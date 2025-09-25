@@ -7,7 +7,6 @@ import { ShaderBallUtilsService } from '@app/materialx/services/shader-ball-util
 import { MaterialXNodeOperationsService } from './materialx-node-operations.service';
 import { GraphCoreService } from './graph-core.service';
 import * as THREE from 'three';
-import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
 
 @Injectable({
   providedIn: 'root',
@@ -21,12 +20,13 @@ export class ShaderIntegrationService {
     MaterialXNodeOperationsService,
   );
   private readonly graphCoreService = inject(GraphCoreService);
-  private readonly materialXUniformService = inject(MaterialXUniformService);
 
   private lastUniformUpdate = 0;
   private uniformUpdateCache = new Map<string, any>();
   private materialNodeCache = new Set<string>();
   private uniformLocationCache = new Map<string, string>();
+  private materialConnectivityCache = new Map<string, boolean>();
+  private cacheValid = true;
 
   updateUniformValueDirectly(
     obj: THREE.Mesh,
@@ -198,31 +198,71 @@ export class ShaderIntegrationService {
     return this.isNodeConnectedToMaterial(nodeId) ? nodeId : null;
   }
 
-  private isNodeConnectedToMaterial(nodeId: string): boolean {
+  public wasConnectedToMaterialBeforeDisconnect(connectionId: string): boolean {
     const graph = this.graphCoreService.currentGraph;
+    const connection = graph.connections.get(connectionId);
+
+    if (!connection) return false;
+
+    // Check if the fromNode was connected to a material node before this disconnection
+    return this.isNodeConnectedToMaterial(connection.fromNodeId);
+  }
+
+  private buildMaterialConnectivityCache(): void {
+    this.materialConnectivityCache.clear();
+    const graph = this.graphCoreService.currentGraph;
+    const nodeMap = this.materialXNodeService.getNodeMap;
+
+    // Find all material nodes first
+    const materialNodes = new Set<string>();
+    for (const [nodeId] of graph.nodes) {
+      const materialXNode = nodeMap.get(nodeId);
+      if (materialXNode?.getType() === 'material') {
+        materialNodes.add(nodeId);
+      }
+    }
+
+    // Reverse BFS from all material nodes to mark connected nodes
     const visited = new Set<string>();
-    const queue = [nodeId];
+    const queue = Array.from(materialNodes);
+
+    // Mark all material nodes as connected
+    materialNodes.forEach((nodeId) => {
+      this.materialConnectivityCache.set(nodeId, true);
+      visited.add(nodeId);
+    });
 
     while (queue.length > 0) {
       const currentNodeId = queue.shift()!;
-      if (visited.has(currentNodeId)) continue;
-      visited.add(currentNodeId);
 
-      const nodeMap = this.materialXNodeService.getNodeMap;
-      const materialXNode = nodeMap.get(currentNodeId);
-      if (materialXNode?.getType() === 'material') {
-        return true;
-      }
-
-      // Find all nodes this node connects to (as output)
+      // Find all nodes that connect TO this node (reverse direction)
       graph.connections.forEach((conn) => {
-        if (conn.fromNodeId === currentNodeId) {
-          queue.push(conn.toNodeId);
+        if (conn.toNodeId === currentNodeId && !visited.has(conn.fromNodeId)) {
+          visited.add(conn.fromNodeId);
+          this.materialConnectivityCache.set(conn.fromNodeId, true);
+          queue.push(conn.fromNodeId);
         }
       });
     }
 
-    return false;
+    // Mark unvisited nodes as not connected
+    for (const [nodeId] of graph.nodes) {
+      if (!this.materialConnectivityCache.has(nodeId)) {
+        this.materialConnectivityCache.set(nodeId, false);
+      }
+    }
+  }
+
+  public isNodeConnectedToMaterial(nodeId: string): boolean {
+    if (!this.cacheValid) {
+      this.buildMaterialConnectivityCache();
+      this.cacheValid = true;
+    }
+    return this.materialConnectivityCache.get(nodeId) || false;
+  }
+
+  public invalidateConnectivityCache(): void {
+    this.cacheValid = false;
   }
 
   private updateMaterialUniform(uniform: any, value: any, type: string): void {
@@ -230,7 +270,8 @@ export class ShaderIntegrationService {
       case 'float':
       case 'integer':
       case 'boolean':
-        uniform.value = value;
+      case 'string':
+        uniform.value = value?.uniformValue || value;
         break;
       case 'vector2':
       case 'vector3':
@@ -241,12 +282,6 @@ export class ShaderIntegrationService {
           uniform.value = value;
         }
         break;
-    }
-  }
-
-  switchMaterialAtShaderBall(material: THREE.RawShaderMaterial): void {
-    if (material && this.materialXShaderService.shaderBall) {
-      this.materialXShaderService.setCurrentMaterial(material);
     }
   }
 

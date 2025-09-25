@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BehaviorSubject } from 'rxjs';
 import { BaseThreeService } from '@services/base-three.service';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
+import { RenderControlService } from '@services/render-control.service';
 
 export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
 
@@ -14,7 +15,7 @@ export class ViewportShadingService extends BaseThreeService {
   public currentMode$ = this.currentModeSubject.asObservable();
   private matcapTexture: THREE.Texture | null = null;
   private matcapMaterialCache = new Map<string, THREE.MeshMatcapMaterial>();
-
+  private readonly renderControl = inject(RenderControlService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
 
   constructor() {
@@ -73,7 +74,7 @@ export class ViewportShadingService extends BaseThreeService {
 
   public applyModeToObjects(objects: THREE.Object3D[], mode?: ShadingMode) {
     const targetMode = mode || this.currentMode;
-
+    this.renderControl.pause();
     objects.forEach((object) => {
       object.traverse((child) => {
         if (child instanceof THREE.Mesh) {
@@ -81,6 +82,7 @@ export class ViewportShadingService extends BaseThreeService {
         }
       });
     });
+    this.renderControl.resume();
   }
 
   private applyModeToMesh(

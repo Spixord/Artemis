@@ -9,6 +9,7 @@ import {
 import { ViewportShadingService } from '@services/viewport-shading.service';
 import * as THREE from 'three';
 import { MaterialXNodeOperationsService } from '@app/materialx/services/graph/materialx-node-operations.service';
+import { ShaderIntegrationService } from '@app/materialx/services/graph/shader-integration.service';
 
 @Injectable({
   providedIn: 'root',
@@ -16,6 +17,7 @@ import { MaterialXNodeOperationsService } from '@app/materialx/services/graph/ma
 export class NodeInteractionService {
   private readonly graphModelService = inject(GraphModelService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
+  private readonly shaderIntegrationService = inject(ShaderIntegrationService);
   private readonly materialXNodeService = inject(
     MaterialXNodeOperationsService,
   );
@@ -119,7 +121,10 @@ export class NodeInteractionService {
     );
 
     this.cancelConnection();
-    if (obj) {
+    if (
+      obj &&
+      this.shaderIntegrationService.isNodeConnectedToMaterial(fromNodeId)
+    ) {
       this.materialXShaderService.updateShaderForGeometry(
         obj,
         this.viewportShadingService.currentMode,
@@ -135,8 +140,12 @@ export class NodeInteractionService {
   }
 
   disconnectConnection(obj: THREE.Mesh, connectionId: string): void {
+    const wasConnectedToMaterial =
+      this.shaderIntegrationService.wasConnectedToMaterialBeforeDisconnect(
+        connectionId,
+      );
     this.graphModelService.removeConnection(obj, connectionId);
-    if (obj) {
+    if (obj && wasConnectedToMaterial) {
       this.materialXShaderService.updateShaderForGeometry(
         obj,
         this.viewportShadingService.currentMode,
@@ -145,6 +154,8 @@ export class NodeInteractionService {
   }
 
   deleteNode(obj: THREE.Mesh, nodeId: string): void {
+    const wasConnectedToMaterial =
+      this.shaderIntegrationService.isNodeConnectedToMaterial(nodeId);
     const graph = this.graphModelService.currentGraph;
     const node = graph.nodes.get(nodeId);
 
@@ -168,7 +179,7 @@ export class NodeInteractionService {
     // Use the refactored removeNode method
     this.graphModelService.removeNode(obj, nodeId);
 
-    if (obj) {
+    if (obj && wasConnectedToMaterial) {
       this.materialXShaderService.updateShaderForGeometry(
         obj,
         this.viewportShadingService.currentMode,

@@ -401,5 +401,28 @@ export class MaterialNodeComponent {
     });
   }
 
+  onEnumChange(
+    inputName: string,
+    selectedValue: string,
+    inputType: string,
+    options: string[],
+  ): void {
+    const uniformValue = options.findIndex(
+      (opt) => opt.trim() === selectedValue,
+    );
+    const complexValue = {
+      uniformValue,
+      xmlValue: selectedValue,
+    };
+
+    this.inputValueChange.emit({
+      nodeId: this.node.id,
+      inputName,
+      value: complexValue,
+      inputType,
+      updateType: 'direct',
+    });
+  }
+
   protected readonly Number = Number;
 }

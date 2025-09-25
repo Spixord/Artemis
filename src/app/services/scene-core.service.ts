@@ -6,11 +6,13 @@ import { CameraConfig, SceneConfig } from '@interfaces/scene-core';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
 import { DirectionalLightHelper } from 'three';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
+import { RenderControlService } from '@services/render-control.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class SceneCoreService extends BaseThreeService {
+  private _renderPaused = false;
   private _frame = 0;
   private readonly _scene: THREE.Scene;
   private _camera!: THREE.PerspectiveCamera;
@@ -20,6 +22,7 @@ export class SceneCoreService extends BaseThreeService {
   private background: any = null;
   private readonly materialXUniformService = inject(MaterialXUniformService);
   private readonly materialXLightsService = inject(MaterialXLightsService);
+  private readonly renderControl = inject(RenderControlService);
 
   private sceneReady = new BehaviorSubject<boolean>(false);
   public sceneReady$ = this.sceneReady.asObservable();
@@ -50,6 +53,9 @@ export class SceneCoreService extends BaseThreeService {
     super();
     this._scene = new THREE.Scene();
     this.setupRxJSOperations();
+    this.renderControl.paused$.subscribe(
+      (paused) => (this._renderPaused = paused),
+    );
   }
 
   public get getFlipGeometryV(): boolean {
@@ -222,10 +228,14 @@ export class SceneCoreService extends BaseThreeService {
   }
 
   public render(scene?: THREE.Scene, camera?: THREE.Camera): void {
+    if (this._renderPaused) return;
+
     this.updateFrameState();
+
     if (this._renderer) {
       const renderScene = scene || this._scene;
       const renderCamera = camera || this._camera;
+
       if (renderScene && renderCamera) {
         this._renderer.render(renderScene, renderCamera);
       }
@@ -242,9 +252,18 @@ export class SceneCoreService extends BaseThreeService {
     bbox.getBoundingSphere(bsphere);
 
     const flipV = this.getFlipGeometryV;
-
+    const currentMesh = this.materialXUniformService.currentMeshSubject.value;
+    const hasLoadingTextures =
+      this.materialXUniformService.hasPendingTextureLoads();
     this.scene.traverse((child: any) => {
       if (!child.isMesh) return;
+
+      if (child === currentMesh && hasLoadingTextures) {
+        child.visible = false;
+        return;
+      } else if (child === currentMesh && !hasLoadingTextures) {
+        child.visible = true;
+      }
 
       const directionalLight = this.scene.getObjectByName(
         'Default Directional Light',
@@ -277,9 +296,6 @@ export class SceneCoreService extends BaseThreeService {
             lightData,
           );
         }
-
-        // Force uniform update
-        child.material.uniformsNeedUpdate = true;
       }
 
       // ---- Geometry fixes ----
