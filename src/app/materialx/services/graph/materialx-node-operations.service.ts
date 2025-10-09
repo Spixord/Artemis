@@ -1,4 +1,3 @@
-// materialx-node-operations.service.ts
 import { inject, Injectable } from '@angular/core';
 import {
   GraphNode,
@@ -54,18 +53,15 @@ export class MaterialXNodeOperationsService {
     nodeName: string,
     position: NodePosition,
   ): string {
-    // Create a new nodegraph instance in the document
     const instanceName = this.materialXDoc.createValidChildName(nodeName);
     const nodeGraphInstance = this.materialXDoc.addNodeGraph(instanceName);
     if (nodeGraph.hasNodeDefString()) {
       nodeGraphInstance.setNodeDefString(nodeGraph.getNodeDefString());
     }
 
-    // Copy all nodes from the original nodegraph
     const originalNodes = nodeGraph.getNodes();
     const nodeMapping = new Map<string, any>();
 
-    // First pass: create all internal nodes with correct types
     originalNodes.forEach((originalNode: any) => {
       const newNodeName = this.materialXDoc.createValidChildName(
         originalNode.getName(),
@@ -97,7 +93,6 @@ export class MaterialXNodeOperationsService {
       nodeMapping.set(originalNode.getName(), newNode);
     });
 
-    // Second pass: fix internal node connections using setConnectedNode
     originalNodes.forEach((originalNode: any) => {
       const newNode = nodeMapping.get(originalNode.getName());
       if (!newNode) return;
@@ -117,7 +112,6 @@ export class MaterialXNodeOperationsService {
       });
     });
 
-    // Copy interface inputs from original nodegraph
     const interfaceInputs = nodeGraph.getInputs();
     interfaceInputs.forEach((originalInput: any) => {
       const newInterfaceInput = nodeGraphInstance.addInput(
@@ -125,7 +119,6 @@ export class MaterialXNodeOperationsService {
         originalInput.getType(),
       );
 
-      // Copy all attributes
       const attributeNames = originalInput.getAttributeNames();
       attributeNames.forEach((attrName: string) => {
         if (!['name', 'type'].includes(attrName)) {
@@ -136,13 +129,11 @@ export class MaterialXNodeOperationsService {
         }
       });
 
-      // Copy default value if present
       if (originalInput.hasValue()) {
         newInterfaceInput.copyContentFrom(originalInput);
       }
     });
 
-    // Copy interface outputs from original nodegraph
     const interfaceOutputs = nodeGraph.getOutputs();
     interfaceOutputs.forEach((originalOutput: any) => {
       const newInterfaceOutput = nodeGraphInstance.addOutput(
@@ -150,7 +141,6 @@ export class MaterialXNodeOperationsService {
         originalOutput.getType(),
       );
 
-      // Connect to internal node if specified using setConnectedNode
       if (originalOutput.hasNodeName()) {
         const sourceNode = nodeMapping.get(originalOutput.getNodeName());
         if (sourceNode) {
@@ -166,7 +156,6 @@ export class MaterialXNodeOperationsService {
       }
     });
 
-    // Discover interface inputs by scanning internal nodes for interfacename attributes
     const discoveredInterfaceInputs = new Map<string, string>(); // name -> type
 
     const instanceNodes = nodeGraphInstance.getNodes();
@@ -184,11 +173,9 @@ export class MaterialXNodeOperationsService {
       });
     });
 
-    // Create frontend representation with discovered interface inputs
     const inputs: NodeInput[] = [];
 
     discoveredInterfaceInputs.forEach((type, inputName) => {
-      // Check if this input already exists in the nodegraph
       const existingInput = nodeGraphInstance.getInput(inputName);
 
       inputs.push({
@@ -212,7 +199,6 @@ export class MaterialXNodeOperationsService {
       attributes: this.getAttributes(output),
     }));
 
-    // Store reference to the nodegraph instance
     this.nodeMap.set(nodeId, nodeGraphInstance);
 
     const node: GraphNode = {
@@ -242,7 +228,6 @@ export class MaterialXNodeOperationsService {
     const node = this.graphCoreService.currentGraph.nodes.get(nodeId);
     if (!node) return;
 
-    // Create maps of existing socket IDs by name to preserve them
     const existingInputIds = new Map<string, string>();
     const existingOutputIds = new Map<string, string>();
 
@@ -251,11 +236,9 @@ export class MaterialXNodeOperationsService {
       existingOutputIds.set(output.name, output.id),
     );
 
-    // Clear existing inputs/outputs
     node.inputs = [];
     node.outputs = [];
 
-    // Discover interface inputs by scanning internal nodes for interfacename attributes
     const discoveredInterfaceInputs = new Map<string, string>(); // name -> type
 
     const internalNodes = materialXNode.getNodes();
@@ -273,7 +256,6 @@ export class MaterialXNodeOperationsService {
       });
     });
 
-    // Create inputs from discovered interface names
     discoveredInterfaceInputs.forEach((type, inputName) => {
       const existingInput = materialXNode.getInput(inputName);
 
@@ -292,7 +274,6 @@ export class MaterialXNodeOperationsService {
       });
     });
 
-    // Rebuild outputs from MaterialX interface outputs
     const interfaceOutputs = materialXNode.getOutputs();
     interfaceOutputs.forEach((output: any) => {
       const outputName = output.getName();
@@ -307,10 +288,8 @@ export class MaterialXNodeOperationsService {
       });
     });
 
-    // Restore connection states for inputs/outputs
     const graph = this.graphCoreService.currentGraph;
 
-    // Restore output connections
     node.outputs.forEach((output) => {
       const connections = Array.from(graph.connections.values()).filter(
         (conn) => conn.fromNodeId === nodeId && conn.fromOutputId === output.id,
@@ -318,7 +297,6 @@ export class MaterialXNodeOperationsService {
       output.connections = connections.map((conn) => conn.toInputId);
     });
 
-    // Restore input connections
     node.inputs.forEach((input) => {
       const connection = Array.from(graph.connections.values()).find(
         (conn) => conn.toNodeId === nodeId && conn.toInputId === input.id,
@@ -329,7 +307,6 @@ export class MaterialXNodeOperationsService {
       }
     });
 
-    // Trigger graph update
     this.graphCoreService['graphSubject'].next(
       this.graphCoreService.currentGraph,
     );
@@ -350,13 +327,8 @@ export class MaterialXNodeOperationsService {
     let outputs: NodeOutput[] = [];
 
     if (category === 'input') {
-      // Create MaterialX input node
       materialXNode = nodeGraph.addInput(instanceName, type);
-
-      // Set default value for the input
       this.setValue(materialXNode, type, instanceName, 'input', null, null);
-
-      // Input nodes have both input (to set value) and output (to connect to other nodes)
       inputs = [
         {
           id: this.graphCoreService.generateNodeId(),
@@ -375,10 +347,7 @@ export class MaterialXNodeOperationsService {
         },
       ];
     } else if (category === 'output') {
-      // Create MaterialX output node
       materialXNode = nodeGraph.addOutput(instanceName, type);
-
-      // Output nodes have both input (to receive values) and output (to expose result)
       inputs = [
         {
           id: this.graphCoreService.generateNodeId(),
@@ -398,10 +367,8 @@ export class MaterialXNodeOperationsService {
       ];
     }
 
-    // Store reference to the MaterialX node
     this.nodeMap.set(nodeId, materialXNode);
 
-    // Create the frontend graph node representation
     const node: GraphNode = {
       id: nodeId,
       name: instanceName,
@@ -413,7 +380,6 @@ export class MaterialXNodeOperationsService {
       collapsed: false,
     };
 
-    // Add to the graph core service
     this.graphCoreService.addNode(node);
     return nodeId;
   }
@@ -422,9 +388,7 @@ export class MaterialXNodeOperationsService {
     const currentObjectUuid = this.graphCoreService.currentObjectUuid;
     if (!currentObjectUuid) return null;
 
-    // Check if we're in a subgraph
     if (currentObjectUuid.endsWith('_subgraph')) {
-      // Extract the parent node ID from the subgraph UUID
       const parentNodeId = currentObjectUuid.replace('_subgraph', '');
       return this.nodeMap.get(parentNodeId);
     }
@@ -492,7 +456,6 @@ export class MaterialXNodeOperationsService {
 
     this.nodeMap.set(nodeId, materialXNode);
 
-    // Extract inputs and outputs from MaterialX node
     const inputs = this.extractInputsFromMaterialXNode(nodeDef, materialXNode);
     const outputs = this.extractOutputsFromMaterialXNode(
       nodeDef,
@@ -737,11 +700,9 @@ export class MaterialXNodeOperationsService {
     const inputs: NodeInput[] = [];
     const processedInputs = new Set<string>();
 
-    // Function to recursively collect inputs from inheritance chain
     const collectInputsFromNodeDef = (currentNodeDef: any) => {
       if (!currentNodeDef) return;
 
-      // First, process inherited inputs
       if (currentNodeDef.hasInheritString()) {
         const inheritedNodeDef = this.materialXDoc.getNodeDef(
           currentNodeDef.getInheritString(),
@@ -751,17 +712,14 @@ export class MaterialXNodeOperationsService {
         }
       }
 
-      // Then process current nodedef inputs (these will override inherited ones)
       const nodeInputs = currentNodeDef.getInputs() as any[];
       nodeInputs.forEach((input: any) => {
         const inputName = input.getName();
 
-        // Add or update the input in MaterialX node
         if (!materialXNode.getInput(inputName)) {
           materialXNode.addInputFromNodeDef(inputName);
         }
 
-        // Set value if needed
         if (input.getValue() === null) {
           this.setValue(
             materialXNode,
@@ -773,7 +731,6 @@ export class MaterialXNodeOperationsService {
           );
         }
 
-        // Create or update the input in our list (override if exists)
         const existingIndex = inputs.findIndex((inp) => inp.name === inputName);
         const inputData = {
           id:
@@ -797,7 +754,6 @@ export class MaterialXNodeOperationsService {
       });
     };
 
-    // Start the recursive collection from the current nodedef
     collectInputsFromNodeDef(nodeDef);
 
     return inputs;
@@ -806,13 +762,10 @@ export class MaterialXNodeOperationsService {
   addCustomNodeGraph(nodeGraphName: string, position: NodePosition): string {
     const nodeId = this.graphCoreService.generateNodeId();
 
-    // Create an empty nodegraph in MaterialX
     const nodeGraph = this.materialXDoc.addNodeGraph(nodeGraphName);
 
-    // Store reference to the empty nodegraph
     this.nodeMap.set(nodeId, nodeGraph);
 
-    // Create frontend representation with no inputs/outputs initially
     const node: GraphNode = {
       id: nodeId,
       name: nodeGraphName,
@@ -835,11 +788,9 @@ export class MaterialXNodeOperationsService {
     const outputs: NodeOutput[] = [];
     const processedOutputs = new Set<string>();
 
-    // Function to recursively collect outputs from inheritance chain
     const collectOutputsFromNodeDef = (currentNodeDef: any) => {
       if (!currentNodeDef) return;
 
-      // First, process inherited outputs
       if (currentNodeDef.hasInheritString()) {
         const inheritedNodeDef = this.materialXDoc.getNodeDef(
           currentNodeDef.getInheritString(),
@@ -849,12 +800,10 @@ export class MaterialXNodeOperationsService {
         }
       }
 
-      // Then process current nodedef outputs (these will override inherited ones)
       const nodeOutputs = currentNodeDef.getOutputs() as any[];
       nodeOutputs.forEach((output: any) => {
         const outputName = output.getName();
 
-        // Handle output creation/update in MaterialX node
         if (output.getValue() !== null) {
           this.setValue(
             null,
@@ -871,7 +820,6 @@ export class MaterialXNodeOperationsService {
           }
         }
 
-        // Create or update the output in our list (override if exists)
         const existingIndex = outputs.findIndex(
           (out) => out.name === outputName,
         );
@@ -888,16 +836,15 @@ export class MaterialXNodeOperationsService {
         };
 
         if (existingIndex >= 0) {
-          outputs[existingIndex] = outputData; // Override existing
+          outputs[existingIndex] = outputData;
         } else {
-          outputs.push(outputData); // Add new
+          outputs.push(outputData);
         }
 
         processedOutputs.add(outputName);
       });
     };
 
-    // Start the recursive collection from the current nodedef
     collectOutputsFromNodeDef(nodeDef);
 
     return outputs;
@@ -960,7 +907,6 @@ export class MaterialXNodeOperationsService {
     const VERTICAL_SPACING = 500;
     const MARGIN = 100;
 
-    // Step 1: Build connection graph
     const outgoing = new Map<string, string[]>();
     const incoming = new Map<string, string[]>();
     const inDegree = new Map<string, number>();
@@ -983,10 +929,7 @@ export class MaterialXNodeOperationsService {
       }
     });
 
-    // Step 2: Find source nodes (nodes with no inputs)
     const sourceNodes = nodes.filter((node) => inDegree.get(node.id) === 0);
-
-    // Step 3: Trace all flow paths from each source
     const nodeLevels = new Map<string, number>();
     const processedPaths = new Set<string>();
 
@@ -994,14 +937,11 @@ export class MaterialXNodeOperationsService {
       this.traceFlowPaths(source.id, 0, outgoing, nodeLevels, processedPaths);
     });
 
-    // Handle disconnected nodes
     nodes.forEach((node) => {
       if (!nodeLevels.has(node.id)) {
         nodeLevels.set(node.id, 0);
       }
     });
-
-    // Step 4: Group nodes by level and sort within each level
     const levelGroups = new Map<number, string[]>();
     const maxLevel = Math.max(...Array.from(nodeLevels.values()));
 
@@ -1013,10 +953,8 @@ export class MaterialXNodeOperationsService {
       levelGroups.get(level)!.push(nodeId);
     });
 
-    // Step 5: Sort nodes within each level by connection patterns
     levelGroups.forEach((nodeIds, level) => {
       nodeIds.sort((a, b) => {
-        // Sort by number of connections to previous level
         const aPrevConnections = incoming
           .get(a)!
           .filter((sourceId) => nodeLevels.get(sourceId)! < level).length;
@@ -1028,7 +966,6 @@ export class MaterialXNodeOperationsService {
           return bPrevConnections - aPrevConnections;
         }
 
-        // Secondary sort by connections to next level
         const aNextConnections = outgoing
           .get(a)!
           .filter((targetId) => nodeLevels.get(targetId)! > level).length;
@@ -1040,11 +977,8 @@ export class MaterialXNodeOperationsService {
       });
     });
 
-    // Step 6: Position nodes following the flow
     levelGroups.forEach((nodeIds, level) => {
       const x = MARGIN + level * HORIZONTAL_SPACING;
-
-      // Calculate total height needed for this level
       const totalHeight = (nodeIds.length - 1) * VERTICAL_SPACING;
       const startY = MARGIN + Math.max(50, (800 - totalHeight) / 2);
 
@@ -1065,17 +999,15 @@ export class MaterialXNodeOperationsService {
     nodeLevels: Map<string, number>,
     processedPaths: Set<string>,
   ): void {
-    // Set or update the level for this node (use maximum level found)
     const existingLevel = nodeLevels.get(nodeId) || 0;
     nodeLevels.set(nodeId, Math.max(existingLevel, currentLevel));
 
     const pathKey = `${nodeId}-${currentLevel}`;
     if (processedPaths.has(pathKey)) {
-      return; // Avoid infinite loops
+      return;
     }
     processedPaths.add(pathKey);
 
-    // Follow all outgoing connections
     const children = outgoing.get(nodeId) || [];
     children.forEach((childId) => {
       this.traceFlowPaths(
@@ -1097,7 +1029,7 @@ export class MaterialXNodeOperationsService {
         id: this.graphCoreService.generateNodeId(),
         name: input.getName(),
         type: input.getType(),
-        value: this.getNodeValue(input), // Gets actual configured value
+        value: this.getNodeValue(input),
         connected: !!input.getConnectedNode(),
         attributes: this.getAttributes(input),
       });
@@ -1113,7 +1045,7 @@ export class MaterialXNodeOperationsService {
 
     outputs.push({
       id: this.graphCoreService.generateNodeId(),
-      name: 'out', // Standard default output name
+      name: 'out',
       type: internalNode.getType() || 'float',
       connections: [],
       attributes: {},
@@ -1176,8 +1108,7 @@ export class MaterialXNodeOperationsService {
       nodes.push(graphNode);
     });
 
-    // Discover interface inputs by scanning internal nodes for interfacename attributes
-    const discoveredInterfaceInputs = new Map<string, string>(); // name -> type
+    const discoveredInterfaceInputs = new Map<string, string>();
 
     internalNodes.forEach((internalNode: any) => {
       const inputs = internalNode.getInputs();
@@ -1186,7 +1117,6 @@ export class MaterialXNodeOperationsService {
           const interfaceName = input.getInterfaceName();
           const interfaceType = input.getType();
 
-          // Store the interface input if not already discovered
           if (!discoveredInterfaceInputs.has(interfaceName)) {
             discoveredInterfaceInputs.set(interfaceName, interfaceType);
           }
@@ -1194,7 +1124,6 @@ export class MaterialXNodeOperationsService {
       });
     });
 
-    // Create standalone input nodes for discovered interfaces
     discoveredInterfaceInputs.forEach((type, inputName) => {
       const graphNodeId = this.graphCoreService.generateNodeId();
 
@@ -1229,7 +1158,6 @@ export class MaterialXNodeOperationsService {
       nodes.push(graphNode);
     });
 
-    // Process nodegraph interface outputs (standalone output nodes)
     const interfaceOutputs = materialXNode.getOutputs();
     interfaceOutputs.forEach((interfaceOutput: any) => {
       const graphNodeId = this.graphCoreService.generateNodeId();
@@ -1308,8 +1236,6 @@ export class MaterialXNodeOperationsService {
                 };
 
                 connections.push(connection);
-
-                // Update socket states
                 sourceOutput.connections.push(targetInput.id);
                 targetInput.connected = true;
                 targetInput.connectionId = connectionId;
@@ -1362,7 +1288,6 @@ export class MaterialXNodeOperationsService {
       });
     });
 
-    // Process interface output connections
     interfaceOutputs.forEach((interfaceOutput: any) => {
       if (interfaceOutput.hasNodeName()) {
         const sourceNodeName = interfaceOutput.getNodeName();
@@ -1406,8 +1331,9 @@ export class MaterialXNodeOperationsService {
       }
     });
 
-    // Auto-arrange nodes before returning
-    this.autoArrangeNodes(nodes);
+    setTimeout(() => {
+      this.autoArrangeNodes(nodes);
+    }, 100);
 
     return { nodes, connections };
   }

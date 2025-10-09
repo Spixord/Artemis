@@ -224,10 +224,6 @@ export class MaterialXShaderService {
     lookName: string = 'L_Default',
   ): void {
     const doc = this.materialXWasmService.getDocument;
-    this.getValidationLog(
-      this.materialXWasmService.module,
-      this.materialXWasmService.getDocument,
-    );
     if (!obj || !doc.validate()) return;
 
     const [assignName, materialName, materialAssign] =

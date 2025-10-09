@@ -1,4 +1,3 @@
-// node-interaction.service.ts (Updated)
 import { Injectable, inject } from '@angular/core';
 import { GraphModelService } from './graph-model.service';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
@@ -40,7 +39,6 @@ export class NodeInteractionService {
   }
 
   createCustomNodeGraph(obj: THREE.Mesh): string | null {
-    // Create a simple custom nodegraph name
     const timestamp = Date.now();
     const nodeGraphName = `NG_custom_${timestamp}`;
 
@@ -73,7 +71,6 @@ export class NodeInteractionService {
     if (nodeId) {
       this.graphModelService.selectNode(nodeId);
     }
-    this.materialXShaderService.getValidationLog();
   }
 
   startNodeDrag(event: MouseEvent, nodeId: string): void {
@@ -188,7 +185,6 @@ export class NodeInteractionService {
 
     if (!node) return;
 
-    // Check if this is a material node
     const nodeMap = this.materialXNodeService.getNodeMap;
     const materialXNode = nodeMap.get(nodeId);
     const isMaterialNode = materialXNode?.getType() === 'material';
@@ -203,7 +199,6 @@ export class NodeInteractionService {
       }
     }
 
-    // Use the refactored removeNode method
     this.graphModelService.removeNode(obj, nodeId);
 
     if (obj && wasConnectedToMaterial) {

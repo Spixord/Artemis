@@ -1,4 +1,3 @@
-// graph-model.service.ts (Refactored)
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
@@ -36,7 +35,6 @@ export class GraphModelService {
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly viewportShadingService = inject(ViewportShadingService);
 
-  // Graph Core Operations
   public get graph$(): Observable<NodeGraph> {
     return this.graphCoreService.graph$;
   }
@@ -58,7 +56,6 @@ export class GraphModelService {
     this.graphCoreService.clearObjectGraph();
   }
 
-  // Node Operations
   addNode(
     nodeDefId: string,
     position: NodePosition,
@@ -78,10 +75,8 @@ export class GraphModelService {
   removeNode(obj: THREE.Mesh, nodeId: string): void {
     const graph = this.currentGraph;
 
-    // Clear material assignments for this node
     this.materialAssignmentService.clearNodeAssignments(nodeId);
 
-    // Remove all connections to/from this node
     const connectionsToRemove: string[] = [];
     graph.connections.forEach((conn, connId) => {
       if (conn.fromNodeId === nodeId || conn.toNodeId === nodeId) {
@@ -91,10 +86,8 @@ export class GraphModelService {
 
     connectionsToRemove.forEach((connId) => this.removeConnection(obj, connId));
 
-    // Remove the MaterialX node and graph node
     this.materialXNodeService.removeNode(nodeId);
 
-    // Clear caches
     this.shaderIntegrationService.invalidateMaterialNodeCache(nodeId);
     this.shaderIntegrationService.invalidateUniformCache(nodeId);
   }
@@ -107,7 +100,6 @@ export class GraphModelService {
     this.graphCoreService.selectNode(nodeId, addToSelection);
   }
 
-  // Connection Operations
   addConnection(
     obj: THREE.Mesh,
     fromNodeId: string,
@@ -123,7 +115,6 @@ export class GraphModelService {
     );
 
     if (connectionId && obj) {
-      // Handle material shader connections
       const graph = this.currentGraph;
       const toNode = graph.nodes.get(toNodeId);
       const toInput = toNode?.inputs.find((i) => i.id === toInputId);
@@ -160,7 +151,6 @@ export class GraphModelService {
       const toNode = graph.nodes.get(connection.toNodeId);
       const toInput = toNode?.inputs.find((i) => i.id === connection.toInputId);
 
-      // Special handling for material shader disconnections
       if (materialXNode && materialXNode.getType() === 'material') {
         const assignedGeometry = Array.from(
           this.materialAssignmentService.getMaterialAssignments.entries(),
@@ -174,7 +164,6 @@ export class GraphModelService {
             this.materialAssignmentService.createAssignNameAndGeomName(obj);
 
           if (toInput && toInput.name === 'surfaceshader') {
-            // For surfaceshader disconnection, fall back to default
             this.materialAssignmentService.assignMaterialToGeometry(
               obj,
               assignName,
@@ -186,7 +175,6 @@ export class GraphModelService {
             (toInput.name === 'displacementshader' ||
               toInput.name === 'backsurfaceshader')
           ) {
-            // For other shader types, just update the shader but keep the material
             this.materialXShaderService.updateShaderForGeometry(
               obj,
               this.viewportShadingService.currentMode,
@@ -213,7 +201,6 @@ export class GraphModelService {
     );
   }
 
-  // Material Assignment Operations
   public get getMaterialAssignments() {
     return this.materialAssignmentService.getMaterialAssignments;
   }
@@ -252,11 +239,9 @@ export class GraphModelService {
   }
 
   public enterSubgraph(nodeId: string): boolean {
-    // First enter the subgraph (creates empty structure)
     const success = this.graphCoreService.enterSubgraph(nodeId);
 
     if (success) {
-      // Now populate it with actual internal nodes
       const subgraphData = this.materialXNodeService.getSubgraphNodes(nodeId);
       this.graphCoreService.populateSubgraph(
         subgraphData.nodes,
@@ -284,7 +269,6 @@ export class GraphModelService {
     return this.graphCoreService.isInSubgraph;
   }
 
-  // Shader Integration Operations
   updateUniformValueDirectly(
     obj: THREE.Mesh,
     nodeId: string,
@@ -301,7 +285,6 @@ export class GraphModelService {
     );
   }
 
-  // Utility Methods
   public get getNodeMap() {
     return this.materialXNodeService.getNodeMap;
   }
@@ -320,7 +303,6 @@ export class GraphModelService {
     if (exportAll) {
       exportDoc.copyContentFrom(doc);
     } else {
-      // Get the current object UUID from graph model service
       const currentObjectUuid = this.currentObjectUuid;
 
       if (!currentObjectUuid) {
@@ -328,11 +310,9 @@ export class GraphModelService {
         return;
       }
 
-      // Check if we're in a subgraph
       const isInSubgraph = currentObjectUuid.endsWith('_subgraph');
 
       if (isInSubgraph) {
-        // Export the subgraph only
         const parentNodeId = currentObjectUuid.replace('_subgraph', '');
         const nodeMap = this.getNodeMap;
         const nodeGraph = nodeMap.get(parentNodeId);
@@ -342,18 +322,15 @@ export class GraphModelService {
           exportedNodeGraph.copyContentFrom(nodeGraph);
         }
       } else {
-        // Export only nodes belonging to the current object graph
         const currentGraph = this.currentGraph;
         const nodeMap = this.getNodeMap;
 
-        // Copy only nodes that are in the current graph
         currentGraph.nodes.forEach((graphNode) => {
           const materialXNode = nodeMap.get(graphNode.id);
           if (materialXNode) {
             const nodeName = materialXNode.getName();
             const category = materialXNode.getCategory();
 
-            // Handle different node types
             if (materialXNode instanceof mx.Node) {
               const exportedNode = exportDoc.addNode(
                 category,
@@ -380,7 +357,6 @@ export class GraphModelService {
           }
         });
 
-        // Copy material assignments for this object
         const look = doc.getLook('L_Default');
         if (look) {
           const exportLook = exportDoc.addLook('L_Default');
@@ -398,7 +374,7 @@ export class GraphModelService {
         }
       }
     }
-    // Remove directional light if present
+
     const dirLight = exportDoc.getNode('dir_light');
     if (dirLight) {
       exportDoc.removeNode('dir_light');
@@ -440,15 +416,12 @@ export class GraphModelService {
     }
 
     try {
-      // Parse the imported XML
       const importDoc = mx.createDocument();
       await mx.readFromXmlString(importDoc, xmlContent);
 
-      // Clear existing nodes in current graph
       const currentGraph = this.currentGraph;
       const nodesToRemove = Array.from(currentGraph.nodes.keys());
 
-      // Remove all existing nodes
       nodesToRemove.forEach((nodeId) => {
         this.removeNode(
           this.materialAssignmentService.createShaderBallProxy() as THREE.Mesh,
@@ -456,42 +429,34 @@ export class GraphModelService {
         );
       });
 
-      // Track node ID mapping (old name -> new ID)
       const nodeIdMap = new Map<string, string>();
 
-      // Import nodes (skip looks)
       const importNodes = importDoc.getNodes();
       importNodes.forEach((node: any) => {
         const nodeName = node.getName();
         const category = node.getCategory();
         const nodeType = node.getType();
 
-        // Create valid name to avoid conflicts
         const validName = doc.createValidChildName(nodeName);
 
-        // Add node to MaterialX document
         const newNode = doc.addNode(category, validName, nodeType);
         newNode.copyContentFrom(node);
 
-        // Generate new graph node ID
         const newNodeId = this.graphCoreService.generateNodeId();
         nodeIdMap.set(nodeName, newNodeId);
 
-        // Add to internal node map
         this.materialXNodeService.getNodeMap.set(newNodeId, newNode);
 
-        // Create graph node
         const graphNode: GraphNode = {
           id: newNodeId,
           name: validName,
           category: nodeType === 'material' ? 'material' : category,
           nodeDefId: `ND_${category}_${nodeType}`,
-          position: { x: 100, y: 100 }, // Will be auto-arranged
+          position: { x: 100, y: 100 },
           inputs: [],
           outputs: [],
         };
 
-        // Populate inputs
         const inputs = newNode.getInputs();
         inputs.forEach((input: any) => {
           graphNode.inputs.push({
@@ -503,7 +468,6 @@ export class GraphModelService {
           });
         });
 
-        // Populate outputs
         const outputs = newNode.getOutputs();
         if (outputs) {
           outputs.forEach((output: any) => {
@@ -515,7 +479,6 @@ export class GraphModelService {
             });
           });
         } else {
-          // Default output for nodes without explicit outputs
           graphNode.outputs.push({
             id: 'out',
             name: 'out',
@@ -527,7 +490,6 @@ export class GraphModelService {
         this.graphCoreService.addNode(graphNode);
       });
 
-      // Import nodegraphs
       const importNodeGraphs = importDoc.getNodeGraphs();
       importNodeGraphs.forEach((nodeGraph: any) => {
         const ngName = nodeGraph.getName();
@@ -551,7 +513,6 @@ export class GraphModelService {
           outputs: [],
         };
 
-        // Get nodegraph inputs/outputs
         const inputs = newNodeGraph.getInputs();
         inputs.forEach((input: any) => {
           graphNode.inputs.push({
@@ -576,7 +537,6 @@ export class GraphModelService {
         this.graphCoreService.addNode(graphNode);
       });
 
-      // Create connections based on MaterialX connections
       const allNodes = doc.getNodes();
       allNodes.forEach((node: any) => {
         const toNodeName = node.getName();
@@ -605,10 +565,8 @@ export class GraphModelService {
         });
       });
 
-      // Import material assignments - assign first material to current object
       const importLook = importDoc.getLook('L_Default');
       if (importLook && currentObjectUuid !== 'shaderball_default') {
-        // Find the first imported material node (skip M_Default)
         let firstMaterialNodeId: string | null = null;
 
         for (const [_, newId] of nodeIdMap.entries()) {
@@ -623,7 +581,6 @@ export class GraphModelService {
           }
         }
 
-        // Assign to the currently selected object
         if (firstMaterialNodeId) {
           const selectedObjects =
             this.objectSelectionService.getSelectedObjects();
@@ -646,15 +603,12 @@ export class GraphModelService {
         }
       }
 
-      // Auto-arrange nodes after import
       setTimeout(() => {
         const nodes = Array.from(currentGraph.nodes.values());
         this.materialXNodeService.autoArrangeNodes(nodes);
       }, 100);
 
       importDoc.delete();
-
-      console.log('Import successful');
     } catch (error) {
       console.error('Failed to import MaterialX:', error);
     }

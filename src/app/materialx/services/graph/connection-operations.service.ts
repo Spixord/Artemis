@@ -4,14 +4,12 @@ import { NodeConnection } from '@app/materialx/interfaces/materialx.types';
 import { GraphCoreService } from './graph-core.service';
 import { MaterialXNodeOperationsService } from './materialx-node-operations.service';
 import { ShaderIntegrationService } from '@app/materialx/services/graph/shader-integration.service';
-import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class ConnectionOperationsService {
   private readonly graphCoreService = inject(GraphCoreService);
-  private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly shaderIntegrationService = inject(ShaderIntegrationService);
   private readonly materialXNodeService = inject(
     MaterialXNodeOperationsService,
@@ -95,7 +93,6 @@ export class ConnectionOperationsService {
 
     this.graphCoreService.addConnection(connection);
     this.shaderIntegrationService.invalidateConnectivityCache();
-    this.materialXShaderService.getValidationLog();
     return connectionId;
   }
 
@@ -157,7 +154,6 @@ export class ConnectionOperationsService {
 
     this.graphCoreService.removeConnection(connectionId);
     this.shaderIntegrationService.invalidateConnectivityCache();
-    this.materialXShaderService.getValidationLog();
   }
 
   canConnect(
