@@ -4,6 +4,7 @@ import {
   ViewChild,
   AfterViewInit,
   inject,
+  OnDestroy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import * as THREE from 'three';
@@ -18,9 +19,11 @@ import { startWith } from 'rxjs';
   imports: [CommonModule],
   templateUrl: './shader-ball.component.html',
 })
-export class ShaderBallComponent implements AfterViewInit {
+export class ShaderBallComponent implements AfterViewInit, OnDestroy {
   @ViewChild('shaderBallContainer', { static: true })
   shaderBallContainer!: ElementRef<HTMLDivElement>;
+  private resizeObserver?: ResizeObserver;
+  private resizeTimeout?: number;
 
   private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly shaderBallUtilsService = inject(ShaderBallUtilsService);
@@ -30,6 +33,20 @@ export class ShaderBallComponent implements AfterViewInit {
       this.shaderBallContainer,
     );
     await this.loadShaderBallGeometry();
+    this.setupResizeObserver();
+  }
+
+  private setupResizeObserver(): void {
+    const container = this.shaderBallContainer.nativeElement;
+    this.resizeObserver = new ResizeObserver(() => {
+      if (this.resizeTimeout) {
+        clearTimeout(this.resizeTimeout);
+      }
+      this.resizeTimeout = window.setTimeout(() => {
+        this.shaderBallUtilsService.handleResize(container);
+      }, 50);
+    });
+    this.resizeObserver.observe(container);
   }
 
   private async loadShaderBallGeometry(): Promise<void> {
@@ -98,20 +115,13 @@ export class ShaderBallComponent implements AfterViewInit {
 
   private loadCurrentMaterial(): void {
     this.materialXShaderService.currentMaterial$
-      .pipe(
-        startWith(
-          this.materialXShaderService.shaderBall
-            .material as THREE.RawShaderMaterial,
-        ),
-      )
+      .pipe(startWith(this.materialXShaderService.shaderBall.material))
       .subscribe({
-        next: (mesh) => {
+        next: (mesh: any) => {
           let child = this.shaderBallUtilsService.shaderBall;
-          if (mesh instanceof THREE.Mesh && child instanceof THREE.Mesh) {
-            const material =
-              (mesh.userData['MaterialX'] as THREE.RawShaderMaterial) ||
-              (mesh.material as THREE.RawShaderMaterial);
-            if (material) {
+          if (mesh && child instanceof THREE.Mesh) {
+            const material = mesh.userData['MaterialX'] || mesh.material;
+            if (material instanceof THREE.RawShaderMaterial) {
               this.materialXShaderService.disposeMaterial(child);
               child.material = material.clone();
               child.material.needsUpdate = true;
@@ -120,5 +130,14 @@ export class ShaderBallComponent implements AfterViewInit {
           }
         },
       });
+  }
+
+  ngOnDestroy(): void {
+    if (this.resizeTimeout) {
+      clearTimeout(this.resizeTimeout);
+    }
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+    }
   }
 }

@@ -36,11 +36,21 @@ import { ShaderBallComponent } from '@app/materialx/components/materialx-node-ed
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
+  tablerBinaryTree,
+  tablerBrandStackshare,
   tablerCrystalBall,
   tablerLayoutSidebarLeftCollapse,
   tablerLayoutSidebarLeftExpand,
   tablerSphere,
+  tablerFileTypeXml,
+  tablerListTree,
+  tablerZoomReset,
+  tablerDragDrop,
+  tablerDragDrop2,
+  tablerX,
 } from '@ng-icons/tabler-icons';
+import { PanelTabsComponent } from '@shared/panel/components/panel-tabs.component';
+import { PanelTab } from '@shared/panel/panel.types';
 
 @Component({
   selector: 'app-node-editor',
@@ -54,6 +64,7 @@ import {
     CdkDragHandle,
     ShaderBallComponent,
     NgIcon,
+    PanelTabsComponent,
   ],
   viewProviders: [
     provideIcons({
@@ -61,6 +72,14 @@ import {
       tablerLayoutSidebarLeftCollapse,
       tablerLayoutSidebarLeftExpand,
       tablerSphere,
+      tablerBrandStackshare,
+      tablerBinaryTree,
+      tablerFileTypeXml,
+      tablerListTree,
+      tablerZoomReset,
+      tablerDragDrop,
+      tablerDragDrop2,
+      tablerX,
     }),
   ],
   templateUrl: 'materialx-node-editor.component.html',
@@ -174,6 +193,61 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       });
   }
 
+  get toolbarTabs(): PanelTab[] {
+    return [
+      {
+        id: 'export',
+        iconName: 'tablerFileTypeXml',
+        noTheme: true,
+        type: 'dropdown' as const,
+        children: [
+          {
+            id: 'importCurrent',
+            label: 'Import xml to current graph',
+            action: () => this.importMaterialX(true),
+          },
+          {
+            id: 'exportAll',
+            label: 'Export complete xml',
+            action: () => this.exportMaterialX(true),
+          },
+          {
+            id: 'exportCurrent',
+            label: 'Export current graph xml',
+            action: () => this.exportMaterialX(false),
+          },
+        ],
+      },
+    ];
+  }
+
+  importMaterialX(importToCurrent: boolean = false): void {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.mtlx,.xml';
+
+    input.onchange = (e: any) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async (event: any) => {
+        const xmlContent = event.target.result;
+
+        if (importToCurrent) {
+          await this.graphModelService.importMaterialXToCurrentGraph(
+            xmlContent,
+          );
+        }
+        // Add else case for full document import if needed later
+      };
+
+      reader.readAsText(file);
+    };
+
+    input.click();
+  }
+
   switchMaterialAtShaderBall(mesh: THREE.Mesh): void {
     if (mesh && this.materialXShaderService.shaderBall) {
       this.materialXShaderService.setCurrentMesh(mesh);
@@ -200,6 +274,41 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
 
   public get currentId(): string | null {
     return this.graphModelService.currentObjectUuid;
+  }
+
+  get currentSubgraphName(): string {
+    if (this.isInSubgraph && this.graph) {
+      return this.graph.name.replace('Subgraph - ', '');
+    }
+    return '';
+  }
+
+  createCustomNodeGraph(): void {
+    if (!this.currentObject || this.isInSubgraph) return;
+
+    const nodeId = this.nodeInteractionService.createCustomNodeGraph(
+      this.currentObject,
+    );
+    if (nodeId) {
+      this.graphModelService.selectNode(nodeId);
+    }
+  }
+
+  autoArrangeNodes(): void {
+    if (!this.graph || this.graph.nodes.size === 0) return;
+
+    // Use the MaterialX service to arrange nodes
+    const nodes = Array.from(this.graph.nodes.values());
+    this.nodeInteractionService.autoArrangeNodes(nodes);
+
+    // Update connection paths after arrangement
+    setTimeout(() => {
+      this.updateConnectionPaths();
+    }, 0);
+  }
+
+  public get isInSubgraph(): boolean {
+    return this.graphModelService.isInSubgraph;
   }
 
   onMaterialToggle(event: { nodeId: string; activate: boolean }): void {
@@ -894,6 +1003,10 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     return colors[type] || '#6b7280';
   }
 
+  exportMaterialX(exportAll?: boolean): void {
+    this.graphModelService.exportMaterialXDocument(exportAll);
+  }
+
   onInputValueChange(event: any): void {
     this.graphModelService.updateUniformValueDirectly(
       this.currentObject,
@@ -906,19 +1019,42 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
+    // Handle Tab key for entering subgraph
+    if (event.key === 'Tab' && !event.ctrlKey && !event.altKey) {
+      if (this.graph?.selectedNodes.size === 1) {
+        const selectedNodeId = Array.from(this.graph.selectedNodes)[0];
+        const selectedNode = this.graphNodes.find(
+          (n) => n.id === selectedNodeId,
+        );
+
+        if (selectedNode && selectedNode.category === 'nodegraph') {
+          event.preventDefault();
+          const success = this.graphModelService.enterSubgraph(selectedNodeId);
+        }
+      }
+    }
+
+    // Handle Escape key for exiting subgraph
+    if (event.key === 'Escape') {
+      // First try to exit subgraph
+      const exitedSubgraph = this.graphModelService.exitSubgraph();
+
+      if (!exitedSubgraph) {
+        // If not in subgraph, handle other escape actions
+        this.selectedConnectionId = null;
+        if (this.isConnecting) {
+          this.isConnecting = false;
+          this.connectionStart = null;
+          this.connectionPreview = null;
+        }
+      }
+    }
+
+    // Existing key handlers for Delete/Backspace
     if (event.key === 'Delete' || event.key === 'Backspace') {
       if (this.selectedConnectionId) {
         this.onConnectionDelete(this.selectedConnectionId);
         event.preventDefault();
-      }
-    }
-
-    if (event.key === 'Escape') {
-      this.selectedConnectionId = null;
-      if (this.isConnecting) {
-        this.isConnecting = false;
-        this.connectionStart = null;
-        this.connectionPreview = null;
       }
     }
   }

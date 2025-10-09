@@ -4,12 +4,14 @@ import { NodeConnection } from '@app/materialx/interfaces/materialx.types';
 import { GraphCoreService } from './graph-core.service';
 import { MaterialXNodeOperationsService } from './materialx-node-operations.service';
 import { ShaderIntegrationService } from '@app/materialx/services/graph/shader-integration.service';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class ConnectionOperationsService {
   private readonly graphCoreService = inject(GraphCoreService);
+  private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly shaderIntegrationService = inject(ShaderIntegrationService);
   private readonly materialXNodeService = inject(
     MaterialXNodeOperationsService,
@@ -47,14 +49,30 @@ export class ConnectionOperationsService {
       this.removeConnection(existingConnection.id);
     }
 
-    // Create MaterialX connection
     const nodeMap = this.materialXNodeService.getNodeMap;
     const fromMaterialXNode = nodeMap.get(fromNodeId);
     const toMaterialXNode = nodeMap.get(toNodeId);
 
     if (fromMaterialXNode && toMaterialXNode) {
       try {
-        toMaterialXNode.setConnectedNode(toInput.name, fromMaterialXNode);
+        if (fromNode.category === 'input' && toInput.name) {
+          toMaterialXNode
+            .getInput(toInput.name)
+            .setConnectedInterfaceName(fromNode.name);
+        } else if (toNode.category === 'output') {
+          toMaterialXNode.setConnectedNode(fromMaterialXNode);
+        } else if (fromNode.category === 'nodegraph') {
+          toMaterialXNode.setConnectedOutput(
+            toInput.name,
+            fromMaterialXNode.getOutput(fromOutput.name),
+          );
+          if (fromMaterialXNode.getOutputs().length === 1) {
+            const inputElement = toMaterialXNode.getInput(toInput.name);
+            inputElement.removeAttribute('output');
+          }
+        } else {
+          toMaterialXNode.setConnectedNode(toInput.name, fromMaterialXNode);
+        }
       } catch (error) {
         console.error('Failed to create MaterialX connection:', error);
         return null;
@@ -77,6 +95,7 @@ export class ConnectionOperationsService {
 
     this.graphCoreService.addConnection(connection);
     this.shaderIntegrationService.invalidateConnectivityCache();
+    this.materialXShaderService.getValidationLog();
     return connectionId;
   }
 
@@ -99,27 +118,21 @@ export class ConnectionOperationsService {
           // Store the current UI value before disconnecting
           const currentUIValue = toInput.value;
 
-          // Remove the connection
-          toMaterialXNode.removeInput(toInput.name);
+          const inputNode = toMaterialXNode.getInput(toInput.name);
+          if (inputNode) {
+            inputNode.setConnectedNode(null);
+          }
 
-          // Re-add the input but set it to the last UI value, not default
-          const nodeDef = this.materialXNodeService['materialXDoc'].getNodeDef(
-            toNode.nodeDefId,
-          );
-          if (nodeDef) {
-            toMaterialXNode.addInputFromNodeDef(toInput.name);
-
-            // Restore the last manually-set value
-            if (currentUIValue !== undefined && currentUIValue !== null) {
-              this.materialXNodeService['setValue'](
-                toMaterialXNode,
-                toInput.type,
-                toInput.name,
-                'input',
-                currentUIValue,
-                null,
-              );
-            }
+          // Restore the last manually-set value
+          if (currentUIValue !== undefined && currentUIValue !== null) {
+            this.materialXNodeService['setValue'](
+              toMaterialXNode,
+              toInput.type,
+              toInput.name,
+              'input',
+              currentUIValue,
+              null,
+            );
           }
         } catch (error) {
           console.error('Failed to remove MaterialX connection:', error);
@@ -144,6 +157,7 @@ export class ConnectionOperationsService {
 
     this.graphCoreService.removeConnection(connectionId);
     this.shaderIntegrationService.invalidateConnectivityCache();
+    this.materialXShaderService.getValidationLog();
   }
 
   canConnect(

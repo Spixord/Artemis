@@ -13,6 +13,8 @@ import {
 })
 export class GraphCoreService {
   private graphsMap = new Map<string, NodeGraph>();
+  private graphStack: Array<{ objectUuid: string | null; graph: NodeGraph }> =
+    [];
   public currentObjectUuid: string | null = null;
   private graphSubject = new BehaviorSubject<NodeGraph>(
     this.createEmptyGraph(),
@@ -37,6 +39,73 @@ export class GraphCoreService {
     };
   }
 
+  public enterSubgraph(nodeId: string): boolean {
+    const currentGraph = this.currentGraph;
+    const node = currentGraph.nodes.get(nodeId);
+
+    if (!node || node.category !== 'nodegraph') {
+      return false;
+    }
+
+    // Push current state onto stack
+    this.graphStack.push({
+      objectUuid: this.currentObjectUuid,
+      graph: currentGraph,
+    });
+
+    // Create empty subgraph - will be populated by GraphModelService
+    const subgraph: NodeGraph = {
+      id: `${nodeId}_subgraph`,
+      name: `Subgraph - ${node.name}`,
+      nodes: new Map(),
+      connections: new Map(),
+      selectedNodes: new Set(),
+      selectedConnections: new Set(),
+    };
+
+    this.graphSubject.next(subgraph);
+    this.currentObjectUuid = `${nodeId}_subgraph`;
+    return true;
+  }
+
+  // Add method to populate subgraph after creation
+  public populateSubgraph(
+    nodes: GraphNode[],
+    connections: NodeConnection[],
+  ): void {
+    const graph = this.currentGraph;
+
+    // Clear and populate nodes
+    graph.nodes.clear();
+    nodes.forEach((node) => {
+      graph.nodes.set(node.id, node);
+    });
+
+    // Clear and populate connections
+    graph.connections.clear();
+    connections.forEach((connection) => {
+      graph.connections.set(connection.id, connection);
+    });
+
+    this.graphSubject.next(graph);
+  }
+
+  public exitSubgraph(): boolean {
+    if (this.graphStack.length === 0) {
+      return false;
+    }
+
+    // Pop previous state from stack
+    const previousState = this.graphStack.pop()!;
+    this.currentObjectUuid = previousState.objectUuid;
+    this.graphSubject.next(previousState.graph);
+    return true;
+  }
+
+  public get isInSubgraph(): boolean {
+    return this.graphStack.length > 0;
+  }
+
   public switchToObjectGraph(objectUuid: string): void {
     // Save current graph state if there was one
     if (this.currentObjectUuid) {
@@ -48,7 +117,7 @@ export class GraphCoreService {
     // Load existing graph or show empty state for this object
     const objectGraph = this.graphsMap.get(objectUuid) || {
       id: objectUuid,
-      name: `Material Graph - ${objectUuid.substring(0, 8)}`,
+      name: `nodegraph - ${objectUuid.substring(0, 8)}`,
       nodes: new Map(),
       connections: new Map(),
       selectedNodes: new Set(),

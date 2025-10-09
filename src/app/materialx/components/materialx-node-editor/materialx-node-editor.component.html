@@ -129,29 +129,19 @@
           </button>
         }
       </div>
-      <div class="flex items-center space-x-4">
+      <div class="flex items-center space-x-3">
         <span>
           Nodes: {{ graph && graph.nodes.size ? graph.nodes.size : 0 }} |
           Connections:
           {{ graph && graph.connections.size ? graph.connections.size : 0 }} |
           Zoom: {{ (viewport.zoom * 100).toFixed(0) }}%
         </span>
-        <button title="Expand all categories" (click)="toggleAllCategories()">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke-width="1.5"
-            stroke="currentColor"
-            class="size-6 duration-500 ease-in-out hover:stroke-purple-800 cursor-pointer"
-            [ngClass]="{ 'rotate-90': allCategoriesExpanded }"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="m8.25 4.5 7.5 7.5-7.5 7.5"
-            />
-          </svg>
+        <button
+          title="Expand all categories"
+          class="cursor-pointer flex items-center justify-center"
+          (click)="toggleAllCategories()"
+        >
+          <ng-icon size="24" name="tablerListTree" />
         </button>
         @if (currentId && currentId !== "shaderball_default") {
           <button
@@ -169,76 +159,50 @@
         >
           <ng-icon size="24" name="tablerCrystalBall" />
         </button>
-        <button (click)="resetViewport()" title="Reset view">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke-width="1.5"
-            stroke="currentColor"
-            class="size-6 duration-500 ease-in-out hover:stroke-purple-800 cursor-pointer"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 0 0-3.7-3.7 48.678 48.678 0 0 0-7.324 0 4.006 4.006 0 0 0-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 0 0 3.7 3.7 48.656 48.656 0 0 0 7.324 0 4.006 4.006 0 0 0 3.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3-3 3"
-            />
-          </svg>
+        <button
+          title="Auto arrange nodes"
+          [disabled]="!graph || graph.nodes.size === 0"
+          (click)="autoArrangeNodes()"
+          class="cursor-pointer flex items-center justify-center disabled:cursor-not-allowed"
+        >
+          <ng-icon size="24" name="tablerBrandStackshare" />
         </button>
-        <button cdkDragHandle title="undock and drag">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke-width="1.5"
-            stroke="currentColor"
-            class="size-6 duration-500 ease-in-out hover:stroke-purple-800 cursor-pointer rotate-45"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"
-            />
-          </svg>
+        <button
+          [disabled]="isInSubgraph"
+          (click)="createCustomNodeGraph()"
+          title="Create custom node graph"
+          class="cursor-pointer flex items-center justify-center disabled:cursor-not-allowed"
+        >
+          <ng-icon size="24" name="tablerBinaryTree" />
+        </button>
+        <button
+          (click)="resetViewport()"
+          title="Reset view"
+          class="cursor-pointer flex items-center justify-center"
+        >
+          <ng-icon size="24" name="tablerZoomReset" />
+        </button>
+        <app-panel-tabs [tabs]="toolbarTabs"></app-panel-tabs>
+        <button
+          cdkDragHandle
+          title="undock and drag"
+          class="cursor-pointer flex items-center justify-center"
+        >
+          <ng-icon size="24" name="tablerDragDrop" />
         </button>
         <button
           title="Docking"
           (click)="toggleVisibility(workspace.nodeEditor.dock)"
+          class="cursor-pointer flex items-center justify-center"
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke-width="1.5"
-            stroke="currentColor"
-            class="size-6 duration-500 ease-in-out hover:stroke-purple-800 cursor-pointer"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M3 8.25V18a2.25 2.25 0 0 0 2.25 2.25h13.5A2.25 2.25 0 0 0 21 18V8.25m-18 0V6a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 6v2.25m-18 0h18M5.25 6h.008v.008H5.25V6ZM7.5 6h.008v.008H7.5V6Zm2.25 0h.008v.008H9.75V6Z"
-            />
-          </svg>
+          <ng-icon size="24" name="tablerDragDrop2" />
         </button>
-
         <button
           title="Close editor"
           (click)="toggleVisibility(workspace.nodeEditor.editor)"
+          class="cursor-pointer flex items-center justify-center"
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke-width="1.5"
-            stroke="currentColor"
-            class="size-6 duration-500 ease-in-out hover:stroke-red-500 cursor-pointer"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M6 18 18 6M6 6l12 12"
-            />
-          </svg>
+          <ng-icon size="24" name="tablerX" />
         </button>
       </div>
     </div>
@@ -357,12 +321,24 @@
                 d="M12 9v6m3-3H9m12 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
               />
             </svg>
-            <h3 class="text-lg mb-2">
-              Get Started With {{ currentObject.name }}
-            </h3>
-            <p class="text-sm">
-              Drag nodes from the palette to create your material graph
-            </p>
+            @if (isInSubgraph) {
+              <h3 class="text-lg mb-2">
+                Editing Subgraph: {{ currentSubgraphName }}
+              </h3>
+              <p class="text-sm">
+                Create interface inputs/outputs and connect internal nodes
+              </p>
+              <p class="text-xs text-slate-400 mt-2">
+                Press ESC to exit subgraph
+              </p>
+            } @else {
+              <h3 class="text-lg mb-2">
+                Get Started With {{ currentObject.name }}
+              </h3>
+              <p class="text-sm">
+                Drag nodes from the palette to create your node graph
+              </p>
+            }
           </div>
         </div>
       }

@@ -4,6 +4,7 @@ import { MaterialXUniformService } from '@app/materialx/services/materialx-unifo
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 import { BaseThreeService } from '@services/base-three.service';
 import { RenderControlService } from '@services/render-control.service';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 @Injectable({
   providedIn: 'root',
@@ -56,13 +57,11 @@ export class ShaderBallUtilsService extends BaseThreeService {
     const width = container.clientWidth || 300;
     const height = container.clientHeight || 200;
 
-    // Create scene
     this.scene = new THREE.Scene();
 
     this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
     this.camera.position.set(0, 1, 3.5);
 
-    // Create this.renderer
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
@@ -77,11 +76,6 @@ export class ShaderBallUtilsService extends BaseThreeService {
 
     container.appendChild(this.renderer.domElement);
 
-    // Import and setup orbit controls
-    const { OrbitControls } = await import(
-      'three/examples/jsm/controls/OrbitControls.js'
-    );
-
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
 
     this.controls.enableDamping = true;
@@ -92,13 +86,12 @@ export class ShaderBallUtilsService extends BaseThreeService {
     this.controls.screenSpacePanning = false;
     this.controls.maxPolarAngle = Math.PI;
     this.controls.minPolarAngle = 0;
-    this.controls.minDistance = 2;
+    this.controls.minDistance = 0.5;
     this.controls.maxDistance = 10;
     this.controls.target.set(0, 0, 0);
 
     this.animate();
 
-    // Handle resize
     window.addEventListener(
       'resize',
       this.onWindowResize.bind(this, shaderBallContainer),
@@ -113,6 +106,22 @@ export class ShaderBallUtilsService extends BaseThreeService {
         this.renderer.dispose();
       }
     });
+  }
+
+  public handleResize(container: HTMLElement): void {
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+
+    if (
+      width > 0 &&
+      height > 0 &&
+      (this.renderer.domElement.width !== width ||
+        this.renderer.domElement.height !== height)
+    ) {
+      this.camera.aspect = width / height;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(width, height);
+    }
   }
 
   private animate(): void {
@@ -161,9 +170,6 @@ export class ShaderBallUtilsService extends BaseThreeService {
             lightData,
           );
         }
-
-        // Force uniform update
-        // child.material.uniformsNeedUpdate = true;
       }
 
       // ---- Geometry fixes ----
@@ -195,9 +201,7 @@ export class ShaderBallUtilsService extends BaseThreeService {
       // Normals / tangents
       if (!geom.attributes.normal) geom.computeVertexNormals();
       if (!geom.attributes.tangent) {
-        // For non-indexed geometries like IcosahedronGeometry, we need to create an index first
         if (!geom.getIndex()) {
-          // Create a temporary indexed version to compute tangents
           const tempGeom = geom.clone();
           tempGeom.setIndex(
             Array.from({ length: geom.attributes.position.count }, (_, i) => i),

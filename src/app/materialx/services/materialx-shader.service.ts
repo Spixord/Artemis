@@ -224,6 +224,10 @@ export class MaterialXShaderService {
     lookName: string = 'L_Default',
   ): void {
     const doc = this.materialXWasmService.getDocument;
+    this.getValidationLog(
+      this.materialXWasmService.module,
+      this.materialXWasmService.getDocument,
+    );
     if (!obj || !doc.validate()) return;
 
     const [assignName, materialName, materialAssign] =
@@ -245,10 +249,6 @@ export class MaterialXShaderService {
 
     const elem = this.getMaterialElement(materialAssign);
 
-    this.getValidationLog(
-      this.materialXWasmService.module,
-      this.materialXWasmService.getDocument,
-    );
     if (!elem) return;
 
     const category = elem.getCategory();
@@ -424,12 +424,16 @@ export class MaterialXShaderService {
   //   return `${base}/*`;
   // }
 
-  getValidationLog(mx: any, doc: any): void {
+  getValidationLog(
+    mx = this.materialXWasmService.module,
+    doc = this.materialXWasmService.getDocument,
+  ): void {
     console.log('Final XML String:', mx.writeToXmlString(doc));
-    if (!doc.validate()) {
-      throw new Error('Invalid doc');
-    } else {
-      console.log('Valid doc');
+    let message: any = {};
+    let isValid = doc.validate(message);
+    if (!isValid) {
+      console.log('Final XML String:', mx.writeToXmlString(doc));
+      console.error('Validation Failed:', message.message);
     }
   }
 }

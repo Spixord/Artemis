@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { GraphModelService } from './graph-model.service';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import {
+  GraphNode,
   InteractionState,
   NodeDefinition,
 } from '@app/materialx/interfaces/materialx.types';
@@ -34,6 +35,29 @@ export class NodeInteractionService {
     draggedNodes: new Set(),
   };
 
+  public autoArrangeNodes(nodes: GraphNode[]): void {
+    this.materialXNodeService.autoArrangeNodes(nodes);
+  }
+
+  createCustomNodeGraph(obj: THREE.Mesh): string | null {
+    // Create a simple custom nodegraph name
+    const timestamp = Date.now();
+    const nodeGraphName = `NG_custom_${timestamp}`;
+
+    const worldPos = { x: 500, y: 200 };
+
+    const nodeId = this.graphModelService.addCustomNodeGraph(
+      nodeGraphName,
+      worldPos,
+    );
+
+    if (nodeId) {
+      this.graphModelService.selectNode(nodeId);
+    }
+
+    return nodeId;
+  }
+
   addNodeFromDrop(
     nodeDef: NodeDefinition,
     worldPos: { x: number; y: number },
@@ -42,11 +66,14 @@ export class NodeInteractionService {
       nodeDef.id,
       worldPos,
       nodeDef.name,
+      nodeDef.category,
+      nodeDef.type,
     );
 
     if (nodeId) {
       this.graphModelService.selectNode(nodeId);
     }
+    this.materialXShaderService.getValidationLog();
   }
 
   startNodeDrag(event: MouseEvent, nodeId: string): void {

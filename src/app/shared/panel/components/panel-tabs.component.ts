@@ -5,24 +5,24 @@ import {
   EventEmitter,
   ViewContainerRef,
   OnDestroy,
+  inject,
 } from '@angular/core';
-import {
-  Overlay,
-  OverlayRef,
-  FlexibleConnectedPositionStrategy,
-} from '@angular/cdk/overlay';
+import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
 import { PanelTab, PanelTabDropdownItem, PanelTabsTheme } from '../panel.types';
 import { DropdownMenuComponent } from './dropdown-menu.component';
+import { NgIcon } from '@ng-icons/core';
 
 @Component({
   selector: 'app-panel-tabs',
   templateUrl: './panel-tabs.component.html',
+  imports: [NgIcon],
+  standalone: true,
 })
 export class PanelTabsComponent implements OnDestroy {
   @Input() theme?: PanelTabsTheme;
   @Input() tabs: PanelTab[] = [];
-  @Input() activeTab!: string;
+  @Input() activeTab?: string;
   @Output() activeTabChange = new EventEmitter<string>();
   @Output() tabClick = new EventEmitter<PanelTab>();
   @Output() dropdownItemClick = new EventEmitter<{
@@ -32,11 +32,8 @@ export class PanelTabsComponent implements OnDestroy {
 
   private overlayRef: OverlayRef | null = null;
   protected currentTabForDropdown: PanelTab | null = null;
-
-  constructor(
-    private overlay: Overlay,
-    private vcr: ViewContainerRef,
-  ) {}
+  private overlay = inject(Overlay);
+  private vcr = inject(ViewContainerRef);
 
   ngOnDestroy() {
     this.disposeOverlay();
@@ -46,8 +43,8 @@ export class PanelTabsComponent implements OnDestroy {
     if (tab.disabled) return;
 
     this.activeTab = tab.id;
-    this.activeTabChange.emit(tab.id);
-    this.tabClick.emit(tab);
+    this.activeTabChange?.emit(tab.id);
+    this.tabClick?.emit(tab);
     this.disposeOverlay();
   }
 
@@ -109,7 +106,7 @@ export class PanelTabsComponent implements OnDestroy {
 
     // Handle item selection
     cmpRef.instance.itemClick.subscribe((item) => {
-      this.dropdownItemClick.emit({ tab, item });
+      this.dropdownItemClick?.emit({ tab, item });
       this.disposeOverlay();
     });
   }
@@ -123,6 +120,8 @@ export class PanelTabsComponent implements OnDestroy {
   }
 
   getTabClasses(tab: PanelTab): string {
+    if (tab.noTheme) return '';
+
     const classes = [
       this.theme?.tab?.base ||
         'flex items-center px-3 py-1 text-xs text-neutral-200 font-medium rounded-t-md',

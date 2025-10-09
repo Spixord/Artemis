@@ -85,7 +85,7 @@ export class MaterialNodeComponent {
   }
 
   get isMaterial(): boolean {
-    return this.node.category === 'Material';
+    return this.node.category === 'material';
   }
 
   onMaterialToggle(event: MouseEvent): void {
@@ -161,32 +161,15 @@ export class MaterialNodeComponent {
       .replace(/\b\w/g, (c) => c.toUpperCase()); // capitalize each word
   }
 
-  getSocketRows(): Array<{ input?: any; output?: any }> {
-    const maxLength = Math.max(
-      this.node.inputs.length,
-      this.node.outputs.length,
-    );
-    const rows: Array<{ input?: any; output?: any }> = [];
-
-    for (let i = 0; i < maxLength; i++) {
-      rows.push({
-        input: this.node.inputs[i] || null,
-        output: this.node.outputs[i] || null,
-      });
-    }
-
-    return rows;
-  }
-
-  getScalarSocketRows() {
-    return this.getSocketRows().filter(
-      (row) => !row.input || !this.vectorTypes.includes(row.input.type),
+  getScalarInputs() {
+    return this.node.inputs?.filter(
+      (input) => !this.vectorTypes.includes(input.type),
     );
   }
 
-  getVectorSocketRows() {
-    return this.getSocketRows().filter(
-      (row) => row.input && this.vectorTypes.includes(row.input.type),
+  getVectorInputs() {
+    return this.node.inputs?.filter((input) =>
+      this.vectorTypes.includes(input.type),
     );
   }
 

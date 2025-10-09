@@ -41,6 +41,11 @@ export interface NodeConnection {
   type: string;
 }
 
+export interface SubgraphData {
+  nodes: GraphNode[];
+  connections: NodeConnection[];
+}
+
 export interface NodeGraph {
   id: string;
   name: string;
@@ -55,6 +60,7 @@ export interface NodeDefinition {
   name: string;
   category: string;
   description: string;
+  type: string;
 }
 
 export interface InteractionState {
