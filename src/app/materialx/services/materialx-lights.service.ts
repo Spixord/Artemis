@@ -3,6 +3,10 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three-stdlib';
 import { ShaderLoaderService } from '@services/shader-loader.service';
 
+/**
+ * Service for managing MaterialX lighting integration with Three.js
+ * Handles HDR environment map loading, light extraction, and MaterialX light setup
+ */
 @Injectable({
   providedIn: 'root',
 })
@@ -15,26 +19,56 @@ export class MaterialXLightsService {
 
   private readonly shaderLoaderService = inject(ShaderLoaderService);
 
+  /**
+   * Get the array of MaterialX light nodes
+   * @returns Array of MaterialX light nodes or null if not initialized
+   */
   public get getLights(): any | null {
     return this.lights;
   }
 
+  /**
+   * Get the MaterialX light rig document
+   * @returns MaterialX document containing light definitions or null if not initialized
+   */
   public get getLightRig(): any | null {
     return this.lightrig;
   }
 
+  /**
+   * Get the processed light data array
+   * @returns Array of light data objects containing type, direction, color, and intensity
+   */
   public get getLightData(): any | null {
     return this.lightData;
   }
 
+  /**
+   * Get the radiance texture for environment reflections
+   * @returns Radiance texture or null if not initialized
+   */
   public get getRadianceTexture(): any | null {
     return this.radianceTexture;
   }
 
+  /**
+   * Get the irradiance texture for diffuse lighting
+   * @returns Irradiance texture or null if not initialized
+   */
   public get getIrradianceTexture(): any | null {
     return this.irradianceTexture;
   }
 
+  /**
+   * Initialize the complete lighting system from HDR environment map
+   * Loads HDR, extracts light parameters, creates MaterialX lights, and generates IBL textures
+   * @param mx - MaterialX library instance
+   * @param document - MaterialX document to import lights into
+   * @param genContext - Shader generation context for light registration
+   * @param renderer - Three.js WebGL renderer for texture processing
+   * @param scene - Three.js scene to add lights to
+   * @returns Promise resolving to the prepared radiance texture
+   */
   public async initializeLighting(
     mx: any,
     document: any,
@@ -73,6 +107,13 @@ export class MaterialXLightsService {
     return radianceTexture;
   }
 
+  /**
+   * Split HDR texture into separate radiance and irradiance maps
+   * Creates a high-quality radiance map with mipmaps and generates a diffuse irradiance map
+   * @param texture - The source HDR texture to split
+   * @param renderer - Three.js WebGL renderer for processing
+   * @returns Promise resolving to object containing radiance and irradiance textures
+   */
   private async splitHDR(
     texture: any,
     renderer: THREE.WebGLRenderer,
@@ -107,6 +148,10 @@ export class MaterialXLightsService {
 
   /**
    * Generate diffuse irradiance map from radiance using Lambert convolution
+   * Uses custom shader to perform spherical harmonic convolution for diffuse IBL
+   * @param radianceTexture - Source radiance environment map
+   * @param renderer - Three.js WebGL renderer for render-to-texture operations
+   * @returns Promise resolving to the generated irradiance texture
    */
   private async generateIrradianceMap(
     radianceTexture: any,
@@ -175,6 +220,10 @@ export class MaterialXLightsService {
 
   /**
    * Analyze HDR to extract dominant light direction, color, and intensity
+   * Scans the HDR image to find the brightest point and samples surrounding area
+   * Uses Gaussian weighting to determine average light properties
+   * @param texture - HDR texture to analyze
+   * @returns Object containing light direction vector, color, and intensity
    */
   private analyzeLightFromHDR(texture: any): {
     direction: THREE.Vector3;
@@ -185,6 +234,11 @@ export class MaterialXLightsService {
     const width = texture.image.width;
     const height = texture.image.height;
 
+    /**
+     * Convert IEEE 754 half-float to JavaScript number
+     * @param h - 16-bit half-float value
+     * @returns Converted floating point number
+     */
     const convertHalfToFloat = (h: number) => {
       const s = (h & 0x8000) >> 15;
       const e = (h & 0x7c00) >> 10;
@@ -199,6 +253,12 @@ export class MaterialXLightsService {
       return (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / Math.pow(2, 10));
     };
 
+    /**
+     * Get RGB values at specific pixel coordinates
+     * @param x - X coordinate
+     * @param y - Y coordinate
+     * @returns RGB color values
+     */
     const getPixelValue = (
       x: number,
       y: number,
@@ -217,6 +277,7 @@ export class MaterialXLightsService {
       return { r, g, b };
     };
 
+    // Find brightest pixel
     let maxBrightness = 0;
     let maxX = 0;
     let maxY = 0;
@@ -305,6 +366,12 @@ export class MaterialXLightsService {
     return { direction, color, intensity };
   }
 
+  /**
+   * Initialize a default Three.js directional light based on HDR analysis
+   * Creates and adds a directional light with helper to the scene
+   * @param lightParams - Light parameters extracted from HDR (direction, color, intensity)
+   * @param scene - Three.js scene to add the light to
+   */
   private initializeDefaultLight(
     lightParams: {
       direction: THREE.Vector3;
@@ -347,7 +414,15 @@ export class MaterialXLightsService {
     scene.add(directionalLightHelper);
   }
 
-  createLightMtlx(
+  /**
+   * Create a MaterialX light document from analyzed light parameters
+   * Initializes both Three.js and MaterialX directional lights
+   * @param mx - MaterialX library instance
+   * @param lightParams - Light parameters (direction, color, intensity)
+   * @param scene - Three.js scene for the default light
+   * @returns MaterialX document containing the light definition
+   */
+  private createLightMtlx(
     mx: any,
     lightParams: {
       direction: THREE.Vector3;
@@ -389,12 +464,13 @@ export class MaterialXLightsService {
   }
 
   /**
-   * Initialized the environment texture as MaterialX expects it
-   * @param {THREE.Texture} texture
-   * @param {Object} capabilities
-   * @returns {THREE.Texture}
+   * Prepare environment texture with MaterialX-compatible settings
+   * Configures texture wrapping, filtering, and mipmaps for environment mapping
+   * @param texture - Source texture to prepare
+   * @param capabilities - WebGL renderer capabilities for optimal settings
+   * @returns Configured DataTexture ready for MaterialX use
    */
-  prepareEnvTexture(texture: any, capabilities: any) {
+  private prepareEnvTexture(texture: any, capabilities: any) {
     let newTexture = new THREE.DataTexture(
       texture.image.data,
       texture.image.width,
@@ -414,21 +490,26 @@ export class MaterialXLightsService {
 
   /**
    * Return the global light rotation matrix
+   * Applies a 90-degree Y-axis rotation for light coordinate system alignment
+   * @returns 4x4 rotation matrix for light transformations
    */
-  getLightRotation() {
+  public getLightRotation() {
     return new THREE.Matrix4().makeRotationY(Math.PI / 2);
   }
 
+  /**
+   * Update MaterialX light data from a Three.js directional light
+   * Synchronizes MaterialX light parameters with Three.js light state
+   * @param threeLight - Three.js DirectionalLight to sync from
+   */
   public updateLightFromThreeJS(threeLight: THREE.DirectionalLight): void {
     if (!this.lightData || this.lightData.length === 0) return;
 
-    // Get the direction from Three.js light position (normalized)
     const direction = new THREE.Vector3()
       .copy(threeLight.position)
       .normalize()
-      .negate(); // MaterialX expects direction TO the light, Three.js stores position
+      .negate();
 
-    // Update the first light data (assuming it's the main directional light)
     this.lightData[0].direction = direction;
     this.lightData[0].color = new THREE.Vector3(
       threeLight.color.r,
@@ -439,11 +520,11 @@ export class MaterialXLightsService {
   }
 
   /**
-   * Returns all lights nodes in a MaterialX document
-   * @param {mx.Document} doc
-   * @returns {Array.<mx.Node>}
+   * Find all light shader nodes in a MaterialX document
+   * @param doc - MaterialX document to search
+   * @returns Array of light shader nodes found in the document
    */
-  findLights(doc: any) {
+  private findLights(doc: any) {
     let lights = [];
     for (let node of doc.getNodes()) {
       if (node.getType() === 'lightshader') lights.push(node);
@@ -453,12 +534,14 @@ export class MaterialXLightsService {
 
   /**
    * Register lights in shader generation context
-   * @param {Object} mx MaterialX Module
-   * @param {Array.<mx.Node>} lights Light nodes
-   * @param {mx.GenContext} genContext Shader generation context
-   * @returns {Array.<mx.Node>}
+   * Binds light shaders and extracts light data for rendering
+   * Applies global light rotation and configures max active light sources
+   * @param mx - MaterialX library instance
+   * @param lights - Array of MaterialX light nodes to register
+   * @param genContext - Shader generation context
+   * @returns Array of processed light data with type, direction, color, and intensity
    */
-  registerLights(mx: any, lights: any, genContext: any) {
+  private registerLights(mx: any, lights: any, genContext: any) {
     mx.HwShaderGenerator.unbindLightShaders(genContext);
 
     const lightTypesBound: any = {};
@@ -498,7 +581,6 @@ export class MaterialXLightsService {
       });
     }
 
-    // Make sure max light count is large enough
     genContext.getOptions().hwMaxActiveLightSources = Math.max(
       genContext.getOptions().hwMaxActiveLightSources,
       lights.length,

@@ -1,10 +1,13 @@
-// src/app/materialx/services/materialx-wasm.service.ts
 import { inject, Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import GenShaderModuleFactory from '../../../assets/wasm/JsMaterialXGenShader.js';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 import { SceneCoreService } from '@services/scene-core.service';
 
+/**
+ * Service for managing MaterialX WASM module initialization and document creation
+ * Handles loading of WASM modules, standard libraries, and integration with lighting and scene services
+ */
 @Injectable({
   providedIn: 'root',
 })
@@ -18,18 +21,37 @@ export class MaterialXWasmService {
   private readonly materialXLightsService = inject(MaterialXLightsService);
   private readonly sceneCoreService = inject(SceneCoreService);
 
+  /**
+   * Get the MaterialX WASM module instance
+   * @returns The loaded MaterialX module or null if not initialized
+   */
   get module(): any | null {
     return this.moduleSubject.value;
   }
 
+  /**
+   * Get the current MaterialX document
+   * @returns The active MaterialX document or null if not created
+   */
   get getDocument(): any | null {
     return this.documentSubject.value;
   }
 
+  /**
+   * Set the current MaterialX document
+   * Updates the document subject with a new document instance
+   * @param value - The MaterialX document to set
+   */
   public setDocument(value: any): void {
     this.documentSubject.next(value);
   }
 
+  /**
+   * Initialize the MaterialX WASM service
+   * Loads WASM modules and standard libraries if not already initialized
+   * Sets up shader generation context and integrates with lighting system
+   * @throws Error if WASM module loading or initialization fails
+   */
   async initialize(): Promise<void> {
     if (this.moduleSubject.value) {
       return;
@@ -50,6 +72,12 @@ export class MaterialXWasmService {
     }
   }
 
+  /**
+   * Load MaterialX WASM modules from the assets directory
+   * Configures the WASM file location and initializes the shader generation module
+   * @throws Error if WASM module loading fails
+   * @private
+   */
   private async loadWasmModules(): Promise<void> {
     try {
       this.genShaderModule = await GenShaderModuleFactory({
@@ -61,6 +89,13 @@ export class MaterialXWasmService {
     }
   }
 
+  /**
+   * Initialize MaterialX standard libraries and shader generation context
+   * Creates ESSL shader generator, loads standard library, and sets up lighting
+   * Also configures the scene background with the generated radiance texture
+   * @throws Error if module is not initialized or library loading fails
+   * @private
+   */
   private async initializeStandardLibraries(): Promise<void> {
     const module = this.moduleSubject.value;
     if (!module) throw new Error('MaterialX module not initialized');
@@ -86,6 +121,12 @@ export class MaterialXWasmService {
     }
   }
 
+  /**
+   * Create a new MaterialX document with standard library data
+   * Documents are used to define materials, shaders, and node graphs
+   * @returns A new MaterialX document instance with standard library attached
+   * @throws Error if MaterialX module is not initialized
+   */
   createDocument(): any {
     const module = this.moduleSubject.value;
     if (!module) throw new Error('MaterialX module not initialized');
