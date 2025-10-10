@@ -1,48 +1,24 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
 import * as THREE from 'three';
 import { SceneCoreService } from './scene-core.service';
+import { ShaderLoaderService } from '@services/shader-loader.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class SceneHelpersService {
   private _gridMesh!: THREE.Mesh;
-  private readonly sceneCore = inject(SceneCoreService);
-  private readonly http = inject(HttpClient);
+  private readonly sceneCoreService = inject(SceneCoreService);
+  private readonly shaderLoaderService = inject(ShaderLoaderService);
   private currentMaxDimension: number = 0;
 
-  private readonly shaderCache = new Map<string, string>();
-
-  private async loadShader(path: string): Promise<string> {
-    if (this.shaderCache.has(path)) {
-      return this.shaderCache.get(path)!;
-    }
-
-    try {
-      const shaderUrl = `./assets/shaders/${path}`;
-      const shader = await firstValueFrom(
-        this.http.get(shaderUrl, {
-          responseType: 'text',
-        }),
-      );
-
-      this.shaderCache.set(path, shader);
-      return shader;
-    } catch (error) {
-      console.error(`Failed to load shader: ${path}`, error);
-      throw error;
-    }
-  }
-
   public async updateGrid(): Promise<void> {
-    const scene = this.sceneCore.scene;
+    const scene = this.sceneCoreService.scene;
     if (!scene) return;
 
     const [vertexShader, fragmentShader] = await Promise.all([
-      this.loadShader('grid/vertex.glsl'),
-      this.loadShader('grid/fragment.glsl'),
+      this.shaderLoaderService.loadShader('grid/vertex.glsl'),
+      this.shaderLoaderService.loadShader('grid/fragment.glsl'),
     ]);
 
     const oldGrid = scene.getObjectByName('gridHelper');
@@ -82,8 +58,6 @@ export class SceneHelpersService {
     this._gridMesh.renderOrder = 1;
 
     scene.add(this._gridMesh);
-
-    this.sceneCore.render();
     this.setAxisWidth(1.5);
   }
 

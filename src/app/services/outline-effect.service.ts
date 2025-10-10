@@ -1,8 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
 import * as THREE from 'three';
 import { SceneCoreService } from '@services/scene-core.service';
+import { ShaderLoaderService } from '@services/shader-loader.service';
 
 @Injectable({ providedIn: 'root' })
 export class OutlineEffectService {
@@ -10,36 +9,14 @@ export class OutlineEffectService {
   private selectedObjects: THREE.Object3D[] = [];
   private outlineMaterial!: THREE.MeshBasicMaterial;
   private compositeMaterial!: THREE.ShaderMaterial;
-  private http = inject(HttpClient);
 
   private readonly sceneCoreService = inject(SceneCoreService);
-  private shaderCache = new Map<string, string>();
-
-  private async loadShader(path: string): Promise<string> {
-    if (this.shaderCache.has(path)) {
-      return this.shaderCache.get(path)!;
-    }
-
-    try {
-      const shaderUrl = `./assets/shaders/${path}`;
-      const shader = await firstValueFrom(
-        this.http.get(shaderUrl, {
-          responseType: 'text',
-        }),
-      );
-
-      this.shaderCache.set(path, shader);
-      return shader;
-    } catch (error) {
-      console.error(`Failed to load shader: ${path}`, error);
-      throw error;
-    }
-  }
+  private readonly shaderLoaderService = inject(ShaderLoaderService);
 
   async init(width: number, height: number) {
     const [vertexShader, fragmentShader] = await Promise.all([
-      this.loadShader('outline/vertex.glsl'),
-      this.loadShader('outline/fragment.glsl'),
+      this.shaderLoaderService.loadShader('outline/vertex.glsl'),
+      this.shaderLoaderService.loadShader('outline/fragment.glsl'),
     ]);
 
     this.maskRenderTarget = new THREE.WebGLRenderTarget(width, height, {
