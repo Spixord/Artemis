@@ -77,6 +77,7 @@ export class MaterialXWasmService {
           this.getDocument,
           this.genContext,
           this.sceneCoreService.renderer,
+          this.sceneCoreService.scene,
         );
       this.sceneCoreService.setBackground(radianceTexture);
     } catch (error) {
