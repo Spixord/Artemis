@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { RGBELoader } from 'three-stdlib';
 import { ShaderLoaderService } from '@services/shader-loader.service';
+import { BehaviorSubject } from 'rxjs';
 
 /**
  * Service for managing MaterialX lighting integration with Three.js
@@ -16,6 +17,13 @@ export class MaterialXLightsService {
   private lightData: any = null;
   private radianceTexture: any = null;
   private irradianceTexture: any = null;
+  private lightParamsSubject = new BehaviorSubject<{
+    direction: THREE.Vector3;
+    color: THREE.Color;
+    intensity: number;
+  } | null>(null);
+
+  public lightParams$ = this.lightParamsSubject.asObservable();
 
   private readonly shaderLoaderService = inject(ShaderLoaderService);
 
@@ -74,8 +82,7 @@ export class MaterialXLightsService {
     document: any,
     genContext: any,
     renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-  ): Promise<void> {
+  ): Promise<any> {
     const loader = new RGBELoader();
     let loadedTexture: any = await new Promise((resolve, reject) => {
       loader.load(
@@ -87,7 +94,8 @@ export class MaterialXLightsService {
     });
 
     const lightParams = this.analyzeLightFromHDR(loadedTexture);
-    this.lightrig = this.createLightMtlx(mx, lightParams, scene);
+    this.lightParamsSubject.next(lightParams);
+    this.lightrig = this.createLightMtlx(mx, lightParams);
     document.importLibrary(this.lightrig);
 
     this.lights = this.findLights(document);
@@ -120,18 +128,18 @@ export class MaterialXLightsService {
   ): Promise<{ radiance: any; irradiance: any }> {
     const useHalfFloat = texture.type === THREE.HalfFloatType;
     const ArrayType = useHalfFloat ? Uint16Array : Float32Array;
-    const textureType = useHalfFloat ? THREE.HalfFloatType : THREE.FloatType;
-
-    const radianceData = new ArrayType(texture.image.data);
+    const radianceData = new ArrayType(texture.image.data.length);
+    radianceData.set(texture.image.data);
     const radianceTexture = new THREE.DataTexture(
       radianceData,
       texture.image.width,
       texture.image.height,
-      texture.format,
-      textureType,
+      THREE.RGBAFormat,
+      texture.type,
     );
 
     radianceTexture.wrapS = THREE.RepeatWrapping;
+    radianceTexture.wrapT = THREE.ClampToEdgeWrapping;
     radianceTexture.minFilter = THREE.LinearMipmapLinearFilter;
     radianceTexture.magFilter = THREE.LinearFilter;
     radianceTexture.flipY = true;
@@ -157,7 +165,7 @@ export class MaterialXLightsService {
     radianceTexture: any,
     renderer: THREE.WebGLRenderer,
   ): Promise<THREE.DataTexture> {
-    const size = 32;
+    const size = 64;
 
     const [vertexShader, fragmentShader] = await Promise.all([
       this.shaderLoaderService.loadShader('hdri/vertex.glsl'),
@@ -207,7 +215,7 @@ export class MaterialXLightsService {
     irradianceTexture.minFilter = THREE.LinearMipmapLinearFilter;
     irradianceTexture.magFilter = THREE.LinearFilter;
     irradianceTexture.generateMipmaps = true;
-    irradianceTexture.flipY = true;
+    // irradianceTexture.flipY = true;
     irradianceTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
     irradianceTexture.needsUpdate = true;
 
@@ -367,54 +375,6 @@ export class MaterialXLightsService {
   }
 
   /**
-   * Initialize a default Three.js directional light based on HDR analysis
-   * Creates and adds a directional light with helper to the scene
-   * @param lightParams - Light parameters extracted from HDR (direction, color, intensity)
-   * @param scene - Three.js scene to add the light to
-   */
-  private initializeDefaultLight(
-    lightParams: {
-      direction: THREE.Vector3;
-      color: THREE.Color;
-      intensity: number;
-    },
-    scene: THREE.Scene,
-  ): void {
-    const color = new THREE.Color(
-      lightParams.color.r,
-      lightParams.color.g,
-      lightParams.color.b,
-    );
-    const intensity = lightParams.intensity;
-
-    const directionalLight = new THREE.DirectionalLight(color, intensity);
-
-    directionalLight.position.set(
-      lightParams.direction.x * 5,
-      -(lightParams.direction.y * 5),
-      -(lightParams.direction.z * 5),
-    );
-
-    directionalLight.target.position.set(0, 0, 0);
-    directionalLight.castShadow = true;
-    directionalLight.shadow.bias = -0.005;
-    directionalLight.shadow.normalBias = 0.02;
-    directionalLight.name = 'Default Directional Light';
-    directionalLight.shadow.camera.updateProjectionMatrix();
-
-    scene.add(directionalLight);
-    scene.add(directionalLight.target);
-
-    const directionalLightHelper = new THREE.DirectionalLightHelper(
-      directionalLight,
-      1,
-      0xff8800,
-    );
-    directionalLightHelper.name = 'Default Directional Light Helper';
-    scene.add(directionalLightHelper);
-  }
-
-  /**
    * Create a MaterialX light document from analyzed light parameters
    * Initializes both Three.js and MaterialX directional lights
    * @param mx - MaterialX library instance
@@ -429,9 +389,7 @@ export class MaterialXLightsService {
       color: THREE.Color;
       intensity: number;
     },
-    scene: THREE.Scene,
   ) {
-    this.initializeDefaultLight(lightParams, scene);
     const doc = mx.createDocument();
     const dirLight = doc.addNode(
       'directional_light',

@@ -1,11 +1,10 @@
 import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { BehaviorSubject, fromEvent, takeUntil } from 'rxjs';
-import { BaseThreeService } from '@services/base-three.service';
 import { CameraConfig, SceneConfig } from '@interfaces/scene-core';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
-import { DirectionalLightHelper } from 'three';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
+import { BaseThreeService } from '@services/base-three.service';
 import { RenderControlService } from '@services/render-control.service';
 
 @Injectable({
@@ -165,6 +164,7 @@ export class SceneCoreService extends BaseThreeService {
       this.initializeCamera(container, camConfig);
       this.initializeRenderer(container, config);
       this.setupEventListeners();
+      this.initializeDefaultLight();
       this.sceneReady.next(true);
       this.render();
     } catch (error) {
@@ -172,6 +172,43 @@ export class SceneCoreService extends BaseThreeService {
       this.sceneReady.next(false);
       throw error;
     }
+  }
+
+  private initializeDefaultLight(): void {
+    const color = new THREE.Color(1, 0.894474, 0.567234);
+    const intensity = 2.52776;
+
+    const directionalLight = new THREE.DirectionalLight(color, intensity);
+
+    directionalLight.position.set(5, 5, 5);
+
+    directionalLight.target.position.set(0, 0, 0);
+    directionalLight.castShadow = true;
+
+    directionalLight.shadow.bias = -0.005;
+    directionalLight.shadow.normalBias = 0.02;
+    directionalLight.name = 'Default Directional Light';
+    directionalLight.shadow.camera.updateProjectionMatrix();
+
+    this.scene.add(directionalLight);
+    this.scene.add(directionalLight.target);
+
+    this.materialXLightsService.lightParams$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((params) => {
+        if (params) {
+          directionalLight.color.copy(params.color);
+          directionalLight.intensity = params.intensity;
+        }
+      });
+
+    const directionalLightHelper = new THREE.DirectionalLightHelper(
+      directionalLight,
+      1,
+      0xff8800,
+    );
+    directionalLightHelper.name = 'Default Directional Light Helper';
+    this.scene.add(directionalLightHelper);
   }
 
   private setupEventListeners(): void {
@@ -267,6 +304,9 @@ export class SceneCoreService extends BaseThreeService {
             lightData,
           );
         }
+
+        // Force uniform update
+        child.material.uniformsNeedUpdate = true;
       }
 
       // ---- Geometry fixes ----

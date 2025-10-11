@@ -22,7 +22,7 @@ void main() {
     vec3 irradiance = vec3(0.0);
 
     // Convolve using Riemann sum
-    float sampleDelta = 0.025;
+    float sampleDelta = 0.001;
     float nrSamples = 0.0;
 
     for(float phi = 0.0; phi < 2.0 * PI; phi += sampleDelta) {
