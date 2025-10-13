@@ -164,7 +164,7 @@ export class SceneCoreService extends BaseThreeService {
       this.initializeCamera(container, camConfig);
       this.initializeRenderer(container, config);
       this.setupEventListeners();
-      this.initializeDefaultLight();
+      // this.initializeDefaultLight();
       this.sceneReady.next(true);
       this.render();
     } catch (error) {
@@ -174,42 +174,42 @@ export class SceneCoreService extends BaseThreeService {
     }
   }
 
-  private initializeDefaultLight(): void {
-    const color = new THREE.Color(1, 0.894474, 0.567234);
-    const intensity = 2.52776;
-
-    const directionalLight = new THREE.DirectionalLight(color, intensity);
-
-    directionalLight.position.set(5, 5, 5);
-
-    directionalLight.target.position.set(0, 0, 0);
-    directionalLight.castShadow = true;
-
-    directionalLight.shadow.bias = -0.005;
-    directionalLight.shadow.normalBias = 0.02;
-    directionalLight.name = 'Default Directional Light';
-    directionalLight.shadow.camera.updateProjectionMatrix();
-
-    this.scene.add(directionalLight);
-    this.scene.add(directionalLight.target);
-
-    this.materialXLightsService.lightParams$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((params) => {
-        if (params) {
-          directionalLight.color.copy(params.color);
-          directionalLight.intensity = params.intensity;
-        }
-      });
-
-    const directionalLightHelper = new THREE.DirectionalLightHelper(
-      directionalLight,
-      1,
-      0xff8800,
-    );
-    directionalLightHelper.name = 'Default Directional Light Helper';
-    this.scene.add(directionalLightHelper);
-  }
+  // private initializeDefaultLight(): void {
+  //   const color = new THREE.Color(1, 0.894474, 0.567234);
+  //   const intensity = 2.52776;
+  //
+  //   const directionalLight = new THREE.DirectionalLight(color, intensity);
+  //
+  //   directionalLight.position.set(5, 5, 5);
+  //
+  //   directionalLight.target.position.set(0, 0, 0);
+  //   directionalLight.castShadow = true;
+  //
+  //   directionalLight.shadow.bias = -0.005;
+  //   directionalLight.shadow.normalBias = 0.02;
+  //   directionalLight.name = 'Default Directional Light';
+  //   directionalLight.shadow.camera.updateProjectionMatrix();
+  //
+  //   this.scene.add(directionalLight);
+  //   this.scene.add(directionalLight.target);
+  //
+  //   this.materialXLightsService.lightParams$
+  //     .pipe(takeUntil(this.destroy$))
+  //     .subscribe((params) => {
+  //       if (params) {
+  //         directionalLight.color.copy(params.color);
+  //         directionalLight.intensity = params.intensity;
+  //       }
+  //     });
+  //
+  //   const directionalLightHelper = new THREE.DirectionalLightHelper(
+  //     directionalLight,
+  //     1,
+  //     0xff8800,
+  //   );
+  //   directionalLightHelper.name = 'Default Directional Light Helper';
+  //   this.scene.add(directionalLightHelper);
+  // }
 
   private setupEventListeners(): void {
     if (!this._container) return;
@@ -273,12 +273,12 @@ export class SceneCoreService extends BaseThreeService {
         child.visible = true;
       }
 
-      const directionalLight = this.scene.getObjectByName(
-        'Default Directional Light',
-      ) as THREE.DirectionalLight;
-      if (directionalLight) {
-        this.materialXLightsService.updateLightFromThreeJS(directionalLight);
-      }
+      // const directionalLight = this.scene.getObjectByName(
+      //   'Default Directional Light',
+      // ) as THREE.DirectionalLight;
+      // if (directionalLight) {
+      //   this.materialXLightsService.updateLightFromThreeJS(directionalLight);
+      // }
 
       // ---- Time uniforms ----
       if (child.material && child.material.uniforms) {
@@ -296,14 +296,14 @@ export class SceneCoreService extends BaseThreeService {
         );
 
         // Update light uniforms for each object
-        const lightData = this.materialXLightsService.getLightData;
-        if (lightData) {
-          this.materialXUniformService.updateLightUniforms(
-            child.material,
-            child,
-            lightData,
-          );
-        }
+        // const lightData = this.materialXLightsService.getLightData;
+        // if (lightData) {
+        //   this.materialXUniformService.updateLightUniforms(
+        //     child.material,
+        //     child,
+        //     lightData,
+        //   );
+        // }
 
         // Force uniform update
         child.material.uniformsNeedUpdate = true;

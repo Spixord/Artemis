@@ -1,8 +1,11 @@
 import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { RGBELoader } from 'three-stdlib';
-import { ShaderLoaderService } from '@services/shader-loader.service';
 import { BehaviorSubject } from 'rxjs';
+import {
+  Sh3ColorCoeffs,
+  SphericalHarmonicsService,
+} from '@app/materialx/services/spherical-harmonics.service';
 
 /**
  * Service for managing MaterialX lighting integration with Three.js
@@ -12,6 +15,12 @@ import { BehaviorSubject } from 'rxjs';
   providedIn: 'root',
 })
 export class MaterialXLightsService {
+  private readonly IRRADIANCE_MAP_HEIGHT = 128;
+  private readonly IRRADIANCE_MAP_WIDTH = 256;
+  private readonly IDEAL_ENV_MAP_RADIANCE = 6.0;
+  private readonly MAX_ENV_TEXEL_RADIANCE = 100000;
+  private readonly ENV_MAP_SPLIT_RADIANCE = 16.0;
+  private readonly HDR_PATH = 'assets/hdri/default-2k.hdr';
   private lights: any = null;
   private lightrig: any = null;
   private lightData: any = null;
@@ -25,7 +34,9 @@ export class MaterialXLightsService {
 
   public lightParams$ = this.lightParamsSubject.asObservable();
 
-  private readonly shaderLoaderService = inject(ShaderLoaderService);
+  private readonly sphericalHarmonicsService = inject(
+    SphericalHarmonicsService,
+  );
 
   /**
    * Get the array of MaterialX light nodes
@@ -85,15 +96,57 @@ export class MaterialXLightsService {
   ): Promise<any> {
     const loader = new RGBELoader();
     let loadedTexture: any = await new Promise((resolve, reject) => {
-      loader.load(
-        'assets/hdri/san_giuseppe_bridge.hdr',
-        resolve,
-        undefined,
-        reject,
-      );
+      loader.load(this.HDR_PATH, resolve, undefined, reject);
     });
 
-    const lightParams = this.analyzeLightFromHDR(loadedTexture);
+    let envRadianceMap = this.convertToFloat32(loadedTexture.image.data);
+    const width = loadedTexture.image.width;
+    const height = loadedTexture.image.height;
+
+    envRadianceMap = this.sphericalHarmonicsService.normalizeEnvironment(
+      envRadianceMap,
+      width,
+      height,
+      this.IDEAL_ENV_MAP_RADIANCE,
+      this.MAX_ENV_TEXEL_RADIANCE,
+    );
+
+    const splitData = this.sphericalHarmonicsService.splitDirectLight(
+      envRadianceMap,
+      width,
+      height,
+      this.ENV_MAP_SPLIT_RADIANCE,
+    );
+    envRadianceMap = splitData.indirectMap;
+
+    const shIrradiance: Sh3ColorCoeffs =
+      this.sphericalHarmonicsService.projectEnvironment(
+        envRadianceMap,
+        width,
+        height,
+        true,
+      );
+
+    const envIrradianceMap = this.sphericalHarmonicsService.renderEnvironment(
+      shIrradiance,
+      this.IRRADIANCE_MAP_WIDTH,
+      this.IRRADIANCE_MAP_HEIGHT,
+    );
+
+    const lightParams = {
+      direction: new THREE.Vector3(
+        splitData.lightParams.direction.x,
+        splitData.lightParams.direction.y,
+        splitData.lightParams.direction.z,
+      ),
+      color: new THREE.Color(
+        splitData.lightParams.color.r,
+        splitData.lightParams.color.g,
+        splitData.lightParams.color.b,
+      ),
+      intensity: splitData.lightParams.intensity,
+    };
+
     this.lightParamsSubject.next(lightParams);
     this.lightrig = this.createLightMtlx(mx, lightParams);
     document.importLibrary(this.lightrig);
@@ -101,277 +154,50 @@ export class MaterialXLightsService {
     this.lights = this.findLights(document);
     this.lightData = this.registerLights(mx, this.lights, genContext);
 
-    const split = await this.splitHDR(loadedTexture, renderer);
-
-    let radianceTexture = split.radiance;
-
-    this.radianceTexture = this.prepareEnvTexture(
-      radianceTexture,
-      renderer.capabilities,
-    );
-    this.irradianceTexture = split.irradiance;
-
-    radianceTexture.mapping = THREE.EquirectangularReflectionMapping;
-    return radianceTexture;
-  }
-
-  /**
-   * Split HDR texture into separate radiance and irradiance maps
-   * Creates a high-quality radiance map with mipmaps and generates a diffuse irradiance map
-   * @param texture - The source HDR texture to split
-   * @param renderer - Three.js WebGL renderer for processing
-   * @returns Promise resolving to object containing radiance and irradiance textures
-   */
-  private async splitHDR(
-    texture: any,
-    renderer: THREE.WebGLRenderer,
-  ): Promise<{ radiance: any; irradiance: any }> {
-    const useHalfFloat = texture.type === THREE.HalfFloatType;
-    const ArrayType = useHalfFloat ? Uint16Array : Float32Array;
-    const radianceData = new ArrayType(texture.image.data.length);
-    radianceData.set(texture.image.data);
-    const radianceTexture = new THREE.DataTexture(
-      radianceData,
-      texture.image.width,
-      texture.image.height,
-      THREE.RGBAFormat,
-      texture.type,
-    );
-
-    radianceTexture.wrapS = THREE.RepeatWrapping;
-    radianceTexture.wrapT = THREE.ClampToEdgeWrapping;
-    radianceTexture.minFilter = THREE.LinearMipmapLinearFilter;
-    radianceTexture.magFilter = THREE.LinearFilter;
-    radianceTexture.flipY = true;
-    radianceTexture.generateMipmaps = true;
-    radianceTexture.needsUpdate = true;
-
-    const irradianceTexture = await this.generateIrradianceMap(
-      radianceTexture,
-      renderer,
-    );
-
-    return { radiance: radianceTexture, irradiance: irradianceTexture };
-  }
-
-  /**
-   * Generate diffuse irradiance map from radiance using Lambert convolution
-   * Uses custom shader to perform spherical harmonic convolution for diffuse IBL
-   * @param radianceTexture - Source radiance environment map
-   * @param renderer - Three.js WebGL renderer for render-to-texture operations
-   * @returns Promise resolving to the generated irradiance texture
-   */
-  private async generateIrradianceMap(
-    radianceTexture: any,
-    renderer: THREE.WebGLRenderer,
-  ): Promise<THREE.DataTexture> {
-    const size = 64;
-
-    const [vertexShader, fragmentShader] = await Promise.all([
-      this.shaderLoaderService.loadShader('hdri/vertex.glsl'),
-      this.shaderLoaderService.loadShader('hdri/fragment.glsl'),
-    ]);
-
-    const convolutionMaterial = new THREE.ShaderMaterial({
-      uniforms: {
-        envMap: { value: radianceTexture },
-      },
-      vertexShader,
-      fragmentShader,
-    });
-
-    const target = new THREE.WebGLRenderTarget(size, size / 2, {
-      type: THREE.FloatType,
-      format: THREE.RGBAFormat,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-    });
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const quad = new THREE.Mesh(
-      new THREE.PlaneGeometry(2, 2),
-      convolutionMaterial,
-    );
-    scene.add(quad);
-
-    const currentRenderTarget = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
-
-    const buffer = new Float32Array(size * (size / 2) * 4);
-    renderer.readRenderTargetPixels(target, 0, 0, size, size / 2, buffer);
-
-    renderer.setRenderTarget(currentRenderTarget);
-
-    const irradianceTexture = new THREE.DataTexture(
-      buffer,
-      size,
-      size / 2,
+    this.irradianceTexture = this.prepareEnvTexture(
+      envIrradianceMap,
+      this.IRRADIANCE_MAP_WIDTH,
+      this.IRRADIANCE_MAP_HEIGHT,
       THREE.RGBAFormat,
       THREE.FloatType,
+      renderer.capabilities,
     );
-    irradianceTexture.wrapS = THREE.RepeatWrapping;
-    irradianceTexture.minFilter = THREE.LinearMipmapLinearFilter;
-    irradianceTexture.magFilter = THREE.LinearFilter;
-    irradianceTexture.generateMipmaps = true;
-    // irradianceTexture.flipY = true;
-    irradianceTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    irradianceTexture.needsUpdate = true;
 
-    target.dispose();
-    quad.geometry.dispose();
-    convolutionMaterial.dispose();
+    this.radianceTexture = this.prepareEnvTexture(
+      envRadianceMap,
+      width,
+      height,
+      THREE.RGBAFormat,
+      THREE.FloatType,
+      renderer.capabilities,
+    );
 
-    return irradianceTexture;
+    loadedTexture.mapping = THREE.EquirectangularReflectionMapping;
+    return loadedTexture;
   }
 
-  /**
-   * Analyze HDR to extract dominant light direction, color, and intensity
-   * Scans the HDR image to find the brightest point and samples surrounding area
-   * Uses Gaussian weighting to determine average light properties
-   * @param texture - HDR texture to analyze
-   * @returns Object containing light direction vector, color, and intensity
-   */
-  private analyzeLightFromHDR(texture: any): {
-    direction: THREE.Vector3;
-    color: THREE.Color;
-    intensity: number;
-  } {
-    const data = texture.image.data;
-    const width = texture.image.width;
-    const height = texture.image.height;
+  convertToFloat32(envMap: any) {
+    if (envMap instanceof Uint16Array) {
+      const float32Data = new Float32Array(envMap.length);
+      for (let i = 0; i < envMap.length; i++) {
+        const h = envMap[i];
+        const s = (h & 0x8000) >> 15;
+        const e = (h & 0x7c00) >> 10;
+        const f = h & 0x03ff;
 
-    /**
-     * Convert IEEE 754 half-float to JavaScript number
-     * @param h - 16-bit half-float value
-     * @returns Converted floating point number
-     */
-    const convertHalfToFloat = (h: number) => {
-      const s = (h & 0x8000) >> 15;
-      const e = (h & 0x7c00) >> 10;
-      const f = h & 0x03ff;
-
-      if (e === 0) {
-        return (s ? -1 : 1) * Math.pow(2, -14) * (f / Math.pow(2, 10));
-      } else if (e === 0x1f) {
-        return f ? NaN : (s ? -1 : 1) * Infinity;
-      }
-
-      return (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / Math.pow(2, 10));
-    };
-
-    /**
-     * Get RGB values at specific pixel coordinates
-     * @param x - X coordinate
-     * @param y - Y coordinate
-     * @returns RGB color values
-     */
-    const getPixelValue = (
-      x: number,
-      y: number,
-    ): { r: number; g: number; b: number } => {
-      const i = (y * width + x) * 4;
-      let r = data[i];
-      let g = data[i + 1];
-      let b = data[i + 2];
-
-      if (texture.type === THREE.HalfFloatType) {
-        r = convertHalfToFloat(r);
-        g = convertHalfToFloat(g);
-        b = convertHalfToFloat(b);
-      }
-
-      return { r, g, b };
-    };
-
-    // Find brightest pixel
-    let maxBrightness = 0;
-    let maxX = 0;
-    let maxY = 0;
-
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const pixel = getPixelValue(x, y);
-        const brightness = Math.max(pixel.r, pixel.g, pixel.b);
-
-        if (brightness > maxBrightness) {
-          maxBrightness = brightness;
-          maxX = x;
-          maxY = y;
+        if (e === 0) {
+          float32Data[i] =
+            (s ? -1 : 1) * Math.pow(2, -14) * (f / Math.pow(2, 10));
+        } else if (e === 0x1f) {
+          float32Data[i] = f ? NaN : (s ? -1 : 1) * Infinity;
+        } else {
+          float32Data[i] =
+            (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / Math.pow(2, 10));
         }
       }
+      envMap = float32Data;
     }
-
-    const u = maxX / width;
-    let v = maxY / height;
-    v = 1.0 - v;
-
-    const phi = v * Math.PI;
-    const theta = u * 2.0 * Math.PI;
-    const sinPhi = Math.sin(phi);
-
-    const direction = new THREE.Vector3(
-      -(sinPhi * Math.sin(theta)),
-      Math.cos(phi),
-      sinPhi * Math.cos(theta),
-    );
-
-    const sampleRadius = Math.max(
-      3,
-      Math.floor(Math.min(width, height) * 0.025),
-    );
-    let totalR = 0,
-      totalG = 0,
-      totalB = 0;
-    let totalWeight = 0;
-
-    for (let dy = -sampleRadius; dy <= sampleRadius; dy++) {
-      for (let dx = -sampleRadius; dx <= sampleRadius; dx++) {
-        const sx = maxX + dx;
-        const sy = maxY + dy;
-
-        if (sx >= 0 && sx < width && sy >= 0 && sy < height) {
-          const distance = Math.sqrt(dx * dx + dy * dy);
-          const weight = Math.exp(
-            -(distance * distance) /
-              (2 * (sampleRadius / 2) * (sampleRadius / 2)),
-          );
-
-          const pixel = getPixelValue(sx, sy);
-
-          totalR += pixel.r * weight;
-          totalG += pixel.g * weight;
-          totalB += pixel.b * weight;
-          totalWeight += weight;
-        }
-      }
-    }
-
-    let avgR = totalR / totalWeight;
-    let avgG = totalG / totalWeight;
-    let avgB = totalB / totalWeight;
-
-    const avgBrightness = (avgR + avgG + avgB) / 3;
-
-    const luminance = 0.2126 * avgR + 0.7152 * avgG + 0.0722 * avgB;
-
-    const intensity = luminance / 100.0;
-
-    const color = new THREE.Color(
-      avgR / avgBrightness,
-      avgG / avgBrightness,
-      avgB / avgBrightness,
-    );
-
-    const maxColorComponent = Math.max(color.r, color.g, color.b);
-    if (maxColorComponent > 1.0) {
-      color.r /= maxColorComponent;
-      color.g /= maxColorComponent;
-      color.b /= maxColorComponent;
-    }
-
-    return { direction, color, intensity };
+    return envMap;
   }
 
   /**
@@ -428,14 +254,15 @@ export class MaterialXLightsService {
    * @param capabilities - WebGL renderer capabilities for optimal settings
    * @returns Configured DataTexture ready for MaterialX use
    */
-  private prepareEnvTexture(texture: any, capabilities: any) {
-    let newTexture = new THREE.DataTexture(
-      texture.image.data,
-      texture.image.width,
-      texture.image.height,
-      texture.format,
-      texture.type,
-    );
+  private prepareEnvTexture(
+    data: any,
+    width: any,
+    height: any,
+    format: any,
+    type: any,
+    capabilities: any,
+  ) {
+    let newTexture = new THREE.DataTexture(data, width, height, format, type);
     newTexture.wrapS = THREE.RepeatWrapping;
     newTexture.anisotropy = capabilities.getMaxAnisotropy();
     newTexture.minFilter = THREE.LinearMipmapLinearFilter;

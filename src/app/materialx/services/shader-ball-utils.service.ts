@@ -162,14 +162,14 @@ export class ShaderBallUtilsService extends BaseThreeService {
         );
 
         // Update light uniforms for each object
-        const lightData = this.materialXLightsService.getLightData;
-        if (lightData) {
-          this.materialXUniformService.updateLightUniforms(
-            child.material,
-            child,
-            lightData,
-          );
-        }
+        // const lightData = this.materialXLightsService.getLightData;
+        // if (lightData) {
+        //   this.materialXUniformService.updateLightUniforms(
+        //     child.material,
+        //     child,
+        //     lightData,
+        //   );
+        // }
       }
 
       // ---- Geometry fixes ----
