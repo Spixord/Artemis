@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { OverlayService } from './overlay.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
-import { OverlayType } from '@features/modeling/types/overlay.types';
+import { OverlayType } from '@core/domains/modeling/types/overlay.types';
 
 /**
  * Controller for managing overlay type switching and state

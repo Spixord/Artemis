@@ -1,8 +1,11 @@
 use crate::core::mesh::Mesh;
+use crate::core::ops::{OpCtx, Selection};
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{
+    atomic::{AtomicU32, Ordering},
+    Mutex,
+};
 
 pub type Handle = u32;
 
@@ -11,209 +14,199 @@ static REGISTRY: Lazy<Mutex<HashMap<Handle, Mesh>>> = Lazy::new(|| Mutex::new(Ha
 
 pub fn insert_mesh(mesh: Mesh) -> Handle {
     let h = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
-    let mut map = REGISTRY.lock().unwrap();
-    map.insert(h, mesh);
+    REGISTRY.lock().unwrap().insert(h, mesh);
     h
 }
 
 pub fn free_mesh(handle: Handle) {
-    let mut map = REGISTRY.lock().unwrap();
-    map.remove(&handle);
+    REGISTRY.lock().unwrap().remove(&handle);
 }
 
-pub fn mesh_positions_ptr(handle: Handle) -> Option<*const f32> {
-    let map = REGISTRY.lock().unwrap();
-    map.get(&handle).map(|m| m.positions.as_ptr() as *const f32)
+pub fn with_mesh<T, F>(handle: Handle, f: F) -> Option<T>
+where
+    F: FnOnce(&Mesh) -> T,
+{
+    REGISTRY.lock().unwrap().get(&handle).map(f)
 }
 
-pub fn mesh_positions_len(handle: Handle) -> Option<usize> {
-    let map = REGISTRY.lock().unwrap();
-    map.get(&handle).map(|m| m.positions.len())
+pub fn with_mesh_mut<T, F>(handle: Handle, f: F) -> Option<T>
+where
+    F: FnOnce(&mut Mesh) -> T,
+{
+    REGISTRY.lock().unwrap().get_mut(&handle).map(f)
 }
 
-pub fn mesh_indices_ptr(handle: Handle) -> Option<*const u32> {
-    let map = REGISTRY.lock().unwrap();
-    map.get(&handle).map(|m| m.triangles.as_ptr() as *const u32)
+// Pointer access helpers for FFI
+macro_rules! mesh_ptr {
+    ($name:ident, $field:ident, $type:ty) => {
+        pub fn $name(handle: Handle) -> Option<*const $type> {
+            with_mesh(handle, |m| m.$field.as_ptr())
+        }
+    };
 }
 
-pub fn mesh_indices_len(handle: Handle) -> Option<usize> {
-    let map = REGISTRY.lock().unwrap();
-    map.get(&handle).map(|m| m.triangles.len())
+macro_rules! mesh_len {
+    ($name:ident, $field:ident) => {
+        pub fn $name(handle: Handle) -> Option<usize> {
+            with_mesh(handle, |m| m.$field.len())
+        }
+    };
 }
 
-pub fn mesh_normals_ptr(handle: Handle) -> Option<*const f32> {
-    let map = REGISTRY.lock().unwrap();
-    map.get(&handle).map(|m| m.normals.as_ptr() as *const f32)
-}
+mesh_ptr!(mesh_positions_ptr, positions, f32);
+mesh_len!(mesh_positions_len, positions);
 
-pub fn mesh_normals_len(handle: Handle) -> Option<usize> {
-    let map = REGISTRY.lock().unwrap();
-    map.get(&handle).map(|m| m.normals.len())
-}
+mesh_ptr!(mesh_indices_ptr, triangles, u32);
+mesh_len!(mesh_indices_len, triangles);
 
-pub fn mesh_uvs_ptr(handle: Handle) -> Option<*const f32> {
-    let map = REGISTRY.lock().unwrap();
-    map.get(&handle).map(|m| m.uvs.as_ptr() as *const f32)
-}
+mesh_ptr!(mesh_normals_ptr, normals, f32);
+mesh_len!(mesh_normals_len, normals);
 
-pub fn mesh_uvs_len(handle: Handle) -> Option<usize> {
-    let map = REGISTRY.lock().unwrap();
-    map.get(&handle).map(|m| m.uvs.len())
-}
+mesh_ptr!(mesh_uvs_ptr, uvs, f32);
+mesh_len!(mesh_uvs_len, uvs);
+
+mesh_ptr!(mesh_loops_ptr, loops, u32);
+mesh_len!(mesh_loops_len, loops);
+
+mesh_ptr!(mesh_face_counts_ptr, face_counts, u32);
+mesh_len!(mesh_face_counts_len, face_counts);
 
 pub fn mesh_topology_version(handle: Handle) -> Option<u32> {
-    let map = REGISTRY.lock().unwrap();
-    map.get(&handle).map(|m| m.topology_version)
+    with_mesh(handle, |m| m.topology_version())
 }
 
 pub fn export_topology_if_dirty(handle: Handle) -> Option<u32> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
+    with_mesh_mut(handle, |m| {
         m.ensure_topology();
-        m.topology_version
+        m.topology_version()
     })
 }
 
+// Topology cache accessors
 pub fn topology_edge_pairs_ptr(handle: Handle) -> Option<*const u32> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.edge_pairs.as_ptr()
+    with_mesh_mut(handle, |m| {
+        m.ensure_topology_and_caches();
+        if m.edge_pairs.is_empty() {
+            None
+        } else {
+            Some(m.edge_pairs.as_ptr())
+        }
     })
+    .flatten()
 }
 
 pub fn topology_edge_pairs_len(handle: Handle) -> Option<usize> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.edge_pairs.len()
-    })
+    with_mesh(handle, |m| m.edge_pairs.len())
 }
 
 pub fn topology_edge_faces_ptr(handle: Handle) -> Option<*const i32> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.edge_faces.as_ptr()
+    with_mesh_mut(handle, |m| {
+        m.ensure_topology_and_caches();
+        if m.edge_faces.is_empty() {
+            None
+        } else {
+            Some(m.edge_faces.as_ptr())
+        }
     })
+    .flatten()
 }
 
 pub fn topology_edge_faces_len(handle: Handle) -> Option<usize> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.edge_faces.len()
-    })
-}
-
-pub fn topology_vertex_face_offsets_ptr(handle: Handle) -> Option<*const u32> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.vertex_face_offsets.as_ptr()
-    })
-}
-
-pub fn topology_vertex_face_offsets_len(handle: Handle) -> Option<usize> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.vertex_face_offsets.len()
-    })
-}
-
-pub fn topology_vertex_faces_ptr(handle: Handle) -> Option<*const u32> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.vertex_faces.as_ptr()
-    })
-}
-
-pub fn topology_vertex_faces_len(handle: Handle) -> Option<usize> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.vertex_faces.len()
-    })
-}
-
-pub fn topology_face_centers_ptr(handle: Handle) -> Option<*const f32> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.face_centers.as_ptr()
-    })
-}
-
-pub fn topology_face_centers_len(handle: Handle) -> Option<usize> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.face_centers.len()
-    })
-}
-
-pub fn topology_face_normals_ptr(handle: Handle) -> Option<*const f32> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.face_normals.as_ptr()
-    })
-}
-
-pub fn topology_face_normals_len(handle: Handle) -> Option<usize> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.face_normals.len()
-    })
-}
-
-pub fn topology_face_to_edge_ptr(handle: Handle) -> Option<*const u32> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.face_to_edge.as_ptr()
-    })
-}
-
-pub fn topology_face_to_edge_len(handle: Handle) -> Option<usize> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.face_to_edge.len()
-    })
+    with_mesh(handle, |m| m.edge_faces.len())
 }
 
 pub fn topology_triangle_face_ids_ptr(handle: Handle) -> Option<*const u32> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.triangle_face_id.as_ptr()
+    with_mesh_mut(handle, |m| {
+        m.ensure_topology_and_caches();
+        if m.triangle_face_id.is_empty() {
+            None
+        } else {
+            Some(m.triangle_face_id.as_ptr())
+        }
     })
+    .flatten()
 }
 
 pub fn topology_triangle_face_ids_len(handle: Handle) -> Option<usize> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.triangle_face_id.len()
-    })
+    with_mesh(handle, |m| m.triangle_face_id.len())
 }
 
 pub fn topology_face_ids_ptr(handle: Handle) -> Option<*const u32> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.face_ids.as_ptr()
+    with_mesh_mut(handle, |m| {
+        m.ensure_topology_and_caches();
+        if m.face_ids.is_empty() {
+            None
+        } else {
+            Some(m.face_ids.as_ptr())
+        }
     })
+    .flatten()
 }
 
 pub fn topology_face_ids_len(handle: Handle) -> Option<usize> {
-    let mut map = REGISTRY.lock().unwrap();
-    map.get_mut(&handle).map(|m| {
-        let topology = m.ensure_topology();
-        topology.face_ids.len()
+    with_mesh(handle, |m| m.face_ids.len())
+}
+
+// Generic topology pointer accessors
+macro_rules! topology_cache_ptr {
+    ($name:ident, $getter:expr, $type:ty) => {
+        pub fn $name(handle: Handle) -> Option<*const $type> {
+            with_mesh_mut(handle, |m| m.topology_ptr($getter)).flatten()
+        }
+    };
+}
+
+macro_rules! topology_cache_len {
+    ($name:ident, $getter:expr) => {
+        pub fn $name(handle: Handle) -> Option<usize> {
+            with_mesh_mut(handle, |m| {
+                let len = m.topology_len($getter);
+                if len > 0 { Some(len) } else { None }
+            })
+            .flatten()
+        }
+    };
+}
+
+topology_cache_ptr!(
+    topology_vertex_face_offsets_ptr,
+    |t| t.vertex_face_offsets.as_ref(),
+    u32
+);
+topology_cache_len!(topology_vertex_face_offsets_len, |t| t
+    .vertex_face_offsets
+    .as_ref());
+
+topology_cache_ptr!(topology_vertex_faces_ptr, |t| t.vertex_faces.as_ref(), u32);
+topology_cache_len!(topology_vertex_faces_len, |t| t.vertex_faces.as_ref());
+
+topology_cache_ptr!(topology_face_centers_ptr, |t| t.face_centers.as_ref(), f32);
+topology_cache_len!(topology_face_centers_len, |t| t.face_centers.as_ref());
+
+topology_cache_ptr!(topology_face_normals_ptr, |t| t.face_normals.as_ref(), f32);
+topology_cache_len!(topology_face_normals_len, |t| t.face_normals.as_ref());
+
+topology_cache_ptr!(topology_face_to_edge_ptr, |t| t.face_to_edge.as_ref(), u32);
+topology_cache_len!(topology_face_to_edge_len, |t| t.face_to_edge.as_ref());
+
+/// Run an operator on an owned mesh handle.
+/// This constructs an OpCtx and dispatches to core::ops::dispatch which will
+/// execute the op, apply its returned snapshot and return a JSON result string.
+pub fn run_op_on_handle(
+    handle: Handle,
+    op_name: &str,
+    selection: Selection,
+    params_json: &str,
+) -> Result<String, String> {
+    with_mesh_mut(handle, |m| {
+        let version = m.topology_version();
+
+        let mut ctx = OpCtx {
+            mesh: m,
+            mesh_version: version,
+        };
+
+        crate::core::ops::dispatch(op_name, &mut ctx, &selection, params_json)
     })
+    .ok_or_else(|| format!("mesh handle {} not found", handle))?
 }

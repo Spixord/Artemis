@@ -246,6 +246,24 @@ export class WasmLoaderService {
     return this.exports?.face_ids_len?.(handle) || 0;
   }
 
+  loopsPtr(handle: number) {
+    const v = this.exports?.loops_ptr?.(handle);
+    return v === 0 ? null : v;
+  }
+
+  loopsLen(handle: number) {
+    return this.exports?.loops_len?.(handle) || 0;
+  }
+
+  faceCountsPtr(handle: number) {
+    const v = this.exports?.face_counts_ptr?.(handle);
+    return v === 0 ? null : v;
+  }
+
+  faceCountsLen(handle: number) {
+    return this.exports?.face_counts_len?.(handle) || 0;
+  }
+
   // Cleanup
   async freeMesh(handle: number): Promise<void> {
     this.exports?.free_mesh_handle?.(handle);
@@ -298,6 +316,8 @@ export class WasmLoaderService {
     faceNormals: Float32Array;
     triangleFaceIds: Uint32Array;
     faceIds: Uint32Array;
+    loops: Uint32Array;
+    faceCounts: Uint32Array;
   }> {
     const mem = this.getMemoryBuffer();
     if (!mem) throw new Error('WASM memory not available');
@@ -315,6 +335,8 @@ export class WasmLoaderService {
       faceNormals: new Float32Array(0),
       triangleFaceIds: new Uint32Array(0),
       faceIds: new Uint32Array(0),
+      loops: new Uint32Array(0),
+      faceCounts: new Uint32Array(0),
     };
 
     // Read edge pairs
@@ -387,7 +409,82 @@ export class WasmLoaderService {
       result.faceIds.set(new Uint32Array(mem, fidPtr, fidLen));
     }
 
+    const loopsPtr = this.loopsPtr(handle);
+    const loopsLen = this.loopsLen(handle);
+    if (loopsPtr && loopsLen) {
+      result.loops = new Uint32Array(loopsLen);
+      result.loops.set(new Uint32Array(mem, loopsPtr, loopsLen));
+    }
+
+    const fcntPtr = this.faceCountsPtr(handle);
+    const fcntLen = this.faceCountsLen(handle);
+    if (fcntPtr && fcntLen) {
+      result.faceCounts = new Uint32Array(fcntLen);
+      result.faceCounts.set(new Uint32Array(mem, fcntPtr, fcntLen));
+    }
+
     return result;
+  }
+
+  async runOpJson(handle: number, opName: string, params: any): Promise<any> {
+    if (!this.exports?.run_op_json) {
+      throw new Error('WASM: run_op_json not exported');
+    }
+
+    // Extract selection and params from the params object
+    const selection = params.selection || { scope: 'Face', handles: [] };
+    const opParams = {
+      distance: params.distance ?? 1.0,
+      mode: params.mode ?? 'VertexNormal',
+      create_caps: params.create_caps ?? true,
+      merge_distance: params.merge_distance ?? 0.0,
+    };
+
+    // Convert selection to the format expected by Rust
+    const selectionJson = JSON.stringify({
+      scope: 'Face',
+      handles: selection.faces || selection.handles || [],
+    });
+
+    const paramsJson = JSON.stringify(opParams);
+
+    console.log('WASM call:', {
+      handle,
+      opName,
+      selection: selectionJson,
+      params: paramsJson,
+    });
+
+    let rawRes: any;
+    try {
+      rawRes = this.exports.run_op_json(
+        handle,
+        opName,
+        selectionJson,
+        paramsJson,
+      );
+    } catch (err) {
+      console.error('runOpJson wasm call failed', err);
+      throw err;
+    }
+
+    // Parse the response
+    if (typeof rawRes === 'string') {
+      try {
+        const parsed = JSON.parse(rawRes);
+        if (parsed.error) {
+          throw new Error(parsed.error);
+        }
+        return parsed;
+      } catch (e) {
+        if (e instanceof Error && e.message.startsWith('Unexpected')) {
+          return rawRes;
+        }
+        throw e;
+      }
+    }
+
+    return rawRes;
   }
 
   async getVertexAdjacentFaces(

@@ -18,10 +18,14 @@ import {
   ModeWasmProvider,
 } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
-import { WasmLoaderService } from '@features/modeling/services/wasm-loader.service';
+import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
-import { OverlayService } from '../modeling/services/overlay/overlay.service';
-import { OverlayType, SelectionResult } from '../modeling/types/overlay.types';
+import {
+  OverlayType,
+  SelectionResult,
+} from '@core/domains/modeling/types/overlay.types';
+import { EditModeControllerService } from '@core/tools/services/edit-mode-controller.service';
+import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
 
 @Component({
   selector: 'app-three-canvas',
@@ -38,16 +42,24 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly wasmLoaderService = inject(WasmLoaderService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly overlayService = inject(OverlayService);
+  private readonly editModeControllerService = inject(
+    EditModeControllerService,
+  );
 
   private editModeOverlayVisible = false;
   private currentSelectedObject: any = null;
-  private entries = new Map<string, any>();
 
+  // Pointer/drag tracking
   private pointerDownPos: { x: number; y: number } | null = null;
   private pointerDownId: number | null = null;
   private isDragging = false;
-  private readonly dragThresholdPx = 5; // pixels
-  // pointer handlers bound for add/remove
+  private readonly dragThresholdPx = 5;
+
+  // Gizmo dragging state
+  private isDraggingGizmo = false;
+  private gizmoRaycaster = new THREE.Raycaster();
+
+  // Bound handlers
   private pointerMoveHandler = this.onPointerMove.bind(this);
   private pointerUpHandler = this.onPointerUp.bind(this);
   private pointerDownHandler = this.onPointerDown.bind(this);
@@ -118,9 +130,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.canvasContainer.nativeElement,
     );
 
-    const c = this.canvasContainer.nativeElement;
-
-    // attach pointer handling now that renderer exists
     this.attachPointerHandlers();
 
     if (this.isDevelopmentEnvironment()) {
@@ -166,13 +175,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private onPointerDown(event: PointerEvent): void {
-    if (!this.modeManagerService.isMode(Mode.EDIT)) return;
-    if (!this.objectSelectionService.isSelectionLocked()) return;
-
     const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
     const rect = canvas.getBoundingClientRect();
 
-    // store starting position and pointer id
     this.pointerDownPos = {
       x: event.clientX - rect.left,
       y: event.clientY - rect.top,
@@ -180,7 +185,43 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.pointerDownId = event.pointerId;
     this.isDragging = false;
 
-    // capture pointer so we continue to receive move/up
+    if (this.modeManagerService.isMode(Mode.EDIT)) {
+      const ndc = this.getNormalizedDeviceCoordinates(
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        canvas,
+      );
+
+      const gizmoObject = this.editModeControllerService.getGizmoObject();
+      if (gizmoObject) {
+        this.gizmoRaycaster.setFromCamera(
+          ndc,
+          this.sceneFacadeService.sceneCore.camera,
+        );
+        const intersections = this.gizmoRaycaster.intersectObject(
+          gizmoObject,
+          true,
+        );
+
+        if (intersections.length > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.isDraggingGizmo = true;
+
+          const screenPos = new THREE.Vector2(
+            event.clientX - rect.left,
+            event.clientY - rect.top,
+          );
+          this.editModeControllerService.handleGizmoDragStart(screenPos);
+
+          try {
+            (event.target as Element)?.setPointerCapture?.(event.pointerId);
+          } catch (e) {}
+          return;
+        }
+      }
+    }
+
     try {
       (event.target as Element)?.setPointerCapture?.(event.pointerId);
     } catch (e) {}
@@ -195,17 +236,29 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     const dx = event.clientX - rect.left - this.pointerDownPos.x;
     const dy = event.clientY - rect.top - this.pointerDownPos.y;
     const distSq = dx * dx + dy * dy;
+
     if (distSq > this.dragThresholdPx * this.dragThresholdPx) {
       this.isDragging = true;
+    }
+
+    if (
+      this.isDraggingGizmo &&
+      this.editModeControllerService.isOperationActive()
+    ) {
+      const screenPos = new THREE.Vector2(
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+      );
+      this.editModeControllerService.handleGizmoDrag(
+        screenPos,
+        this.sceneFacadeService.sceneCore.camera,
+      );
     }
   }
 
   private onPointerUp(event: PointerEvent): void {
-    // only handle the same pointer that started the press
     if (this.pointerDownId !== event.pointerId) {
-      this.pointerDownPos = null;
-      this.pointerDownId = null;
-      this.isDragging = false;
+      this.resetPointerState();
       return;
     }
 
@@ -215,8 +268,10 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     const canvasWidth = parseInt(canvasStyle.width, 10);
     const canvasHeight = parseInt(canvasStyle.height, 10);
 
-    // if it was a click (not a drag), perform pick
-    if (!this.isDragging) {
+    if (this.isDraggingGizmo) {
+      this.editModeControllerService.finishOperation();
+      this.isDraggingGizmo = false;
+    } else if (!this.isDragging) {
       const ndc = new THREE.Vector2(
         ((event.clientX - rect.left) / canvasWidth) * 2 - 1,
         -((event.clientY - rect.top) / canvasHeight) * 2 + 1,
@@ -227,21 +282,44 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         this.sceneFacadeService.sceneCore.camera,
       );
 
-      if (!pickResult) {
-        console.log('No element picked');
-      } else {
+      if (pickResult) {
         console.log('Picked:', pickResult);
         this.handlePickResult(pickResult);
       }
     }
 
-    // release pointer capture and clear state
+    console.log(this.currentSelectedObject.geometry.getAttribute('position'));
+    console.log(this.currentSelectedObject.geometry.getAttribute('normal'));
+    console.log(this.currentSelectedObject.geometry.getAttribute('uv'));
+
     try {
       (event.target as Element)?.releasePointerCapture?.(event.pointerId);
     } catch (e) {}
+
+    this.resetPointerState();
+  }
+
+  private resetPointerState(): void {
     this.pointerDownPos = null;
     this.pointerDownId = null;
     this.isDragging = false;
+    this.isDraggingGizmo = false;
+  }
+
+  private getNormalizedDeviceCoordinates(
+    screenX: number,
+    screenY: number,
+    canvas: HTMLCanvasElement,
+  ): THREE.Vector2 {
+    const rect = canvas.getBoundingClientRect();
+    const canvasStyle = getComputedStyle(canvas);
+    const canvasWidth = parseInt(canvasStyle.width, 10);
+    const canvasHeight = parseInt(canvasStyle.height, 10);
+
+    return new THREE.Vector2(
+      (screenX / canvasWidth) * 2 - 1,
+      -(screenY / canvasHeight) * 2 + 1,
+    );
   }
 
   private handlePickResult(result: SelectionResult): void {
@@ -267,9 +345,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private async enterEditMode(): Promise<void> {
-    this.showEditOverlay(true);
     this.editModeOverlayVisible = true;
-
     this.objectSelectionService.setSelectionLocked(true);
     this.sceneFacadeService.outlineEffect.setSelectedObjects([]);
 
@@ -279,9 +355,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private exitEditMode(): void {
-    this.showEditOverlay(false);
     this.editModeOverlayVisible = false;
-
     this.objectSelectionService.setSelectionLocked(false);
     const selectedObjects = this.objectSelectionService.getSelectedObjects();
     this.sceneFacadeService.outlineEffect.setSelectedObjects(
@@ -355,18 +429,22 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     if (this.editModeOverlayVisible && this.currentSelectedObject) {
       this.overlayService.updateTransform(this.currentSelectedObject.uuid);
+
+      if (this.editModeControllerService.isOperationActive()) {
+        const handle = this.overlayService.getOverlayHandle(
+          this.currentSelectedObject.uuid,
+        );
+        if (handle) {
+          // Force sync of overlay with current mesh state
+          const faceLayer = handle.layers.get(OverlayType.FACE);
+          if (faceLayer && 'syncWithMesh' in faceLayer) {
+            (faceLayer as any).syncWithMesh(this.currentSelectedObject);
+          }
+        }
+      }
     }
 
     this.sceneFacadeService.render();
-  }
-
-  private showEditOverlay(show: boolean): void {
-    const canvasElement = this.canvasContainer.nativeElement;
-    if (show) {
-      canvasElement.classList.add('edit-mode');
-    } else {
-      canvasElement.classList.remove('edit-mode');
-    }
   }
 
   private isDevelopmentEnvironment(): boolean {
@@ -385,6 +463,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       objectSelectionService: this.sceneFacadeService.objectSelection,
       wasmLoaderService: this.wasmLoaderService,
       modeManagerService: this.modeManagerService,
+      editModeControllerService: this.editModeControllerService,
       testingServicesReady: true,
     });
   }

@@ -10,7 +10,7 @@ import { MaterialXShaderService } from '@app/materialx/services/materialx-shader
 import {
   WasmLoaderService,
   WasmMeshData,
-} from '@features/modeling/services/wasm-loader.service';
+} from '@core/domains/modeling/services/wasm-loader.service';
 
 interface GeometryResult {
   geometry: THREE.BufferGeometry;
@@ -294,6 +294,7 @@ export class MeshCreationService extends BaseThreeService {
     //     gl_FragColor = vec4(fract(vUv.x*8.0), fract(vUv.y*8.0), 0.0, 1.0);
     //   }
     // `,
+    //   side: THREE.DoubleSide,
     // });
     // mesh.material.needsUpdate = true;
     this.addObjectToScene(mesh);

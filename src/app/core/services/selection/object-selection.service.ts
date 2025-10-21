@@ -3,13 +3,15 @@ import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { SceneCoreService } from '@services/scene/scene-core.service';
 import { CameraControlsService } from '@services/core/camera-controls.service';
-import { TransformMode } from '@core/components/tool-shelf/tool-shelf.component';
 import { ContextMenuService } from '@services/core/context-menu.service';
 import { ContextMenuItem } from '@core/components/context-menu/context-menu.component';
 import { BehaviorSubject, map, Observable, Subject, takeUntil } from 'rxjs';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { MousePosition, OriginalTransform } from '@interfaces/object-selection';
-import { OverlayService } from '@features/modeling/services/overlay/overlay.service';
+import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
+import { OverlayType } from '@core/domains/modeling/types/overlay.types';
+
+export type TransformMode = 'cursor' | 'translate' | 'rotate' | 'scale';
 
 export interface VertexSelection {
   object: THREE.Object3D;
@@ -70,6 +72,9 @@ export class ObjectSelectionService extends BaseThreeService {
   private readonly selectedFace = new BehaviorSubject<FaceSelection | null>(
     null,
   );
+
+  private selectedSubElements = new Map<string, number[]>(); // meshUuid -> [indices]
+  private currentSubElementType: OverlayType = OverlayType.FACE;
 
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly cameraControlsService = inject(CameraControlsService);
@@ -864,8 +869,7 @@ export class ObjectSelectionService extends BaseThreeService {
     this.selectedEdge.next(null);
     this.selectedFace.next(null);
 
-    // Update overlay visual
-    this.overlayService.updateSelection(object.uuid, [vertexIndex]);
+    this.selectSubElement(object, [vertexIndex], OverlayType.VERTEX);
   }
 
   public selectEdge(object: THREE.Object3D, edgeIndex: number): void {
@@ -873,8 +877,7 @@ export class ObjectSelectionService extends BaseThreeService {
     this.selectedVertex.next(null);
     this.selectedFace.next(null);
 
-    // Update overlay visual
-    this.overlayService.updateSelection(object.uuid, [edgeIndex]);
+    this.selectSubElement(object, [edgeIndex], OverlayType.EDGE);
   }
 
   public selectFace(object: THREE.Object3D, faceIndex: number): void {
@@ -882,8 +885,57 @@ export class ObjectSelectionService extends BaseThreeService {
     this.selectedVertex.next(null);
     this.selectedEdge.next(null);
 
-    // Update overlay visual
-    this.overlayService.updateSelection(object.uuid, [faceIndex]);
+    this.selectSubElement(object, [faceIndex], OverlayType.FACE);
+  }
+
+  private selectSubElement(
+    mesh: THREE.Object3D,
+    indices: number[],
+    type: OverlayType,
+  ): void {
+    const meshUuid = mesh.uuid;
+
+    // If selection type changes, clear previous selection
+    if (type !== this.currentSubElementType) {
+      this.selectedSubElements.clear();
+      this.currentSubElementType = type;
+    }
+
+    // Get current selection for this mesh
+    const currentSelection = this.selectedSubElements.get(meshUuid) || [];
+
+    // Toggle selection
+    const indexSet = new Set(currentSelection);
+    indices.forEach((idx) => {
+      if (indexSet.has(idx)) indexSet.delete(idx);
+      else indexSet.add(idx);
+    });
+
+    const newSelection = Array.from(indexSet);
+    this.selectedSubElements.set(meshUuid, newSelection);
+
+    // Update overlay (use injected overlayService)
+    this.overlayService.updateSelection(meshUuid, newSelection);
+
+    console.log(`Selected ${type}:`, newSelection, `on mesh ${meshUuid}`);
+  }
+
+  public getSelectedSubElements(): number[] {
+    const obj = this.getSelectedObject();
+    if (!obj) return [];
+    return this.selectedSubElements.get(obj.uuid) || [];
+  }
+
+  public getCurrentSubElementType(): OverlayType {
+    return this.currentSubElementType;
+  }
+
+  public clearSubElementSelection(): void {
+    const meshUuid = this.getSelectedObject()?.uuid;
+    if (meshUuid) {
+      this.selectedSubElements.delete(meshUuid);
+      this.overlayService.clearSelection(meshUuid);
+    }
   }
 
   public getSelectedVertex(): VertexSelection | null {

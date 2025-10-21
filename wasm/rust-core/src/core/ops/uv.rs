@@ -1,4 +1,5 @@
 use crate::core::mesh::Mesh;
+use crate::core::ops::modeling::prelude::MeshSnapshot;
 use std::f32::consts::PI;
 
 #[derive(Debug, Clone, Copy)]
@@ -11,166 +12,187 @@ pub enum UVProjection {
     Cylinder,
 }
 
-pub fn compute_uvs(mesh: &mut Mesh, projection: UVProjection) {
+/// Compute per-loop UVs for the entire mesh and return a snapshot
+/// where `uvs` is replaced by per-loop UVs (flattened u,v pairs).
+/// Other arrays are copied from the source mesh.
+pub fn compute_uvs_snapshot(mesh: &Mesh, projection: UVProjection) -> MeshSnapshot {
+    let mut snap = MeshSnapshot::default();
+
+    // copy mesh base arrays
+    snap.positions = mesh.positions.clone();
+    snap.indices = mesh.triangles.clone();
+    snap.loops = mesh.loops.clone();
+    snap.face_counts = mesh.face_counts.clone();
+    snap.normals = mesh.normals.clone();
+
     let vcount = mesh.vertex_count();
     if vcount == 0 {
-        return;
-    }
-    // ensure uvs buffer sized
-    mesh.uvs.clear();
-    mesh.uvs.resize(vcount * 2, 0.0);
-
-    let mut pos: Vec<[f32; 3]> = Vec::with_capacity(vcount);
-    for p in mesh.positions.chunks(3) {
-        pos.push([p[0], p[1], p[2]]);
-    }
-    let mut nrm: Vec<[f32; 3]> = Vec::with_capacity(vcount);
-    if mesh.normals.len() / 3 == vcount {
-        for n in mesh.normals.chunks(3) {
-            nrm.push([n[0], n[1], n[2]]);
-        }
-    } else {
-        // fallback: compute per-triangle flat normals using triangles if available
-        nrm.resize(vcount, [0.0, 0.0, 1.0]);
+        return snap;
     }
 
-    // compute bbox for mapping coordinates into 0..1
-    let mut min = pos[0];
-    let mut max = pos[0];
-    for p in &pos {
-        min[0] = min[0].min(p[0]);
-        min[1] = min[1].min(p[1]);
-        min[2] = min[2].min(p[2]);
-        max[0] = max[0].max(p[0]);
-        max[1] = max[1].max(p[1]);
-        max[2] = max[2].max(p[2]);
+    // gather vertex positions
+    let mut pos_v: Vec<[f32; 3]> = Vec::with_capacity(vcount);
+    for i in 0..vcount {
+        let b = i * 3;
+        pos_v.push([
+            mesh.positions[b],
+            mesh.positions[b + 1],
+            mesh.positions[b + 2],
+        ]);
+    }
+
+    // compute bounding box & range
+    let mut min = pos_v[0];
+    let mut max = pos_v[0];
+    for p in &pos_v {
+        min = [min[0].min(p[0]), min[1].min(p[1]), min[2].min(p[2])];
+        max = [max[0].max(p[0]), max[1].max(p[1]), max[2].max(p[2])];
     }
     let mut range = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
-    // avoid zero-range
     for r in &mut range {
         if *r <= 1e-8 {
             *r = 1.0;
         }
     }
 
+    // compute per-vertex base UVs
+    let mut per_vertex_uv: Vec<[f32; 2]> = vec![[0.0; 2]; vcount];
+
     match projection {
         UVProjection::PlanarXY => {
-            for (i, p) in pos.iter().enumerate() {
-                let u = (p[0] - min[0]) / range[0];
-                let v = (p[1] - min[1]) / range[1];
-                mesh.uvs[i * 2 + 0] = u;
-                mesh.uvs[i * 2 + 1] = v;
+            for (i, p) in pos_v.iter().enumerate() {
+                per_vertex_uv[i] = [(p[0] - min[0]) / range[0], (p[1] - min[1]) / range[1]];
             }
         }
         UVProjection::PlanarXZ => {
-            for (i, p) in pos.iter().enumerate() {
-                let u = (p[0] - min[0]) / range[0];
-                let v = (p[2] - min[2]) / range[2];
-                mesh.uvs[i * 2 + 0] = u;
-                mesh.uvs[i * 2 + 1] = v;
+            for (i, p) in pos_v.iter().enumerate() {
+                per_vertex_uv[i] = [(p[0] - min[0]) / range[0], (p[2] - min[2]) / range[2]];
             }
         }
         UVProjection::PlanarYZ => {
-            for (i, p) in pos.iter().enumerate() {
-                let u = (p[1] - min[1]) / range[1];
-                let v = (p[2] - min[2]) / range[2];
-                mesh.uvs[i * 2 + 0] = u;
-                mesh.uvs[i * 2 + 1] = v;
+            for (i, p) in pos_v.iter().enumerate() {
+                per_vertex_uv[i] = [(p[1] - min[1]) / range[1], (p[2] - min[2]) / range[2]];
             }
         }
         UVProjection::Box => {
-            // Use vertex normal dominant axis to choose the planar mapping per-vertex.
-            for (i, p) in pos.iter().enumerate() {
-                let nx = nrm[i][0].abs();
-                let ny = nrm[i][1].abs();
-                let nz = nrm[i][2].abs();
+            // build per-vertex normals (fallback to mesh.normals if present)
+            let normals = if mesh.normals.len() / 3 == vcount {
+                let mut ns = Vec::with_capacity(vcount);
+                for i in 0..vcount {
+                    let b = i * 3;
+                    ns.push([mesh.normals[b], mesh.normals[b + 1], mesh.normals[b + 2]]);
+                }
+                ns
+            } else {
+                vec![[0.0, 0.0, 1.0]; vcount]
+            };
+            for (i, p) in pos_v.iter().enumerate() {
+                let n = normals[i];
+                let (nx, ny, nz) = (n[0].abs(), n[1].abs(), n[2].abs());
                 let (u, v) = if nx >= ny && nx >= nz {
-                    // X-dominant -> project on Z (u) and Y (v)
-                    (((p[2] - min[2]) / range[2]), ((p[1] - min[1]) / range[1]))
-                } else if ny >= nx && ny >= nz {
-                    (((p[0] - min[0]) / range[0]), ((p[2] - min[2]) / range[2]))
+                    ((p[2] - min[2]) / range[2], (p[1] - min[1]) / range[1])
+                } else if ny >= nz {
+                    ((p[0] - min[0]) / range[0], (p[2] - min[2]) / range[2])
                 } else {
-                    (((p[0] - min[0]) / range[0]), ((p[1] - min[1]) / range[1]))
+                    ((p[0] - min[0]) / range[0], (p[1] - min[1]) / range[1])
                 };
-                mesh.uvs[i * 2 + 0] = u.clamp(0.0, 1.0);
-                mesh.uvs[i * 2 + 1] = v.clamp(0.0, 1.0);
+                per_vertex_uv[i] = [u.clamp(0.0, 1.0), v.clamp(0.0, 1.0)];
             }
         }
         UVProjection::Equirectangular => {
-            for (i, p) in pos.iter().enumerate() {
-                let x = p[0];
-                let y = p[1];
-                let z = p[2];
-                let len = (x * x + y * y + z * z).sqrt();
-                if len < 1e-8 {
-                    mesh.uvs[i * 2 + 0] = 0.5;
-                    mesh.uvs[i * 2 + 1] = 0.5;
-                    continue;
-                }
-                let nx = x / len;
-                let ny = y / len;
-                let nz = z / len;
-
-                // longitude from X axis towards Z axis
-                let u = (nz.atan2(nx) / (2.0 * PI)) + 0.5;
-                // latitude mapping (north pole -> v ~ 0)
-                let v = 0.5 - (ny.asin() / PI);
-
-                mesh.uvs[i * 2 + 0] = u;
-                mesh.uvs[i * 2 + 1] = v.clamp(0.0, 1.0);
-            }
-
-            // seam fix assumes mesh.triangles exists and contains triangle indices.
-            fix_seams(mesh);
-
-            // normalize u into 0..1 range
-            for i in 0..mesh.vertex_count() {
-                mesh.uvs[i * 2 + 0] = mesh.uvs[i * 2 + 0] - mesh.uvs[i * 2 + 0].floor();
-            }
+            compute_spherical_uvs(&pos_v, &mut per_vertex_uv);
         }
         UVProjection::Cylinder => {
-            for (i, p) in pos.iter().enumerate() {
-                let x = p[0];
-                let y = p[1];
-                let z = p[2];
-                let u = (z.atan2(x) / (2.0 * std::f32::consts::PI)) + 0.5;
-                let v = (y - min[1]) / range[1];
-                mesh.uvs[i * 2 + 0] = u;
-                mesh.uvs[i * 2 + 1] = v.clamp(0.0, 1.0);
-            }
-            fix_seams(mesh);
-            for i in 0..mesh.vertex_count() {
-                mesh.uvs[i * 2 + 0] = mesh.uvs[i * 2 + 0] - mesh.uvs[i * 2 + 0].floor();
+            for (i, p) in pos_v.iter().enumerate() {
+                let u = (p[2].atan2(p[0]) / (2.0 * PI)) + 0.5;
+                let v = ((p[1] - min[1]) / range[1]).clamp(0.0, 1.0);
+                per_vertex_uv[i] = [u, v];
             }
         }
     }
+
+    // map per-vertex uvs to per-loop uvs
+    let loop_count = mesh.loops.len();
+    let mut per_loop_uv: Vec<[f32; 2]> = vec![[0.0; 2]; loop_count];
+    for (li, &v) in mesh.loops.iter().enumerate() {
+        let vi = v as usize;
+        if vi < vcount {
+            per_loop_uv[li] = per_vertex_uv[vi];
+        }
+    }
+
+    // seam fix for spherical/cylindrical projections
+    if matches!(
+        projection,
+        UVProjection::Equirectangular | UVProjection::Cylinder
+    ) {
+        fix_seams_on_loops(&mut per_loop_uv, mesh);
+        wrap_uvs_on_loops(&mut per_loop_uv);
+    }
+
+    // flatten and place into snapshot
+    snap.uvs = Vec::with_capacity(per_loop_uv.len() * 2);
+    for uv in per_loop_uv {
+        snap.uvs.push(uv[0]);
+        snap.uvs.push(uv[1]);
+    }
+
+    snap
 }
 
-/// If triangles cross the u=0/1 seam, shift small u's by +1 so interpolation is correct.
-fn fix_seams(mesh: &mut Mesh) {
-    let tris = &mesh.triangles;
-    for t in tris.chunks(3) {
-        if t.len() < 3 {
+fn compute_spherical_uvs(pos: &[[f32; 3]], uvs: &mut [[f32; 2]]) {
+    for (i, p) in pos.iter().enumerate() {
+        let len = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+        if len < 1e-8 {
+            uvs[i] = [0.5, 0.5];
             continue;
         }
-        let ia = t[0] as usize;
-        let ib = t[1] as usize;
-        let ic = t[2] as usize;
-        let ua = mesh.uvs[ia * 2 + 0];
-        let ub = mesh.uvs[ib * 2 + 0];
-        let uc = mesh.uvs[ic * 2 + 0];
-        let min_u = ua.min(ub).min(uc);
-        let max_u = ua.max(ub).max(uc);
-        if max_u - min_u > 0.5 {
-            if ua < 0.5 {
-                mesh.uvs[ia * 2 + 0] += 1.0;
+        let n = [p[0] / len, p[1] / len, p[2] / len];
+        let u = (n[2].atan2(n[0]) / (2.0 * PI)) + 0.5;
+        let v = 0.5 - (n[1].asin() / PI);
+        uvs[i] = [u, v.clamp(0.0, 1.0)];
+    }
+}
+
+fn fix_seams_on_loops(per_loop_uv: &mut [[f32; 2]], mesh: &Mesh) {
+    let mut loop_offset = 0usize;
+    for &count in &mesh.face_counts {
+        let k = count as usize;
+        if k < 3 {
+            loop_offset += k;
+            continue;
+        }
+        let base = loop_offset;
+        for i in 1..(k - 1) {
+            let ia = base;
+            let ib = base + i;
+            let ic = base + i + 1;
+            if ia >= per_loop_uv.len() || ib >= per_loop_uv.len() || ic >= per_loop_uv.len() {
+                continue;
             }
-            if ub < 0.5 {
-                mesh.uvs[ib * 2 + 0] += 1.0;
-            }
-            if uc < 0.5 {
-                mesh.uvs[ic * 2 + 0] += 1.0;
+            let ua = per_loop_uv[ia][0];
+            let ub = per_loop_uv[ib][0];
+            let uc = per_loop_uv[ic][0];
+            let min_u = ua.min(ub).min(uc);
+            let max_u = ua.max(ub).max(uc);
+            if max_u - min_u > 0.5 {
+                if ua < 0.5 {
+                    per_loop_uv[ia][0] += 1.0;
+                }
+                if ub < 0.5 {
+                    per_loop_uv[ib][0] += 1.0;
+                }
+                if uc < 0.5 {
+                    per_loop_uv[ic][0] += 1.0;
+                }
             }
         }
+        loop_offset += k;
+    }
+}
+
+fn wrap_uvs_on_loops(uvs: &mut [[f32; 2]]) {
+    for uv in uvs.iter_mut() {
+        uv[0] = uv[0] - uv[0].floor();
     }
 }

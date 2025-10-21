@@ -4,7 +4,7 @@ import { OverlayType } from '../../types/overlay.types';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
 import { map } from 'rxjs/operators';
-import { OverlayControllerService } from '@features/modeling/services/overlay/overlay-controller.service';
+import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
 
 @Component({
   selector: 'app-overlay-switcher',

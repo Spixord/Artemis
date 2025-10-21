@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
-import { WasmLoaderService } from '@features/modeling/services/wasm-loader.service';
+import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
 import {
@@ -10,15 +10,17 @@ import {
   OverlayLayer,
   OverlayType,
   SelectionResult,
-} from '@features/modeling/types/overlay.types';
+} from '@core/domains/modeling/types/overlay.types';
 import { VertexLayer } from './vertex.layer';
 import { EdgeLayer } from './edge.layer';
 import { FaceLayer } from './face.layer';
+import { ShaderLoaderService } from '@core/shader-loader.service';
 
 @Injectable({ providedIn: 'root' })
 export class OverlayService {
   private readonly wasmLoaderService = inject(WasmLoaderService);
   private readonly modeManagerService = inject(ModeManagerService);
+  private readonly shaderLoaderService = inject(ShaderLoaderService);
 
   private overlays = new Map<string, OverlayHandle>();
   private raycaster = new THREE.Raycaster();
@@ -49,6 +51,10 @@ export class OverlayService {
     }
   }
 
+  getOverlayHandle(meshUuid: string): OverlayHandle | null {
+    return this.overlays.get(meshUuid) || null;
+  }
+
   private async loadTopologyData(
     wasmHandle: number,
   ): Promise<MeshTopologyData> {
@@ -56,6 +62,8 @@ export class OverlayService {
       this.wasmLoaderService.readMeshDataFromHandle(wasmHandle),
       this.wasmLoaderService.readTopologyData(wasmHandle),
     ]);
+
+    // console.log(meshData, topologyData);
 
     return {
       ...meshData,
@@ -73,7 +81,10 @@ export class OverlayService {
     // Create all three layers
     layers.set(OverlayType.VERTEX, new VertexLayer(topologyData, this.colors));
     layers.set(OverlayType.EDGE, new EdgeLayer(topologyData, this.colors));
-    layers.set(OverlayType.FACE, new FaceLayer(topologyData, this.colors));
+    layers.set(
+      OverlayType.FACE,
+      new FaceLayer(topologyData, this.colors, this.shaderLoaderService),
+    );
 
     const handle: OverlayHandle = {
       mesh,
@@ -98,7 +109,6 @@ export class OverlayService {
     const currentLayer = handle.layers.get(handle.activeType);
     currentLayer?.setVisibility(false);
 
-    // Show new active layer
     handle.activeType = type;
     const newLayer = handle.layers.get(type);
     newLayer?.setVisibility(true);
@@ -107,6 +117,46 @@ export class OverlayService {
   getActiveLayer(meshUuid: string): OverlayLayer | null {
     const handle = this.overlays.get(meshUuid);
     return handle ? handle.layers.get(handle.activeType) || null : null;
+  }
+
+  /**
+   * Force refresh overlay layers with current mesh geometry
+   * Call this when mesh geometry changes but topology IDs haven't changed
+   */
+  async refreshOverlayGeometry(meshUuid: string): Promise<void> {
+    const handle = this.overlays.get(meshUuid);
+    if (!handle) return;
+
+    try {
+      const wasmHandle = handle.mesh.userData['wasmHandle'];
+      if (typeof wasmHandle !== 'number') return;
+
+      // Reload topology data from WASM to get updated geometry
+      const topologyData = await this.loadTopologyData(wasmHandle);
+
+      // Update cached topology data
+      handle.topologyData = topologyData;
+
+      // Update all layers with new geometry
+      // For FaceLayer, we need to rebuild the geometry
+      const faceLayer = handle.layers.get(OverlayType.FACE) as FaceLayer;
+      if (faceLayer && 'updateGeometry' in faceLayer) {
+        // Call custom update method if available
+        (faceLayer as any).updateGeometry(topologyData);
+      }
+
+      const edgeLayer = handle.layers.get(OverlayType.EDGE) as EdgeLayer;
+      if (edgeLayer && 'updateGeometry' in edgeLayer) {
+        (edgeLayer as any).updateGeometry(topologyData);
+      }
+
+      const vertexLayer = handle.layers.get(OverlayType.VERTEX) as VertexLayer;
+      if (vertexLayer && 'updateGeometry' in vertexLayer) {
+        (vertexLayer as any).updateGeometry(topologyData);
+      }
+    } catch (error) {
+      console.error('Failed to refresh overlay geometry:', error);
+    }
   }
 
   addToScene(meshUuid: string, scene: THREE.Scene): void {
@@ -126,7 +176,10 @@ export class OverlayService {
     if (!handle) return;
 
     handle.layers.forEach((layer) => {
-      scene.remove(layer.object);
+      // Ensure the layer object is removed from scene
+      if (layer.object.parent) {
+        scene.remove(layer.object);
+      }
     });
   }
 
@@ -148,34 +201,54 @@ export class OverlayService {
   pick(pointer: THREE.Vector2, camera: THREE.Camera): SelectionResult | null {
     this.raycaster.setFromCamera(pointer, camera);
 
-    // Simple fallback picking - you can enhance this later
     for (const handle of this.overlays.values()) {
       const activeLayer = handle.layers.get(handle.activeType);
       if (!activeLayer?.visible) continue;
 
-      const intersections = this.raycaster.intersectObject(activeLayer.object);
-      if (intersections.length > 0) {
-        const hit = intersections[0];
-        let index = hit.index || 0;
+      // For face layer, we need to raycast against the fill mesh inside the group
+      if (handle.activeType === OverlayType.FACE) {
+        const group = activeLayer.object as THREE.Group;
+        const fillMesh = group.children[0] as THREE.Mesh; // First child is the fill mesh
 
-        // For face layer, extract faceId from the hit triangle
-        if (handle.activeType === OverlayType.FACE && hit.face) {
-          const geometry = (activeLayer.object as THREE.Mesh).geometry;
+        if (!fillMesh) continue;
+
+        const intersections = this.raycaster.intersectObject(fillMesh, false);
+        if (intersections.length > 0) {
+          const hit = intersections[0];
+
+          // Extract faceId from the geometry
+          const geometry = fillMesh.geometry;
           const faceIdAttr = geometry.getAttribute('faceId');
-          if (faceIdAttr) {
-            // Get faceId from the first vertex of the hit triangle
-            const faceIndex =
-              hit.faceIndex !== undefined ? hit.faceIndex : hit.index || 0;
-            index = faceIdAttr.getX(faceIndex! * 3);
+
+          if (faceIdAttr && hit.faceIndex !== undefined) {
+            // hit.faceIndex is the triangle index in the non-indexed geometry
+            const faceId = faceIdAttr.getX(hit.faceIndex! * 3);
+
+            return {
+              type: handle.activeType,
+              index: faceId,
+              worldPosition: hit.point,
+              object: handle.mesh,
+            };
           }
         }
+      } else {
+        // For vertex and edge layers, use normal intersection
+        const intersections = this.raycaster.intersectObject(
+          activeLayer.object,
+          true,
+        );
+        if (intersections.length > 0) {
+          const hit = intersections[0];
+          let index = hit.index || 0;
 
-        return {
-          type: handle.activeType,
-          index: index,
-          worldPosition: hit.point,
-          object: handle.mesh,
-        };
+          return {
+            type: handle.activeType,
+            index: index,
+            worldPosition: hit.point,
+            object: handle.mesh,
+          };
+        }
       }
     }
 
@@ -192,9 +265,14 @@ export class OverlayService {
   }
 
   private syncTransform(overlayObject: THREE.Object3D, mesh: THREE.Mesh): void {
+    // Ensure mesh's world matrix is up-to-date before copying
+    mesh.updateMatrixWorld(true);
+
+    // Copy world transform
     overlayObject.position.copy(mesh.position);
     overlayObject.rotation.copy(mesh.rotation);
     overlayObject.scale.copy(mesh.scale);
+    overlayObject.quaternion.copy(mesh.quaternion);
     overlayObject.updateMatrix();
     overlayObject.updateMatrixWorld(true);
   }
@@ -203,12 +281,30 @@ export class OverlayService {
     const handle = this.overlays.get(meshUuid);
     if (!handle) return;
 
-    handle.layers.forEach((layer) => layer.dispose());
+    // First remove from scene if present
+    handle.layers.forEach((layer) => {
+      if (layer.object.parent) {
+        layer.object.removeFromParent();
+      }
+    });
+
+    // Then dispose each layer
+    handle.layers.forEach((layer) => {
+      try {
+        layer.dispose();
+      } catch (err) {
+        console.error(`Error disposing layer ${layer.type}:`, err);
+      }
+    });
+
     this.overlays.delete(meshUuid);
   }
 
   disposeAll(): void {
-    this.overlays.forEach((_, uuid) => this.dispose(uuid));
+    const meshUuids = Array.from(this.overlays.keys());
+    meshUuids.forEach((uuid) => {
+      this.dispose(uuid);
+    });
   }
 
   updateResolution(width: number, height: number): void {

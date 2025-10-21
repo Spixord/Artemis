@@ -23,6 +23,8 @@ export interface MeshTopologyData {
   faceNormals: Float32Array;
   triangleFaceIds: Uint32Array;
   faceIds: Uint32Array;
+  loops: Uint32Array;
+  faceCounts: Uint32Array;
 
   // Version tracking
   topologyVersion: number;

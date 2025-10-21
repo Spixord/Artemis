@@ -3,20 +3,32 @@
             class="flex gap-3 items-center justify-center p-2 bottom-12 z-40 absolute text-neutral-100 rounded-xl bg-neutral-950/50 backdrop-blur-xs border border-white/10"
             style="transition: transform 150ms ease;"
     >
-        @for (tool of tools; track tool.mode; ) {
+        @for (tool of tools(); track tool.id) {
             <button
                     type="button"
-                    (click)="setTransformMode(tool.mode)"
+                    (click)="onToolClick(tool)"
                     [title]="tool.title"
-                    class="border bg-white/10 border-neutral-600 w-10 h-10 flex justify-center items-center rounded-md backdrop-blur-xs transition-colors"
-                    [ngClass]="activeMode === tool.mode ? 'border-purple-400' : 'border-neutral-600'"
+                    [attr.aria-label]="tool.title"
+                    [attr.data-tool-id]="tool.id"
+                    class="border bg-white/10 w-10 h-10 flex justify-center items-center rounded-md backdrop-blur-xs transition-colors hover:bg-white/20 focus:outline-none"
+                    [ngClass]="{
+          'border-purple-400': isToolActive(tool),
+          'border-neutral-600': !isToolActive(tool)
+        }"
             >
                 <ng-icon
                         [name]="tool.iconName"
                         class="w-8 h-8"
-                        [style.color]="activeMode === tool.mode ? '#c084fc' : '#a3a3a3'">
+                        [style.color]="isToolActive(tool) ? '#c084fc' : '#a3a3a3'"
+                >
                 </ng-icon>
             </button>
+        }
+
+        @if (tools().length === 0) {
+            <div class="text-neutral-400 text-sm px-4 py-2">
+                No tools available
+            </div>
         }
     </div>
 </div>

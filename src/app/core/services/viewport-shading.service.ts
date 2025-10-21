@@ -171,7 +171,10 @@ export class ViewportShadingService extends BaseThreeService {
       color: color,
       transparent: false,
       opacity: 1.0,
+      side: THREE.DoubleSide,
     });
+
+    matcapMaterial.flatShading = true;
 
     (matcapMaterial.userData ||= {})['__viewport'] = true;
 

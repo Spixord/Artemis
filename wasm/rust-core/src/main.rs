@@ -1,67 +1,151 @@
-mod core;
-
-use crate::core::mesh::Mesh;
-use crate::core::primitives::make_cube;
-
-fn print_slice_prefix<T: std::fmt::Debug>(name: &str, s: &[T], n: usize) {
-    let len = s.len();
-    let take = n.min(len);
-    print!("{} (len={}) : [", name, len);
-    for (i, v) in s.iter().take(take).enumerate() {
-        if i > 0 {
-            print!(", ");
-        }
-        print!("{:?}", v);
-    }
-    if len > take {
-        print!(", ...");
-    }
-    println!("]");
+mod core {
+    pub mod builder;
+    pub mod mesh;
+    pub mod ops;
+    pub mod primitives;
+    pub mod registry;
+    pub mod topology;
 }
 
-fn print_mesh_info(label: &str, mesh: &mut Mesh) {
-    println!("\n=== {} ===", label);
-    println!("vertex_count: {}", mesh.vertex_count());
-    println!("positions.len: {}", mesh.positions.len());
-    println!("loops.len: {}", mesh.loops.len());
-    println!("face_counts.len: {}", mesh.face_counts.len());
-    println!(
-        "triangles.len: {} ({} tris)",
-        mesh.triangles.len(),
-        mesh.triangles.len() / 3
-    );
-    println!("uvs.len: {}", mesh.uvs.len());
-    println!("normals.len: {}", mesh.normals.len());
-    println!("topology_version (before): {}", mesh.topology_version);
+use core::ops::Selection;
+use core::primitives::make_cube;
+use core::registry::{insert_mesh, run_op_on_handle, with_mesh};
+use serde_json::json;
 
-    // Ensure topology is built and print its summary
-    let topo = mesh.ensure_topology();
-    println!(
-        "topology: vertex_count={}, edge_count={}, face_count={}",
-        topo.vertex_count, topo.edge_count, topo.face_count
-    );
+fn print_mesh_properties(handle: u32, label: &str) {
+    println!("\n========== {} ==========", label);
 
-    print_slice_prefix("edge_pairs (prefix)", &topo.edge_pairs, 8);
-    print_slice_prefix("edge_faces (prefix)", &topo.edge_faces, 8);
-    print_slice_prefix("face_to_edge (prefix)", &topo.face_to_edge, 12);
-    print_slice_prefix(
-        "vertex_face_offsets (prefix)",
-        &topo.vertex_face_offsets,
-        12,
-    );
-    print_slice_prefix("vertex_faces (prefix)", &topo.vertex_faces, 12);
-    print_slice_prefix("triangle_face_id (prefix)", &topo.triangle_face_id, 12);
-    print_slice_prefix("face_centers (prefix floats)", &topo.face_centers, 9);
-    print_slice_prefix("face_normals (prefix floats)", &topo.face_normals, 9);
-    print_slice_prefix("face_ids (prefix)", &topo.face_ids, 12);
+    with_mesh(handle, |mesh| {
+        let vcount = mesh.vertex_count();
+        let tri_count = mesh.triangles.len() / 3;
+        let face_count = mesh.face_counts.len();
+        let loop_count = mesh.loops.len();
+        let uv_count = mesh.uvs.len() / 2;
+
+        println!("Vertices: {}", vcount);
+        println!("Triangles: {}", tri_count);
+        println!("Faces: {}", face_count);
+        println!("Loops: {}", loop_count);
+        println!("UV pairs: {}", uv_count);
+
+        println!("\nPositions:");
+        for i in 0..vcount {
+            let base = i * 3;
+            println!(
+                "  v{}: [{:.2}, {:.2}, {:.2}]",
+                i,
+                mesh.positions[base],
+                mesh.positions[base + 1],
+                mesh.positions[base + 2]
+            );
+        }
+
+        println!("\nNormals:");
+        for i in 0..vcount {
+            let base = i * 3;
+            if base + 2 < mesh.normals.len() {
+                println!(
+                    "  n{}: [{:.2}, {:.2}, {:.2}]",
+                    i,
+                    mesh.normals[base],
+                    mesh.normals[base + 1],
+                    mesh.normals[base + 2]
+                );
+            }
+        }
+
+        println!("\nUVs (first 10 loops):");
+        for i in 0..loop_count.min(10) {
+            let base = i * 2;
+            if base + 1 < mesh.uvs.len() {
+                println!(
+                    "  loop{}: [{:.3}, {:.3}]",
+                    i,
+                    mesh.uvs[base],
+                    mesh.uvs[base + 1]
+                );
+            }
+        }
+
+        println!("\nFace counts: {:?}", mesh.face_counts);
+        println!("Loops per face: {:?}", mesh.loops);
+
+        println!("\nTriangle indices (first 6):");
+        for i in 0..mesh.triangles.len().min(6) {
+            print!("{} ", mesh.triangles[i]);
+        }
+        println!();
+    });
 }
 
 fn main() {
-    // Cube
-    let mut cube = make_cube(2.0);
-    print_mesh_info("Cube", &mut cube);
+    println!("=== Mesh Operations Test ===\n");
 
-    // UV Sphere
-    // let mut sphere = make_uv_sphere(1.0, 16, 12);
-    // print_mesh_info("UV Sphere", &mut sphere);
+    // Initialize and register all operations
+    crate::core::ops::register_builtin_ops();
+
+    // Create a cube
+    println!("Creating cube with size 2.0...");
+    let cube = make_cube(2.0);
+    let handle = insert_mesh(cube);
+
+    print_mesh_properties(handle, "CUBE - Initial State");
+
+    // Create selection for first face (face 0)
+    let selection = Selection {
+        scope: core::ops::Face,
+        handles: vec![5],
+    };
+
+    // Perform extrude operation
+    println!("\n>>> Extruding face 0 with distance=0.5, creating caps...");
+
+    let extrude_params = json!({
+        "distance": 2.676354,
+        "mode": "VertexNormal",
+        "create_caps": true,
+        "merge_distance": 0.0
+    });
+
+    let selection_json = serde_json::to_string(&selection).unwrap();
+    let result = run_op_on_handle(handle, "extrude", selection, &extrude_params.to_string());
+
+    match result {
+        Ok(delta_json) => {
+            println!("Extrude succeeded!");
+            println!("Delta: {}", delta_json);
+        }
+        Err(e) => {
+            println!("Extrude failed: {}", e);
+        }
+    }
+
+    print_mesh_properties(handle, "CUBE - After Extrude");
+
+    // Examine the created vertices and their properties
+    with_mesh(handle, |mesh| {
+        println!("\n========== Detailed UV Analysis ==========");
+        println!("Total UV pairs: {}", mesh.uvs.len() / 2);
+
+        if mesh.uvs.len() >= 20 {
+            println!("\nUV samples across the mesh:");
+            let step = mesh.uvs.len() / 10;
+            for i in 0..mesh.uvs.len() {
+                println!("  uv[{}]: [{:.4}]", i, mesh.uvs[i]);
+            }
+        }
+
+        println!("\nVertex normal distribution:");
+        let vcount = mesh.vertex_count();
+        for i in 0..vcount.min(10) {
+            let base = i * 3;
+            if base + 2 < mesh.normals.len() {
+                let len = (mesh.normals[base].powi(2)
+                    + mesh.normals[base + 1].powi(2)
+                    + mesh.normals[base + 2].powi(2))
+                .sqrt();
+                println!("  v{} normal magnitude: {:.4}", i, len);
+            }
+        }
+    });
 }
