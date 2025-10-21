@@ -13,6 +13,7 @@ import { ViewportShadingService } from '@services/viewport-shading.service';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { MeshCreationService } from '@services/mesh-creation.service';
 import { SceneSaveService } from '@services/scene/scene-save.service';
+import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export interface SavedObject {
   id?: number;
@@ -59,7 +60,6 @@ export class ModelStorageService extends BaseThreeService {
   private readonly sceneHelpersService = inject(SceneHelpersService);
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
   private readonly viewportShadingService = inject(ViewportShadingService);
-  private readonly meshCreationService = inject(MeshCreationService);
 
   private loaderCache!: LoaderCache;
   private loadingTasks = new Map<string, LoadingTask>();
@@ -449,36 +449,6 @@ export class ModelStorageService extends BaseThreeService {
     );
   }
 
-  // generic method for other loaders
-  // private processGeometryAttributes(object: THREE.Object3D): void {
-  //   object.traverse((child: any) => {
-  //     if (child.isMesh) {
-  //       let geometry = child.geometry;
-  //
-  //       // Compute vertex normals if they don't exist
-  //       if (!geometry.attributes.normal) {
-  //         geometry.computeVertexNormals();
-  //       }
-  //
-  //       // Ensure UV coordinates exist
-  //       if (!geometry.attributes.uv) {
-  //         this.generateBoxUVMapping(geometry);
-  //       }
-  //
-  //       // Convert to indexed geometry if it isn't already
-  //       if (!geometry.index) {
-  //         geometry = BufferGeometryUtils.mergeVertices(geometry);
-  //       }
-  //
-  //       // Compute tangents for normal mapping
-  //       this.computeOrCreateTangents(geometry);
-  //
-  //       // Update the child's geometry
-  //       child.geometry = geometry;
-  //     }
-  //   });
-  // }
-
   private async loadGLTF(
     content: string,
     fileName: string,
@@ -580,7 +550,6 @@ export class ModelStorageService extends BaseThreeService {
       modelGroup.add(loadedObject);
     }
 
-    // Mark all children as user assets and ensure proper mesh setup
     modelGroup.traverse((child) => {
       child.userData['isUserAsset'] = true;
 

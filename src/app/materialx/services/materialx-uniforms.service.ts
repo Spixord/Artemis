@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import * as THREE from 'three';
+import { BehaviorSubject } from 'rxjs';
 
 @Injectable({
   providedIn: 'root',
@@ -13,6 +14,29 @@ export class MaterialXUniformService {
   private readonly FILTER_TYPE_SUFFIX =
     this.IMAGE_PROPERTY_SEPARATOR + 'filtertype';
   private readonly IMAGE_PATH_SEPARATOR = '/';
+  public currentMeshSubject = new BehaviorSubject<THREE.Mesh | null>(null);
+
+  // Add this at the top of the class
+  private uploadedFiles = new Map<string, File>();
+
+  private pendingTexturePromises = new Set<Promise<void>>();
+
+  public hasPendingTextureLoads(): boolean {
+    return this.pendingTexturePromises.size > 0;
+  }
+
+  // Add these static methods
+  public storeUploadedFile(filename: string, file: File): void {
+    this.uploadedFiles.set(filename, file);
+  }
+
+  public getUploadedFile(filename: string): File | undefined {
+    return this.uploadedFiles.get(filename);
+  }
+
+  public clearUploadedFiles(): void {
+    this.uploadedFiles.clear();
+  }
 
   /**
    * Get Three uniform from MaterialX vector
@@ -97,46 +121,55 @@ export class MaterialXUniformService {
         break;
       case 'filename':
         if (value) {
-          // Cache / reuse texture to avoid reload overhead.
-          // Note: that data blobs and embedded data textures are not cached as they are transient data.
+          let texturePath = value;
           let checkCache = true;
-          let texturePath = searchPath + this.IMAGE_PATH_SEPARATOR + value;
-          if (value.startsWith('blob:')) {
+
+          // Check if we have an uploaded file with this name
+          const uploadedFile = this.getUploadedFile(value);
+          if (uploadedFile) {
+            texturePath = URL.createObjectURL(uploadedFile);
+            checkCache = false;
+          } else if (value.startsWith('blob:')) {
             texturePath = value;
-            console.log('Load blob URL:', texturePath);
             checkCache = false;
           } else if (value.startsWith('http')) {
             texturePath = value;
-            console.log('Load HTTP URL:', texturePath);
           } else if (value.startsWith('data:')) {
             texturePath = value;
             checkCache = false;
-            console.log('Load data URL:', texturePath);
+          } else {
+            texturePath = `assets/textures/${value}`;
           }
+
           const cachedTexture = checkCache && THREE.Cache.get(texturePath);
           if (cachedTexture) {
-            // Get texture from cache
             outValue = cachedTexture;
-            console.log('Use cached texture: ', texturePath, outValue);
           } else {
-            outValue = textureLoader.load(
+            let resolveLoad: () => void;
+            let rejectLoad: (e?: any) => void;
+            const loadPromise = new Promise<void>((res, rej) => {
+              resolveLoad = res;
+              rejectLoad = rej;
+            });
+            this.pendingTexturePromises.add(loadPromise);
+            const placeholder = textureLoader.load(
               texturePath,
-              (texture: any) => {
-                console.log('Load new texture: ' + texturePath, texture);
-                outValue = texture;
-
-                // Add texture to ThreeJS cache
+              (texture: THREE.Texture) => {
+                this.setTextureParameters(texture, name, uniforms, flipY);
+                texture.needsUpdate = true;
                 if (checkCache) THREE.Cache.add(texturePath, texture);
+                resolveLoad();
               },
               undefined,
               (error: any) => {
-                console.error('Error loading texture: ', error);
+                console.error('Error loading texture: ', texturePath, error);
+                rejectLoad(error);
               },
             );
-
-            // Set address & filtering mode
-            if (outValue)
-              this.setTextureParameters(outValue, name, uniforms, flipY);
+            loadPromise.finally(() =>
+              this.pendingTexturePromises.delete(loadPromise),
+            );
+            outValue = placeholder;
           }
         }
         break;

@@ -91,9 +91,3 @@ export interface ViewportState {
   panX: number;
   panY: number;
 }
-
-export interface Command {
-  execute(): void;
-  undo(): void;
-  description: string;
-}

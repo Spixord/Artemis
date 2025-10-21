@@ -13,6 +13,8 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBell } from '@ng-icons/lucide';
 import { VisibilityService } from '@services/visibility-service';
 import { NgOptimizedImage } from '@angular/common';
+import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 
 @Component({
   selector: 'app-menubar',
@@ -26,6 +28,8 @@ export class MenubarComponent implements OnDestroy {
   @ViewChild('modelUploader') modelUploader!: ModelUploaderComponent;
 
   private readonly sceneExportService = inject(SceneExportService);
+  private readonly materialXWasmService = inject(MaterialXWasmService);
+  private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly visibilityService = inject(VisibilityService);
 
   private destroy$ = new Subject<void>();
@@ -185,8 +189,8 @@ export class MenubarComponent implements OnDestroy {
         {
           id: 'nodeEditor',
           label: 'Material Node Editor',
-          action: () => {
-            this.handleWorkspaceAction('nodeEditor');
+          action: async () => {
+            await this.handleWorkspaceAction('nodeEditor');
           },
         },
       ],
@@ -228,11 +232,11 @@ export class MenubarComponent implements OnDestroy {
     }
   }
 
-  private handleWorkspaceAction(action: string): void {
+  private async handleWorkspaceAction(action: string): Promise<void> {
     //Later use enum in all switch cases text.
     switch (action) {
       case 'nodeEditor':
-        this.launchNodeEditor(action);
+        await this.launchNodeEditor(action);
         break;
     }
   }
@@ -412,8 +416,13 @@ export class MenubarComponent implements OnDestroy {
     console.log('Export operation cancelled');
   }
 
-  launchNodeEditor(id: string): void {
+  private async launchNodeEditor(id: string): Promise<void> {
     if (!id) return;
+
+    if (!this.materialXWasmService.module) {
+      await this.materialXWasmService.initialize();
+      await this.materialXShaderService.initDefaultConfig();
+    }
     this.visibilityService.toggle(id);
   }
 

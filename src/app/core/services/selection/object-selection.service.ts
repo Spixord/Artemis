@@ -80,6 +80,7 @@ export class ObjectSelectionService extends BaseThreeService {
   private readonly cameraControlsService = inject(CameraControlsService);
   private readonly contextMenuService = inject(ContextMenuService);
   private readonly overlayService = inject(OverlayService);
+  private lastSelectedGroupName!: string;
 
   constructor() {
     super();
@@ -485,16 +486,18 @@ export class ObjectSelectionService extends BaseThreeService {
     return intersects.find((intersection) => {
       const obj = intersection.object;
 
-      // Check for DirectionalLightHelper
+      if (!obj.visible) {
+        return false;
+      }
+
       if (
         obj.type === 'Line' &&
         obj.parent &&
         obj.parent.type === 'DirectionalLightHelper'
       ) {
-        return true;
+        return obj.parent.visible;
       }
 
-      // Check for DirectionalLightHelper itself
       if (obj.type === 'DirectionalLightHelper') {
         return true;
       }
@@ -506,7 +509,7 @@ export class ObjectSelectionService extends BaseThreeService {
         let current: THREE.Object3D | null = obj;
         while (current) {
           if (current.userData['isUserAsset'] === true) {
-            return true;
+            return current.visible;
           }
           current = current.parent;
         }
@@ -1039,18 +1042,13 @@ export class ObjectSelectionService extends BaseThreeService {
     super.ngOnDestroy();
   }
 
-  public getMaterialRequiredAttributes(currentUuid: string) {
-    const obj = this.sceneCoreService.scene.getObjectByProperty(
-      'uuid',
-      currentUuid,
-    );
-    let rootNode = obj;
+  public getMaterialRequiredAttributes(obj: THREE.Mesh) {
+    let rootNode: any = obj;
     while (rootNode?.parent) {
       rootNode = rootNode.parent;
     }
 
-    const groupName = rootNode?.name || obj?.name || null;
-    return [groupName, obj?.name];
+    this.lastSelectedGroupName = rootNode?.name || obj?.name || null;
   }
 
   public getLastSelectedObjects(): THREE.Object3D[] {
@@ -1064,5 +1062,9 @@ export class ObjectSelectionService extends BaseThreeService {
 
   setLastSelectedObjects(obj: THREE.Object3D[]): void {
     this.lastSelectedObjects.next(obj);
+  }
+
+  public get selectedGroupName(): string {
+    return this.lastSelectedGroupName;
   }
 }

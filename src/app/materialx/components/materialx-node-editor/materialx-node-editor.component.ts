@@ -31,6 +31,16 @@ import { SearchBarComponent } from '@core/components/search-bar/search-bar.compo
 import { MaterialNodeComponent } from '@app/materialx/components/materialx-node-editor/material-node/material-node.component';
 import { VisibilityService } from '@services/visibility-service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import * as THREE from 'three';
+import { ShaderBallComponent } from '@app/materialx/components/materialx-node-editor/shader-ball/shader-ball.component';
+import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import {
+  tablerCrystalBall,
+  tablerLayoutSidebarLeftCollapse,
+  tablerLayoutSidebarLeftExpand,
+  tablerSphere,
+} from '@ng-icons/tabler-icons';
 
 @Component({
   selector: 'app-node-editor',
@@ -42,17 +52,29 @@ import { ObjectSelectionService } from '@services/selection/object-selection.ser
     CdkDrag,
     MaterialNodeComponent,
     CdkDragHandle,
+    ShaderBallComponent,
+    NgIcon,
+  ],
+  viewProviders: [
+    provideIcons({
+      tablerCrystalBall,
+      tablerLayoutSidebarLeftCollapse,
+      tablerLayoutSidebarLeftExpand,
+      tablerSphere,
+    }),
   ],
   templateUrl: 'materialx-node-editor.component.html',
 })
 export class NodeEditorComponent implements OnInit, OnDestroy {
   @ViewChild('graphContainer', { static: true })
   graphContainer!: ElementRef<HTMLDivElement>;
+  currentObject!: THREE.Mesh;
 
   private readonly graphModelService = inject(GraphModelService);
   private readonly nodePaletteService = inject(NodePaletteService);
   private readonly nodeInteractionService = inject(NodeInteractionService);
   private readonly visibilityService = inject(VisibilityService);
+  private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private destroy$ = new Subject<void>();
   private resizeObserver?: ResizeObserver;
@@ -80,6 +102,10 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   private isPanning = false;
   private panStartX = 0;
   private panStartY = 0;
+  private animationFrameId?: number;
+  private animationId?: number;
+  private lastViewportState: string = '';
+  private pathUpdatePending = false;
 
   ngOnInit(): void {
     this.setupSubscriptions();
@@ -99,11 +125,22 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       .getLastSelectedObject$()
       .pipe(takeUntil(this.destroy$))
       .subscribe((selectedObject) => {
-        if (selectedObject) {
-          // Switch to this object's graph
+        if (
+          selectedObject &&
+          !(selectedObject instanceof THREE.DirectionalLightHelper)
+        ) {
           this.graphModelService.switchToObjectGraph(selectedObject.uuid);
+          this.currentObject = selectedObject as THREE.Mesh;
+          this.objectSelectionService.getMaterialRequiredAttributes(
+            this.currentObject,
+          );
+          this.switchMaterialAtShaderBall(this.currentObject);
+        } else {
+          this.currentObject = this.graphModelService.createShaderBallProxy();
+          this.graphModelService.switchToObjectGraph('shaderball_default');
         }
       });
+
     this.graphModelService.graph$
       .pipe(takeUntil(this.destroy$))
       .subscribe((graph) => {
@@ -120,10 +157,27 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       });
 
     this.updatePathsSubject
-      .pipe(debounceTime(8), takeUntil(this.destroy$))
+      .pipe(debounceTime(16), takeUntil(this.destroy$))
       .subscribe(() => {
-        this.updateConnectionPaths();
+        const currentViewportState = `${this.viewport.zoom}-${this.viewport.panX}-${this.viewport.panY}`;
+        if (
+          currentViewportState !== this.lastViewportState &&
+          !this.pathUpdatePending
+        ) {
+          this.pathUpdatePending = true;
+          this.lastViewportState = currentViewportState;
+          this.updateConnectionPaths();
+          setTimeout(() => {
+            this.pathUpdatePending = false;
+          }, 16);
+        }
       });
+  }
+
+  switchMaterialAtShaderBall(mesh: THREE.Mesh): void {
+    if (mesh && this.materialXShaderService.shaderBall) {
+      this.materialXShaderService.setCurrentMesh(mesh);
+    }
   }
 
   isNodeAssignedToGeometry(nodeId: string): boolean {
@@ -139,13 +193,23 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     return false;
   }
 
+  public switchToShaderBall(): void {
+    this.currentObject = this.graphModelService.createShaderBallProxy();
+    this.graphModelService.switchToObjectGraph('shaderball_default');
+  }
+
+  public get currentId(): string | null {
+    return this.graphModelService.currentObjectUuid;
+  }
+
   onMaterialToggle(event: { nodeId: string; activate: boolean }): void {
     const [assignName, geomName] =
-      this.graphModelService.createAssignNameAndGeomName();
+      this.graphModelService.createAssignNameAndGeomName(this.currentObject);
 
     if (event.activate) {
       // Activate this material (deactivates others automatically)
       this.graphModelService.assignMaterialToGeometry(
+        this.currentObject,
         assignName,
         geomName,
         event.nodeId,
@@ -153,6 +217,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     } else {
       // Deactivate - go back to default
       this.graphModelService.assignMaterialToGeometry(
+        this.currentObject,
         assignName,
         geomName,
         'M_Default',
@@ -166,15 +231,30 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       return;
     }
 
-    // Force immediate recalculation
-    requestAnimationFrame(() => {
-      this.connectionPaths.clear();
+    // Cancel any pending frame request
+    if (this.animationFrameId) {
+      cancelAnimationFrame(this.animationFrameId);
+    }
+
+    // Only update if viewport or nodes have actually changed
+    this.animationFrameId = requestAnimationFrame(() => {
+      const newPaths = new Map<string, string>();
+      let hasChanges = false;
+
       for (const connection of this.connections) {
         const path = this.calculateBezierPath(connection);
         if (path) {
-          // Only store valid paths
-          this.connectionPaths.set(connection.id, path);
+          const existingPath = this.connectionPaths.get(connection.id);
+          if (existingPath !== path) {
+            hasChanges = true;
+          }
+          newPaths.set(connection.id, path);
         }
+      }
+
+      // Only update if paths actually changed
+      if (hasChanges || this.connectionPaths.size !== newPaths.size) {
+        this.connectionPaths = newPaths;
       }
     });
   }
@@ -359,6 +439,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     ) {
       // Attempt to create connection using nodeInteractionServiceService
       const success = this.nodeInteractionService.finishConnection(
+        this.currentObject,
         event.nodeId,
         event.socketId,
         event.type,
@@ -398,7 +479,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   resetViewport(): void {
     this.viewport = { zoom: 1, panX: 0, panY: 0 };
     this.updateContainerSize();
-    requestAnimationFrame(() => {
+    this.animationId = requestAnimationFrame(() => {
       this.updateConnectionPaths();
       if (this.resizeObserver) {
         this.resizeObserver.disconnect();
@@ -433,7 +514,6 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     }
 
     if (!targetNodeElement) {
-      console.log('Node element not found for:', nodeId);
       return null;
     }
 
@@ -443,7 +523,6 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     ) as HTMLElement;
 
     if (!socketElement) {
-      console.log(`Socket not found: ${socketId} (${type})`);
       return null;
     }
 
@@ -572,7 +651,10 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   }
 
   onConnectionDelete(connectionId: string): void {
-    this.nodeInteractionService.disconnectConnection(connectionId);
+    this.nodeInteractionService.disconnectConnection(
+      this.currentObject,
+      connectionId,
+    );
     this.selectedConnectionId = null;
   }
 
@@ -581,7 +663,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   }
 
   onNodeDelete(nodeId: string): void {
-    this.nodeInteractionService.deleteNode(nodeId);
+    this.nodeInteractionService.deleteNode(this.currentObject, nodeId);
   }
 
   onNodeDragMove(event: any): void {
@@ -625,7 +707,10 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
       );
       if (connection) {
         // Disconnect the connection
-        this.nodeInteractionService.disconnectConnection(event.connectionId);
+        this.nodeInteractionService.disconnectConnection(
+          this.currentObject,
+          event.connectionId,
+        );
 
         // Find the source output socket to start connection from there
         const sourceNode = this.graphNodes.find(
@@ -811,6 +896,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
 
   onInputValueChange(event: any): void {
     this.graphModelService.updateUniformValueDirectly(
+      this.currentObject,
       event.nodeId,
       event.inputName,
       event.value,
@@ -838,13 +924,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   }
 
   toggleVisibility(id: string): void {
-    if (id === this.workspace.nodeEditor.editor) {
-      this.visibilityService.setVisibility(id, false);
-    } else if (id === this.workspace.nodeEditor.dock) {
-      this.visibilityService.toggle(id);
-    } else if (id === this.workspace.nodeEditor.sideBar) {
-      this.visibilityService.toggle(id);
-    }
+    this.visibilityService.toggle(id);
   }
 
   public get workspace(): any {
@@ -860,9 +940,23 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
+      this.resizeObserver = undefined;
     }
     if (this.resizeDebounceTimer) {
       clearTimeout(this.resizeDebounceTimer);
+      this.resizeDebounceTimer = undefined;
     }
+    this.connectionPaths.clear();
+
+    this.connectionStart = null;
+    this.connectionPreview = null;
+    this.updatePathsSubject.complete();
+    this.graphModelService.clearCaches();
+    if (this.animationId) {
+      cancelAnimationFrame(this.animationId);
+    }
+
+    this.lastViewportState = '';
+    this.pathUpdatePending = false;
   }
 }

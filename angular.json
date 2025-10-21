@@ -47,6 +47,11 @@
                 "input": "src/assets/wasm",
                 "output": "/assets/wasm"
               },
+              {
+                "glob": "**/*.glb",
+                "input": "src/assets/geometry",
+                "output": "/assets/geometry"
+              },
               "src/favicon.ico",
               "src/assets"
             ],
@@ -160,6 +165,11 @@
                 "glob": "**/*.js",
                 "input": "src/assets/wasm",
                 "output": "/assets/wasm"
+              },
+              {
+                "glob": "**/*.glb",
+                "input": "src/assets/geometry",
+                "output": "/assets/geometry"
               },
               "src/favicon.ico",
               "src/assets"

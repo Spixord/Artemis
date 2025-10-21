@@ -5,19 +5,23 @@ import { BaseThreeService } from '@services/core/base-three.service';
 import { CameraConfig, SceneConfig } from '@interfaces/scene-core';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
+import { RenderControlService } from '@services/render-control.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class SceneCoreService extends BaseThreeService {
+  private _renderPaused = false;
   private _frame = 0;
   private readonly _scene: THREE.Scene;
   private _camera!: THREE.PerspectiveCamera;
   private _renderer!: THREE.WebGLRenderer;
   private _container!: HTMLElement;
-  private flipV: boolean = true;
+  private flipV = true;
+  private background: any = null;
   private readonly materialXUniformService = inject(MaterialXUniformService);
   private readonly materialXLightsService = inject(MaterialXLightsService);
+  private readonly renderControl = inject(RenderControlService);
 
   private sceneReady = new BehaviorSubject<boolean>(false);
   public sceneReady$ = this.sceneReady.asObservable();
@@ -48,6 +52,9 @@ export class SceneCoreService extends BaseThreeService {
     super();
     this._scene = new THREE.Scene();
     this.setupRxJSOperations();
+    this.renderControl.paused$.subscribe(
+      (paused) => (this._renderPaused = paused),
+    );
   }
 
   public get getFlipGeometryV(): boolean {
@@ -55,11 +62,11 @@ export class SceneCoreService extends BaseThreeService {
   }
 
   public get getBackground(): any | null {
-    return this.scene.background;
+    return this.background;
   }
 
   public setBackground(background: any): void {
-    this.scene.background = background;
+    this.background = background;
   }
 
   public get scene(): THREE.Scene {
@@ -157,34 +164,7 @@ export class SceneCoreService extends BaseThreeService {
       this.initializeCamera(container, camConfig);
       this.initializeRenderer(container, config);
       this.setupEventListeners();
-      const color = new THREE.Color(1, 0.894474, 0.567234);
-      const intensity = 2.52776;
-
-      const directionalLight = new THREE.DirectionalLight(color, intensity);
-
-      directionalLight.userData['isUserAsset'] = false;
-      directionalLight.position.set(5, 5, 5);
-
-      // By default, lights point at (0, 0, 0), but you can change the target
-      directionalLight.target.position.set(0, 0, 0);
-      directionalLight.castShadow = true; // if you want shadows
-
-      directionalLight.shadow.bias = -0.005;
-      directionalLight.shadow.normalBias = 0.02;
-      directionalLight.name = 'Default Directional Light';
-      directionalLight.shadow.camera.updateProjectionMatrix();
-
-      this.scene.add(directionalLight);
-      this.scene.add(directionalLight.target);
-      // Add DirectionalLightHelper
-      const directionalLightHelper = new THREE.DirectionalLightHelper(
-        directionalLight,
-        1,
-        0xff8800,
-      );
-      directionalLightHelper.userData['isUserAsset'] = false;
-      directionalLightHelper.name = 'Default Directional Light Helper';
-      this.scene.add(directionalLightHelper);
+      this.initializeDefaultLight();
       this.sceneReady.next(true);
       this.render();
     } catch (error) {
@@ -192,6 +172,36 @@ export class SceneCoreService extends BaseThreeService {
       this.sceneReady.next(false);
       throw error;
     }
+  }
+
+  private initializeDefaultLight(): void {
+    const color = new THREE.Color(1, 0.894474, 0.567234);
+    const intensity = 2.52776;
+
+    const directionalLight = new THREE.DirectionalLight(color, intensity);
+
+    directionalLight.userData['isUserAsset'] = false;
+    directionalLight.position.set(5, 5, 5);
+
+    directionalLight.target.position.set(0, 0, 0);
+    directionalLight.castShadow = true;
+
+    directionalLight.shadow.bias = -0.005;
+    directionalLight.shadow.normalBias = 0.02;
+    directionalLight.name = 'Default Directional Light';
+    directionalLight.shadow.camera.updateProjectionMatrix();
+
+    this.scene.add(directionalLight);
+    this.scene.add(directionalLight.target);
+
+    const directionalLightHelper = new THREE.DirectionalLightHelper(
+      directionalLight,
+      1,
+      0xff8800,
+    );
+    directionalLightHelper.userData['isUserAsset'] = false;
+    directionalLightHelper.name = 'Default Directional Light Helper';
+    this.scene.add(directionalLightHelper);
   }
 
   private setupEventListeners(): void {
@@ -219,10 +229,14 @@ export class SceneCoreService extends BaseThreeService {
   }
 
   public render(scene?: THREE.Scene, camera?: THREE.Camera): void {
+    if (this._renderPaused) return;
+
     this.updateFrameState();
+
     if (this._renderer) {
       const renderScene = scene || this._scene;
       const renderCamera = camera || this._camera;
+
       if (renderScene && renderCamera) {
         this._renderer.render(renderScene, renderCamera);
       }
@@ -239,9 +253,18 @@ export class SceneCoreService extends BaseThreeService {
     bbox.getBoundingSphere(bsphere);
 
     const flipV = this.getFlipGeometryV;
-
+    const currentMesh = this.materialXUniformService.currentMeshSubject.value;
+    const hasLoadingTextures =
+      this.materialXUniformService.hasPendingTextureLoads();
     this.scene.traverse((child: any) => {
       if (!child.isMesh) return;
+
+      if (child === currentMesh && hasLoadingTextures) {
+        child.visible = false;
+        return;
+      } else if (child === currentMesh && !hasLoadingTextures) {
+        child.visible = true;
+      }
 
       const directionalLight = this.scene.getObjectByName(
         'Default Directional Light',
@@ -274,9 +297,6 @@ export class SceneCoreService extends BaseThreeService {
             lightData,
           );
         }
-
-        // Force uniform update
-        child.material.uniformsNeedUpdate = true;
       }
 
       // ---- Geometry fixes ----
@@ -307,7 +327,23 @@ export class SceneCoreService extends BaseThreeService {
 
       // Normals / tangents
       if (!geom.attributes.normal) geom.computeVertexNormals();
-      if (geom.getIndex() && !geom.attributes.tangent) geom.computeTangents();
+      if (!geom.attributes.tangent) {
+        // For non-indexed geometries like IcosahedronGeometry, we need to create an index first
+        if (!geom.getIndex()) {
+          // Create a temporary indexed version to compute tangents
+          const tempGeom = geom.clone();
+          tempGeom.setIndex(
+            Array.from({ length: geom.attributes.position.count }, (_, i) => i),
+          );
+          tempGeom.computeTangents();
+          if (tempGeom.attributes.tangent) {
+            geom.setAttribute('tangent', tempGeom.attributes.tangent);
+          }
+          tempGeom.dispose();
+        } else {
+          geom.computeTangents();
+        }
+      }
 
       // MaterialX naming convention
       geom.attributes.i_position = geom.attributes.position;

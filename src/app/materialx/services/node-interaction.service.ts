@@ -1,19 +1,27 @@
+// node-interaction.service.ts (Updated)
 import { Injectable, inject } from '@angular/core';
 import { GraphModelService } from './graph-model.service';
-import { CommandService, RemoveNodeCommand } from './command.service';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import {
   InteractionState,
   NodeDefinition,
 } from '@app/materialx/interfaces/materialx.types';
+import { ViewportShadingService } from '@services/viewport-shading.service';
+import * as THREE from 'three';
+import { MaterialXNodeOperationsService } from '@app/materialx/services/graph/materialx-node-operations.service';
+import { ShaderIntegrationService } from '@app/materialx/services/graph/shader-integration.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class NodeInteractionService {
   private readonly graphModelService = inject(GraphModelService);
-  private readonly commandService = inject(CommandService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
+  private readonly shaderIntegrationService = inject(ShaderIntegrationService);
+  private readonly materialXNodeService = inject(
+    MaterialXNodeOperationsService,
+  );
+  private readonly viewportShadingService = inject(ViewportShadingService);
 
   private interactionState: InteractionState = {
     isDragging: false,
@@ -30,7 +38,6 @@ export class NodeInteractionService {
     nodeDef: NodeDefinition,
     worldPos: { x: number; y: number },
   ): void {
-    // The worldPos is already calculated in the component, so we can use it directly
     const nodeId = this.graphModelService.addNode(
       nodeDef.id,
       worldPos,
@@ -38,7 +45,6 @@ export class NodeInteractionService {
     );
 
     if (nodeId) {
-      // Optionally select the newly created node
       this.graphModelService.selectNode(nodeId);
     }
   }
@@ -80,6 +86,7 @@ export class NodeInteractionService {
   }
 
   finishConnection(
+    obj: THREE.Mesh,
     targetNodeId: string,
     targetSocketId: string,
     targetType: 'input' | 'output',
@@ -88,7 +95,6 @@ export class NodeInteractionService {
 
     const start = this.interactionState.connectionStart;
 
-    // Determine connection direction
     let fromNodeId, fromOutputId, toNodeId, toInputId;
 
     if (start.type === 'output' && targetType === 'input') {
@@ -107,6 +113,7 @@ export class NodeInteractionService {
     }
 
     const success = this.graphModelService.addConnection(
+      obj,
       fromNodeId,
       fromOutputId,
       toNodeId,
@@ -114,10 +121,14 @@ export class NodeInteractionService {
     );
 
     this.cancelConnection();
-    const uuid = this.graphModelService.getCurrentObjectUuid;
-    if (uuid) {
-      const attribute = this.graphModelService.createAssignNameAndGeomName();
-      this.materialXShaderService.updateShaderForGeometry(attribute[0], uuid);
+    if (
+      obj &&
+      this.shaderIntegrationService.isNodeConnectedToMaterial(fromNodeId)
+    ) {
+      this.materialXShaderService.updateShaderForGeometry(
+        obj,
+        this.viewportShadingService.currentMode,
+      );
     }
     return !!success;
   }
@@ -128,23 +139,31 @@ export class NodeInteractionService {
     this.interactionState.connectionPreview = undefined;
   }
 
-  disconnectConnection(connectionId: string): void {
-    this.graphModelService.removeConnection(connectionId);
-    const uuid = this.graphModelService.getCurrentObjectUuid;
-    if (uuid) {
-      const attribute = this.graphModelService.createAssignNameAndGeomName();
-      this.materialXShaderService.updateShaderForGeometry(attribute[0], uuid);
+  disconnectConnection(obj: THREE.Mesh, connectionId: string): void {
+    const wasConnectedToMaterial =
+      this.shaderIntegrationService.wasConnectedToMaterialBeforeDisconnect(
+        connectionId,
+      );
+    this.graphModelService.removeConnection(obj, connectionId);
+    if (obj && wasConnectedToMaterial) {
+      this.materialXShaderService.updateShaderForGeometry(
+        obj,
+        this.viewportShadingService.currentMode,
+      );
     }
   }
 
-  deleteNode(nodeId: string): void {
+  deleteNode(obj: THREE.Mesh, nodeId: string): void {
+    const wasConnectedToMaterial =
+      this.shaderIntegrationService.isNodeConnectedToMaterial(nodeId);
     const graph = this.graphModelService.currentGraph;
     const node = graph.nodes.get(nodeId);
 
     if (!node) return;
 
     // Check if this is a material node
-    const materialXNode = this.graphModelService.getNodeMap?.get(nodeId);
+    const nodeMap = this.materialXNodeService.getNodeMap;
+    const materialXNode = nodeMap.get(nodeId);
     const isMaterialNode = materialXNode?.getType() === 'material';
 
     if (isMaterialNode) {
@@ -157,13 +176,14 @@ export class NodeInteractionService {
       }
     }
 
-    // Use the existing removeNode command
-    const command = new RemoveNodeCommand(this.graphModelService, nodeId);
-    this.commandService.executeCommand(command);
-    const uuid = this.graphModelService.getCurrentObjectUuid;
-    if (uuid) {
-      const attribute = this.graphModelService.createAssignNameAndGeomName();
-      this.materialXShaderService.updateShaderForGeometry(attribute[0], uuid);
+    // Use the refactored removeNode method
+    this.graphModelService.removeNode(obj, nodeId);
+
+    if (obj && wasConnectedToMaterial) {
+      this.materialXShaderService.updateShaderForGeometry(
+        obj,
+        this.viewportShadingService.currentMode,
+      );
     }
   }
 }
