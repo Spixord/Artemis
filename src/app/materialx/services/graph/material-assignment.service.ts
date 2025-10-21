@@ -1,7 +1,6 @@
-// material-assignment.service.ts
 import { inject, Injectable } from '@angular/core';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
-import { ObjectSelectionService } from '@services/object-selection.service';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
 import { MaterialXNodeOperationsService } from './materialx-node-operations.service';
 import * as THREE from 'three';

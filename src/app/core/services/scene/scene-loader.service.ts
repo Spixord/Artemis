@@ -322,6 +322,7 @@ export class SceneLoaderService {
 
       // Collect geometry UUIDs from the JSON that reference a geometry but do not have a 'material' key.
       const geometryUuidsMissingMaterial = new Set<string>();
+
       function collectGeometriesMissingMaterial(node: any) {
         if (!node || typeof node !== 'object') return;
         if (node.geometry && !('material' in node)) {
@@ -331,6 +332,7 @@ export class SceneLoaderService {
           for (const c of node.children) collectGeometriesMissingMaterial(c);
         }
       }
+
       collectGeometriesMissingMaterial(threeJson.object);
 
       const snapshotHasMaterials =
@@ -399,16 +401,18 @@ export class SceneLoaderService {
         const prototypeMat =
           this.meshCreationService.generateGroupMaterial(prototypeGroupName);
 
-        for (const m of meshesNeedingMaterial) {
-          m.material = prototypeMat.clone();
-          m.material.needsUpdate = true;
-        }
+        if (prototypeMat) {
+          for (const m of meshesNeedingMaterial) {
+            m.material = prototypeMat.clone();
+            m.material.needsUpdate = true;
+          }
 
-        // Dispose prototype if it holds GPU resources and is not needed further.
-        try {
-          prototypeMat.dispose?.();
-        } catch (e) {
-          // ignore
+          // Dispose prototype if it holds GPU resources and is not needed further.
+          try {
+            prototypeMat.dispose?.();
+          } catch (e) {
+            // ignore
+          }
         }
       }
 

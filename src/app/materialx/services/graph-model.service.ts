@@ -1,11 +1,9 @@
-// graph-model.service.ts (Refactored)
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   NodeGraph,
   NodePosition,
 } from '@app/materialx/interfaces/materialx.types';
-import { ObjectSelectionService } from '@services/object-selection.service';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
 import * as THREE from 'three';

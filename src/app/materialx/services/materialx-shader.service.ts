@@ -4,8 +4,7 @@ import * as THREE from 'three';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 import { SceneCoreService } from '@services/scene/scene-core.service';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
-import { ObjectSelectionService } from '@services/object-selection.service';
-import { BehaviorSubject } from 'rxjs';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
 
 @Injectable({
   providedIn: 'root',
@@ -107,6 +106,15 @@ export class MaterialXShaderService {
     if (!material) return null;
 
     return this.findShaderElement(material);
+  }
+
+  public getMaterialElementByAssignName(
+    assignName: string,
+    lookName = 'L_Default',
+  ): any {
+    const doc = this.materialXWasmService.getDocument;
+    const assignMaterial = this.getAssignMaterial(doc, assignName, lookName);
+    return this.getMaterialElement(assignMaterial);
   }
 
   generateShaderMaterial(elem: any): THREE.RawShaderMaterial | null {
@@ -251,7 +259,7 @@ export class MaterialXShaderService {
       return;
     }
 
-    const elem = this.getMaterialElement(materialAssign);
+    const elem = this.getMaterialElementByAssignName(materialAssign);
 
     this.getValidationLog(
       this.materialXWasmService.module,
@@ -267,8 +275,9 @@ export class MaterialXShaderService {
 
     if (category !== 'mix') {
       const rawShaderMaterial = this.generateShaderMaterial(elem);
-      rawShaderMaterial.userData['__viewport'] = true;
+
       if (rawShaderMaterial) {
+        rawShaderMaterial.userData['__viewport'] = true;
         this.loadMaterial(rawShaderMaterial, obj, currentMode);
         this.materialXCache.set(
           materialName,
@@ -370,7 +379,7 @@ export class MaterialXShaderService {
     }
 
     //Fallback if material is not cached
-    const elem = this.getMaterialElement(
+    const elem = this.getMaterialElementByAssignName(
       this.getAssignMaterial(doc, assignName, lookName),
     );
     const rawShaderMaterial = this.generateShaderMaterial(elem);

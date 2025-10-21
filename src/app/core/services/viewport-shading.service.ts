@@ -90,7 +90,11 @@ export class ViewportShadingService extends BaseThreeService {
     this.renderControl.resume();
   }
 
-  private applyModeToMesh(mesh: THREE.Mesh, mode: ShadingMode) {
+  private applyModeToMesh(
+    mesh: THREE.Mesh,
+    mode: ShadingMode,
+    groupName: string,
+  ) {
     if (!mesh.userData['isUserAsset']) return;
 
     switch (mode) {

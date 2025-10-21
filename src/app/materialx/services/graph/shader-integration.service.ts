@@ -1,11 +1,10 @@
-// shader-integration.service.ts
 import { inject, Injectable } from '@angular/core';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
-import { SceneCoreService } from '@services/scene-core.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
 import { ShaderBallUtilsService } from '@app/materialx/services/shader-ball-utils.service';
 import { MaterialXNodeOperationsService } from './materialx-node-operations.service';
 import { GraphCoreService } from './graph-core.service';
+import { SceneCoreService } from '@core/services/scene/scene-core.service';
 import * as THREE from 'three';
 
 @Injectable({

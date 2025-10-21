@@ -2,7 +2,7 @@ import { ElementRef, inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
 import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
-import { BaseThreeService } from '@services/base-three.service';
+import { BaseThreeService } from '@services/core/base-three.service';
 import { RenderControlService } from '@services/render-control.service';
 
 @Injectable({

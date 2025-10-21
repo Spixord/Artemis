@@ -99,7 +99,7 @@ export class SceneFacadeService {
     this.objectSelectionService.initialize();
     await this.initializeOutlineEffects(container);
     await this.ensureWasmReady();
-    this.materialXShaderService.initDefaultConfig();
+    await this.materialXShaderService.initDefaultConfig();
   }
 
   public ensureWasmReady(): Promise<void> {
