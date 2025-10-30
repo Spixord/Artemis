@@ -1087,7 +1087,6 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     this.connectionStart = null;
     this.connectionPreview = null;
     this.updatePathsSubject.complete();
-    this.graphModelService.clearCaches();
     if (this.animationId) {
       cancelAnimationFrame(this.animationId);
     }

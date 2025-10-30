@@ -134,6 +134,7 @@ export class MaterialXUniformService {
             checkCache = false;
           } else if (value.startsWith('http')) {
             texturePath = value;
+            checkCache = false;
           } else if (value.startsWith('data:')) {
             texturePath = value;
             checkCache = false;
@@ -152,12 +153,14 @@ export class MaterialXUniformService {
               rejectLoad = rej;
             });
             this.pendingTexturePromises.add(loadPromise);
-            const placeholder = textureLoader.load(
+
+            // KEY FIX: Create texture first, set parameters immediately (like MaterialX viewer does)
+            const texture = textureLoader.load(
               texturePath,
-              (texture: THREE.Texture) => {
-                this.setTextureParameters(texture, name, uniforms, flipY);
-                texture.needsUpdate = true;
-                if (checkCache) THREE.Cache.add(texturePath, texture);
+              (loadedTexture: THREE.Texture) => {
+                // Only mark as needing update after loading
+                loadedTexture.needsUpdate = true;
+                if (checkCache) THREE.Cache.add(texturePath, loadedTexture);
                 resolveLoad();
               },
               undefined,
@@ -166,10 +169,16 @@ export class MaterialXUniformService {
                 rejectLoad(error);
               },
             );
+
+            // CRITICAL: Set texture parameters on the texture object immediately
+            // This ensures wrapping is set BEFORE the texture is used
+            this.setTextureParameters(texture, name, uniforms, flipY);
+
             loadPromise.finally(() =>
               this.pendingTexturePromises.delete(loadPromise),
             );
-            outValue = placeholder;
+
+            outValue = texture;
           }
         }
         break;
