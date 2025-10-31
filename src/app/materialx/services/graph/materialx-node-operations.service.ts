@@ -493,7 +493,7 @@ export class MaterialXNodeOperationsService {
     value: any,
     type: string,
   ): void {
-    const materialXNode = this.nodeMap.get(nodeId);
+    const materialXNode = this.getMaterialXNodeInCurrentContext(nodeId);
     const actualValue = type === 'string' ? value?.xmlValue || value : value;
 
     if (materialXNode) {
@@ -1065,6 +1065,33 @@ export class MaterialXNodeOperationsService {
     });
 
     return outputs;
+  }
+
+  public getMaterialXNodeInCurrentContext(nodeId: string): any | null {
+    // First try direct lookup
+    let materialXNode = this.nodeMap.get(nodeId);
+
+    if (materialXNode) {
+      return materialXNode;
+    }
+
+    // If we're in a subgraph, look inside the parent nodegraph
+    const currentNodeGraph = this.getCurrentNodeGraph();
+    if (currentNodeGraph) {
+      const internalNodes = currentNodeGraph.getNodes();
+      const graphNode = this.graphCoreService.currentGraph.nodes.get(nodeId);
+
+      if (graphNode) {
+        // Find the internal node by matching the name
+        internalNodes.forEach((internalNode: any) => {
+          if (internalNode.getName() === graphNode.name) {
+            materialXNode = internalNode;
+          }
+        });
+      }
+    }
+
+    return materialXNode;
   }
 
   public getSubgraphNodes(nodeId: string): SubgraphData {

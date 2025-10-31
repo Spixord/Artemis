@@ -47,9 +47,12 @@ export class GraphModelService {
     return this.graphCoreService.currentObjectUuid;
   }
 
-  public switchToObjectGraph(objectUuid: string): void {
+  public switchToObjectGraph(objectUuid: string): boolean {
+    if (this.currentObjectUuid === objectUuid) return false;
+
     this.graphCoreService.switchToObjectGraph(objectUuid);
     this.shaderIntegrationService.invalidateConnectivityCache();
+    return true;
   }
 
   public clearObjectGraph(): void {
@@ -199,10 +202,6 @@ export class GraphModelService {
       toNodeId,
       toInputId,
     );
-  }
-
-  public get getMaterialAssignments() {
-    return this.materialAssignmentService.getMaterialAssignments;
   }
 
   assignMaterialToGeometry(
@@ -469,21 +468,23 @@ export class GraphModelService {
         });
 
         const outputs = newNode.getOutputs();
-        if (outputs) {
+        if (outputs && outputs.length > 0) {
           outputs.forEach((output: any) => {
             graphNode.outputs.push({
-              id: output.getName(),
+              id: this.graphCoreService.generateNodeId(),
               name: output.getName(),
               type: output.getType(),
               connections: [],
+              attributes: this.materialXNodeService['getAttributes'](output),
             });
           });
         } else {
           graphNode.outputs.push({
-            id: 'out',
+            id: this.graphCoreService.generateNodeId(),
             name: 'out',
             type: nodeType,
             connections: [],
+            attributes: {},
           });
         }
 
@@ -521,6 +522,7 @@ export class GraphModelService {
             type: input.getType(),
             value: this.getInputValue(input),
             connected: false,
+            attributes: this.materialXNodeService['getAttributes'](input),
           });
         });
 
@@ -531,10 +533,54 @@ export class GraphModelService {
             name: output.getName(),
             type: output.getType(),
             connections: [],
+            attributes: this.materialXNodeService['getAttributes'](output),
           });
         });
 
         this.graphCoreService.addNode(graphNode);
+      });
+
+      const allImportedNodes = importDoc.getNodes();
+      allImportedNodes.forEach((node: any) => {
+        const toNodeId = nodeIdMap.get(node.getName());
+        if (!toNodeId) return;
+
+        const inputs = node.getInputs();
+        inputs.forEach((input: any) => {
+          // Check if input is connected to a nodegraph output
+          if (input.hasNodeGraphString() && input.hasOutputString()) {
+            const nodeGraphName = input.getNodeGraphString();
+            const outputName = input.getOutputString();
+
+            const fromNodeGraphId = nodeIdMap.get(nodeGraphName);
+
+            if (fromNodeGraphId) {
+              const sourceNodeGraph =
+                this.graphCoreService.currentGraph.nodes.get(fromNodeGraphId);
+              const targetNode =
+                this.graphCoreService.currentGraph.nodes.get(toNodeId);
+
+              if (sourceNodeGraph && targetNode) {
+                const sourceOutput = sourceNodeGraph.outputs.find(
+                  (o) => o.name === outputName,
+                );
+                const targetInput = targetNode.inputs.find(
+                  (i) => i.name === input.getName(),
+                );
+
+                if (sourceOutput && targetInput) {
+                  this.addConnection(
+                    this.materialAssignmentService.createShaderBallProxy() as THREE.Mesh,
+                    fromNodeGraphId,
+                    sourceOutput.id,
+                    toNodeId,
+                    targetInput.id,
+                  );
+                }
+              }
+            }
+          }
+        });
       });
 
       const allNodes = doc.getNodes();
@@ -547,58 +593,75 @@ export class GraphModelService {
         const inputs = node.getInputs();
         inputs.forEach((input: any) => {
           const connectedNodeName = input.getNodeName();
-          const connectedOutputName = input.getOutputString() || 'out';
 
           if (connectedNodeName) {
             const fromNodeId = nodeIdMap.get(connectedNodeName);
 
             if (fromNodeId) {
-              this.addConnection(
-                this.materialAssignmentService.createShaderBallProxy() as THREE.Mesh,
-                fromNodeId,
-                connectedOutputName,
-                toNodeId,
-                input.getName(),
-              );
+              const sourceNode =
+                this.graphCoreService.currentGraph.nodes.get(fromNodeId);
+              const targetNode =
+                this.graphCoreService.currentGraph.nodes.get(toNodeId);
+
+              if (sourceNode && targetNode) {
+                let outputName = 'out';
+                if (input.hasOutputString() && input.getOutputString()) {
+                  outputName = input.getOutputString();
+                }
+
+                const sourceOutput = sourceNode.outputs.find(
+                  (o) => o.name === outputName,
+                );
+                const targetInput = targetNode.inputs.find(
+                  (i) => i.name === input.getName(),
+                );
+
+                if (sourceOutput && targetInput) {
+                  this.addConnection(
+                    this.materialAssignmentService.createShaderBallProxy() as THREE.Mesh,
+                    fromNodeId,
+                    sourceOutput.id,
+                    toNodeId,
+                    targetInput.id,
+                  );
+                }
+              }
             }
           }
         });
       });
 
-      const importLook = importDoc.getLook('L_Default');
-      if (importLook && currentObjectUuid !== 'shaderball_default') {
-        let firstMaterialNodeId: string | null = null;
+      let firstMaterialNodeId: string | null = null;
 
-        for (const [_, newId] of nodeIdMap.entries()) {
-          const node = this.materialXNodeService.getNodeMap.get(newId);
-          if (
-            node &&
-            node.getType() === 'material' &&
-            node.getName() !== 'M_Default'
-          ) {
-            firstMaterialNodeId = newId;
-            break;
-          }
+      for (const [_, newId] of nodeIdMap.entries()) {
+        const node = this.materialXNodeService.getNodeMap.get(newId);
+        if (
+          node &&
+          node.getType() === 'material' &&
+          node.getName() !== 'M_Default'
+        ) {
+          firstMaterialNodeId = newId;
+          break;
         }
+      }
 
-        if (firstMaterialNodeId) {
-          const selectedObjects =
-            this.objectSelectionService.getSelectedObjects();
-          if (selectedObjects.length > 0) {
-            const currentMesh = selectedObjects[0] as THREE.Mesh;
-            const [assignName, geomName] =
-              this.materialAssignmentService.createAssignNameAndGeomName(
-                currentMesh,
-              );
+      if (firstMaterialNodeId) {
+        const selectedObjects =
+          this.objectSelectionService.getSelectedObjects();
+        if (selectedObjects.length > 0) {
+          const currentMesh = selectedObjects[0] as THREE.Mesh;
+          const [assignName, geomName] =
+            this.materialAssignmentService.createAssignNameAndGeomName(
+              currentMesh,
+            );
 
-            if (assignName && geomName) {
-              this.materialAssignmentService.assignMaterialToGeometry(
-                currentMesh,
-                assignName,
-                geomName,
-                firstMaterialNodeId,
-              );
-            }
+          if (assignName && geomName) {
+            this.materialAssignmentService.assignMaterialToGeometry(
+              currentMesh,
+              assignName,
+              geomName,
+              firstMaterialNodeId,
+            );
           }
         }
       }

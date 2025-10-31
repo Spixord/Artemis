@@ -51,6 +51,7 @@ export class SceneCoreService extends BaseThreeService {
   constructor() {
     super();
     this._scene = new THREE.Scene();
+    this.materialXUniformService.limitTextureWarnings();
     this.setupRxJSOperations();
     this.renderControl.paused$.subscribe(
       (paused) => (this._renderPaused = paused),

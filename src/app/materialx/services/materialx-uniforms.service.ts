@@ -6,6 +6,8 @@ import { BehaviorSubject } from 'rxjs';
   providedIn: 'root',
 })
 export class MaterialXUniformService {
+  private textureWarningCount = 0;
+  private readonly MAX_TEXTURE_WARNINGS = 1;
   private readonly IMAGE_PROPERTY_SEPARATOR = '_';
   private readonly UADDRESS_MODE_SUFFIX =
     this.IMAGE_PROPERTY_SEPARATOR + 'uaddressmode';
@@ -20,6 +22,12 @@ export class MaterialXUniformService {
   private uploadedFiles = new Map<string, File>();
 
   private pendingTexturePromises = new Set<Promise<void>>();
+
+  private uniformNameCache = new Map<string, string>();
+
+  public get getUniformNameCache(): Map<string, string> {
+    return this.uniformNameCache;
+  }
 
   public hasPendingTextureLoads(): boolean {
     return this.pendingTexturePromises.size > 0;
@@ -189,6 +197,23 @@ export class MaterialXUniformService {
     return outValue;
   }
 
+  public limitTextureWarnings(): void {
+    const originalWarn = console.warn;
+    console.warn = (...args: any[]) => {
+      const message = args[0]?.toString() || '';
+      if (
+        message.includes('Texture marked for update but no image data found')
+      ) {
+        if (this.textureWarningCount < this.MAX_TEXTURE_WARNINGS) {
+          this.textureWarningCount++;
+          originalWarn.apply(console, args);
+        }
+        return;
+      }
+      originalWarn.apply(console, args);
+    };
+  }
+
   updateObjectUniforms(child: any, material: any, camera: any) {
     if (!child || !material || !camera) return;
     const uniforms = material.uniforms;
@@ -335,13 +360,19 @@ export class MaterialXUniformService {
    * @param {THREE.TextureLoader} textureLoader
    * @param searchPath
    * @param flipY
+   * @param cacheUniforms
    */
   getUniformValues(
     shaderStage: any,
     textureLoader: any,
     searchPath: any,
     flipY: boolean,
+    cacheUniforms: boolean = false,
   ) {
+    if (cacheUniforms) {
+      this.uniformNameCache = new Map<string, string>();
+    }
+
     let threeUniforms: any = {};
 
     const uniformBlocks: any[] = Object.values(shaderStage.getUniformBlocks());
@@ -351,6 +382,14 @@ export class MaterialXUniformService {
           const variable = uniforms.get(i);
           const value = variable.getValue()?.getData();
           const name = variable.getVariable();
+
+          if (cacheUniforms) {
+            const path = variable.getPath();
+            if (path) {
+              this.uniformNameCache.set(path, name);
+            }
+          }
+
           threeUniforms[name] = new THREE.Uniform(
             this.convertToThreeUniform(
               variable.getType().getName(),

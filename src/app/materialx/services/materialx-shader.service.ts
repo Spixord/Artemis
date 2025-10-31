@@ -143,6 +143,7 @@ export class MaterialXShaderService {
         textureLoader,
         '',
         flipV,
+        true,
       ),
     };
 

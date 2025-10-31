@@ -63,7 +63,6 @@ export class MaterialNodeComponent {
   @Input() isSelected = false;
   @Input() isConnecting = false;
   @Input() connectionStart: any = null;
-  @Input() isAssignedToGeometry = false;
 
   @Output() nodeSelect = new EventEmitter<string>();
   @Output() nodeDelete = new EventEmitter<string>();
@@ -81,7 +80,7 @@ export class MaterialNodeComponent {
   private readonly materialXUniformService = inject(MaterialXUniformService);
 
   get isMaterialAssigned(): boolean {
-    return this.isAssignedToGeometry;
+    return this.graphModelService.isNodeAssignedToGeometry(this.node.id);
   }
 
   get isMaterial(): boolean {

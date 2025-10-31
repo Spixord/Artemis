@@ -25,6 +25,7 @@ export class ShaderBallUtilsService extends BaseThreeService {
 
   constructor() {
     super();
+    this.materialXUniformService.limitTextureWarnings();
     this.renderControl.paused$.subscribe(
       (paused) => (this._renderPaused = paused),
     );

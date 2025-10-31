@@ -148,12 +148,13 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
           selectedObject &&
           !(selectedObject instanceof THREE.DirectionalLightHelper)
         ) {
-          this.graphModelService.switchToObjectGraph(selectedObject.uuid);
-          this.currentObject = selectedObject as THREE.Mesh;
-          this.objectSelectionService.getMaterialRequiredAttributes(
-            this.currentObject,
-          );
-          this.switchMaterialAtShaderBall(this.currentObject);
+          if (this.graphModelService.switchToObjectGraph(selectedObject.uuid)) {
+            this.currentObject = selectedObject as THREE.Mesh;
+            this.objectSelectionService.getMaterialRequiredAttributes(
+              this.currentObject,
+            );
+            this.switchMaterialAtShaderBall(this.currentObject);
+          }
         } else {
           this.currentObject = this.graphModelService.createShaderBallProxy();
           this.graphModelService.switchToObjectGraph('shaderball_default');
@@ -254,19 +255,6 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
     }
   }
 
-  isNodeAssignedToGeometry(nodeId: string): boolean {
-    const assignments = this.graphModelService.getMaterialAssignments;
-
-    // Check if this node is assigned and the assignment is not M_Default
-    for (const [_, assignedMaterialId] of assignments.entries()) {
-      if (assignedMaterialId === nodeId) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
   public switchToShaderBall(): void {
     this.currentObject = this.graphModelService.createShaderBallProxy();
     this.graphModelService.switchToObjectGraph('shaderball_default');
@@ -332,6 +320,7 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
         'M_Default',
       );
     }
+    this.graphNodes = Array.from(this.graph!.nodes.values());
   }
 
   public updateConnectionPaths(): void {
