@@ -1,7 +1,7 @@
 use crate::core::topology::{Id, Topology};
 use std::cell::{Ref, RefCell, RefMut};
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Mesh {
     pub positions: Vec<f32>,
     pub loops: Vec<u32>,
@@ -11,7 +11,6 @@ pub struct Mesh {
 
     pub uvs: Vec<f32>,
 
-    /* topology is now stored with interior mutability. */
     topology: RefCell<Option<Topology>>,
     topology_version: u32,
     dirty: bool,
@@ -43,11 +42,6 @@ impl Mesh {
 
     pub fn vertex_count(&self) -> usize {
         self.positions.len() / 3
-    }
-
-    pub fn positions_mut(&mut self) -> &mut [f32] {
-        self.dirty = true;
-        &mut self.positions
     }
 
     pub fn add_position(&mut self, x: f32, y: f32, z: f32) -> Id {
@@ -209,5 +203,25 @@ impl Mesh {
 impl Default for Mesh {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl Clone for Mesh {
+    fn clone(&self) -> Self {
+        Self {
+            positions: self.positions.clone(),
+            loops: self.loops.clone(),
+            face_counts: self.face_counts.clone(),
+            triangles: self.triangles.clone(),
+            normals: self.normals.clone(),
+            uvs: self.uvs.clone(),
+            topology: RefCell::new(None), // Don't clone topology - will rebuild if needed
+            topology_version: self.topology_version,
+            dirty: true,            // Mark as dirty so topology rebuilds
+            edge_pairs: Vec::new(), // Clear caches
+            edge_faces: Vec::new(),
+            triangle_face_id: Vec::new(),
+            face_ids: Vec::new(),
+        }
     }
 }

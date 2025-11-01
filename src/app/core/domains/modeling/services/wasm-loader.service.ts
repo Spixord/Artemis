@@ -487,6 +487,108 @@ export class WasmLoaderService {
     return rawRes;
   }
 
+  /**
+   * Run operation in preview mode (non-destructive)
+   */
+  async runOpPreview(
+    handle: number,
+    opName: string,
+    selection: any,
+    params: any,
+    seq: number,
+  ): Promise<any> {
+    if (!this.exports?.run_op_preview_json) {
+      throw new Error('WASM: run_op_preview_json not exported');
+    }
+
+    const selectionJson = JSON.stringify(selection);
+    const paramsJson = JSON.stringify(params);
+
+    console.log('WASM preview call:', {
+      handle,
+      opName,
+      selection: selectionJson,
+      params: paramsJson,
+      seq,
+    });
+
+    let rawRes: any;
+    try {
+      rawRes = this.exports.run_op_preview_json(
+        handle,
+        opName,
+        selectionJson,
+        paramsJson,
+        seq,
+      );
+    } catch (err) {
+      console.error('runOpPreview wasm call failed', err);
+      throw err;
+    }
+
+    // Parse the response
+    if (typeof rawRes === 'string') {
+      try {
+        const parsed = JSON.parse(rawRes);
+        if (parsed.error) {
+          throw new Error(parsed.error);
+        }
+
+        // The snapshot data is INLINE in the JSON, not in WASM memory
+        // Convert arrays to TypedArrays
+        return this.convertPreviewResult(parsed);
+      } catch (e) {
+        if (e instanceof Error && e.message.startsWith('Unexpected')) {
+          return rawRes;
+        }
+        throw e;
+      }
+    }
+
+    return rawRes;
+  }
+
+  /**
+   * Convert preview result arrays to TypedArrays
+   */
+  private convertPreviewResult(parsed: any): any {
+    const result: any = {
+      seq: parsed.seq,
+      topology_changed: parsed.topology_changed,
+      compute_time_us: parsed.compute_time_us,
+      vertex_count: parsed.vertex_count,
+    };
+
+    // Convert snapshot arrays to TypedArrays
+    if (parsed.full_snapshot) {
+      const snap = parsed.full_snapshot;
+      result.full_snapshot = {
+        positions: new Float32Array(snap.positions || []),
+        normals: new Float32Array(snap.normals || []),
+        uvs: new Float32Array(snap.uvs || []),
+        indices: new Uint32Array(snap.indices || []),
+        loops: new Uint32Array(snap.loops || []),
+        face_counts: new Uint32Array(snap.face_counts || []),
+      };
+    }
+
+    // For position-only deltas
+    if (parsed.positions && !parsed.full_snapshot) {
+      result.positions = new Float32Array(parsed.positions);
+    }
+
+    return result;
+  }
+
+  /**
+   * Cancel preview operation
+   */
+  cancelPreview(handle: number, seq: number): void {
+    if (this.exports?.cancel_preview) {
+      this.exports.cancel_preview(handle, seq);
+    }
+  }
+
   async getVertexAdjacentFaces(
     handle: number,
     vertexIndex: number,

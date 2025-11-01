@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { CommonModule, NgClass } from '@angular/common';
-import { Notification, NotificationService } from '@core/notification.service';
+import {
+  Notification,
+  NotificationService,
+} from '@services/core/notification.service';
 
 @Component({
   selector: 'app-notification-center',

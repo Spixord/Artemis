@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
-import { ShaderLoaderService } from '@app/core/shader-loader.service';
+import { ShaderLoaderService } from '@services/core/shader-loader.service';
 import {
   EditOperation,
   OperationConfig,
@@ -87,6 +87,23 @@ export class EditModeOperationService {
     const handler = this.getHandler(operation);
     if (!handler) return null;
     return handler.buildSelection(context);
+  }
+
+  /**
+   * Convenience alias for buildOperationSelection
+   */
+  buildSelection(
+    operation: EditOperation,
+    context: OperationContext,
+  ): any | null {
+    return this.buildOperationSelection(operation, context);
+  }
+
+  /**
+   * Convenience alias for buildOperationParams
+   */
+  buildParams(operation: EditOperation, config: OperationConfig): any | null {
+    return this.buildOperationParams(operation, config);
   }
 
   async visualizeGizmo(

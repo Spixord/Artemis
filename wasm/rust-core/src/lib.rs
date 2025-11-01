@@ -1,7 +1,11 @@
+mod core;
+
 use crate::core::ops::Selection;
+use serde_json::json;
+use std::any::Any;
+use std::panic;
 use wasm_bindgen::prelude::*;
 
-mod core;
 use crate::core::primitives::{make_cube, make_uv_sphere};
 use crate::core::registry::{
     export_topology_if_dirty, free_mesh, insert_mesh, mesh_face_counts_len, mesh_face_counts_ptr,
@@ -34,6 +38,8 @@ macro_rules! console_log {
 
 #[wasm_bindgen]
 pub fn init() {
+    console_error_panic_hook::set_once();
+
     console_log!("WASM core initialized");
     // register ops (make sure register_builtin_ops is pub in core::ops)
     crate::core::ops::register_builtin_ops();
@@ -215,6 +221,65 @@ pub fn face_counts_len(handle: Handle) -> usize {
 pub fn free_mesh_handle(handle: Handle) {
     free_mesh(handle);
 }
+
+// helper to extract a panic message
+fn panic_to_string(p: Box<dyn Any + Send>) -> String {
+    if let Some(s) = p.downcast_ref::<&str>() {
+        s.to_string()
+    } else if let Some(s) = p.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "Box<dyn Any> panic (non-string)".to_string()
+    }
+}
+
+#[wasm_bindgen]
+pub fn run_op_preview_json(
+    handle: Handle,
+    op_name: &str,
+    selection_json: &str,
+    params_json: &str,
+    seq: u32,
+) -> String {
+    let res = panic::catch_unwind(|| {
+        let sel: Selection = match serde_json::from_str(selection_json) {
+            Ok(s) => s,
+            Err(e) => {
+                return serde_json::to_string(
+                    &json!({"error": format!("selection parse error: {}", e)}),
+                )
+                .unwrap();
+            }
+        };
+
+        match core::registry::run_op_preview_on_handle(handle, op_name, sel, params_json, seq) {
+            Ok(preview) => serde_json::to_string(&preview)
+                .unwrap_or_else(|e| format!("{{\"error\":\"serialization error: {}\"}}", e)),
+            Err(e) => format!("{{\"error\":\"{}\"}}", e),
+        }
+    });
+
+    match res {
+        Ok(s) => s,
+        Err(panic_payload) => {
+            let msg = panic_to_string(panic_payload);
+            // include seq to help correlate
+            serde_json::to_string(&json!({
+                "error": format!("panic during run_op_preview_json: {}", msg),
+                "seq": seq
+            }))
+            .unwrap_or_else(|_| "{\"error\":\"panic and serialization failed\"}".to_string())
+        }
+    }
+}
+
+#[wasm_bindgen]
+pub fn cancel_preview(handle: Handle, seq: u32) {
+    // Future: track active preview tasks and cancel them
+    // For now, client-side sequence checking handles this
+    console_log!("Preview cancelled: seq={}", seq);
+}
+
 #[wasm_bindgen]
 pub fn run_op_json(
     handle: Handle,
@@ -222,12 +287,27 @@ pub fn run_op_json(
     selection_json: &str,
     params_json: &str,
 ) -> String {
-    // parse selection JSON into Selection struct
-    let sel: Selection = match serde_json::from_str(selection_json) {
-        Ok(s) => s,
-        Err(e) => return format!("{{\"error\":\"selection parse error: {}\"}}", e),
-    };
+    let res = panic::catch_unwind(|| {
+        // parse selection
+        let sel: Selection = match serde_json::from_str(selection_json) {
+            Ok(s) => s,
+            Err(e) => {
+                return serde_json::to_string(
+                    &json!({"error": format!("selection parse error: {}", e)}),
+                )
+                .unwrap();
+            }
+        };
 
-    core::registry::run_op_on_handle(handle, op_name, sel, params_json)
-        .unwrap_or_else(|e| format!("{{\"error\":\"{}\"}}", e))
+        core::registry::run_op_on_handle(handle, op_name, sel, params_json)
+            .unwrap_or_else(|e| format!("{{\"error\":\"{}\"}}", e))
+    });
+
+    res.unwrap_or_else(|panic_payload| {
+        let msg = panic_to_string(panic_payload);
+        serde_json::to_string(&json!({
+            "error": format!("panic during run_op_json: {}", msg)
+        }))
+        .unwrap_or_else(|_| "{\"error\":\"panic and serialization failed\"}".to_string())
+    })
 }

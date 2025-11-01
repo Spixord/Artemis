@@ -59,15 +59,15 @@ export class ModelStorageService extends BaseThreeService {
   private readonly sceneHelpersService = inject(SceneHelpersService);
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
   private readonly viewportShadingService = inject(ViewportShadingService);
+  private readonly sceneSaveService = inject(SceneSaveService);
   private readonly meshCreationService = inject(MeshCreationService);
 
   private loaderCache!: LoaderCache;
-  private loadingTasks = new Map<string, LoadingTask>();
 
+  private loadingTasks = new Map<string, LoadingTask>();
   private outlinerUpdateSubject = this.createThrottledSubject<void>(100);
   private shadingApplySubject =
     this.createDebouncedSubject<THREE.Object3D[]>(50);
-  private readonly sceneSaveService = inject(SceneSaveService);
 
   private readonly SUPPORTED_EXTENSIONS = [
     '.obj',
@@ -221,6 +221,7 @@ export class ModelStorageService extends BaseThreeService {
         }
 
         try {
+          // Load model into scene
           const objects = await this.loadModelIntoScene(
             content,
             file.name,
@@ -228,20 +229,41 @@ export class ModelStorageService extends BaseThreeService {
             signal,
           );
 
+          // Save the scene with the newly imported model
           const sceneId = this.sceneCoreService.scene.userData['sceneId'];
-          if (sceneId) {
-            await this.sceneSaveService.saveSceneAsWorkingSnapshot({
+          if (!sceneId) {
+            console.warn(
+              '[ModelStorage] No sceneId found - skipping scene save after import',
+            );
+            resolve();
+            return;
+          }
+
+          // Use the new saveScene API
+          try {
+            console.log(
+              `[ModelStorage] Saving scene with imported ${file.name}...`,
+            );
+            const result = await this.sceneSaveService.saveScene({
               scene: this.sceneCoreService.scene,
               sceneId,
               message: `Imported ${file.name}`,
+              autoCommit: false, // Just create working snapshot, don't commit
             });
-          } else {
-            console.warn(
-              'No sceneId found - skipping working snapshot creation',
-            );
-          }
 
-          resolve();
+            console.log(
+              `[ModelStorage] Scene saved: working_snapshot_id=${result.working_snapshot_id}`,
+            );
+            resolve();
+          } catch (saveError) {
+            console.error(
+              '[ModelStorage] Failed to save scene after import:',
+              saveError,
+            );
+            // Don't reject - model was loaded successfully, just save failed
+            // User can manually save or autosave will pick it up
+            resolve();
+          }
         } catch (error) {
           reject(error);
         }

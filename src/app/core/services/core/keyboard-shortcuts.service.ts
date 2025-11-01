@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { ObjectSelectionService } from '../selection/object-selection.service';
 import { ContextMenuService } from './context-menu.service';
 import { MeshCreationService } from '../mesh-creation.service';
+import { SceneSaveManagerService } from '@services/scene/scene-save-manager.service';
 import { ContextMenuItem } from '@components/context-menu/context-menu.component';
 
 @Injectable({
@@ -11,12 +12,23 @@ export class KeyboardShortcutsService {
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly contextMenuService = inject(ContextMenuService);
   private readonly meshCreationService = inject(MeshCreationService);
+  private readonly sceneSaveManager = inject(SceneSaveManagerService);
 
   public initializeKeyboardListeners(): void {
     document.addEventListener('keydown', (event) => this.onKeyDown(event));
   }
 
   private onKeyDown(event: KeyboardEvent): void {
+    // Ctrl+S or Cmd+S to save
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      (event.key === 's' || event.key === 'S')
+    ) {
+      event.preventDefault();
+      this.handleSave();
+      return;
+    }
+
     // Select All
     if (event.key === 'a' || event.key === 'A') {
       if (!event.shiftKey) {
@@ -36,12 +48,20 @@ export class KeyboardShortcutsService {
     }
   }
 
+  private async handleSave(): Promise<void> {
+    try {
+      console.log('[KeyboardShortcuts] Ctrl+S pressed - saving scene');
+      await this.sceneSaveManager.save('Keyboard shortcut save (Ctrl+S)');
+      console.log('[KeyboardShortcuts] Save completed');
+    } catch (error) {
+      console.error('[KeyboardShortcuts] Save failed:', error);
+    }
+  }
+
   private openAddMenu(event: KeyboardEvent): void {
-    // Get the center of the viewport for menu positioning
     const centerX = window.innerWidth / 2;
     const centerY = window.innerHeight / 2;
 
-    // Create a mock mouse event for positioning the context menu at screen center
     const mockMouseEvent = new MouseEvent('contextmenu', {
       clientX: centerX,
       clientY: centerY,

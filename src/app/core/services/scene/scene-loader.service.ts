@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { firstValueFrom } from 'rxjs';
 
-import { SceneApiService } from '@services/core/scene-api.service';
+import { SceneApiService } from '@services/scene/scene-api.service';
 import { MeshCreationService } from '@services/mesh-creation.service';
 
 export interface LoadSceneContext {
@@ -16,7 +16,7 @@ export interface LoadSceneContext {
   providedIn: 'root',
 })
 export class SceneLoaderService {
-  private readonly sceneApi = inject(SceneApiService);
+  private readonly sceneApiService = inject(SceneApiService);
   private readonly meshCreationService = inject(MeshCreationService);
 
   async loadScene(
@@ -42,6 +42,7 @@ export class SceneLoaderService {
     await this.parseAndApplyScene(threeJson, context);
   }
 
+  // ========== FIXED: getSnapshotData ==========
   private async getSnapshotData(
     sceneId: string,
     loadWorkingSnapshot: boolean,
@@ -49,35 +50,65 @@ export class SceneLoaderService {
   ): Promise<any> {
     scene.userData['sceneId'] = sceneId;
 
+    // PRIORITY 1: Load latest working snapshot (draft) if available
     if (loadWorkingSnapshot) {
       try {
+        console.log('[SceneLoader] Checking for working snapshots...');
         const workingSnapshots = await firstValueFrom(
-          this.sceneApi.getWorkingSnapshots(sceneId),
+          this.sceneApiService.getWorkingSnapshots(sceneId),
         );
-        if (workingSnapshots.length > 0) {
-          const latest = workingSnapshots[0];
+
+        if (workingSnapshots && workingSnapshots.length > 0) {
+          // Get the LATEST working snapshot (most recent)
+          const latest = workingSnapshots[0]; // Already ordered by -created_at
           scene.userData['currentWorkingSnapshotId'] = latest.id;
-          console.log('Loaded latest working snapshot:', latest.id);
-          return this.sceneApi.getWorkingSnapshot(sceneId, latest.id);
+          scene.userData['currentWorkingSnapshotContentId'] = latest.content_id;
+
+          console.log(
+            `[SceneLoader] ✓ Found ${workingSnapshots.length} working snapshot(s)`,
+          );
+          console.log(
+            `[SceneLoader] Loading latest working snapshot: ${latest.id}`,
+          );
+          console.log(`[SceneLoader] Content ID (SHA): ${latest.content_id}`);
+          console.log(`[SceneLoader] Created: ${latest.created_at}`);
+          console.log(`[SceneLoader] Stored as: ${latest.stored_as}`);
+
+          // Fetch and return the full working snapshot data
+          const snapshotData = await this.sceneApiService.getWorkingSnapshot(
+            sceneId,
+            latest.id,
+          );
+          return snapshotData.data || snapshotData;
+        } else {
+          console.log('[SceneLoader] No working snapshots found');
         }
       } catch (err) {
         console.warn(
-          'Failed to load working snapshot, falling back to head commit:',
+          '[SceneLoader] Failed to load working snapshots, will fall back to head commit:',
           err,
         );
       }
     }
 
-    const headResp = await this.sceneApi.getScene(sceneId);
+    // PRIORITY 2: Fall back to head commit snapshot
+    console.log('[SceneLoader] Falling back to head commit snapshot...');
+    const headResp = await this.sceneApiService.getScene(sceneId);
     const headCommit = headResp.head_commit;
+
     if (!headCommit) {
-      console.warn('No head commit found');
+      console.warn('[SceneLoader] No head commit found - scene is empty');
       return null;
     }
 
     scene.userData['headCommitId'] = headCommit;
-    console.log('Loaded head commit snapshot:', headCommit);
-    return this.sceneApi.getSnapshot(sceneId, headCommit);
+    console.log(`[SceneLoader] Loading head commit snapshot: ${headCommit}`);
+
+    const snapshotData = await this.sceneApiService.getSnapshot(
+      sceneId,
+      headCommit,
+    );
+    return snapshotData.data || snapshotData;
   }
 
   private async resolveBlobsInSnapshot(snapshot: any): Promise<any> {
@@ -88,7 +119,7 @@ export class SceneLoaderService {
 
     const promises = blobs.map(async ({ path, blobId, metadata }) => {
       try {
-        const blobUrl = await this.sceneApi.getBlobUrl(blobId);
+        const blobUrl = await this.sceneApiService.getBlobUrl(blobId);
         const response = await fetch(blobUrl);
         const arrayBuffer = await response.arrayBuffer();
 
@@ -348,15 +379,6 @@ export class SceneLoaderService {
           child.userData['isUserAsset'] = true;
           child.castShadow = true;
           child.receiveShadow = true;
-
-          // Ensure geometry attributes are valid
-          // if (child.geometry) {
-          //   child.geometry.computeBoundingBox?.();
-          //   child.geometry.computeBoundingSphere?.();
-          //   if (!child.geometry.attributes?.normal) {
-          //     child.geometry.computeVertexNormals?.();
-          //   }
-          // }
 
           const geomUuid = child.geometry?.uuid;
           const needsByJson = geomUuid

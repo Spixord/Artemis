@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { combineLatest, map, Observable } from 'rxjs';
-import { LayoutService } from '../../layout.service';
+import { LayoutService } from '@services/core/layout.service';
 
 export interface WorkspaceInsets {
   left: number;

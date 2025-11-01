@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import * as THREE from 'three';
 import { SceneCoreService } from '@services/scene/scene-core.service';
-import { ShaderLoaderService } from '@core/shader-loader.service';
+import { ShaderLoaderService } from '@services/core/shader-loader.service';
 import { Mode } from '@core/mode/models/mode.model';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 

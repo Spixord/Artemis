@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ShaderLoaderService } from '@app/core/shader-loader.service';
+import { ShaderLoaderService } from '@services/core/shader-loader.service';
 import { OperationGizmo } from '@core/domains/modeling/types/edit-mode-operation.types';
 import { GizmoMode } from '@core/tools/services/edit-mode-gizmo-manager.service';
 

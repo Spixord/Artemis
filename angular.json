@@ -111,7 +111,7 @@
             "allowedHosts": [
               "localhost",
               "127.0.0.1",
-              "nginx-proxy"
+              "nginx-reverse-proxy"
             ],
             "hmr": true,
             "headers": {

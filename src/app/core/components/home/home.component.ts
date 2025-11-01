@@ -22,7 +22,7 @@ import {
   lucideListTree,
   lucideMonitor,
 } from '@ng-icons/lucide';
-import { LayoutService } from '@core/layout.service';
+import { LayoutService } from '@services/core/layout.service';
 import { WorkspaceContainerComponent } from '@core/workspace/components/workspace-container/workspace-container.component';
 import { ThreeCanvasComponent } from '@features/three-canvas/three-canvas.component';
 import { NodeEditorComponent } from '@app/materialx/components/materialx-node-editor/materialx-node-editor.component';

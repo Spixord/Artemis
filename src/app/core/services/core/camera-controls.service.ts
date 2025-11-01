@@ -4,7 +4,7 @@ import { ViewportGizmo } from 'three-viewport-gizmo';
 import { SceneCoreService } from '@services/scene/scene-core.service';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { Subscription } from 'rxjs';
-import { LayoutService } from '@core/layout.service';
+import { LayoutService } from '@services/core/layout.service';
 
 @Injectable({
   providedIn: 'root',

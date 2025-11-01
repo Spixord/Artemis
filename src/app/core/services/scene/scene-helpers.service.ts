@@ -1,9 +1,8 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
 import * as THREE from 'three';
 import { SceneCoreService } from '@services/scene/scene-core.service';
-import { ShaderLoaderService } from '@core/shader-loader.service';
+import { ShaderLoaderService } from '@services/core/shader-loader.service';
 
 @Injectable({
   providedIn: 'root',

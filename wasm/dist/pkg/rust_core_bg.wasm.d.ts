@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const init: () => void;
 export const create_cube_handle: (a: number) => number;
 export const create_sphere_handle: (a: number, b: number, c: number) => number;
 export const positions_ptr: (a: number) => number;
@@ -35,12 +36,13 @@ export const loops_ptr: (a: number) => number;
 export const loops_len: (a: number) => number;
 export const face_counts_ptr: (a: number) => number;
 export const face_counts_len: (a: number) => number;
+export const run_op_preview_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+export const cancel_preview: (a: number, b: number) => void;
 export const run_op_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
 export const wasm_memory: () => any;
 export const free_mesh_handle: (a: number) => void;
-export const init: () => void;
-export const __wbindgen_export_0: WebAssembly.Table;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
-export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_export_3: WebAssembly.Table;
 export const __wbindgen_start: () => void;

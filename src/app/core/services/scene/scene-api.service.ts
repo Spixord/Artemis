@@ -25,6 +25,26 @@ export interface CommitResp {
   scene_id?: string;
 }
 
+export interface BlobCheckItem {
+  sha: string;
+  size: number;
+  content_type: string;
+  filename: string;
+}
+
+export interface BlobPresignItem {
+  sha: string;
+  filename: string;
+  content_type: string;
+  size: number;
+}
+
+export interface BlobCompleteItem {
+  blob_id: string;
+  size: number;
+  content_type: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class SceneApiService {
   private base = '/api/editor/';
@@ -37,40 +57,43 @@ export class SceneApiService {
     );
   }
 
-  createCommit(
-    sceneId: string,
-    payload: { snapshot: any; parent_commit?: string | null; message?: string },
-  ) {
+  // ========== BATCH BLOB ENDPOINTS (NEW) ==========
+  checkBlobs(items: BlobCheckItem[]) {
     return firstValueFrom(
-      this.http.post<{ commit_id: string }>(
-        `${this.base}scenes/${sceneId}/commits/`,
-        payload,
-      ),
+      this.http.post<{
+        results: Array<{
+          sha: string;
+          exists: boolean;
+          blob_id: string;
+          key: string;
+        }>;
+      }>(`${this.base}blobs/check/`, { items }),
     );
   }
 
-  presignBlob(
-    filename: string,
-    contentType: string,
-    size: number,
-    sha?: string,
-  ) {
-    const body: any = { filename, content_type: contentType, size };
-    if (sha) body.sha256 = sha;
+  presignBlobBatch(items: BlobPresignItem[]) {
     return firstValueFrom(
-      this.http.post<{ upload_url: string; blob_id: string; key?: string }>(
-        `${this.base}blobs/presign/`,
-        body,
-      ),
+      this.http.post<{
+        results: Array<{
+          sha: string;
+          blob_id: string;
+          key: string;
+          upload_url: string;
+        }>;
+      }>(`${this.base}blobs/presign-batch/`, { items }),
     );
   }
 
-  completeBlob(blobId: string, meta: { size: number; content_type: string }) {
+  completeBlobBatch(items: BlobCompleteItem[]) {
     return firstValueFrom(
-      this.http.post(`${this.base}blobs/complete/`, {
-        blob_id: blobId,
-        ...meta,
-      }),
+      this.http.post<{
+        results: Array<{
+          blob_id: string;
+          success: boolean;
+          error?: string;
+          key?: string;
+        }>;
+      }>(`${this.base}blobs/complete-batch/`, { items }),
     );
   }
 
@@ -133,6 +156,8 @@ export class SceneApiService {
         working_snapshot_id: string;
         size_bytes: number;
         stored_as: string;
+        created?: boolean;
+        already_exists?: boolean;
       }>(`${this.base}scenes/${sceneId}/working-snapshots/`, payload),
     );
   }
@@ -153,6 +178,7 @@ export class SceneApiService {
     return this.http.get<
       Array<{
         id: string;
+        content_id: string;
         size_bytes: number;
         stored_as: string;
         created_at: string;
@@ -164,6 +190,7 @@ export class SceneApiService {
     return firstValueFrom(
       this.http.get<{
         id: string;
+        content_id: string;
         data: any;
         size_bytes: number;
         created_at: string;

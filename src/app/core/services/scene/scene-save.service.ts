@@ -1,7 +1,19 @@
 import { inject, Injectable } from '@angular/core';
 import { SceneSerializerService } from '@services/export/scene-serializer.service';
-import { SceneApiService } from '@services/core/scene-api.service';
+import { SceneApiService } from './scene-api.service';
+import {
+  BlobToUpload,
+  BlobUploadService,
+} from '@services/core/blob-upload.service';
 import * as THREE from 'three';
+
+export interface SaveResult {
+  working_snapshot_id: string;
+  snapshot_id?: string;
+  commit_id?: string;
+  size_bytes: number;
+  is_committed: boolean;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -9,75 +21,109 @@ import * as THREE from 'three';
 export class SceneSaveService {
   private readonly serializer = inject(SceneSerializerService);
   private readonly sceneApi = inject(SceneApiService);
+  private readonly blobUploadService = inject(BlobUploadService);
 
   /**
-   * Save scene with content-addressed blobs and parallel uploads
+   * Full save flow: serialize → upload blobs → create working snapshot → optionally commit
    */
-  public async saveSceneAsWorkingSnapshot(opts: {
+  async saveScene(opts: {
     scene: THREE.Scene;
     sceneId: string;
     message?: string;
-  }): Promise<{ working_snapshot_id: string; size_bytes: number }> {
-    const { scene, sceneId, message = '' } = opts;
+    autoCommit?: boolean;
+  }): Promise<SaveResult> {
+    const {
+      scene,
+      sceneId,
+      message = 'Working changes',
+      autoCommit = false,
+    } = opts;
 
+    console.log(`[SceneSave] Starting save for scene ${sceneId}`);
+
+    // Step 1: Serialize scene (extracts blobs, replaces with placeholders)
     const { snapshot, blobs } =
       await this.serializer.serializeSceneForCommit(scene);
+    console.log(`[SceneSave] Serialized scene with ${blobs.length} blobs`);
 
-    if (blobs.length > 0) {
-      console.log(`Uploading ${blobs.length} blobs in parallel...`);
+    // Step 2: Upload blobs and get SHA → blob_id mapping
+    const shaToBlbId = await this.uploadBlobsAndReplace(blobs, snapshot);
 
-      const uploadPromises = blobs.map(async (b) => {
-        const blobObj =
-          b.data instanceof Blob
-            ? b.data
-            : new Blob([b.data as ArrayBuffer], { type: b.type });
+    // Step 3: Create working snapshot
+    const workingSnapshotResp = await this.sceneApi.createWorkingSnapshot(
+      sceneId,
+      {
+        snapshot,
+        message,
+      },
+    );
 
-        const presign = await this.sceneApi.presignBlob(
-          this.s3KeyForSha(b.sha, this.extFromMime(b.type)),
-          b.type,
-          blobObj.size,
-          b.sha,
-        );
+    console.log(
+      `[SceneSave] Working snapshot created: ${workingSnapshotResp.working_snapshot_id}`,
+    );
 
-        const res = await fetch(presign.upload_url, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': blobObj.type || 'application/octet-stream',
-          },
-          body: blobObj,
-        });
-
-        if (!res.ok) {
-          throw new Error(`Upload failed ${res.status} ${res.statusText}`);
-        }
-
-        await this.sceneApi.completeBlob(presign.blob_id, {
-          size: blobObj.size,
-          content_type: b.type,
-        });
-
-        return { sha: b.sha, blob_id: presign.blob_id };
+    // Step 4: Optionally commit
+    let commitResp = null;
+    if (autoCommit) {
+      commitResp = await this.sceneApi.commitWorkingSnapshot(sceneId, {
+        working_snapshot_id: workingSnapshotResp.working_snapshot_id,
+        message,
       });
-
-      const uploadResults = await Promise.all(uploadPromises);
-
-      for (const result of uploadResults) {
-        this.replaceBlobPlaceholders(snapshot, result.sha, result.blob_id);
-      }
+      console.log(`[SceneSave] Scene committed: ${commitResp.commit_id}`);
     }
 
-    const result = await this.sceneApi.createWorkingSnapshot(sceneId, {
-      snapshot,
-      message,
-    });
-
-    return result;
+    return {
+      working_snapshot_id: workingSnapshotResp.working_snapshot_id,
+      snapshot_id: commitResp?.snapshot_id,
+      commit_id: commitResp?.commit_id,
+      size_bytes: workingSnapshotResp.size_bytes,
+      is_committed: autoCommit && !!commitResp,
+    };
   }
 
-  private extFromMime(mime?: string): string {
+  /**
+   * Helper: Upload blobs and replace placeholders in snapshot with blob references
+   */
+  private async uploadBlobsAndReplace(
+    blobs: Array<{ sha: string; data: Blob | ArrayBuffer; type: string }>,
+    snapshot: any,
+  ): Promise<Map<string, string>> {
+    if (blobs.length === 0) {
+      return new Map();
+    }
+
+    // Convert to upload format
+    const blobsToUpload: BlobToUpload[] = blobs.map((b) => ({
+      sha: b.sha,
+      filename: this.filenameForBlob(b.sha, b.type),
+      content_type: b.type,
+      size:
+        b.data instanceof Blob
+          ? b.data.size
+          : (b.data as ArrayBuffer).byteLength,
+      data: b.data,
+    }));
+
+    // Upload all blobs
+    const shaToBlbId =
+      await this.blobUploadService.uploadBlobsBatch(blobsToUpload);
+
+    // Replace placeholders with blob references
+    for (const [sha, blobId] of shaToBlbId) {
+      this.replaceBlobPlaceholders(snapshot, sha, blobId);
+    }
+
+    return shaToBlbId;
+  }
+
+  private filenameForBlob(sha: string, mimeType: string): string {
+    const ext = this.extensionForMime(mimeType);
+    return `${sha.slice(0, 8)}.${ext}`;
+  }
+
+  private extensionForMime(mime: string): string {
     if (!mime) return 'bin';
 
-    // Geometry data should always be .bin
     if (mime === 'application/octet-stream') return 'bin';
 
     const mimeMap: Record<string, string> = {
@@ -92,12 +138,8 @@ export class SceneSaveService {
     return mimeMap[mime] || mime.split('/').pop() || 'bin';
   }
 
-  private s3KeyForSha(sha: string, ext = 'bin'): string {
-    return `blobs/${sha.slice(0, 2)}/${sha}.${ext}`;
-  }
-
   /**
-   * Replace blob placeholders (SHA hashes) with blob IDs for database storage
+   * Replace blob placeholders (SHA hashes) with blob references in snapshot
    */
   private replaceBlobPlaceholders(
     snapshot: any,

@@ -5,6 +5,14 @@ import { EditModeOperationService } from './edit-mode-operation.service';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
 import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
 import {
+  MeshPreviewService,
+  PreviewResult,
+} from '@core/domains/modeling/services/mesh-preview.service';
+import {
+  OperationSessionConfig,
+  OperationSessionService,
+} from '@core/domains/modeling/services/operation-session.service';
+import {
   EditOperation,
   OperationConfig,
   OperationContext,
@@ -34,6 +42,8 @@ export class EditModeGizmoManagerService {
   private readonly overlayService = inject(OverlayService);
   private readonly wasmLoaderService = inject(WasmLoaderService);
   private readonly operationService = inject(EditModeOperationService);
+  private readonly meshPreviewService = inject(MeshPreviewService);
+  private readonly sessionService = inject(OperationSessionService);
 
   private gizmoState = new BehaviorSubject<GizmoState>({
     mode: GizmoMode.NONE,
@@ -47,6 +57,7 @@ export class EditModeGizmoManagerService {
   private currentOperation: EditOperation | null = null;
   private operationContext: OperationContext | null = null;
   private isCommitting = false;
+  private previewThrottleTimer: any = null;
 
   readonly gizmoState$: Observable<GizmoState> = this.gizmoState.asObservable();
 
@@ -56,6 +67,9 @@ export class EditModeGizmoManagerService {
     selectionIndices: number[],
     selectionType: OverlayType,
   ): Promise<void> {
+    // Clean up any existing gizmo first
+    this.clearGizmo();
+
     if (!mesh || selectionIndices.length === 0) {
       console.warn('Gizmo init: invalid args');
       return;
@@ -103,7 +117,24 @@ export class EditModeGizmoManagerService {
 
     this.currentOperation = operation;
 
-    // Create visual gizmo
+    // Initialize preview system
+    this.meshPreviewService.initializePreview(mesh.uuid, mesh);
+
+    // Build selection for session
+    const selection = this.operationService.buildSelection(
+      operation,
+      this.operationContext,
+    );
+
+    // Start operation session
+    const sessionConfig: OperationSessionConfig = {
+      handle: wasmHandle,
+      opName: operation,
+      selection,
+    };
+    this.sessionService.startSession(sessionConfig);
+
+    // Create visual gizmo at selection center
     await this.createVisualGizmo(
       operation,
       mesh,
@@ -143,16 +174,82 @@ export class EditModeGizmoManagerService {
   async updatePreview(distance: number): Promise<void> {
     if (
       !this.operationContext?.wasmHandle ||
-      !this.operationContext?.targetMesh
+      !this.operationContext?.targetMesh ||
+      !this.currentOperation
     ) {
       return;
     }
 
     try {
+      // Update state immediately for UI feedback
       const state = this.gizmoState.value;
       this.gizmoState.next({ ...state, currentValue: distance });
+
+      // Throttle preview requests to ~30fps
+      if (this.previewThrottleTimer) {
+        return;
+      }
+
+      this.previewThrottleTimer = setTimeout(async () => {
+        await this.executePreview(distance);
+        this.previewThrottleTimer = null;
+      }, 33); // ~30fps
     } catch (err) {
       console.error('Gizmo updatePreview error', err);
+    }
+  }
+
+  private async executePreview(distance: number): Promise<void> {
+    if (!this.currentOperation || !this.operationContext) {
+      return;
+    }
+
+    try {
+      const operationConfig: OperationConfig = { distance };
+      const params = this.operationService.buildOperationParams(
+        this.currentOperation,
+        operationConfig,
+      );
+
+      if (!params) {
+        console.error('Failed to build operation params');
+        return;
+      }
+
+      // Create preview request with sequence tracking
+      const request = this.sessionService.createPreviewRequest(params);
+      const session = this.sessionService.getActiveSession()!;
+
+      // Call WASM preview
+      const previewResult: PreviewResult =
+        await this.wasmLoaderService.runOpPreview(
+          session.handle,
+          session.opName,
+          session.selection,
+          params,
+          request.seq,
+        );
+
+      // Check if this sequence is still relevant
+      if (!this.sessionService.isSequencePending(request.seq)) {
+        console.log(`Discarding stale preview seq=${request.seq}`);
+        return;
+      }
+
+      // Mark sequence as resolved
+      this.sessionService.resolveSequence(request.seq);
+
+      // Apply preview to mesh geometry
+      this.meshPreviewService.applyPreview(
+        this.operationContext.targetMesh.uuid,
+        previewResult,
+      );
+
+      console.log(
+        `Preview applied: seq=${previewResult.seq}, topology_changed=${previewResult.topology_changed}, time=${previewResult.compute_time_us}µs`,
+      );
+    } catch (err) {
+      console.error('Preview execution error:', err);
     }
   }
 
@@ -162,7 +259,17 @@ export class EditModeGizmoManagerService {
     }
 
     this.isCommitting = true;
+
     try {
+      // Clear any pending throttled previews
+      if (this.previewThrottleTimer) {
+        clearTimeout(this.previewThrottleTimer);
+        this.previewThrottleTimer = null;
+      }
+
+      // Cancel any pending preview sequences
+      this.sessionService.cancelPending();
+
       const distance = this.gizmoState.value.currentValue;
       const operationConfig: OperationConfig = { distance };
 
@@ -170,7 +277,7 @@ export class EditModeGizmoManagerService {
         this.currentOperation,
         operationConfig,
       );
-      const selection = this.operationService.buildOperationSelection(
+      const selection = this.operationService.buildSelection(
         this.currentOperation,
         this.operationContext,
       );
@@ -180,7 +287,7 @@ export class EditModeGizmoManagerService {
         return;
       }
 
-      // Execute operation via WASM
+      // Execute operation via WASM (commit mode)
       const result = await this.wasmLoaderService.runOpJson(
         this.operationContext.wasmHandle,
         this.currentOperation,
@@ -192,12 +299,13 @@ export class EditModeGizmoManagerService {
         return;
       }
 
-      // Update mesh geometry
+      // Commit preview to permanent geometry
+      this.meshPreviewService.commit(this.operationContext.targetMesh.uuid);
+
+      // Update mesh geometry from WASM (ensures consistency)
       const final = await this.wasmLoaderService.readMeshDataFromHandle(
         this.operationContext.wasmHandle,
       );
-
-      console.log(final);
 
       if (final) {
         this.updateMeshGeometryInline(this.operationContext.targetMesh, final);
@@ -206,6 +314,8 @@ export class EditModeGizmoManagerService {
       // Rebuild overlay
       this.overlayService.dispose(this.operationContext.targetMesh.uuid);
       await this.overlayService.createOverlay(this.operationContext.targetMesh);
+
+      console.log('Operation committed successfully');
     } catch (err) {
       console.error('Operation commit exception', err);
     } finally {
@@ -234,7 +344,7 @@ export class EditModeGizmoManagerService {
       geom.setIndex(null);
     }
 
-    // Normals: prefer WASM-supplied normals. Only compute if missing or size mismatch.
+    // Normals
     const posCount =
       meshData.positions && meshData.positions.length > 0
         ? Math.floor(meshData.positions.length / 3)
@@ -242,7 +352,6 @@ export class EditModeGizmoManagerService {
           0);
 
     if (meshData.normals && meshData.normals.length > 0) {
-      // If normals length doesn't match positions we fall back to recompute below.
       const expectedNormalLen = posCount * 3;
       if (meshData.normals.length === expectedNormalLen) {
         geom.setAttribute(
@@ -252,112 +361,58 @@ export class EditModeGizmoManagerService {
         const nAttr = geom.getAttribute('normal') as THREE.BufferAttribute;
         nAttr.needsUpdate = true;
       } else {
-        // mismatch; compute from positions to be safe
         geom.computeVertexNormals();
         const nAttr = geom.getAttribute('normal') as THREE.BufferAttribute;
         if (nAttr) nAttr.needsUpdate = true;
       }
     } else {
-      // no normals from WASM -> compute
       geom.computeVertexNormals();
       const nAttr = geom.getAttribute('normal') as THREE.BufferAttribute;
       if (nAttr) nAttr.needsUpdate = true;
     }
 
-    // UVs: expected length derived from positions/expanded-loop scheme
+    // UVs
     const expectedUVLength = posCount * 2;
-
-    if (meshData.uvs && meshData.uvs.length > 0) {
-      if (meshData.uvs.length >= expectedUVLength) {
-        geom.setAttribute('uv', new THREE.BufferAttribute(meshData.uvs, 2));
-        const uvAttr = geom.getAttribute('uv') as THREE.BufferAttribute;
-        uvAttr.needsUpdate = true;
-        console.log('Loaded UVs from WASM:', meshData.uvs.length, 'elements');
-      } else {
-        // Partial UVs: fill, then generate defaults for rest using spherical projection
-        const completeUVs = new Float32Array(expectedUVLength);
-
-        // copy existing
-        for (
-          let i = 0;
-          i < Math.min(meshData.uvs.length, completeUVs.length);
-          i++
-        ) {
-          completeUVs[i] = meshData.uvs[i];
-        }
-
-        const posAttr = geom.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = meshData.uvs.length; i < expectedUVLength; i += 2) {
-          const vertexIdx = Math.floor(i / 2);
-          if (!posAttr || vertexIdx >= posAttr.count) {
-            completeUVs[i] = 0;
-            completeUVs[i + 1] = 0;
-            continue;
-          }
-          const x = posAttr.getX(vertexIdx);
-          const y = posAttr.getY(vertexIdx);
-          const z = posAttr.getZ(vertexIdx);
-          const len = Math.sqrt(x * x + y * y + z * z);
-          if (len > 1e-8) {
-            const nx = x / len;
-            const ny = y / len;
-            const nz = z / len;
-            const u = Math.atan2(nz, nx) / (2 * Math.PI) + 0.5;
-            const v = 0.5 - Math.asin(ny) / Math.PI;
-            completeUVs[i] = u;
-            completeUVs[i + 1] = v;
-          } else {
-            completeUVs[i] = 0.5;
-            completeUVs[i + 1] = 0.5;
-          }
-        }
-
-        geom.setAttribute('uv', new THREE.BufferAttribute(completeUVs, 2));
-        const uvAttr = geom.getAttribute('uv') as THREE.BufferAttribute;
-        uvAttr.needsUpdate = true;
-        console.warn(
-          'Completed partial UVs from WASM. Had:',
-          meshData.uvs.length,
-          'Expected:',
-          expectedUVLength,
-        );
-      }
+    if (meshData.uvs && meshData.uvs.length >= expectedUVLength) {
+      geom.setAttribute('uv', new THREE.BufferAttribute(meshData.uvs, 2));
+      const uvAttr = geom.getAttribute('uv') as THREE.BufferAttribute;
+      uvAttr.needsUpdate = true;
     } else {
-      // No UVs: generate simple box projection
-      console.warn('No UVs from WASM, generating default box projection');
+      // Generate default UVs if missing
       const posAttr = geom.getAttribute('position') as THREE.BufferAttribute;
       const vertexCount = posAttr ? posAttr.count : 0;
       const defaultUVs = new Float32Array(vertexCount * 2);
       for (let i = 0; i < vertexCount; i++) {
         const x = posAttr.getX(i);
         const y = posAttr.getY(i);
-        // box projection: X->U, Y->V
         defaultUVs[i * 2] = (x * 0.5 + 0.5) % 1.0;
         defaultUVs[i * 2 + 1] = (y * 0.5 + 0.5) % 1.0;
       }
       geom.setAttribute('uv', new THREE.BufferAttribute(defaultUVs, 2));
-      const uvAttr = geom.getAttribute('uv') as THREE.BufferAttribute;
-      if (uvAttr) uvAttr.needsUpdate = true;
     }
 
     // Recompute bounding volumes
     geom.computeBoundingBox();
     geom.computeBoundingSphere();
 
-    // Ensure attributes flagged
+    // Flag all attributes as updated
     const posA = geom.getAttribute('position') as THREE.BufferAttribute;
     if (posA) posA.needsUpdate = true;
     const normA = geom.getAttribute('normal') as THREE.BufferAttribute;
     if (normA) normA.needsUpdate = true;
     const uvA = geom.getAttribute('uv') as THREE.BufferAttribute;
     if (uvA) uvA.needsUpdate = true;
-
-    // If using a material that caches flat/smooth, ensure it uses the vertex normals provided.
-    // Do not recompute or override material.flatShading here. If you need flat shading for the whole mesh:
-    // mesh.material.flatShading = true; mesh.material.needsUpdate = true;
   }
 
-  private cleanup(): void {
+  /**
+   * Clear gizmo without full cleanup - useful when switching tools
+   */
+  clearGizmo(): void {
+    if (this.previewThrottleTimer) {
+      clearTimeout(this.previewThrottleTimer);
+      this.previewThrottleTimer = null;
+    }
+
     if (this.gizmoObject) {
       this.gizmoObject.removeFromParent();
     }
@@ -365,6 +420,13 @@ export class EditModeGizmoManagerService {
     if (this.currentOperation) {
       this.operationService.disposeGizmo(this.currentOperation);
     }
+
+    if (this.operationContext?.targetMesh) {
+      this.meshPreviewService.cancel(this.operationContext.targetMesh.uuid);
+    }
+
+    this.sessionService.cancelPending();
+    this.sessionService.endSession();
 
     this.gizmoObject = null;
     this.currentOperation = null;
@@ -379,8 +441,12 @@ export class EditModeGizmoManagerService {
     });
   }
 
+  private cleanup(): void {
+    this.clearGizmo();
+  }
+
   async cancelOperation(): Promise<void> {
-    this.cleanup();
+    this.clearGizmo();
   }
 
   addGizmoToScene(scene: THREE.Scene): void {
@@ -433,15 +499,13 @@ export class EditModeGizmoManagerService {
     const ctx = canvas.getContext('2d')!;
     ctx.clearRect(0, 0, s, s);
 
-    // smooth rendering settings
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    // draw translucent feathered ring
     const cx = s / 2;
     const cy = s / 2;
     const radius = s * 0.5 - strokePx * dpr;
-    // outer glow
+
     const grad = ctx.createRadialGradient(
       cx,
       cy,
@@ -458,13 +522,11 @@ export class EditModeGizmoManagerService {
     ctx.arc(cx, cy, radius + strokePx * dpr * 0.6, 0, Math.PI * 2);
     ctx.fill();
 
-    // inner clear area (to create ring)
     ctx.globalCompositeOperation = 'destination-out';
     ctx.beginPath();
     ctx.arc(cx, cy, radius - strokePx * dpr * 0.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // restore to draw crisp outer stroke
     ctx.globalCompositeOperation = 'source-over';
     ctx.lineWidth = strokePx * dpr;
     ctx.strokeStyle = 'rgba(255,255,255,1)';
@@ -477,13 +539,7 @@ export class EditModeGizmoManagerService {
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.generateMipmaps = false;
-    if ((tex as any).anisotropy !== undefined) {
-      // @ts-ignore
-      tex.anisotropy = Math.min(
-        16,
-        (THREE as any).Renderer?.capabilities?.getMaxAnisotropy?.() ?? 1,
-      );
-    }
+
     return tex;
   }
 
@@ -495,19 +551,15 @@ export class EditModeGizmoManagerService {
   ): Promise<void> {
     if (!this.operationContext?.topologyData) return;
 
-    // simple center
-    const center = new THREE.Box3()
-      .setFromObject(mesh)
-      .getCenter(new THREE.Vector3());
-    center.applyMatrix4(mesh.matrixWorld);
+    // Calculate center of selected faces
+    const center = this.calculateSelectionCenter(mesh, selection, type);
 
-    // create a crisp ring sprite texture using canvas at devicePixelRatio
-    const tex = this.createGizmoSpriteTexture(128, 8); // sizePx, strokePx
+    const tex = this.createGizmoSpriteTexture(128, 8);
 
     const mat = new THREE.SpriteMaterial({
       map: tex,
       transparent: true,
-      depthTest: false, // draw on top
+      depthTest: false,
       depthWrite: false,
     });
 
@@ -515,49 +567,78 @@ export class EditModeGizmoManagerService {
     sprite.renderOrder = 9999;
     sprite.position.copy(center);
 
-    // scale in world units relative to object size so it's visible but not huge
     const bbox = new THREE.Box3().setFromObject(mesh);
     const size = bbox.getSize(new THREE.Vector3()).length();
-    const worldScale = Math.max(size * 0.15, 0.2); // tweak to taste
+    const worldScale = Math.max(size * 0.15, 0.2);
     sprite.scale.set(worldScale, worldScale, 1);
+
+    // Mark as gizmo for interaction
+    sprite.userData['isGizmo'] = true;
+    sprite.userData['gizmoMode'] = GizmoMode.EXTRUDE;
 
     this.gizmoObject = sprite;
   }
 
-  private computeSelectionCenterAndNormal(
-    /* keep signature for compatibility */
+  /**
+   * Calculate center of selected geometry
+   */
+  private calculateSelectionCenter(
+    mesh: THREE.Mesh,
     selection: number[],
     type: OverlayType,
-    mesh: THREE.Mesh,
-    topology: MeshTopologyData,
-  ): { center: THREE.Vector3; normal: THREE.Vector3 } {
-    // place at object's bounding-box center in world space
-    const bbox = new THREE.Box3().setFromObject(mesh);
-    const center = bbox.getCenter(new THREE.Vector3());
-    // ensure in world space (setFromObject already does, but keep safe)
-    center.applyMatrix4(mesh.matrixWorld);
+  ): THREE.Vector3 {
+    const center = new THREE.Vector3();
 
-    // choose a stable "up" for fallback visuals; actual orientation will be camera-driven
-    const normal = new THREE.Vector3(0, 1, 0).applyQuaternion(mesh.quaternion);
+    if (type !== OverlayType.FACE || !this.operationContext?.topologyData) {
+      // Fallback to mesh center
+      return new THREE.Box3().setFromObject(mesh).getCenter(center);
+    }
 
-    return { center, normal };
+    const topology = this.operationContext.topologyData;
+    const faceCenters = topology.faceCenters;
+
+    if (!faceCenters || selection.length === 0) {
+      return new THREE.Box3().setFromObject(mesh).getCenter(center);
+    }
+
+    // Average the centers of selected faces
+    let count = 0;
+    for (const faceIdx of selection) {
+      if (faceIdx * 3 + 2 < faceCenters.length) {
+        center.x += faceCenters[faceIdx * 3];
+        center.y += faceCenters[faceIdx * 3 + 1];
+        center.z += faceCenters[faceIdx * 3 + 2];
+        count++;
+      }
+    }
+
+    if (count > 0) {
+      center.divideScalar(count);
+      // Transform to world space
+      center.applyMatrix4(mesh.matrixWorld);
+    } else {
+      // Fallback
+      new THREE.Box3().setFromObject(mesh).getCenter(center);
+    }
+
+    return center;
   }
 
-  /** Call this from your main render loop: manager.updateGizmoFacing(camera) */
   updateGizmoFacing(camera: THREE.Camera): void {
     if (!this.gizmoObject) return;
 
-    // keep it at object center if target exists
+    // Update position if target mesh moved
     const target = this.gizmoState.value.targetMesh;
-    if (target) {
-      const center = new THREE.Box3()
-        .setFromObject(target)
-        .getCenter(new THREE.Vector3());
-      center.applyMatrix4(target.matrixWorld);
+    if (target && this.operationContext) {
+      const center = this.calculateSelectionCenter(
+        target,
+        this.operationContext.selectionIndices,
+        this.operationContext.selectionType,
+      );
       this.gizmoObject.position.copy(center);
     }
 
-    // camera billboard: copy camera quaternion so it faces camera exactly
+    // Billboard facing
     this.gizmoObject.quaternion.copy(camera.quaternion);
   }
 }

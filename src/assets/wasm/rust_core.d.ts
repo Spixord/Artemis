@@ -37,12 +37,15 @@ export function loops_len(handle: number): number;
 export function face_counts_ptr(handle: number): number;
 export function face_counts_len(handle: number): number;
 export function free_mesh_handle(handle: number): void;
+export function run_op_preview_json(handle: number, op_name: string, selection_json: string, params_json: string, seq: number): string;
+export function cancel_preview(handle: number, seq: number): void;
 export function run_op_json(handle: number, op_name: string, selection_json: string, params_json: string): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
   readonly memory: WebAssembly.Memory;
+  readonly init: () => void;
   readonly create_cube_handle: (a: number) => number;
   readonly create_sphere_handle: (a: number, b: number, c: number) => number;
   readonly positions_ptr: (a: number) => number;
@@ -77,14 +80,15 @@ export interface InitOutput {
   readonly loops_len: (a: number) => number;
   readonly face_counts_ptr: (a: number) => number;
   readonly face_counts_len: (a: number) => number;
+  readonly run_op_preview_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+  readonly cancel_preview: (a: number, b: number) => void;
   readonly run_op_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
   readonly wasm_memory: () => any;
   readonly free_mesh_handle: (a: number) => void;
-  readonly init: () => void;
-  readonly __wbindgen_export_0: WebAssembly.Table;
+  readonly __wbindgen_free: (a: number, b: number, c: number) => void;
   readonly __wbindgen_malloc: (a: number, b: number) => number;
   readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
-  readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+  readonly __wbindgen_export_3: WebAssembly.Table;
   readonly __wbindgen_start: () => void;
 }
 

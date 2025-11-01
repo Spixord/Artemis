@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { NgIcon } from '@ng-icons/core';
-import { AuthService, UserProfile } from '@core/auth.service';
+import { AuthService, UserProfile } from '@services/core/auth.service';
 import { NgStyle } from '@angular/common';
 import { RouterLink } from '@angular/router';
 

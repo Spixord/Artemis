@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { AsyncPipe, CommonModule } from '@angular/common';
-import { LoadingService } from '@core/loading.service';
+import { LoadingService } from '@services/core/loading.service';
 
 @Component({
   selector: 'app-loading-bar',

@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, firstValueFrom, Observable } from 'rxjs';
 import { Apollo } from 'apollo-angular';
-import { ME_QUERY } from './graphql/queries';
+import { ME_QUERY } from '../../graphql/queries';
 
 export interface UserProfile {
   id: string;

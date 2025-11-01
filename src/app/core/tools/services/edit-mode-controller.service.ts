@@ -6,6 +6,7 @@ import { CameraControlsService } from '@services/core/camera-controls.service';
 import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
 import { EditOperation } from '@core/domains/modeling/types/edit-mode-operation.types';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
 
 @Injectable({ providedIn: 'root' })
 export class EditModeControllerService {
@@ -14,6 +15,7 @@ export class EditModeControllerService {
   private readonly sceneFacadeService = inject(SceneFacadeService);
   private readonly cameraControlsService = inject(CameraControlsService);
   private readonly overlayService = inject(OverlayService);
+  private readonly objectSelectionService = inject(ObjectSelectionService);
 
   private selectedMesh: THREE.Mesh | null = null;
   private selectedIndices: number[] = [];
@@ -55,7 +57,6 @@ export class EditModeControllerService {
   handleGizmoDragStart(screenPos: THREE.Vector2): void {
     this.lastPointerPos = screenPos.clone();
     this.accumulatedDelta = 0;
-    // Disable camera controls during gizmo drag
     this.cameraControlsService.controls.enabled = false;
   }
 
@@ -81,6 +82,7 @@ export class EditModeControllerService {
     }
 
     try {
+      // This now triggers preview updates automatically
       await this.gizmoManagerService.updatePreview(this.accumulatedDelta);
     } catch (err) {
       console.error('Error during gizmo preview update', err);
@@ -93,6 +95,7 @@ export class EditModeControllerService {
   async finishOperation(): Promise<void> {
     if (this.gizmoManagerService.isGizmoActive && this.currentOperation) {
       try {
+        // Commit the operation
         await this.gizmoManagerService.commitOperation();
 
         // After commit, sync the overlay with new geometry
@@ -103,6 +106,14 @@ export class EditModeControllerService {
             this.selectedMesh.uuid,
             this.sceneFacadeService.sceneCore.scene,
           );
+
+          // Restore persisted overlay type
+          this.overlayControllerService.restorePersistedType(
+            this.selectedMesh.uuid,
+          );
+
+          // Clear selection after operation
+          this.objectSelectionService.clearSelection();
         }
       } catch (err) {
         console.error('Error committing operation', err);
@@ -116,6 +127,7 @@ export class EditModeControllerService {
   async cancelOperation(): Promise<void> {
     if (this.gizmoManagerService.isGizmoActive && this.currentOperation) {
       try {
+        // Cancel reverts to original geometry
         await this.gizmoManagerService.cancelOperation();
       } catch (err) {
         console.error('Error cancelling operation', err);
@@ -126,13 +138,20 @@ export class EditModeControllerService {
     this.sceneFacadeService.render();
   }
 
+  /**
+   * Clear gizmo when switching tools or exiting edit mode
+   */
+  clearGizmo(): void {
+    this.gizmoManagerService.clearGizmo();
+    this.cleanup();
+  }
+
   private cleanup(): void {
     this.currentOperation = null;
     this.selectedMesh = null;
     this.selectedIndices = [];
     this.lastPointerPos = null;
     this.accumulatedDelta = 0;
-    // Re-enable camera controls after operation finishes
     this.cameraControlsService.controls.enabled = true;
   }
 
@@ -141,7 +160,6 @@ export class EditModeControllerService {
     camera: THREE.Camera,
   ): number {
     let distance = 5;
-
     if (this.selectedMesh) {
       const centerPos = new THREE.Vector3();
       this.selectedMesh.updateMatrixWorld(true);

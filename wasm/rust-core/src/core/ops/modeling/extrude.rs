@@ -1,4 +1,5 @@
 use crate::core::ops::modeling::prelude::{MeshSnapshot, OpCtx, Scope, Selection};
+use crate::core::ops::modeling::preview::{PreviewMode, PreviewResult};
 use crate::core::ops::modeling::traits::Op;
 use crate::core::ops::modeling::utils::{vec3_add, vec3_normalize, vec3_scale};
 use crate::core::topology::Id;
@@ -57,8 +58,6 @@ impl Op for ExtrudeOp {
         "extrude"
     }
 
-    /// Execute returns a MeshSnapshot representing the mesh *after* extrusion.
-    /// It does not apply changes to ctx.mesh directly.
     fn execute(
         &self,
         ctx: &mut OpCtx,
@@ -68,6 +67,28 @@ impl Op for ExtrudeOp {
         let params: ExtrudeParams = serde_json::from_str(params_json)
             .map_err(|e| format!("Invalid extrude params: {}", e))?;
         extrude_faces_snapshot(ctx, sel, params)
+    }
+
+    fn execute_preview(
+        &self,
+        ctx: &mut OpCtx,
+        sel: &Selection,
+        params_json: &str,
+        _mode: PreviewMode,
+        seq: u32,
+    ) -> Result<PreviewResult, String> {
+        let params: ExtrudeParams = serde_json::from_str(params_json)
+            .map_err(|e| format!("Invalid extrude params: {}", e))?;
+
+        // Execute on the (cloned) mesh in ctx
+        let snapshot = extrude_faces_snapshot(ctx, sel, params)?;
+
+        // For extrude, topology always changes
+        Ok(PreviewResult::from_snapshot(snapshot, seq, 0))
+    }
+
+    fn supports_preview(&self) -> bool {
+        true
     }
 }
 

@@ -12,7 +12,7 @@ import { Subscription } from 'rxjs';
 import * as THREE from 'three';
 
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
-import { LayoutService } from '@core/layout.service';
+import { LayoutService } from '@services/core/layout.service';
 import {
   ModeManagerService,
   ModeWasmProvider,
@@ -26,6 +26,7 @@ import {
 } from '@core/domains/modeling/types/overlay.types';
 import { EditModeControllerService } from '@core/tools/services/edit-mode-controller.service';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
+import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
 
 @Component({
   selector: 'app-three-canvas',
@@ -45,6 +46,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly editModeControllerService = inject(
     EditModeControllerService,
   );
+  private readonly overlayControllerService = inject(OverlayControllerService);
 
   private editModeOverlayVisible = false;
   private currentSelectedObject: any = null;
@@ -288,10 +290,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     }
 
-    console.log(this.currentSelectedObject.geometry.getAttribute('position'));
-    console.log(this.currentSelectedObject.geometry.getAttribute('normal'));
-    console.log(this.currentSelectedObject.geometry.getAttribute('uv'));
-
     try {
       (event.target as Element)?.releasePointerCapture?.(event.pointerId);
     } catch (e) {}
@@ -351,6 +349,10 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     if (this.currentSelectedObject) {
       await this.showTopologyOverlay(this.currentSelectedObject);
+      // Restore persisted overlay type
+      this.overlayControllerService.restorePersistedType(
+        this.currentSelectedObject.uuid,
+      );
     }
   }
 
@@ -361,6 +363,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.sceneFacadeService.outlineEffect.setSelectedObjects(
       selectedObjects.length > 0 ? selectedObjects : [],
     );
+
+    // Clear any active gizmo
+    this.editModeControllerService.clearGizmo();
 
     this.hideAllTopologyOverlays();
   }
@@ -427,6 +432,17 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   private animate(): void {
     requestAnimationFrame(() => this.animate());
 
+    // Update gizmo billboard facing
+    if (this.editModeControllerService.isOperationActive()) {
+      const gizmoManager = (this.editModeControllerService as any)
+        .gizmoManagerService;
+      if (gizmoManager) {
+        gizmoManager.updateGizmoFacing(
+          this.sceneFacadeService.sceneCore.camera,
+        );
+      }
+    }
+
     if (this.editModeOverlayVisible && this.currentSelectedObject) {
       this.overlayService.updateTransform(this.currentSelectedObject.uuid);
 
@@ -435,7 +451,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
           this.currentSelectedObject.uuid,
         );
         if (handle) {
-          // Force sync of overlay with current mesh state
           const faceLayer = handle.layers.get(OverlayType.FACE);
           if (faceLayer && 'syncWithMesh' in faceLayer) {
             (faceLayer as any).syncWithMesh(this.currentSelectedObject);

@@ -1,5 +1,5 @@
 use crate::core::mesh::Mesh;
-use crate::core::ops::{OpCtx, Selection};
+use crate::core::ops::{OpCtx, PreviewResult, Selection};
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 use std::sync::{
@@ -188,6 +188,36 @@ topology_cache_len!(topology_face_normals_len, |t| t.face_normals.as_ref());
 
 topology_cache_ptr!(topology_face_to_edge_ptr, |t| t.face_to_edge.as_ref(), u32);
 topology_cache_len!(topology_face_to_edge_len, |t| t.face_to_edge.as_ref());
+
+/// Run an operator in preview mode on an owned mesh handle.
+/// Returns preview result without committing changes.
+pub fn run_op_preview_on_handle(
+    handle: Handle,
+    op_name: &str,
+    selection: Selection,
+    params_json: &str,
+    seq: u32,
+) -> Result<PreviewResult, String> {
+    // Get the mesh, clone it, and release the lock immediately
+    let (mesh_clone, version) = {
+        let registry = REGISTRY.lock().unwrap();
+        let mesh = registry
+            .get(&handle)
+            .ok_or_else(|| format!("mesh handle {} not found", handle))?;
+        (mesh.clone(), mesh.topology_version())
+    };
+    // Lock released here
+
+    // Now work on the cloned mesh without holding any registry locks
+    let mut cloned_mesh = mesh_clone;
+    let mut ctx = OpCtx {
+        mesh: &mut cloned_mesh,
+        mesh_version: version,
+    };
+
+    // Call dispatch_preview - this can now safely acquire registry lock
+    crate::core::ops::dispatch_preview(op_name, &mut ctx, &selection, params_json, seq)
+}
 
 /// Run an operator on an owned mesh handle.
 /// This constructs an OpCtx and dispatches to core::ops::dispatch which will

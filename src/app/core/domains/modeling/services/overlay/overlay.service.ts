@@ -14,7 +14,7 @@ import {
 import { VertexLayer } from './vertex.layer';
 import { EdgeLayer } from './edge.layer';
 import { FaceLayer } from './face.layer';
-import { ShaderLoaderService } from '@core/shader-loader.service';
+import { ShaderLoaderService } from '@services/core/shader-loader.service';
 
 @Injectable({ providedIn: 'root' })
 export class OverlayService {

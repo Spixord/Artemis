@@ -4,12 +4,17 @@ import { distinctUntilChanged, map } from 'rxjs/operators';
 import { Mode } from '@core/mode/models/mode.model';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { ModeToolsConfig, Tool, ToolConfig } from '@core/tools';
+import { EditModeControllerService } from './edit-mode-controller.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class ToolRegistryService {
   private readonly modeManagerService = inject(ModeManagerService);
+  private readonly editModeControllerService = inject(
+    EditModeControllerService,
+    { optional: true },
+  );
 
   private readonly toolConfigs$ = new BehaviorSubject<
     Map<Mode, ModeToolsConfig>
@@ -89,6 +94,11 @@ export class ToolRegistryService {
     }
 
     try {
+      // Clear gizmo when switching tools (if in edit mode)
+      if (this.editModeControllerService) {
+        this.editModeControllerService.clearGizmo();
+      }
+
       await action();
     } catch (error) {
       console.error(`ToolRegistry: Error executing tool "${toolId}"`, error);

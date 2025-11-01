@@ -15,6 +15,7 @@ import { VisibilityService } from '@services/visibility-service';
 import { NgOptimizedImage } from '@angular/common';
 import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
+import { SceneSaveManagerService } from '@services/scene/scene-save-manager.service';
 
 @Component({
   selector: 'app-menubar',
@@ -31,10 +32,13 @@ export class MenubarComponent implements OnDestroy {
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly visibilityService = inject(VisibilityService);
+  private readonly sceneSaveManager = inject(SceneSaveManagerService);
 
   private destroy$ = new Subject<void>();
   public exportProgress: ExportProgress | null = null;
   public isExporting = false;
+  public isSaving = false;
+  public lastSaveTime: Date | null = null;
 
   constructor() {
     // Subscribe to export progress
@@ -49,6 +53,15 @@ export class MenubarComponent implements OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe((isExporting) => {
         this.isExporting = isExporting;
+      });
+
+    // Subscribe to save state
+    this.sceneSaveManager
+      .getSaveState$()
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((state) => {
+        this.isSaving = state.isSaving;
+        this.lastSaveTime = state.lastSaveTime || null;
       });
   }
 
@@ -75,6 +88,18 @@ export class MenubarComponent implements OnDestroy {
           label: 'Open Recent',
           shortcut: 'Ctrl+S',
           action: () => this.handleFileAction('save'),
+        },
+        {
+          id: 'save',
+          label: 'Save',
+          shortcut: 'Ctrl+S',
+          action: () => this.handleFileAction('save'),
+        },
+        {
+          id: 'save-as',
+          label: 'Save As',
+          shortcut: 'Ctrl+Shift+S',
+          action: () => this.handleFileAction('save-as'),
         },
         { id: 'separator1', label: '', separator: true },
         {
@@ -216,6 +241,7 @@ export class MenubarComponent implements OnDestroy {
         break;
       case 'save':
         // Handle save file
+        this.handleSave();
         break;
       case 'recent':
         // Handle recent files
@@ -260,6 +286,26 @@ export class MenubarComponent implements OnDestroy {
       case 'paste':
         // Handle paste
         break;
+    }
+  }
+
+  private async handleSave(): Promise<void> {
+    if (this.isSaving) {
+      console.warn('Save already in progress');
+      return;
+    }
+
+    try {
+      console.log('Saving scene...');
+      const result = await this.sceneSaveManager.save('Manual save');
+      console.log('Scene saved successfully', result);
+      // Optionally show notification: "Scene saved"
+    } catch (error) {
+      console.error('Failed to save scene:', error);
+      // Optionally show error notification
+      alert(
+        `Failed to save scene: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
     }
   }
 

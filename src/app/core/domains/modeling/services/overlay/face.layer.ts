@@ -5,7 +5,7 @@ import {
   OverlayLayer,
   OverlayType,
 } from '../../types/overlay.types';
-import { ShaderLoaderService } from '@app/core/shader-loader.service';
+import { ShaderLoaderService } from '@services/core/shader-loader.service';
 
 export class FaceLayer implements OverlayLayer {
   private readonly shaderLoaderService: ShaderLoaderService;
@@ -303,7 +303,7 @@ export class FaceLayer implements OverlayLayer {
       },
       vertexShader: `
         attribute float faceId;
-        
+
         varying float vFaceId;
 
         void main() {
@@ -317,7 +317,7 @@ export class FaceLayer implements OverlayLayer {
         uniform float faceCount;
         uniform vec3 edgeColor;
         uniform vec3 selectedEdgeColor;
-        
+
         varying float vFaceId;
 
         void main() {
