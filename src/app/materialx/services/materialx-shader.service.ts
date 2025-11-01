@@ -135,13 +135,11 @@ export class MaterialXShaderService {
       ...this.materialXUniformService.getUniformValues(
         shader.getStage('vertex'),
         textureLoader,
-        '',
         flipV,
       ),
       ...this.materialXUniformService.getUniformValues(
         shader.getStage('pixel'),
         textureLoader,
-        '',
         flipV,
         true,
       ),

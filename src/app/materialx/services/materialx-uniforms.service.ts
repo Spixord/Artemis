@@ -6,8 +6,6 @@ import { BehaviorSubject } from 'rxjs';
   providedIn: 'root',
 })
 export class MaterialXUniformService {
-  private textureWarningCount = 0;
-  private readonly MAX_TEXTURE_WARNINGS = 1;
   private readonly IMAGE_PROPERTY_SEPARATOR = '_';
   private readonly UADDRESS_MODE_SUFFIX =
     this.IMAGE_PROPERTY_SEPARATOR + 'uaddressmode';
@@ -15,10 +13,8 @@ export class MaterialXUniformService {
     this.IMAGE_PROPERTY_SEPARATOR + 'vaddressmode';
   private readonly FILTER_TYPE_SUFFIX =
     this.IMAGE_PROPERTY_SEPARATOR + 'filtertype';
-  private readonly IMAGE_PATH_SEPARATOR = '/';
   public currentMeshSubject = new BehaviorSubject<THREE.Mesh | null>(null);
 
-  // Add this at the top of the class
   private uploadedFiles = new Map<string, File>();
 
   private pendingTexturePromises = new Set<Promise<void>>();
@@ -91,7 +87,6 @@ export class MaterialXUniformService {
    * @param {mx.Uniform.name} name
    * @param {mx.Uniforms} uniforms
    * @param {THREE.textureLoader} textureLoader
-   * @param searchPath
    * @param flipY
    */
   convertToThreeUniform(
@@ -100,7 +95,6 @@ export class MaterialXUniformService {
     name: any,
     uniforms: any,
     textureLoader: any,
-    searchPath: any,
     flipY: boolean,
   ) {
     let outValue;
@@ -132,22 +126,10 @@ export class MaterialXUniformService {
           let texturePath = value;
           let checkCache = true;
 
-          // Check if we have an uploaded file with this name
           const uploadedFile = this.getUploadedFile(value);
           if (uploadedFile) {
             texturePath = URL.createObjectURL(uploadedFile);
             checkCache = false;
-          } else if (value.startsWith('blob:')) {
-            texturePath = value;
-            checkCache = false;
-          } else if (value.startsWith('http')) {
-            texturePath = value;
-            checkCache = false;
-          } else if (value.startsWith('data:')) {
-            texturePath = value;
-            checkCache = false;
-          } else {
-            texturePath = `assets/textures/${value}`;
           }
 
           const cachedTexture = checkCache && THREE.Cache.get(texturePath);
@@ -162,24 +144,19 @@ export class MaterialXUniformService {
             });
             this.pendingTexturePromises.add(loadPromise);
 
-            // KEY FIX: Create texture first, set parameters immediately (like MaterialX viewer does)
             const texture = textureLoader.load(
               texturePath,
               (loadedTexture: THREE.Texture) => {
-                // Only mark as needing update after loading
                 loadedTexture.needsUpdate = true;
                 if (checkCache) THREE.Cache.add(texturePath, loadedTexture);
                 resolveLoad();
               },
               undefined,
               (error: any) => {
-                console.error('Error loading texture: ', texturePath, error);
                 rejectLoad(error);
               },
             );
 
-            // CRITICAL: Set texture parameters on the texture object immediately
-            // This ensures wrapping is set BEFORE the texture is used
             this.setTextureParameters(texture, name, uniforms, flipY);
 
             loadPromise.finally(() =>
@@ -195,23 +172,6 @@ export class MaterialXUniformService {
     }
 
     return outValue;
-  }
-
-  public limitTextureWarnings(): void {
-    const originalWarn = console.warn;
-    console.warn = (...args: any[]) => {
-      const message = args[0]?.toString() || '';
-      if (
-        message.includes('Texture marked for update but no image data found')
-      ) {
-        if (this.textureWarningCount < this.MAX_TEXTURE_WARNINGS) {
-          this.textureWarningCount++;
-          originalWarn.apply(console, args);
-        }
-        return;
-      }
-      originalWarn.apply(console, args);
-    };
   }
 
   updateObjectUniforms(child: any, material: any, camera: any) {
@@ -323,6 +283,17 @@ export class MaterialXUniformService {
     flipY = true,
     generateMipmaps = true,
   ) {
+    // Create a 1x1 black pixel as placeholder to prevent warnings
+    if (!texture.image) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = 'black';
+      ctx.fillRect(0, 0, 1, 1);
+      texture.image = canvas;
+    }
+
     const idx = name.lastIndexOf(this.IMAGE_PROPERTY_SEPARATOR);
     const base = name.substring(0, idx) || name;
 
@@ -358,14 +329,12 @@ export class MaterialXUniformService {
    * Get uniform values for a shader
    * @param {mx.shaderStage} shaderStage
    * @param {THREE.TextureLoader} textureLoader
-   * @param searchPath
    * @param flipY
    * @param cacheUniforms
    */
   getUniformValues(
     shaderStage: any,
     textureLoader: any,
-    searchPath: any,
     flipY: boolean,
     cacheUniforms: boolean = false,
   ) {
@@ -397,7 +366,6 @@ export class MaterialXUniformService {
               name,
               uniforms,
               textureLoader,
-              searchPath,
               flipY,
             ),
           );

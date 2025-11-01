@@ -65,8 +65,6 @@ export class MaterialAssignmentService {
   }
 
   isNodeAssignedToGeometry(nodeId: string): boolean {
-    if (nodeId === 'M_Default') return false;
-
     for (const [_, assignedMaterialId] of this.materialAssignments.entries()) {
       if (assignedMaterialId === nodeId) {
         return true;

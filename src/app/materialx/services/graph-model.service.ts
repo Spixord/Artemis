@@ -646,10 +646,9 @@ export class GraphModelService {
       }
 
       if (firstMaterialNodeId) {
-        const selectedObjects =
-          this.objectSelectionService.getSelectedObjects();
-        if (selectedObjects.length > 0) {
-          const currentMesh = selectedObjects[0] as THREE.Mesh;
+        const currentMesh =
+          this.objectSelectionService.getLastSelectedObject() as THREE.Mesh;
+        if (currentMesh) {
           const [assignName, geomName] =
             this.materialAssignmentService.createAssignNameAndGeomName(
               currentMesh,
