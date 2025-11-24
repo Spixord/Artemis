@@ -29,7 +29,7 @@ export class ShaderIntegrationService {
   private materialNodeCache = new Set<string>();
   private uniformLocationCache = new Map<string, string>();
   private materialConnectivityCache = new Map<string, boolean>();
-  private cacheValid = true;
+  private cacheValid = false;
 
   updateUniformValueDirectly(
     obj: THREE.Mesh,

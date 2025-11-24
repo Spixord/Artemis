@@ -23,6 +23,11 @@ export class MaterialXLightsService {
   private readonly HDR_PATH = 'assets/hdri/default-2k.hdr';
   private lights: any = null;
   private lightrig: any = null;
+  private defaultRadianceTexture: any = null;
+  private defaultIrradianceTexture: any = null;
+  private defaultLightData: any = null;
+  private defaultLights: any = null;
+  private defaultLoadedTexture: any = null;
   private lightData: any = null;
   private radianceTexture: any = null;
   private irradianceTexture: any = null;
@@ -78,6 +83,48 @@ export class MaterialXLightsService {
     return this.irradianceTexture;
   }
 
+  public restoreDefaultLighting(): {
+    radianceTexture: any;
+    irradianceTexture: any;
+    lightData: any;
+    lights: any;
+    loadedTexture: any;
+  } {
+    this.radianceTexture = this.defaultRadianceTexture;
+    this.irradianceTexture = this.defaultIrradianceTexture;
+    this.lightData = this.defaultLightData;
+    this.lights = this.defaultLights;
+
+    return {
+      radianceTexture: this.radianceTexture,
+      irradianceTexture: this.irradianceTexture,
+      lightData: this.lightData,
+      lights: this.lights,
+      loadedTexture: this.defaultLoadedTexture,
+    };
+  }
+
+  private cleanupLightRig(document: any): void {
+    if (this.lightrig) {
+      // Remove the light rig from the document
+      const lightNodes = this.findLights(document);
+      lightNodes.forEach((lightNode: any) => {
+        try {
+          const parent = lightNode.getParent();
+          if (parent) {
+            parent.removeChild(lightNode.getName());
+          }
+        } catch (error) {
+          console.warn('Failed to remove light node:', error);
+        }
+      });
+
+      // Clear the light rig reference
+      this.lightrig = null;
+      this.lights = null;
+    }
+  }
+
   /**
    * Initialize the complete lighting system from HDR environment map
    * Loads HDR, extracts light parameters, creates MaterialX lights, and generates IBL textures
@@ -93,10 +140,12 @@ export class MaterialXLightsService {
     document: any,
     genContext: any,
     renderer: THREE.WebGLRenderer,
+    customHdrPath?: string,
   ): Promise<any> {
+    const hdrPath = customHdrPath || this.HDR_PATH;
     const loader = new RGBELoader();
     let loadedTexture: any = await new Promise((resolve, reject) => {
-      loader.load(this.HDR_PATH, resolve, undefined, reject);
+      loader.load(hdrPath, resolve, undefined, reject);
     });
 
     let envRadianceMap = this.convertToFloat32(loadedTexture.image.data);
@@ -148,6 +197,7 @@ export class MaterialXLightsService {
     };
 
     this.lightParamsSubject.next(lightParams);
+    this.cleanupLightRig(document);
     this.lightrig = this.createLightMtlx(mx, lightParams);
     document.importLibrary(this.lightrig);
 
@@ -173,6 +223,15 @@ export class MaterialXLightsService {
     );
 
     loadedTexture.mapping = THREE.EquirectangularReflectionMapping;
+
+    if (!customHdrPath) {
+      this.defaultRadianceTexture = this.radianceTexture;
+      this.defaultIrradianceTexture = this.irradianceTexture;
+      this.defaultLightData = this.lightData;
+      this.defaultLights = this.lights;
+      this.defaultLoadedTexture = loadedTexture;
+    }
+
     return loadedTexture;
   }
 

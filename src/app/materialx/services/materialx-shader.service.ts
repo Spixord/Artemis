@@ -6,6 +6,8 @@ import { SceneCoreService } from '@services/scene-core.service';
 import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
 import { ObjectSelectionService } from '@services/object-selection.service';
 import { BehaviorSubject } from 'rxjs';
+import { VisibilityService } from '@services/visibility-service';
+import { ShaderBallUtilsService } from '@app/materialx/services/shader-ball-utils.service';
 
 @Injectable({
   providedIn: 'root',
@@ -18,7 +20,9 @@ export class MaterialXShaderService {
   private readonly materialXLightsService = inject(MaterialXLightsService);
   private readonly materialXUniformService = inject(MaterialXUniformService);
   private readonly sceneCoreService = inject(SceneCoreService);
+  private readonly shaderBallUtilsService = inject(ShaderBallUtilsService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
+  private readonly visibilityService = inject(VisibilityService);
 
   get currentMaterial$() {
     return this.materialXUniformService.currentMeshSubject.asObservable();
@@ -429,6 +433,155 @@ export class MaterialXShaderService {
     if (!isValid) {
       console.log('Final XML String:', mx.writeToXmlString(doc));
       console.error('Validation Failed:', message.message);
+    }
+  }
+
+  public updateEnvironmentUniforms(
+    radianceTexture: any,
+    irradianceTexture: any,
+    lightData: any,
+    lights: any,
+  ): void {
+    const envMatrix = this.materialXLightsService.getLightRotation();
+    const radianceMips =
+      Math.trunc(
+        Math.log2(
+          Math.max(radianceTexture.image.width, radianceTexture.image.height),
+        ),
+      ) + 1;
+
+    const updateMaterialUniforms = (material: THREE.RawShaderMaterial) => {
+      if (material.uniforms) {
+        material.uniforms['u_numActiveLightSources'] = { value: lights.length };
+        material.uniforms['u_lightData'] = { value: lightData };
+        material.uniforms['u_envMatrix'] = { value: envMatrix };
+        material.uniforms['u_envRadiance'] = { value: radianceTexture };
+        material.uniforms['u_envRadianceMips'] = { value: radianceMips };
+        material.uniforms['u_envRadianceSamples'] = { value: 16 };
+        material.uniforms['u_envIrradiance'] = { value: irradianceTexture };
+        material.uniforms['u_refractionEnv'] = { value: true };
+        material.needsUpdate = true;
+      }
+    };
+
+    this.materialCache.forEach((material) => {
+      updateMaterialUniforms(material);
+    });
+
+    this.sceneCoreService.scene.traverse((child: any) => {
+      if (child.isMesh) {
+        if (child.material instanceof THREE.RawShaderMaterial) {
+          updateMaterialUniforms(child.material);
+        }
+
+        if (child.userData?.['MaterialX'] instanceof THREE.RawShaderMaterial) {
+          updateMaterialUniforms(child.userData['MaterialX']);
+        }
+      }
+    });
+
+    const shaderBall = this.shaderBall;
+    if (shaderBall) {
+      if (shaderBall.material instanceof THREE.RawShaderMaterial) {
+        updateMaterialUniforms(shaderBall.material);
+      }
+
+      if (
+        shaderBall.userData?.['MaterialX'] instanceof THREE.RawShaderMaterial
+      ) {
+        updateMaterialUniforms(shaderBall.userData['MaterialX']);
+      }
+    }
+
+    this.sceneCoreService.render();
+  }
+
+  async importHDRI(): Promise<void> {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.hdr';
+
+    input.onchange = async (e: any) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      try {
+        const fileUrl = URL.createObjectURL(file);
+        const mx = this.materialXWasmService.module;
+        const doc = this.materialXWasmService.getDocument;
+        const genContext = this.materialXWasmService.genContext;
+        const renderer = this.sceneCoreService.renderer;
+
+        const radianceTexture =
+          await this.materialXLightsService.initializeLighting(
+            mx,
+            doc,
+            genContext,
+            renderer,
+            fileUrl,
+          );
+
+        this.sceneCoreService.setBackground(radianceTexture);
+        this.setEnvironment();
+
+        const lights = this.materialXLightsService.getLights;
+        const lightData = this.materialXLightsService.getLightData;
+        const newRadianceTexture =
+          this.materialXLightsService.getRadianceTexture;
+        const irradianceTexture =
+          this.materialXLightsService.getIrradianceTexture;
+
+        this.updateEnvironmentUniforms(
+          newRadianceTexture,
+          irradianceTexture,
+          lightData,
+          lights,
+        );
+
+        if (this.shaderBall) {
+          this.shaderBallUtilsService.render();
+        }
+        URL.revokeObjectURL(fileUrl);
+      } catch (error) {
+        console.error('Failed to import HDRI:', error);
+      }
+    };
+
+    input.click();
+  }
+
+  setEnvironment(): void {
+    const id = this.visibilityService.visible.workspace.nodeEditor.showHDRI;
+    this.visibilityService.setVisibility(
+      id,
+      this.visibilityService.isVisible(id),
+    );
+  }
+
+  useDefaultHDRI(): void {
+    try {
+      const {
+        radianceTexture,
+        irradianceTexture,
+        lightData,
+        lights,
+        loadedTexture,
+      } = this.materialXLightsService.restoreDefaultLighting();
+
+      this.sceneCoreService.setBackground(loadedTexture);
+      this.setEnvironment();
+
+      this.updateEnvironmentUniforms(
+        radianceTexture,
+        irradianceTexture,
+        lightData,
+        lights,
+      );
+      if (this.shaderBall) {
+        this.shaderBallUtilsService.render();
+      }
+    } catch (error) {
+      console.error('Failed to restore default HDRI:', error);
     }
   }
 }

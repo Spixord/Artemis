@@ -48,6 +48,7 @@ import {
   tablerDragDrop,
   tablerDragDrop2,
   tablerX,
+  tablerHdr,
 } from '@ng-icons/tabler-icons';
 import { PanelTabsComponent } from '@shared/panel/components/panel-tabs.component';
 import { PanelTab } from '@shared/panel/panel.types';
@@ -80,6 +81,7 @@ import { PanelTab } from '@shared/panel/panel.types';
       tablerDragDrop,
       tablerDragDrop2,
       tablerX,
+      tablerHdr,
     }),
   ],
   templateUrl: 'materialx-node-editor.component.html',
@@ -216,6 +218,30 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
             id: 'exportCurrent',
             label: 'Export current graph xml',
             action: () => this.exportMaterialX(false),
+          },
+        ],
+      },
+      {
+        id: 'hdr',
+        iconName: 'tablerHdr',
+        noTheme: true,
+        type: 'dropdown' as const,
+        children: [
+          {
+            id: 'toggleHDR',
+            label: 'Toggle HDRI',
+            action: () =>
+              this.toggleVisibility(this.workspace.nodeEditor.showHDRI),
+          },
+          {
+            id: 'defaultHDRI',
+            label: 'Use default HDRI',
+            action: () => this.materialXShaderService.useDefaultHDRI(),
+          },
+          {
+            id: 'importHDRI',
+            label: 'Import HDRI',
+            action: () => this.materialXShaderService.importHDRI(),
           },
         ],
       },

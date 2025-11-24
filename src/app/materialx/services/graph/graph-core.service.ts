@@ -107,6 +107,8 @@ export class GraphCoreService {
   }
 
   public switchToObjectGraph(objectUuid: string): void {
+    this.graphStack = [];
+
     // Save current graph state if there was one
     if (this.currentObjectUuid) {
       this.graphsMap.set(this.currentObjectUuid, this.graphSubject.value);

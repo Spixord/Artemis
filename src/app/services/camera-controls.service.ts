@@ -25,7 +25,6 @@ export class CameraControlsService extends BaseThreeService {
     );
     this._controls.enableDamping = true;
     this._controls.dampingFactor = 0.1;
-    this._controls.screenSpacePanning = false;
     this._controls.maxPolarAngle = Math.PI;
     this._controls.addEventListener('change', () => {
       this.cameraChanged.emit();

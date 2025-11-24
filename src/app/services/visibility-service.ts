@@ -16,6 +16,7 @@ export class VisibilityService {
         dock: 'nodeEditorDock',
         sideBar: 'nodeEditorSideBar',
         showShaderBall: 'nodeEditorShaderBall',
+        showHDRI: 'nodeEditorHDRI',
       },
     },
   };
@@ -29,6 +30,7 @@ export class VisibilityService {
       [this.visible.workspace.nodeEditor.dock, true],
       [this.visible.workspace.nodeEditor.sideBar, true],
       [this.visible.workspace.nodeEditor.showShaderBall, true],
+      [this.visible.workspace.nodeEditor.showHDRI, false],
     ];
 
     items.forEach(([id, isVisible = false]) => this.register(id, isVisible));

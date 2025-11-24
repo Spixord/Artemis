@@ -10,6 +10,7 @@ import { FormsModule } from '@angular/forms';
 import { SceneCoreService } from '@services/scene-core.service';
 import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
 import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
+import { VisibilityService } from '@services/visibility-service';
 
 @Component({
   selector: 'app-viewport-shading',
@@ -18,6 +19,7 @@ import { MaterialXShaderService } from '@app/materialx/services/materialx-shader
 })
 export class ViewportShadingComponent implements OnInit, OnDestroy {
   currentMode: ShadingMode = 'solid';
+  materialMode: ShadingMode = 'material';
 
   private sceneReadySubscription: Subscription | null = null;
   private modeSubscription: Subscription | null = null;
@@ -26,6 +28,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
+  private readonly visibilityService = inject(VisibilityService);
 
   ngOnInit() {
     this.currentMode = this.viewportShadingService.currentMode;
@@ -41,7 +44,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   }
 
   private async manageMaterialMode(mode: ShadingMode): Promise<void> {
-    if (mode !== 'material') {
+    if (mode !== this.materialMode) {
       this.sceneCoreService.scene.background = null;
       return;
     }
@@ -50,8 +53,17 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
       await this.materialXWasmService.initialize();
       await this.materialXShaderService.initDefaultConfig();
     }
-    this.sceneCoreService.scene.background =
-      this.sceneCoreService.getBackground;
+
+    this.visibilityService
+      .visibility$(this.visibilityService.visible.workspace.nodeEditor.showHDRI)
+      .subscribe((value) => {
+        if (value && mode === this.materialMode) {
+          this.sceneCoreService.scene.background =
+            this.sceneCoreService.getBackground;
+        } else {
+          this.sceneCoreService.scene.background = null;
+        }
+      });
   }
 
   public setMode(mode: ShadingMode): void {
