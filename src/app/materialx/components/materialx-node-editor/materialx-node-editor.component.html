@@ -136,6 +136,19 @@
           {{ graph && graph.connections.size ? graph.connections.size : 0 }} |
           Zoom: {{ (viewport.zoom * 100).toFixed(0) }}%
         </span>
+        @if (currentObject && getAvailableMaterials.length > 0) {
+          <select
+            [value]="getCurrentMaterialName()"
+            (change)="onMaterialSelect($any($event.target).value)"
+            class="bg-neutral-800 border border-purple-800 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-600"
+            title="Select material"
+          >
+            <option value="">Select Material...</option>
+            @for (mat of getAvailableMaterials; track $index) {
+              <option [value]="mat.name">{{ mat.name }}</option>
+            }
+          </select>
+        }
         <button
           title="Expand all categories"
           class="cursor-pointer flex items-center justify-center"

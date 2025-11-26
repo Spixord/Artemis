@@ -181,6 +181,7 @@ export class MaterialXShaderService {
       vertexShader,
       fragmentShader,
       transparent: isTransparent,
+      blending: THREE.NormalBlending,
       blendEquation: THREE.AddEquation,
       blendSrc: THREE.OneMinusSrcAlphaFactor,
       blendDst: THREE.SrcAlphaFactor,
@@ -582,6 +583,89 @@ export class MaterialXShaderService {
       }
     } catch (error) {
       console.error('Failed to restore default HDRI:', error);
+    }
+  }
+
+  public setBlendMode(
+    blendMode:
+      | 'opaque'
+      | 'alpha_blend'
+      | 'alpha_clip'
+      | 'alpha_hashed'
+      | 'additive'
+      | 'multiply',
+    currentMode = 'solid',
+  ): void {
+    const mesh = this.getCurrentMesh;
+
+    if (!mesh) return;
+
+    const material = mesh.userData['MaterialX'] as THREE.RawShaderMaterial;
+
+    if (!material) return;
+
+    switch (blendMode) {
+      case 'opaque':
+        material.transparent = false;
+        material.alphaTest = 0;
+        material.blending = THREE.NormalBlending;
+        material.depthWrite = true;
+        break;
+
+      case 'alpha_blend':
+        material.transparent = true;
+        material.alphaTest = 0;
+        material.blending = THREE.NormalBlending;
+        material.blendEquation = THREE.AddEquation;
+        material.blendSrc = THREE.SrcAlphaFactor;
+        material.blendDst = THREE.OneMinusSrcAlphaFactor;
+        material.depthWrite = false;
+        break;
+
+      case 'alpha_clip':
+        material.transparent = false;
+        material.alphaTest = 0.5;
+        material.blending = THREE.NormalBlending;
+        material.depthWrite = true;
+        break;
+
+      case 'alpha_hashed':
+        material.transparent = true;
+        material.alphaTest = 0;
+        material.blending = THREE.NormalBlending;
+        material.depthWrite = true;
+        break;
+
+      case 'additive':
+        material.transparent = true;
+        material.alphaTest = 0;
+        material.blending = THREE.AdditiveBlending;
+        material.depthWrite = false;
+        break;
+
+      case 'multiply':
+        material.transparent = true;
+        material.alphaTest = 0;
+        material.blending = THREE.MultiplyBlending;
+        material.depthWrite = false;
+        break;
+    }
+
+    if (currentMode === 'material') {
+      if (mesh.material) {
+        this.disposeMaterial(mesh);
+      }
+      mesh.material = material;
+      mesh.material.needsUpdate = true;
+    }
+
+    if (this.shaderBall) {
+      if (this.shaderBall.material) {
+        this.disposeMaterial(this.shaderBall);
+      }
+      this.shaderBall.material = material.clone();
+      this.shaderBall.userData['MaterialX'] = material.clone();
+      this.shaderBall.material.needsUpdate = true;
     }
   }
 }

@@ -49,9 +49,13 @@ import {
   tablerDragDrop2,
   tablerX,
   tablerHdr,
+  tablerBlendMode,
 } from '@ng-icons/tabler-icons';
 import { PanelTabsComponent } from '@shared/panel/components/panel-tabs.component';
 import { PanelTab } from '@shared/panel/panel.types';
+import { ViewportShadingService } from '@services/viewport-shading.service';
+import { MaterialAssignmentService } from '@app/materialx/services/graph/material-assignment.service';
+import { SceneCoreService } from '@services/scene-core.service';
 
 @Component({
   selector: 'app-node-editor',
@@ -82,6 +86,7 @@ import { PanelTab } from '@shared/panel/panel.types';
       tablerDragDrop2,
       tablerX,
       tablerHdr,
+      tablerBlendMode,
     }),
   ],
   templateUrl: 'materialx-node-editor.component.html',
@@ -95,8 +100,14 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   private readonly nodePaletteService = inject(NodePaletteService);
   private readonly nodeInteractionService = inject(NodeInteractionService);
   private readonly visibilityService = inject(VisibilityService);
+  private readonly viewportShadingService = inject(ViewportShadingService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
+  private readonly sceneCoreService = inject(SceneCoreService);
+  private readonly materialAssignmentService = inject(
+    MaterialAssignmentService,
+  );
+
   private destroy$ = new Subject<void>();
   private resizeObserver?: ResizeObserver;
   private resizeDebounceTimer?: any;
@@ -199,6 +210,68 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
   get toolbarTabs(): PanelTab[] {
     return [
       {
+        id: 'blendMode',
+        iconName: 'tablerBlendMode',
+        noTheme: true,
+        type: 'dropdown' as const,
+        children: [
+          {
+            id: 'opaque',
+            label: 'Opaque',
+            action: () =>
+              this.materialXShaderService.setBlendMode(
+                'opaque',
+                this.viewportShadingService.currentMode,
+              ),
+          },
+          {
+            id: 'alpha_blend',
+            label: 'Alpha Blend',
+            action: () =>
+              this.materialXShaderService.setBlendMode(
+                'alpha_blend',
+                this.viewportShadingService.currentMode,
+              ),
+          },
+          {
+            id: 'alpha_clip',
+            label: 'Alpha Clip',
+            action: () =>
+              this.materialXShaderService.setBlendMode(
+                'alpha_clip',
+                this.viewportShadingService.currentMode,
+              ),
+          },
+          {
+            id: 'alpha_hashed',
+            label: 'Alpha Hashed',
+            action: () =>
+              this.materialXShaderService.setBlendMode(
+                'alpha_hashed',
+                this.viewportShadingService.currentMode,
+              ),
+          },
+          {
+            id: 'additive',
+            label: 'Additive',
+            action: () =>
+              this.materialXShaderService.setBlendMode(
+                'additive',
+                this.viewportShadingService.currentMode,
+              ),
+          },
+          {
+            id: 'multiply',
+            label: 'Multiply',
+            action: () =>
+              this.materialXShaderService.setBlendMode(
+                'multiply',
+                this.viewportShadingService.currentMode,
+              ),
+          },
+        ],
+      },
+      {
         id: 'export',
         iconName: 'tablerFileTypeXml',
         noTheme: true,
@@ -246,6 +319,72 @@ export class NodeEditorComponent implements OnInit, OnDestroy {
         ],
       },
     ];
+  }
+
+  get getAvailableMaterials() {
+    return Array.from(this.materialXShaderService.materialXCache.entries()).map(
+      ([name, material]) => ({ name, material }),
+    );
+  }
+
+  onMaterialSelect(materialName: string): void {
+    if (!this.currentObject || !materialName) return;
+
+    const material =
+      this.materialXShaderService.materialXCache.get(materialName);
+    if (!material) return;
+
+    const currentMode = this.viewportShadingService.currentMode;
+
+    if (currentMode === 'material') {
+      if (this.currentObject.material) {
+        this.materialXShaderService.disposeMaterial(this.currentObject);
+      }
+
+      this.currentObject.material = material.clone();
+      this.currentObject.material.needsUpdate = true;
+    }
+
+    this.currentObject.userData['MaterialX'] = material;
+
+    const shaderBall = this.materialXShaderService.shaderBall;
+    if (shaderBall) {
+      if (shaderBall.material) {
+        this.materialXShaderService.disposeMaterial(shaderBall);
+      }
+
+      shaderBall.material = material.clone();
+      shaderBall.userData['MaterialX'] = material;
+      shaderBall.material.needsUpdate = true;
+    }
+
+    const [assignName, geomName] =
+      this.materialAssignmentService.createAssignNameAndGeomName(
+        this.currentObject,
+      );
+
+    this.materialXShaderService.setAssignMaterial(
+      assignName,
+      geomName,
+      materialName,
+    );
+  }
+
+  getCurrentMaterialName(): string {
+    if (!this.currentObject) return '';
+
+    const [assignName] =
+      this.materialAssignmentService.createAssignNameAndGeomName(
+        this.currentObject,
+      );
+
+    const doc = this.materialXShaderService['materialXWasmService'].getDocument;
+    const materialAssign = this.materialXShaderService.getAssignMaterial(
+      doc,
+      assignName,
+    );
+
+    return materialAssign ? materialAssign.getMaterial() : '';
   }
 
   importMaterialX(importToCurrent: boolean = false): void {
