@@ -11,6 +11,18 @@ export class SceneHelpersService {
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly shaderLoaderService = inject(ShaderLoaderService);
   private currentMaxDimension: number = 0;
+  private _gridVisible: boolean = true;
+
+  public toggleGrid(): void {
+    if (!this._gridMesh) return;
+
+    this._gridVisible = !this._gridVisible;
+    this._gridMesh.visible = this._gridVisible;
+  }
+
+  public get gridVisible(): boolean {
+    return this._gridVisible;
+  }
 
   public async updateGrid(): Promise<void> {
     const scene = this.sceneCoreService.scene;

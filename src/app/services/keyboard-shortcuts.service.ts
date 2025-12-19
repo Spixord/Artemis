@@ -3,6 +3,7 @@ import { ObjectSelectionService } from './object-selection.service';
 import { ContextMenuService } from './context-menu.service';
 import { MeshCreationService } from './mesh-creation.service';
 import { ContextMenuItem } from '@components/context-menu/context-menu.component';
+import { SceneHelpersService } from '@services/scene-helpers.service';
 
 @Injectable({
   providedIn: 'root',
@@ -11,6 +12,7 @@ export class KeyboardShortcutsService {
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly contextMenuService = inject(ContextMenuService);
   private readonly meshCreationService = inject(MeshCreationService);
+  private readonly sceneHelpersService = inject(SceneHelpersService);
 
   public initializeKeyboardListeners(): void {
     document.addEventListener('keydown', (event) => this.onKeyDown(event));
@@ -33,6 +35,15 @@ export class KeyboardShortcutsService {
     // Escape key to close any open menus
     if (event.key === 'Escape') {
       this.contextMenuService.close();
+    }
+
+    if (
+      (event.key === 'g' || event.key === 'G') &&
+      event.ctrlKey &&
+      event.shiftKey
+    ) {
+      event.preventDefault();
+      this.sceneHelpersService.toggleGrid();
     }
   }
 
