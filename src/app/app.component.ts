@@ -16,12 +16,12 @@ export class AppComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     // Start autosave every 30 seconds
-    this.sceneSaveManager.startAutosave(30000);
-
-    // Listener for autosave events
-    this.sceneSaveManager.getSaveResult$().subscribe((result) => {
-      console.log('Scene save result:', result);
-    });
+    // this.sceneSaveManager.startAutosave(30000);
+    //
+    // // Listener for autosave events
+    // this.sceneSaveManager.getSaveResult$().subscribe((result) => {
+    //   console.log('Scene save result:', result);
+    // });
   }
 
   ngOnDestroy(): void {

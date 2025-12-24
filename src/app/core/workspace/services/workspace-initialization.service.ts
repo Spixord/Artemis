@@ -3,6 +3,7 @@ import { WorkspaceManagerService } from './workspace-manager.service';
 import { ViewportWorkspaceComponent } from '../components/viewport-workspace/viewport-workspace.component';
 import { SceneOutlinerWorkspaceComponent } from '../components/scene-outliner-workspace/scene-outliner-workspace.component';
 import { LibraryWorkspaceComponent } from '../components/library-workspace/library-workspace.component';
+import { ShaderEditorWorkspaceComponent } from '@core/workspace/components/shader-editor-workspace/shader-editor-workspace.component';
 
 @Injectable({
   providedIn: 'root',
@@ -12,6 +13,8 @@ export class WorkspaceInitializationService {
 
   initializeDefaultWorkspaces(): void {
     this.workspaceManager.register({
+      placement: 'center-only',
+      size: 'full-width',
       id: 'viewport',
       title: 'Viewport',
       iconName: 'lucideMonitor',
@@ -20,6 +23,8 @@ export class WorkspaceInitializationService {
     });
 
     this.workspaceManager.register({
+      placement: 'all',
+      size: 'full-width',
       id: 'library',
       title: 'Library',
       iconName: 'lucideLibrary',
@@ -28,10 +33,22 @@ export class WorkspaceInitializationService {
     });
 
     this.workspaceManager.register({
+      placement: 'all',
+      size: 'full-width',
       id: 'scene-outliner',
       title: 'Scene Outliner',
       iconName: 'lucideListTree',
       component: SceneOutlinerWorkspaceComponent,
+      category: 'main',
+    });
+
+    this.workspaceManager.register({
+      placement: 'center-only',
+      size: 'full-width',
+      id: 'shader-node-editor',
+      title: 'Shader Node Editor',
+      iconName: 'lucideNetwork',
+      component: ShaderEditorWorkspaceComponent,
       category: 'main',
     });
   }

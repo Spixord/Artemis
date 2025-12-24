@@ -1,32 +1,20 @@
-import {
-  AfterViewInit,
-  Component,
-  ElementRef,
-  HostListener,
-  inject,
-  OnDestroy,
-  OnInit,
-  ViewChild,
-} from '@angular/core';
-import { Subscription } from 'rxjs';
+import {AfterViewInit, Component, ElementRef, HostListener, inject, OnDestroy, OnInit, ViewChild,} from '@angular/core';
+import {Subscription} from 'rxjs';
 import * as THREE from 'three';
 
-import { SceneFacadeService } from '@services/scene/scene-facade.service';
-import { LayoutService } from '@services/core/layout.service';
-import {
-  ModeManagerService,
-  ModeWasmProvider,
-} from '@core/mode/services/mode-manager.service';
-import { Mode } from '@core/mode/models/mode.model';
-import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
-import { ObjectSelectionService } from '@services/selection/object-selection.service';
-import {
-  OverlayType,
-  SelectionResult,
-} from '@core/domains/modeling/types/overlay.types';
-import { EditModeControllerService } from '@core/tools/services/edit-mode-controller.service';
-import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
-import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
+import {SceneFacadeService} from '@services/scene/scene-facade.service';
+import {LayoutService} from '@services/core/layout.service';
+import {ModeManagerService, ModeWasmProvider,} from '@core/mode/services/mode-manager.service';
+import {Mode} from '@core/mode/models/mode.model';
+import {WasmLoaderService} from '@core/domains/modeling/services/wasm-loader.service';
+import {ObjectSelectionService} from '@services/selection/object-selection.service';
+import {OverlayType, SelectionResult,} from '@core/domains/modeling/types/overlay.types';
+import {EditModeControllerService} from '@core/tools/services/edit-mode-controller.service';
+import {OverlayService} from '@core/domains/modeling/services/overlay/overlay.service';
+import {OverlayControllerService} from '@core/domains/modeling/services/overlay/overlay-controller.service';
+import {ViewportGizmo} from 'three-viewport-gizmo';
+import {SceneCoreService} from '@services/scene/scene-core.service';
+import {CameraControlsService} from '@services/core/camera-controls.service';
 
 @Component({
   selector: 'app-three-canvas',
@@ -36,8 +24,14 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('canvasContainer', { static: true })
   canvasContainer!: ElementRef<HTMLDivElement>;
 
+  private _gizmo!: ViewportGizmo;
+  private readonly GIZMO_MARGIN = 8;
+  private layoutSub: Subscription | null = null;
+
   private subs: Subscription[] = [];
   private readonly sceneFacadeService = inject(SceneFacadeService);
+  private readonly sceneCoreService = inject(SceneCoreService);
+  private readonly cameraControlsService = inject(CameraControlsService);
   private readonly layoutService = inject(LayoutService);
   private readonly modeManagerService = inject(ModeManagerService);
   private readonly wasmLoaderService = inject(WasmLoaderService);
@@ -131,6 +125,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     await this.sceneFacadeService.initializeAll(
       this.canvasContainer.nativeElement,
     );
+
+    this.initiliazeGizmo();
 
     this.attachPointerHandlers();
 
@@ -304,6 +300,51 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.isDraggingGizmo = false;
   }
 
+  private initiliazeGizmo(): void {
+    this._gizmo = new ViewportGizmo(
+      this.sceneCoreService.camera,
+      this.sceneCoreService.renderer,
+    );
+    this._gizmo.attachControls(this.cameraControlsService.controls);
+
+    this.layoutSub = this.layoutService
+      .getRightSidebarWidth$()
+      .subscribe((px) => {
+        const dom = (this._gizmo as any)?.domElement as HTMLElement | undefined;
+        if (dom) {
+          dom.style.right = `${this.GIZMO_MARGIN + px}px`;
+        }
+      });
+
+    // set initial immediately
+    const initial = this.layoutService.getRightSidebarWidth();
+    const dom = (this._gizmo as any)?.domElement as HTMLElement | undefined;
+    if (dom) dom.style.right = `${this.GIZMO_MARGIN + initial}px`;
+  }
+
+  public renderGizmo(): void {
+    this._gizmo.update();
+    this._gizmo.render();
+  }
+
+  public disposeGizmo(): void {
+    this.layoutSub?.unsubscribe();
+    this.layoutSub = null;
+
+    try {
+      (this._gizmo as any)?.detachControls?.();
+      (this._gizmo as any)?.dispose?.();
+    } catch {
+      const maybeDom =
+        (this._gizmo as any)?.domElement ??
+        (this._gizmo as any)?.renderer?.domElement;
+      if (maybeDom && maybeDom.parentNode)
+        maybeDom.parentNode.removeChild(maybeDom);
+    }
+
+    this._gizmo = null as any;
+  }
+
   private getNormalizedDeviceCoordinates(
     screenX: number,
     screenY: number,
@@ -403,6 +444,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
       requestAnimationFrame(() => {
         this.sceneFacadeService.render();
+        this.renderGizmo();
       });
     } catch (error) {
       console.error('Failed to show overlay:', error);
@@ -420,6 +462,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     requestAnimationFrame(() => {
       this.sceneFacadeService.render();
+      this.renderGizmo();
     });
   }
 
@@ -460,6 +503,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     this.sceneFacadeService.render();
+    this.renderGizmo();
   }
 
   private isDevelopmentEnvironment(): boolean {
@@ -504,6 +548,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.sceneFacadeService.outlineEffect.onWindowResize(w, h);
       this.overlayService.updateResolution(w, h);
       this.sceneFacadeService.render();
+      this.renderGizmo();
     }, 100);
   }
 
@@ -512,6 +557,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.detachPointerHandlers();
     this.hideAllTopologyOverlays();
     this.overlayService.disposeAll();
+    this.disposeGizmo();
     this.sceneFacadeService.sceneCore.dispose();
   }
 }

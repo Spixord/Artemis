@@ -140,7 +140,7 @@ export class SceneFacadeService {
       this.objectSelectionService.getSelectedObjects(),
     );
     this.outlineEffectService.render();
-    this.cameraControlsService.renderGizmo();
+    // this.cameraControlsService.renderGizmo();
   }
 
   public dispose(): void {

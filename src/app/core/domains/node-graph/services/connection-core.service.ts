@@ -1,0 +1,183 @@
+import { inject, Injectable } from '@angular/core';
+import {
+  ITypeResolver,
+  NodeConnection,
+} from '@core/domains/node-graph/types/node-graph.types';
+import { GraphCoreService } from './graph-core.service';
+import { IConnectionHandler } from '@core/domains/node-graph/interfaces/connection-handler.interface';
+
+@Injectable({
+  providedIn: 'root',
+})
+export class ConnectionCoreService {
+  private readonly graphCoreService = inject(GraphCoreService);
+  private typeResolver: ITypeResolver | null = null;
+  private connectionHandler: IConnectionHandler | null = null;
+
+  setTypeResolver(resolver: ITypeResolver): void {
+    this.typeResolver = resolver;
+  }
+
+  setConnectionHandler(handler: IConnectionHandler): void {
+    this.connectionHandler = handler;
+  }
+
+  addConnection(
+    fromNodeId: string,
+    fromOutputId: string,
+    toNodeId: string,
+    toInputId: string,
+  ): string | null {
+    if (!this.canConnect(fromNodeId, fromOutputId, toNodeId, toInputId)) {
+      return null;
+    }
+
+    const graph = this.graphCoreService.currentGraph;
+    const connectionId = this.graphCoreService.generateConnectionId();
+
+    const fromNode = graph.nodes.get(fromNodeId);
+    const toNode = graph.nodes.get(toNodeId);
+
+    if (!fromNode || !toNode) return null;
+
+    const fromOutput = fromNode.outputs.find((o) => o.id === fromOutputId);
+    const toInput = toNode.inputs.find((i) => i.id === toInputId);
+
+    if (!fromOutput || !toInput) return null;
+
+    // Remove existing connection to the input
+    const existingConnection = Array.from(graph.connections.values()).find(
+      (conn) => conn.toNodeId === toNodeId && conn.toInputId === toInputId,
+    );
+
+    if (existingConnection) {
+      this.removeConnection(existingConnection.id);
+    }
+
+    // Domain-specific connection logic
+    if (this.connectionHandler) {
+      const handlerResult = this.connectionHandler.onConnect(
+        fromNode,
+        fromOutput,
+        toNode,
+        toInput,
+      );
+
+      if (!handlerResult) {
+        return null;
+      }
+    }
+
+    const connection: NodeConnection = {
+      id: connectionId,
+      fromNodeId,
+      fromOutputId,
+      toNodeId,
+      toInputId,
+      type: fromOutput.type,
+    };
+
+    // Update node states
+    fromOutput.connections.push(toInputId);
+    toInput.connected = true;
+    toInput.connectionId = connectionId;
+
+    this.graphCoreService.addConnection(connection);
+
+    return connectionId;
+  }
+
+  removeConnection(connectionId: string): void {
+    const graph = this.graphCoreService.currentGraph;
+    const connection = graph.connections.get(connectionId);
+
+    if (!connection) return;
+
+    const fromNode = graph.nodes.get(connection.fromNodeId);
+    const toNode = graph.nodes.get(connection.toNodeId);
+
+    if (fromNode && toNode) {
+      const toInput = toNode.inputs.find((i) => i.id === connection.toInputId);
+      const fromOutput = fromNode.outputs.find(
+        (o) => o.id === connection.fromOutputId,
+      );
+
+      // Domain-specific disconnection logic
+      if (this.connectionHandler && toInput) {
+        this.connectionHandler.onDisconnect(toNode, toInput);
+      }
+
+      if (fromOutput) {
+        fromOutput.connections = fromOutput.connections.filter(
+          (id) => id !== connection.toInputId,
+        );
+      }
+
+      if (toInput) {
+        toInput.connected = false;
+        delete toInput.connectionId;
+      }
+    }
+
+    this.graphCoreService.removeConnection(connectionId);
+  }
+
+  canConnect(
+    fromNodeId: string,
+    fromOutputId: string,
+    toNodeId: string,
+    toInputId: string,
+  ): boolean {
+    // Prevent self-connection
+    if (fromNodeId === toNodeId) return false;
+
+    const graph = this.graphCoreService.currentGraph;
+    const fromNode = graph.nodes.get(fromNodeId);
+    const toNode = graph.nodes.get(toNodeId);
+
+    if (!fromNode || !toNode) return false;
+
+    const fromOutput = fromNode.outputs.find((o) => o.id === fromOutputId);
+    const toInput = toNode.inputs.find((i) => i.id === toInputId);
+
+    if (!fromOutput || !toInput) return false;
+
+    // Type compatibility check using injected resolver
+    if (this.typeResolver) {
+      if (!this.typeResolver.isCompatible(fromOutput.type, toInput.type)) {
+        return false;
+      }
+    } else {
+      // Fallback to exact type match
+      if (fromOutput.type !== toInput.type) {
+        return false;
+      }
+    }
+
+    // Check for circular dependencies
+    return !this.wouldCreateCycle(fromNodeId, toNodeId);
+  }
+
+  private wouldCreateCycle(fromNodeId: string, toNodeId: string): boolean {
+    const visited = new Set<string>();
+    const queue = [toNodeId];
+    const graph = this.graphCoreService.currentGraph;
+
+    while (queue.length > 0) {
+      const currentNodeId = queue.shift()!;
+
+      if (currentNodeId === fromNodeId) return true;
+      if (visited.has(currentNodeId)) continue;
+
+      visited.add(currentNodeId);
+
+      graph.connections.forEach((conn) => {
+        if (conn.fromNodeId === currentNodeId) {
+          queue.push(conn.toNodeId);
+        }
+      });
+    }
+
+    return false;
+  }
+}

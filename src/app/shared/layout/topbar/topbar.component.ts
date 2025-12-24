@@ -81,6 +81,12 @@ export class TopbarComponent {
     if (!u) return;
     this.user.set({ ...u, avatarUrl: null });
   }
+
+  navigateTo(path: string) {
+    // Emit event for the shell to catch
+    const event = new CustomEvent('shell:navigate', { detail: path });
+    window.dispatchEvent(event);
+  }
 }
 
 export const generateGradient = (seed: string): string => {

@@ -59,7 +59,7 @@
           </div>
         }
       } @else {
-        <a [routerLink]="['/login']" class="px-4 py-1 bg-neutral-100 rounded-md flex items-center gap-2">
+        <a (click)="navigateTo('/login')" class="px-4 py-1 bg-neutral-100 rounded-md flex items-center gap-2">
           Login
         </a>
       }

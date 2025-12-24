@@ -1,0 +1,122 @@
+@let isSideBarEnable = isVisible$(workspace.nodeEditor.sideBar) | async;
+@let showShaderBall = isVisible$(workspace.nodeEditor.showShaderBall) | async;
+<div
+  class="flex h-full w-full p-2 text-neutral-50 font-thin hide-scrollbar relative overflow-hidden"
+>
+  <!-- Node Palette -->
+  @if (isSideBarEnable) {
+    <div
+      class="w-[350px] flex flex-col max-w-72 absolute top-0 bottom-0 left-0 z-50 p-2 bg-neutral-900/90 rounded-xl backdrop-blur-md"
+    >
+      <div
+        class="p-2"
+        [ngClass]="{ 'border-b border-neutral-700': isSideBarEnable }"
+      >
+        <div class="flex items-center space-x-8 justify-between m-2">
+          <button
+            (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
+            title="Toggle sidebar"
+            class="cursor-pointer flex items-center justify-center"
+          >
+            <ng-icon size="16" name="lucideSidebarClose" />
+          </button>
+        </div>
+      </div>
+      <div class="w-full flex flex-col overflow-hidden">
+        @if (showShaderBall) {
+          <div class="h-[40%] min-h-[40%] max-h-[40%]">
+            <app-shader-ball></app-shader-ball>
+          </div>
+        }
+
+        <div class="flex-1 overflow-y-auto">
+          <app-shader-node-palette
+            [searchQuery]="searchQuery"
+          ></app-shader-node-palette>
+        </div>
+      </div>
+    </div>
+  } @else {
+    <div class="p-2">
+      <div class="flex items-center space-x-8 justify-between m-2">
+        <button
+          (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
+          title="Toggle sidebar"
+          class="cursor-pointer flex items-center justify-center"
+        >
+          <ng-icon size="16" name="lucideSidebarOpen" />
+        </button>
+      </div>
+    </div>
+  }
+  <div class="h-full w-full overflow-hidden">
+    <div
+      class="text-neutral-100 flex items-center p-4 space-x-4 justify-end"
+    >
+      <div class="flex items-center space-x-3">
+        <span class="text-xs">
+          Nodes: {{ graph?.nodes?.size || 0 }} | Connections:
+          {{ graph?.connections?.size || 0 }} | Zoom:
+          {{ ((viewport$ | async)?.zoom || 1 | number : '1.0-0') }}%
+        </span>
+
+        <button
+          class="cursor-pointer flex items-center justify-center"
+          title="Expand all categories"
+          (click)="toggleAllCategories()"
+        >
+          <ng-icon name="tablerListTree" size="24" />
+        </button>
+
+        @if (currentId && currentId !== "shaderball_default") {
+          <button
+            (click)="switchToShaderBall()"
+            title="Shader ball private graph"
+            class="cursor-pointer flex items-center justify-center"
+          >
+            <ng-icon size="24" name="tablerSphere" />
+          </button>
+        }
+        <button
+          title="Toggle shader ball"
+          (click)="toggleVisibility(workspace.nodeEditor.showShaderBall)"
+          class="cursor-pointer flex items-center justify-center"
+        >
+          <ng-icon size="24" name="tablerCrystalBall" />
+        </button>
+        <button
+          title="Auto arrange nodes"
+          [disabled]="!graph || graph.nodes.size === 0"
+          (click)="autoArrangeNodes()"
+          class="cursor-pointer flex items-center justify-center disabled:cursor-not-allowed"
+        >
+          <ng-icon size="24" name="tablerBrandStackshare" />
+        </button>
+        <button
+          [disabled]="isInSubgraph"
+          (click)="createCustomNodeGraph()"
+          title="Create custom node graph"
+          class="cursor-pointer flex items-center justify-center disabled:cursor-not-allowed"
+        >
+          <ng-icon size="24" name="tablerBinaryTree" />
+        </button>
+        <button
+          (click)="resetViewport()"
+          title="Reset view"
+          class="cursor-pointer flex items-center justify-center"
+        >
+          <ng-icon size="24" name="tablerZoomReset" />
+        </button>
+        <app-panel-tabs [tabs]="toolbarTabs"></app-panel-tabs>
+      </div>
+    </div>
+    <!-- Generic editor -->
+    <app-generic-node-editor
+      class="flex-1"
+      [onCanvasDropHandler]="handleCanvasDrop"
+      (editorClosed)="onEditorClosed()"
+      (customAction)="onCustomAction($event)"
+      (inputValueChange)="onInputValueChange($event)"
+    ></app-generic-node-editor>
+  </div>
+</div>
