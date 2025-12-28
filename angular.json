@@ -11,14 +11,13 @@
       "prefix": "app",
       "architect": {
         "build": {
-          "builder": "@angular-builders/custom-webpack:browser",
+          "builder": "@angular-devkit/build-angular:application",
           "options": {
-            "customWebpackConfig": {
-              "path": "./module-federation.config.js"
-            },
-            "outputPath": "dist/artemis",
+            "baseHref": "/editor/",
+            "deployUrl": "/editor/",
+            "outputPath": "dist/playground",
             "index": "src/index.html",
-            "main": "src/main.ts",
+            "browser": "src/main.ts",
             "polyfills": [
               "zone.js"
             ],
@@ -92,27 +91,29 @@
               "fileReplacements": []
             },
             "development": {
-              "aot": false,
-              "buildOptimizer": false,
               "optimization": false,
               "extractLicenses": false,
-              "sourceMap": false,
+              "sourceMap": true,
               "namedChunks": true
             }
           },
           "defaultConfiguration": "production"
         },
         "serve": {
-          "builder": "@angular-builders/custom-webpack:dev-server",
+          "builder": "@angular-devkit/build-angular:dev-server",
           "options": {
-            "buildTarget": "Playground:build:development",
             "host": "0.0.0.0",
             "port": 4200,
             "liveReload": true,
             "watch": true,
             "poll": 1000,
-            "allowedHosts": ["all"],
-            "hmr": false,
+            "servePath": "/editor/",
+            "allowedHosts": [
+              "localhost",
+              "127.0.0.1",
+              "nginx-reverse-proxy"
+            ],
+            "hmr": true,
             "headers": {
               "Cross-Origin-Embedder-Policy": "credentialless",
               "Cross-Origin-Opener-Policy": "same-origin",

@@ -22,7 +22,6 @@
   },
   "private": true,
   "dependencies": {
-    "@angular-architects/module-federation": "^20.0.0",
     "@angular-builders/custom-webpack": "^20.0.0",
     "@angular/cdk": "^20.2.0",
     "@angular/common": "^20.2.1",

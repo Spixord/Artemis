@@ -305,21 +305,26 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.sceneCoreService.camera,
       this.sceneCoreService.renderer,
     );
+
+    // CRITICAL: The gizmo creates a DOM element that must be added to the UI tree
+    const gizmoDom = (this._gizmo as any).domElement;
+    if (gizmoDom) {
+      this.canvasContainer.nativeElement.appendChild(gizmoDom);
+      gizmoDom.style.position = 'absolute';
+      gizmoDom.style.top = '0';
+      gizmoDom.style.right = `${this.GIZMO_MARGIN}px`;
+      gizmoDom.style.zIndex = '100';
+    }
+
     this._gizmo.attachControls(this.cameraControlsService.controls);
 
     this.layoutSub = this.layoutService
       .getRightSidebarWidth$()
       .subscribe((px) => {
-        const dom = (this._gizmo as any)?.domElement as HTMLElement | undefined;
-        if (dom) {
-          dom.style.right = `${this.GIZMO_MARGIN + px}px`;
+        if (gizmoDom) {
+          gizmoDom.style.right = `${this.GIZMO_MARGIN + px}px`;
         }
       });
-
-    // set initial immediately
-    const initial = this.layoutService.getRightSidebarWidth();
-    const dom = (this._gizmo as any)?.domElement as HTMLElement | undefined;
-    if (dom) dom.style.right = `${this.GIZMO_MARGIN + initial}px`;
   }
 
   public renderGizmo(): void {

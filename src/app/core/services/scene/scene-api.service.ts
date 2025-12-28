@@ -45,7 +45,7 @@ export interface BlobCompleteItem {
   content_type: string;
 }
 
-@Injectable({ providedIn: 'root' })
+@Injectable({ providedIn: 'any' })
 export class SceneApiService {
   private base = '/api/editor/';
 

@@ -10,7 +10,7 @@ export interface SaveState {
 }
 
 @Injectable({
-  providedIn: 'root',
+  providedIn: 'any',
 })
 export class SceneSaveManagerService {
   private readonly sceneSaveService = inject(SceneSaveService);

@@ -16,7 +16,7 @@ export interface SaveResult {
 }
 
 @Injectable({
-  providedIn: 'root',
+  providedIn: 'any',
 })
 export class SceneSaveService {
   private readonly serializer = inject(SceneSerializerService);
