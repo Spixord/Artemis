@@ -10,8 +10,8 @@ import { FormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBox, lucideCodesandbox } from '@ng-icons/lucide';
 import { SceneCoreService } from '@services/scene/scene-core.service';
-import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
-import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
+import {MaterialXWasmService} from "@core/domains/materialx/services/materialx-wasm.service";
+import {MaterialXShaderService} from "@core/domains/materialx/services/materialx-shader.service";
 
 @Component({
   selector: 'app-viewport-shading',

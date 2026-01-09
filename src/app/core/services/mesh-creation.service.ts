@@ -6,11 +6,11 @@ import { SceneHelpersService } from '@services/scene/scene-helpers.service';
 import { SceneOutlinerService } from '@services/scene/scene-outliner.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { ViewportShadingService } from './viewport-shading.service';
-import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import {
   WasmLoaderService,
   WasmMeshData,
 } from '@core/domains/modeling/services/wasm-loader.service';
+import {MaterialXShaderService} from "@core/domains/materialx/services/materialx-shader.service";
 
 interface GeometryResult {
   geometry: THREE.BufferGeometry;

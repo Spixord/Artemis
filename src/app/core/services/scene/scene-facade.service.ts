@@ -11,10 +11,11 @@ import { OutlineEffectService } from '@services/selection/outline-effect.service
 import { KeyboardShortcutsService } from '@services/core/keyboard-shortcuts.service';
 import { LoadSceneContext, SceneLoaderService } from './scene-loader.service';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
-import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import { SceneApiService } from '@services/scene/scene-api.service';
 import { SceneSerializerService } from '@services/export/scene-serializer.service';
+import { WebGPURenderer } from 'three/webgpu';
+import {MaterialXWasmService} from "@core/domains/materialx/services/materialx-wasm.service";
+import {MaterialXShaderService} from "@core/domains/materialx/services/materialx-shader.service";
 
 @Injectable({
   providedIn: 'root',
@@ -75,7 +76,7 @@ export class SceneFacadeService {
     return this.cameraControlsService.controls;
   }
 
-  public get renderer(): THREE.WebGLRenderer {
+  public get renderer(): WebGPURenderer {
     return this.sceneCoreService.renderer;
   }
 
@@ -93,7 +94,7 @@ export class SceneFacadeService {
 
   public async initializeAll(container: HTMLElement): Promise<void> {
     this.keyboardShortcutsService.initializeKeyboardListeners();
-    this.sceneCoreService.initScene(container);
+    await this.sceneCoreService.initScene(container);
     this.cameraControlsService.initControls();
     await this.sceneHelpersService.updateGrid();
     this.objectSelectionService.initialize();
@@ -119,10 +120,7 @@ export class SceneFacadeService {
   public async initializeOutlineEffects(container: HTMLElement): Promise<void> {
     this.sceneReady$.subscribe(async (ready) => {
       if (ready) {
-        await this.outlineEffectService.init(
-          container.clientWidth,
-          container.clientHeight,
-        );
+        await this.outlineEffectService.init();
         this.updateSceneTree();
       }
     });
@@ -133,13 +131,16 @@ export class SceneFacadeService {
     this.sceneOutlinerService.buildSceneTree(this.scene);
   }
 
-  public render(): void {
+  public async render(): Promise<void> {
     this.cameraControlsService.update();
-    this.sceneCoreService.render();
     this.outlineEffectService.setSelectedObjects(
       this.objectSelectionService.getSelectedObjects(),
     );
-    this.outlineEffectService.render();
+    if (this.outlineEffectService.isActive()) {
+      await this.outlineEffectService.render();
+    } else {
+      this.sceneCoreService.render();
+    }
     // this.cameraControlsService.renderGizmo();
   }
 

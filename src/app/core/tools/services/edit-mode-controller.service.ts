@@ -51,7 +51,7 @@ export class EditModeControllerService {
       this.sceneFacadeService.sceneCore.scene,
     );
 
-    this.sceneFacadeService.render();
+    await this.sceneFacadeService.render();
   }
 
   handleGizmoDragStart(screenPos: THREE.Vector2): void {
@@ -89,7 +89,7 @@ export class EditModeControllerService {
     }
 
     this.lastPointerPos.copy(screenPos);
-    this.sceneFacadeService.render();
+    await this.sceneFacadeService.render();
   }
 
   async finishOperation(): Promise<void> {
@@ -121,7 +121,7 @@ export class EditModeControllerService {
     }
 
     this.cleanup();
-    this.sceneFacadeService.render();
+    await this.sceneFacadeService.render();
   }
 
   async cancelOperation(): Promise<void> {
@@ -135,7 +135,7 @@ export class EditModeControllerService {
     }
 
     this.cleanup();
-    this.sceneFacadeService.render();
+    await this.sceneFacadeService.render();
   }
 
   /**

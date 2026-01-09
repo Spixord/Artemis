@@ -449,7 +449,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
       requestAnimationFrame(() => {
         this.sceneFacadeService.render();
-        this.renderGizmo();
+        // this.renderGizmo();
       });
     } catch (error) {
       console.error('Failed to show overlay:', error);
@@ -465,9 +465,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     );
     this.overlayService.dispose(targetObject.uuid);
 
-    requestAnimationFrame(() => {
-      this.sceneFacadeService.render();
-      this.renderGizmo();
+    requestAnimationFrame(async () => {
+      await this.sceneFacadeService.render();
+      // this.renderGizmo();
     });
   }
 
@@ -477,7 +477,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  private animate(): void {
+  private async animate(): Promise<void> {
     requestAnimationFrame(() => this.animate());
 
     // Update gizmo billboard facing
@@ -507,8 +507,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     }
 
-    this.sceneFacadeService.render();
-    this.renderGizmo();
+    await this.sceneFacadeService.render();
+    // this.renderGizmo();
   }
 
   private isDevelopmentEnvironment(): boolean {
@@ -537,12 +537,12 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     const c = this.canvasContainer.nativeElement;
     const w = c.clientWidth;
     const h = c.clientHeight;
-    this.sceneFacadeService.outlineEffect.onWindowResize(w, h);
+    this.sceneFacadeService.outlineEffect.onWindowResize();
     this.overlayService.updateResolution(w, h);
   }
 
   public triggerResize(): void {
-    setTimeout(() => {
+    setTimeout(async () => {
       const c = this.canvasContainer.nativeElement;
       const w = c.clientWidth;
       const h = c.clientHeight;
@@ -550,10 +550,10 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.sceneFacadeService.sceneCore.camera.aspect = w / h;
       this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
       this.sceneFacadeService.sceneCore.renderer.setSize(w, h);
-      this.sceneFacadeService.outlineEffect.onWindowResize(w, h);
+      this.sceneFacadeService.outlineEffect.onWindowResize();
       this.overlayService.updateResolution(w, h);
-      this.sceneFacadeService.render();
-      this.renderGizmo();
+      await this.sceneFacadeService.render();
+      // this.renderGizmo();
     }, 100);
   }
 

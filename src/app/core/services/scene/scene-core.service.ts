@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { BehaviorSubject, fromEvent, takeUntil } from 'rxjs';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { CameraConfig, SceneConfig } from '@interfaces/scene-core';
-import { MaterialXUniformService } from '@app/materialx/services/materialx-uniforms.service';
-import { MaterialXLightsService } from '@app/materialx/services/materialx-lights.service';
 import { RenderControlService } from '@services/render-control.service';
+import { WebGPURenderer } from 'three/webgpu';
+import {MaterialXUniformService} from "@core/domains/materialx/services/materialx-uniforms.service";
+import {MaterialXLightsService} from "@core/domains/materialx/services/materialx-lights.service";
 
 @Injectable({
   providedIn: 'root',
@@ -15,7 +16,7 @@ export class SceneCoreService extends BaseThreeService {
   private _frame = 0;
   private readonly _scene: THREE.Scene;
   private _camera!: THREE.PerspectiveCamera;
-  private _renderer!: THREE.WebGLRenderer;
+  private _renderer!: WebGPURenderer;
   private _container!: HTMLElement;
   private flipV = true;
   private background: any = null;
@@ -77,7 +78,7 @@ export class SceneCoreService extends BaseThreeService {
     return this._camera;
   }
 
-  public get renderer(): THREE.WebGLRenderer {
+  public get renderer(): WebGPURenderer {
     return this._renderer;
   }
 
@@ -109,14 +110,14 @@ export class SceneCoreService extends BaseThreeService {
     });
   }
 
-  private initializeRenderer(
-    container: HTMLElement,
-    config: SceneConfig,
-  ): void {
+  private async initializeRenderer(
+      container: HTMLElement,
+      config: SceneConfig,
+  ): Promise<void> {
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
 
-    this._renderer = new THREE.WebGLRenderer({
+    this._renderer = new WebGPURenderer({
       antialias: config.antialias,
       alpha: config.alpha,
     });
@@ -130,6 +131,8 @@ export class SceneCoreService extends BaseThreeService {
     this._renderer.outputColorSpace = config.outputColorSpace;
     this._renderer.toneMapping = config.toneMapping;
     this._renderer.toneMappingExposure = config.toneMappingExposure;
+
+    await this._renderer.init();
 
     container.appendChild(this._renderer.domElement);
 
@@ -145,11 +148,11 @@ export class SceneCoreService extends BaseThreeService {
     });
   }
 
-  public initScene(
-    container: HTMLElement,
-    sceneConfig?: Partial<SceneConfig>,
-    cameraConfig?: Partial<CameraConfig>,
-  ): void {
+  public async initScene(
+      container: HTMLElement,
+      sceneConfig?: Partial<SceneConfig>,
+      cameraConfig?: Partial<CameraConfig>,
+  ): Promise<void> {
     if (this.sceneReady.value) {
       console.warn(
         'Scene already initialized. Call dispose() first if reinitializing.',
@@ -162,7 +165,7 @@ export class SceneCoreService extends BaseThreeService {
       const camConfig = { ...this.defaultCameraConfig, ...cameraConfig };
 
       this.initializeCamera(container, camConfig);
-      this.initializeRenderer(container, config);
+      await this.initializeRenderer(container, config);
       this.setupEventListeners();
       this.initializeDefaultLight();
       this.sceneReady.next(true);
@@ -300,66 +303,66 @@ export class SceneCoreService extends BaseThreeService {
       }
 
       // ---- Geometry fixes ----
-      const geom = child.geometry;
+      // const geom = child.geometry;
 
       // UV generation / flipping
-      if (!geom.attributes.uv) {
-        const posCount = geom.attributes.position.count;
-        const pos = geom.attributes.position.array;
-        const uvs: number[] = [];
-
-        for (let i = 0; i < posCount; i++) {
-          uvs.push((pos[i * 3] - bsphere.center.x) / bsphere.radius);
-          uvs.push((pos[i * 3 + 1] - bsphere.center.y) / bsphere.radius);
-        }
-
-        geom.setAttribute(
-          'uv',
-          new THREE.BufferAttribute(new Float32Array(uvs), 2),
-        );
-      } else if (flipV) {
-        const uvCount = geom.attributes.position.count;
-        const uvs = geom.attributes.uv.array;
-        for (let i = 0; i < uvCount; i++) {
-          uvs[i * 2 + 1] = 1.0 - uvs[i * 2 + 1];
-        }
-      }
-
-      // Normals / tangents
-      if (!geom.attributes.normal) geom.computeVertexNormals();
-      if (!geom.attributes.tangent) {
-        // For non-indexed geometries like IcosahedronGeometry, we need to create an index first
-        if (!geom.getIndex()) {
-          // Create a temporary indexed version to compute tangents
-          const tempGeom = geom.clone();
-          tempGeom.setIndex(
-            Array.from({ length: geom.attributes.position.count }, (_, i) => i),
-          );
-          tempGeom.computeTangents();
-          if (tempGeom.attributes.tangent) {
-            geom.setAttribute('tangent', tempGeom.attributes.tangent);
-          }
-          tempGeom.dispose();
-        } else {
-          geom.computeTangents();
-        }
-      }
+      // if (!geom.attributes.uv) {
+      //   const posCount = geom.attributes.position.count;
+      //   const pos = geom.attributes.position.array;
+      //   const uvs: number[] = [];
+      //
+      //   for (let i = 0; i < posCount; i++) {
+      //     uvs.push((pos[i * 3] - bsphere.center.x) / bsphere.radius);
+      //     uvs.push((pos[i * 3 + 1] - bsphere.center.y) / bsphere.radius);
+      //   }
+      //
+      //   geom.setAttribute(
+      //     'uv',
+      //     new THREE.BufferAttribute(new Float32Array(uvs), 2),
+      //   );
+      // } else if (flipV) {
+      //   const uvCount = geom.attributes.position.count;
+      //   const uvs = geom.attributes.uv.array;
+      //   for (let i = 0; i < uvCount; i++) {
+      //     uvs[i * 2 + 1] = 1.0 - uvs[i * 2 + 1];
+      //   }
+      // }
+      //
+      // // Normals / tangents
+      // if (!geom.attributes.normal) geom.computeVertexNormals();
+      // if (!geom.attributes.tangent) {
+      //   // For non-indexed geometries like IcosahedronGeometry, we need to create an index first
+      //   if (!geom.getIndex()) {
+      //     // Create a temporary indexed version to compute tangents
+      //     const tempGeom = geom.clone();
+      //     tempGeom.setIndex(
+      //       Array.from({ length: geom.attributes.position.count }, (_, i) => i),
+      //     );
+      //     tempGeom.computeTangents();
+      //     if (tempGeom.attributes.tangent) {
+      //       geom.setAttribute('tangent', tempGeom.attributes.tangent);
+      //     }
+      //     tempGeom.dispose();
+      //   } else {
+      //     geom.computeTangents();
+      //   }
+      // }
 
       // MaterialX naming convention
-      geom.attributes.i_position = geom.attributes.position;
-      if (geom.attributes.normal)
-        geom.attributes.i_normal = geom.attributes.normal;
-      if (geom.attributes.tangent)
-        geom.attributes.i_tangent = geom.attributes.tangent;
-      if (geom.attributes.color)
-        geom.attributes.i_color_0 = geom.attributes.color;
-      if (geom.attributes.color_1)
-        geom.attributes.i_color_1 = geom.attributes.color_1;
-      if (geom.attributes.uv) geom.attributes.i_texcoord_0 = geom.attributes.uv;
-      if (geom.attributes.uv1)
-        geom.attributes.i_texcoord_1 = geom.attributes.uv1;
-      if (geom.attributes.uv2)
-        geom.attributes.i_texcoord_2 = geom.attributes.uv2;
+      // geom.attributes.i_position = geom.attributes.position;
+      // if (geom.attributes.normal)
+      //   geom.attributes.i_normal = geom.attributes.normal;
+      // if (geom.attributes.tangent)
+      //   geom.attributes.i_tangent = geom.attributes.tangent;
+      // if (geom.attributes.color)
+      //   geom.attributes.i_color_0 = geom.attributes.color;
+      // if (geom.attributes.color_1)
+      //   geom.attributes.i_color_1 = geom.attributes.color_1;
+      // if (geom.attributes.uv) geom.attributes.i_texcoord_0 = geom.attributes.uv;
+      // if (geom.attributes.uv1)
+      //   geom.attributes.i_texcoord_1 = geom.attributes.uv1;
+      // if (geom.attributes.uv2)
+      //   geom.attributes.i_texcoord_2 = geom.attributes.uv2;
     });
   }
 

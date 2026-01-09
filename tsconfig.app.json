@@ -12,7 +12,6 @@
       "dom",
       "webworker"
     ],
-    "moduleResolution": "node",
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
     "skipLibCheck": true

@@ -1,28 +1,22 @@
 import { inject, Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { SceneCoreService } from '@services/scene/scene-core.service';
-import { ShaderLoaderService } from '@services/core/shader-loader.service';
+import { createGridUniforms, gridColorNode, gridOpacityNode } from '@core/tsl/grid.tsl';
 
 @Injectable({
   providedIn: 'root',
 })
 export class SceneHelpersService {
   private _gridMesh!: THREE.Mesh;
-  private readonly http = inject(HttpClient);
+  private gridUniforms!: ReturnType<typeof createGridUniforms>;
   private currentMaxDimension: number = 0;
 
   private readonly sceneCore = inject(SceneCoreService);
-  private readonly shaderLoaderService = inject(ShaderLoaderService);
 
   public async updateGrid(): Promise<void> {
     const scene = this.sceneCore.scene;
     if (!scene) return;
-
-    const [vertexShader, fragmentShader] = await Promise.all([
-      this.shaderLoaderService.load('grid/vertex.glsl'),
-      this.shaderLoaderService.load('grid/fragment.glsl'),
-    ]);
 
     const oldGrid = scene.getObjectByName('gridHelper');
     if (oldGrid) scene.remove(oldGrid);
@@ -30,32 +24,22 @@ export class SceneHelpersService {
     const oldAxes = scene.getObjectByName('axesHelper');
     if (oldAxes) scene.remove(oldAxes);
 
-    const gridMaterial = new THREE.ShaderMaterial({
-      vertexShader,
-      fragmentShader,
-      uniforms: {
-        gridScale: { value: 1.0 },
-        gridMinPixelsBetweenCells: { value: 2.0 },
-        gridColorThin: { value: new THREE.Color(0x888888) },
-        gridColorThick: { value: new THREE.Color(0xaaaaaa) },
-        xAxisColor: { value: new THREE.Color(0xff3333) },
-        zAxisColor: { value: new THREE.Color(0x3333ff) },
-        axisWidth: { value: 3.0 },
-        nearDistance: { value: Math.max(50, this.currentMaxDimension) },
-        farDistance: { value: Math.max(200, this.currentMaxDimension * 4) },
-      },
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-      side: THREE.DoubleSide,
-      blending: THREE.NormalBlending,
-    });
+    this.gridUniforms = createGridUniforms();
+
+    // Create material with TSL
+    const gridMaterial = new MeshBasicNodeMaterial();
+    gridMaterial.colorNode = gridColorNode(this.gridUniforms);
+    gridMaterial.opacityNode = gridOpacityNode(this.gridUniforms);
+    gridMaterial.transparent = true;
+    gridMaterial.depthWrite = false;
+    gridMaterial.side = THREE.DoubleSide;
 
     const gridSize = Math.max(1000, this.currentMaxDimension * 10);
     const gridGeometry = new THREE.PlaneGeometry(gridSize, gridSize);
 
     this._gridMesh = new THREE.Mesh(gridGeometry, gridMaterial);
     this._gridMesh.name = 'gridHelper';
+    this._gridMesh.frustumCulled = false; // Always render
     this._gridMesh.rotation.x = -Math.PI / 2;
     this._gridMesh.userData = this._gridMesh.userData || {};
     this._gridMesh.userData['isUserAsset'] = false;
@@ -63,42 +47,38 @@ export class SceneHelpersService {
     this._gridMesh.renderOrder = 1;
 
     scene.add(this._gridMesh);
-
     this.sceneCore.render();
-    this.setAxisWidth(1.5);
+  }
+
+  public updateGridPosition(target: THREE.Vector3): void {
+    if (!this._gridMesh) return;
+    // Move grid with camera to maintain "infinite" illusion
+    this._gridMesh.position.set(target.x, 0, target.z);
   }
 
   public updateGridForNewModel(model: THREE.Object3D): void {
+    if (!this.gridUniforms) return;
+
     const boundingBox = new THREE.Box3().setFromObject(model);
     const size = boundingBox.getSize(new THREE.Vector3());
-    const modelMaxDimension = Math.max(size.x, size.y, size.z);
+    const maxDim = Math.max(size.x, size.y, size.z);
 
-    if (modelMaxDimension > this.currentMaxDimension) {
-      this.currentMaxDimension = modelMaxDimension;
-      this.updateGrid();
-    }
+    this.gridUniforms.fadeDistance.value = Math.max(100, maxDim * 5);
   }
 
-  public setGridColors(thinColor: number, thickColor: number): void {
-    if (!this._gridMesh) return;
-
-    const material = this._gridMesh.material as THREE.ShaderMaterial;
-    material.uniforms['gridColorThin'].value.setHex(thinColor);
-    material.uniforms['gridColorThick'].value.setHex(thickColor);
+  public setGridColors(gridColor: number): void {
+    if (!this.gridUniforms) return;
+    (this.gridUniforms.gridColor.value as THREE.Color).setHex(gridColor);
   }
 
   public setAxisColors(xAxisColor: number, zAxisColor: number): void {
-    if (!this._gridMesh) return;
-
-    const material = this._gridMesh.material as THREE.ShaderMaterial;
-    material.uniforms['xAxisColor'].value.setHex(xAxisColor);
-    material.uniforms['zAxisColor'].value.setHex(zAxisColor);
+    if (!this.gridUniforms) return;
+    (this.gridUniforms.xAxisColor.value as THREE.Color).setHex(xAxisColor);
+    (this.gridUniforms.zAxisColor.value as THREE.Color).setHex(zAxisColor);
   }
 
-  public setAxisWidth(width: number): void {
-    if (!this._gridMesh) return;
-
-    const material = this._gridMesh.material as THREE.ShaderMaterial;
-    material.uniforms['axisWidth'].value = width;
+  public setGridScale(size: number): void {
+    if (!this.gridUniforms) return;
+    this.gridUniforms.gridSize.value = size;
   }
 }

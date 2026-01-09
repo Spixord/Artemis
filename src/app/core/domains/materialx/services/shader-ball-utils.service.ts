@@ -5,6 +5,7 @@ import { MaterialXLightsService } from '@core/domains/materialx/services/materia
 import { BaseThreeService } from '@services/core/base-three.service';
 import { RenderControlService } from '@services/render-control.service';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { WebGPURenderer } from 'three/webgpu';
 
 @Injectable({
   providedIn: 'root',
@@ -14,7 +15,7 @@ export class ShaderBallUtilsService extends BaseThreeService {
   public _frame = 0;
   public scene!: THREE.Scene;
   public camera!: THREE.PerspectiveCamera;
-  public renderer!: THREE.WebGLRenderer;
+  public renderer!: WebGPURenderer;
   public controls!: any;
   public shaderBall?: THREE.Mesh;
   private animateFrameId?: number;
@@ -62,7 +63,7 @@ export class ShaderBallUtilsService extends BaseThreeService {
     this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
     this.camera.position.set(0, 1, 3.5);
 
-    this.renderer = new THREE.WebGLRenderer({
+    this.renderer = new WebGPURenderer({
       antialias: true,
       alpha: true,
     });

@@ -21,13 +21,16 @@ import {
   lucideLibrary,
   lucideListTree,
   lucideMonitor,
+  lucideNetwork,
 } from '@ng-icons/lucide';
 import { LayoutService } from '@services/core/layout.service';
 import { WorkspaceContainerComponent } from '@core/workspace/components/workspace-container/workspace-container.component';
 import { ThreeCanvasComponent } from '@features/three-canvas/three-canvas.component';
-import { NodeEditorComponent } from '@app/materialx/components/materialx-node-editor/materialx-node-editor.component';
 import { filter, firstValueFrom } from 'rxjs';
 import { WorkspaceInitializationService } from '@core/workspace/services/workspace-initialization.service';
+import {
+  ShaderNodeEditorComponent
+} from "@core/domains/materialx/components/materialx-node-editor/shader-node-editor.component";
 
 @Component({
   selector: 'app-home',
@@ -48,6 +51,7 @@ import { WorkspaceInitializationService } from '@core/workspace/services/workspa
       lucideMonitor,
       lucideLibrary,
       lucideListTree,
+      lucideNetwork,
     }),
   ],
 })
@@ -57,7 +61,7 @@ export class HomeComponent implements OnInit {
   @ViewChild('rightTargetDiv') rightTargetDiv!: ElementRef;
   @ViewChild('rightContents') rightContents!: ElementRef;
   @ViewChild(ThreeCanvasComponent) threeCanvas!: ThreeCanvasComponent;
-  @ViewChild(NodeEditorComponent) nodeEditor!: NodeEditorComponent;
+  @ViewChild(ShaderNodeEditorComponent) nodeEditor!: ShaderNodeEditorComponent;
 
   nodeEditorWidthPercent = 65;
   private isResizing = false;

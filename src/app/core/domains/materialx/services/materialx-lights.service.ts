@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { RGBELoader } from 'three-stdlib';
 import { BehaviorSubject } from 'rxjs';
 import {
@@ -92,7 +92,7 @@ export class MaterialXLightsService {
     mx: any,
     document: any,
     genContext: any,
-    renderer: THREE.WebGLRenderer,
+    renderer: THREE.WebGPURenderer,
   ): Promise<any> {
     const loader = new RGBELoader();
     let loadedTexture: any = await new Promise((resolve, reject) => {
@@ -160,7 +160,7 @@ export class MaterialXLightsService {
       this.IRRADIANCE_MAP_HEIGHT,
       THREE.RGBAFormat,
       THREE.FloatType,
-      renderer.capabilities,
+      renderer,
     );
 
     this.radianceTexture = this.prepareEnvTexture(
@@ -169,7 +169,7 @@ export class MaterialXLightsService {
       height,
       THREE.RGBAFormat,
       THREE.FloatType,
-      renderer.capabilities,
+      renderer,
     );
 
     loadedTexture.mapping = THREE.EquirectangularReflectionMapping;
@@ -260,11 +260,11 @@ export class MaterialXLightsService {
     height: any,
     format: any,
     type: any,
-    capabilities: any,
+    renderer: THREE.WebGPURenderer,
   ) {
     let newTexture = new THREE.DataTexture(data, width, height, format, type);
     newTexture.wrapS = THREE.RepeatWrapping;
-    newTexture.anisotropy = capabilities.getMaxAnisotropy();
+    newTexture.anisotropy = renderer.getMaxAnisotropy();
     newTexture.minFilter = THREE.LinearMipmapLinearFilter;
     newTexture.magFilter = THREE.LinearFilter;
     newTexture.generateMipmaps = true;

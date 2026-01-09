@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
-import { MaterialXWasmService } from '@app/materialx/services/materialx-wasm.service';
 import { BehaviorSubject } from 'rxjs';
 import { NodeDefinition } from '@core/domains/node-graph/types/node-graph.types';
+import {MaterialXWasmService} from "@core/domains/materialx/services/materialx-wasm.service";
 
 @Injectable({
   providedIn: 'root',

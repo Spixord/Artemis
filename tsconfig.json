@@ -37,7 +37,7 @@
       "@shaders/outline/*": ["src/assets/shaders/outline/*"],
       "@workers/*": ["src/workers/*"],
       "@helpers/*": ["e2e/helpers/*"],
-      "@fixtures/*": ["e2e/fixtures/*"]
+      "@fixtures/*": ["e2e/fixtures/*"],
     }
   },
   "angularCompilerOptions": {

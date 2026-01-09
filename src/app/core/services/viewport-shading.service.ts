@@ -2,8 +2,8 @@ import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { BehaviorSubject } from 'rxjs';
 import { BaseThreeService } from '@services/core/base-three.service';
-import { MaterialXShaderService } from '@app/materialx/services/materialx-shader.service';
 import { RenderControlService } from '@services/render-control.service';
+import {MaterialXShaderService} from "@core/domains/materialx/services/materialx-shader.service";
 
 export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
 
