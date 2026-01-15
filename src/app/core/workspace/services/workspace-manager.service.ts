@@ -1,11 +1,6 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
-import {
-  ContainerTabs,
-  WorkspaceContainer,
-  WorkspaceDef,
-  WorkspaceTab,
-} from '../models/workspace';
+import { ContainerTabs, WorkspaceContainer, WorkspaceDef, WorkspaceTab } from '../models/workspace';
 
 @Injectable({
   providedIn: 'root',
@@ -39,17 +34,11 @@ export class WorkspaceManagerService {
     if (workspace) {
       // Remove all tabs of this workspace type
       Object.keys(this.containerTabs$).forEach((container) => {
-        const current =
-          this.containerTabs$[container as WorkspaceContainer].value;
-        const filteredTabs = current.tabs.filter(
-          (tab) => tab.workspaceId !== id,
-        );
+        const current = this.containerTabs$[container as WorkspaceContainer].value;
+        const filteredTabs = current.tabs.filter((tab) => tab.workspaceId !== id);
         let newActiveId = current.activeTabId;
 
-        if (
-          current.activeTabId &&
-          !filteredTabs.find((t) => t.id === current.activeTabId)
-        ) {
+        if (current.activeTabId && !filteredTabs.find((t) => t.id === current.activeTabId)) {
           newActiveId = filteredTabs.length > 0 ? filteredTabs[0].id : null;
         }
 
@@ -63,11 +52,7 @@ export class WorkspaceManagerService {
   }
 
   // Add a new tab to a container
-  addTab(
-    workspaceId: string,
-    container: WorkspaceContainer,
-    makeActive = true,
-  ): string | null {
+  addTab(workspaceId: string, container: WorkspaceContainer, makeActive = true): string | null {
     const workspace = this.workspaces.get(workspaceId);
     if (!workspace || !this.canPlaceIn(workspace, container)) {
       return null;
@@ -97,7 +82,9 @@ export class WorkspaceManagerService {
     const current = this.containerTabs$[container].value;
     const tabIndex = current.tabs.findIndex((t) => t.id === tabId);
 
-    if (tabIndex === -1) return;
+    if (tabIndex === -1) {
+      return;
+    }
 
     const filteredTabs = current.tabs.filter((t) => t.id !== tabId);
     let newActiveId = current.activeTabId;
@@ -130,18 +117,44 @@ export class WorkspaceManagerService {
     }
   }
 
-  // Legacy compatibility: set active workspace (creates tab if needed)
   setActive(workspaceId: string, container: WorkspaceContainer): void {
     const current = this.containerTabs$[container].value;
 
-    // Check if tab already exists
-    const existingTab = current.tabs.find((t) => t.workspaceId === workspaceId);
-
-    if (existingTab) {
-      this.setActiveTab(existingTab.id, container);
+    if (current.activeTabId) {
+      // Change the active tab's workspace type
+      this.changeTabWorkspace(current.activeTabId, workspaceId, container);
     } else {
+      // No active tab, create one
       this.addTab(workspaceId, container, true);
     }
+  }
+
+  changeTabWorkspace(tabId: string, workspaceId: string, container: WorkspaceContainer): boolean {
+    const workspace = this.workspaces.get(workspaceId);
+    if (!workspace || !this.canPlaceIn(workspace, container)) {
+      return false;
+    }
+
+    const current = this.containerTabs$[container].value;
+    const tabIndex = current.tabs.findIndex((t) => t.id === tabId);
+
+    if (tabIndex === -1) {
+      return false;
+    }
+
+    const updatedTabs = [...current.tabs];
+    updatedTabs[tabIndex] = {
+      ...updatedTabs[tabIndex],
+      workspaceId: workspaceId,
+      title: workspace.title,
+    };
+
+    this.containerTabs$[container].next({
+      tabs: updatedTabs,
+      activeTabId: current.activeTabId,
+    });
+
+    return true;
   }
 
   // Get container tabs observable
@@ -158,9 +171,7 @@ export class WorkspaceManagerService {
           return;
         }
 
-        const activeTab = containerTabs.tabs.find(
-          (t) => t.id === containerTabs.activeTabId,
-        );
+        const activeTab = containerTabs.tabs.find((t) => t.id === containerTabs.activeTabId);
         if (activeTab) {
           subscriber.next(this.workspaces.get(activeTab.workspaceId) || null);
         } else {
@@ -174,27 +185,29 @@ export class WorkspaceManagerService {
 
   getActiveWorkspace(container: WorkspaceContainer): WorkspaceDef | null {
     const current = this.containerTabs$[container].value;
-    if (!current.activeTabId) return null;
+    if (!current.activeTabId) {
+      return null;
+    }
 
     const activeTab = current.tabs.find((t) => t.id === current.activeTabId);
-    return activeTab
-      ? this.workspaces.get(activeTab.workspaceId) || null
-      : null;
+    return activeTab ? this.workspaces.get(activeTab.workspaceId) || null : null;
   }
 
   canPlaceIn(workspace: WorkspaceDef, container: WorkspaceContainer): boolean {
-    if (workspace.placement === 'all') return true;
-    if (workspace.placement === 'center-only')
+    if (workspace.placement === 'all') {
+      return true;
+    }
+    if (workspace.placement === 'center-only') {
       return container === 'main-center';
-    if (workspace.placement === 'sidebars-only')
+    }
+    if (workspace.placement === 'sidebars-only') {
       return container !== 'main-center';
+    }
     return false;
   }
 
   getByContainer(container: WorkspaceContainer): WorkspaceDef[] {
-    return Array.from(this.workspaces.values()).filter((ws) =>
-      this.canPlaceIn(ws, container),
-    );
+    return Array.from(this.workspaces.values()).filter((ws) => this.canPlaceIn(ws, container));
   }
 
   getByCategory(): WorkspaceDef[] {

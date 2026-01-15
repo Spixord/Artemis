@@ -1,27 +1,20 @@
-import { Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { PanelModule } from '@shared/panel/panel.module';
 import { PanelTab, PanelTabsTheme } from '@shared/panel/panel.types';
 import { PanelTabsComponent } from '@shared/panel/components/panel-tabs.component';
+import { LayoutService } from '@services/core/layout.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-statusbar',
   standalone: true,
   imports: [PanelModule, PanelTabsComponent],
-  template: `
-    <app-panel variant="statusbar" position="bottom" class="bg-neutral-900">
-      <app-panel-content class="px-1 pt-2">
-        <app-panel-tabs
-          [tabs]="toolbarTabs"
-          [activeTab]="activeTab"
-          [theme]="statusbarTheme"
-          (activeTabChange)="onTabChange($event)"
-        ></app-panel-tabs>
-      </app-panel-content>
-    </app-panel>
-  `,
+  templateUrl: './statusbar.component.html',
   styles: [],
 })
 export class StatusbarComponent {
+  private readonly layoutService = inject(LayoutService);
+
   statusbarTheme: PanelTabsTheme = {
     tab: {
       base: 'flex items-center px-3 py-1 text-xs font-medium rounded-t-md',
@@ -50,87 +43,8 @@ export class StatusbarComponent {
 
   activeTab = 'editor';
 
-  onTabChange(tabId: string) {
+  onTabChange(tabId: string): void {
     this.activeTab = tabId;
-  }
-
-  private handleFileAction(action: string) {
-    console.log('File action:', action);
-    // Implement file actions here
-    switch (action) {
-      case 'new':
-        // Handle new file
-        break;
-      case 'open':
-        // Handle open file
-        break;
-      case 'save':
-        // Handle save file
-        break;
-      case 'recent':
-        // Handle recent files
-        break;
-      case 'exit':
-        // Handle exit
-        break;
-      case 'import-gltf':
-        // Handle import glTF
-        break;
-      case 'import-glb':
-        // Handle import glTF Binary
-        break;
-      case 'import-obj':
-        // Handle import Wavefront OBJ
-        break;
-      case 'import-fbx':
-        // Handle import Autodesk FBX
-        break;
-      case 'import-dae':
-        // Handle import COLLADA
-        break;
-      case 'import-3ds':
-        // Handle import 3D Studio
-        break;
-      case 'export-gltf':
-        // Handle export glTF
-        break;
-      case 'export-glb':
-        // Handle export glTF Binary
-        break;
-      case 'export-obj':
-        // Handle export Wavefront OBJ
-        break;
-      case 'export-fbx':
-        // Handle export Autodesk FBX
-        break;
-      case 'export-dae':
-        // Handle export COLLADA
-        break;
-      case 'export-stl':
-        // Handle export STL
-        break;
-    }
-  }
-
-  private handleEditAction(action: string) {
-    console.log('Edit action:', action);
-    // Implement edit actions here
-    switch (action) {
-      case 'undo':
-        // Handle undo
-        break;
-      case 'redo':
-        // Handle redo
-        break;
-      case 'cut':
-        // Handle cut
-        break;
-      case 'copy':
-        // Handle copy
-        break;
-      case 'paste':
-        // Handle paste
-        break;
-    }
+    this.layoutService.setConfiguration(tabId);
   }
 }

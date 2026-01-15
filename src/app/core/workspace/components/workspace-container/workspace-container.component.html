@@ -1,42 +1,43 @@
 <div class="h-full flex flex-col">
   <!-- Tab Bar -->
   @if (containerTabs.tabs.length > 0) {
-    <div class="flex-shrink-0 flex items-center gap-1 bg-neutral-800/50 border-b border-neutral-700/50 px-2 py-1">
-      @for (tab of containerTabs.tabs; track tab.id) {
-        <button
-          type="button"
-          (click)="selectTab(tab.id)"
-          class="group flex items-center gap-2 px-1 py-1 rounded-md text-sm font-medium transition-colors"
-          [class.bg-neutral-700]="tab.id === containerTabs.activeTabId"
-          [class.text-neutral-100]="tab.id === containerTabs.activeTabId"
-          [class.text-neutral-400]="tab.id !== containerTabs.activeTabId"
-          [class.hover:bg-neutral-700]="tab.id !== containerTabs.activeTabId"
-          [class.hover:text-neutral-200]="tab.id !== containerTabs.activeTabId"
-          >
-          @if (getWorkspaceForTab(tab)?.iconName) {
-            <ng-icon
-              [name]="getWorkspaceForTab(tab)!.iconName!"
-              class="w-4 h-4 flex-shrink-0"
-            />
-          }
-          <span class="truncate max-w-[120px]">{{ tab.title }}</span>
+    <div class="shrink-0 flex items-center gap-1 bg-neutral-800/50 border-b border-neutral-700/50 px-2 py-1">
+        <div class="flex-1 overflow-x-auto tabs-scroll-container flex items-center gap-1">
+            @for (tab of containerTabs.tabs; track tab.id) {
+                <button
+                  type="button"
+                  (click)="selectTab(tab.id)"
+                  class="group flex items-center gap-2 px-1 py-1 rounded-md text-sm font-medium transition-colors"
+                  [class.bg-neutral-700]="tab.id === containerTabs.activeTabId"
+                  [class.text-neutral-100]="tab.id === containerTabs.activeTabId"
+                  [class.text-neutral-400]="tab.id !== containerTabs.activeTabId"
+                  [class.hover:bg-neutral-700]="tab.id !== containerTabs.activeTabId"
+                  [class.hover:text-neutral-200]="tab.id !== containerTabs.activeTabId"
+                  >
+                  @if (getWorkspaceForTab(tab)?.iconName) {
+                    <ng-icon
+                      [name]="getWorkspaceForTab(tab)!.iconName!"
+                      class="w-4 h-4 shrink-0"
+                    />
+                  }
+                  <span class="truncate max-w-[120px]">{{ tab.title }}</span>
 
-          <!-- Close button -->
-          <button
-            type="button"
-            (click)="closeTab($event, tab.id)"
-            class="ml-1 p-0.5 rounded hover:bg-neutral-600/50 opacity-0 group-hover:opacity-100 transition-opacity"
-          >
-            <ng-icon name="lucideX" class="w-2 h-2" />
-          </button>
-        </button>
-      }
+                  <!-- Close button -->
+                  <button
+                    type="button"
+                    (click)="closeTab($event, tab.id)"
+                    class="flex justify-center ml-1 p-0.5 rounded-full hover:bg-neutral-600/50 opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
+                    <ng-icon name="lucideX" />
+                  </button>
+                </button>
+              }
+        </div>
 
-      <!-- Add tab selector -->
-      <app-workspace-tab-selector
-        [container]="container"
-        (workspaceSelected)="addNewTab($event)"
-      ></app-workspace-tab-selector>
+              <app-workspace-tab-selector
+                [container]="container()"
+                (workspaceSelected)="addNewTab($event)"
+              ></app-workspace-tab-selector>
     </div>
   }
 

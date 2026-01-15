@@ -5,8 +5,8 @@ import { BaseThreeService } from '@services/core/base-three.service';
 import { CameraConfig, SceneConfig } from '@interfaces/scene-core';
 import { RenderControlService } from '@services/render-control.service';
 import { WebGPURenderer } from 'three/webgpu';
-import {MaterialXUniformService} from "@core/domains/materialx/services/materialx-uniforms.service";
-import {MaterialXLightsService} from "@core/domains/materialx/services/materialx-lights.service";
+import { MaterialXUniformService } from '@core/domains/materialx/services/materialx-uniforms.service';
+import { MaterialXLightsService } from '@core/domains/materialx/services/materialx-lights.service';
 
 @Injectable({
   providedIn: 'root',
@@ -53,9 +53,7 @@ export class SceneCoreService extends BaseThreeService {
     super();
     this._scene = new THREE.Scene();
     this.setupRxJSOperations();
-    this.renderControl.paused$.subscribe(
-      (paused) => (this._renderPaused = paused),
-    );
+    this.renderControl.paused$.subscribe((paused) => (this._renderPaused = paused));
   }
 
   public get getFlipGeometryV(): boolean {
@@ -93,12 +91,7 @@ export class SceneCoreService extends BaseThreeService {
     const height = container.clientHeight || 600;
     const aspect = width / height;
 
-    this._camera = new THREE.PerspectiveCamera(
-      config.fov,
-      aspect,
-      config.near,
-      config.far,
-    );
+    this._camera = new THREE.PerspectiveCamera(config.fov, aspect, config.near, config.far);
 
     this._camera.position.copy(config.position);
     this._camera.lookAt(config.lookAt);
@@ -110,10 +103,7 @@ export class SceneCoreService extends BaseThreeService {
     });
   }
 
-  private async initializeRenderer(
-      container: HTMLElement,
-      config: SceneConfig,
-  ): Promise<void> {
+  private async initializeRenderer(container: HTMLElement, config: SceneConfig): Promise<void> {
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
 
@@ -139,9 +129,7 @@ export class SceneCoreService extends BaseThreeService {
     this.addDisposable(() => {
       if (this._renderer) {
         if (this._renderer.domElement?.parentElement) {
-          this._renderer.domElement.parentElement.removeChild(
-            this._renderer.domElement,
-          );
+          this._renderer.domElement.parentElement.removeChild(this._renderer.domElement);
         }
         this._renderer.dispose();
       }
@@ -149,14 +137,12 @@ export class SceneCoreService extends BaseThreeService {
   }
 
   public async initScene(
-      container: HTMLElement,
-      sceneConfig?: Partial<SceneConfig>,
-      cameraConfig?: Partial<CameraConfig>,
+    container: HTMLElement,
+    sceneConfig?: Partial<SceneConfig>,
+    cameraConfig?: Partial<CameraConfig>,
   ): Promise<void> {
     if (this.sceneReady.value) {
-      console.warn(
-        'Scene already initialized. Call dispose() first if reinitializing.',
-      );
+      console.warn('Scene already initialized. Call dispose() first if reinitializing.');
       return;
     }
     try {
@@ -197,11 +183,7 @@ export class SceneCoreService extends BaseThreeService {
     this.scene.add(directionalLight);
     this.scene.add(directionalLight.target);
 
-    const directionalLightHelper = new THREE.DirectionalLightHelper(
-      directionalLight,
-      1,
-      0xff8800,
-    );
+    const directionalLightHelper = new THREE.DirectionalLightHelper(directionalLight, 1, 0xff8800);
     directionalLightHelper.userData['isUserAsset'] = false;
     directionalLightHelper.name = 'Default Directional Light Helper';
     this.scene.add(directionalLightHelper);
@@ -231,7 +213,7 @@ export class SceneCoreService extends BaseThreeService {
     this.render();
   }
 
-  public render(scene?: THREE.Scene, camera?: THREE.Camera): void {
+  public async render(scene?: THREE.Scene, camera?: THREE.Camera): Promise<void> {
     if (this._renderPaused) return;
 
     this.updateFrameState();
@@ -257,8 +239,7 @@ export class SceneCoreService extends BaseThreeService {
 
     const flipV = this.getFlipGeometryV;
     const currentMesh = this.materialXUniformService.currentMeshSubject.value;
-    const hasLoadingTextures =
-      this.materialXUniformService.hasPendingTextureLoads();
+    const hasLoadingTextures = this.materialXUniformService.hasPendingTextureLoads();
     this.scene.traverse((child: any) => {
       if (!child.isMesh) return;
 
@@ -269,9 +250,7 @@ export class SceneCoreService extends BaseThreeService {
         child.visible = true;
       }
 
-      const directionalLight = this.scene.getObjectByName(
-        'Default Directional Light',
-      ) as THREE.DirectionalLight;
+      const directionalLight = this.scene.getObjectByName('Default Directional Light') as THREE.DirectionalLight;
       if (directionalLight) {
         this.materialXLightsService.updateLightFromThreeJS(directionalLight);
       }
@@ -285,20 +264,12 @@ export class SceneCoreService extends BaseThreeService {
 
       // ---- MaterialX uniforms ----
       if (child.material instanceof THREE.RawShaderMaterial) {
-        this.materialXUniformService.updateObjectUniforms(
-          child,
-          child.material,
-          this.camera,
-        );
+        this.materialXUniformService.updateObjectUniforms(child, child.material, this.camera);
 
         // Update light uniforms for each object
         const lightData = this.materialXLightsService.getLightData;
         if (lightData) {
-          this.materialXUniformService.updateLightUniforms(
-            child.material,
-            child,
-            lightData,
-          );
+          this.materialXUniformService.updateLightUniforms(child.material, child, lightData);
         }
       }
 

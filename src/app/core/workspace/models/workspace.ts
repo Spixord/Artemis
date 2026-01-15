@@ -1,9 +1,28 @@
 import { Type } from '@angular/core';
+import { EditorLayoutComponent } from '@core/layouts/editor-layout/editor-layout.component';
+import { RenderLayoutComponent } from '@core/layouts/render-layout/render-layout.component';
 
 export type WorkspaceSize = 'compact' | 'full-width';
+export type WorkspaceContainer = 'main-center' | 'main-left' | 'main-right';
 export type WorkspacePlacement = 'center-only' | 'sidebars-only' | 'all';
 
-export interface WorkspaceDef {
+export type ContainerSettings = {
+  id: WorkspaceContainer;
+  visible: boolean;
+  width: number;
+  minWidth: number;
+  maxWidth: number;
+  isResizable: boolean;
+};
+
+export type LayoutConfig = {
+  id: string;
+  label: string;
+  component: Type<EditorLayoutComponent | RenderLayoutComponent>;
+  containers: Record<WorkspaceContainer, ContainerSettings>;
+};
+
+export type WorkspaceDef = {
   id: string;
   title: string;
   iconName?: string;
@@ -11,22 +30,81 @@ export interface WorkspaceDef {
   category: 'main';
   size: WorkspaceSize;
   placement: WorkspacePlacement;
-}
+};
 
-export type WorkspaceContainer = 'main-center' | 'main-left' | 'main-right';
-
-export interface WorkspaceRegistry {
-  main: WorkspaceDef[];
-}
-
-export interface WorkspaceTab {
+export type WorkspaceTab = {
   id: string;
   workspaceId: string;
   title: string;
   isPinned?: boolean;
-}
+};
 
-export interface ContainerTabs {
+export type ContainerTabs = {
   tabs: WorkspaceTab[];
   activeTabId: string | null;
-}
+};
+
+export const DEFAULT_LAYOUT_CONFIGS: Record<string, LayoutConfig> = {
+  editor: {
+    id: 'editor',
+    label: 'Editor',
+    component: EditorLayoutComponent,
+    containers: {
+      'main-left': {
+        id: 'main-left',
+        visible: false,
+        width: 300,
+        minWidth: 220,
+        maxWidth: 500,
+        isResizable: true,
+      },
+      'main-center': {
+        id: 'main-center',
+        visible: true,
+        width: -1, // Fluid
+        minWidth: 400,
+        maxWidth: -1,
+        isResizable: false,
+      },
+      'main-right': {
+        id: 'main-right',
+        visible: true,
+        width: 350,
+        minWidth: 280,
+        maxWidth: 600,
+        isResizable: true,
+      },
+    },
+  },
+  render: {
+    id: 'render',
+    label: 'Render',
+    component: RenderLayoutComponent,
+    containers: {
+      'main-left': {
+        id: 'main-left',
+        visible: false, // Hidden by default in Render config
+        width: 300,
+        minWidth: 220,
+        maxWidth: 500,
+        isResizable: true,
+      },
+      'main-center': {
+        id: 'main-center',
+        visible: true,
+        width: -1,
+        minWidth: 400,
+        maxWidth: -1,
+        isResizable: false,
+      },
+      'main-right': {
+        id: 'main-right',
+        visible: true,
+        width: 450,
+        minWidth: 300,
+        maxWidth: 800,
+        isResizable: true,
+      },
+    },
+  },
+};

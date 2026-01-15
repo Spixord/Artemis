@@ -1,64 +1,8 @@
-<div class="flex h-screen relative bg-neutral-800">
+<div class="flex h-screen relative px-1 bg-neutral-800">
   <app-menubar></app-menubar>
 
-  <!-- Left sidebar toggle button -->
-  @if (!isVisible(sideBar.left)) {
-    <ng-icon
-      name="lucideChevronRight"
-      (click)="toggleSideBar(sideBar.left)"
-      (keydown.enter)="toggleSideBar(sideBar.left)"
-      color="#ffffff"
-      size="24"
-      class="bg-neutral-800 border-y border-r border-neutral-700 rounded-r-md fixed top-1/2 left-0 text-neutral-100 z-50 duration-100 ease-in-out cursor-pointer"
-      tabindex="0"
-      role="button"
-      [attr.aria-label]="'Show left sidebar'"
-    ></ng-icon>
-  }
-
-  <!-- Left sidebar -->
-  <div
-    #leftTargetDiv
-    class="group flex fixed text-neutral-100 py-2 left-2 top-8 bottom-8 z-10 w-0"
-  >
-    <div #leftContents class="bg-neutral-900/90 border border-neutral-700 self-center rounded-xl h-full w-full flex flex-col backdrop-blur-xl opacity-0">
-      @if (isVisible(sideBar.left)) {
-        <app-workspace-container container="main-left"></app-workspace-container>
-      }
-    </div>
-  </div>
-
-  <!-- Right sidebar toggle button -->
-  @if (!isVisible(sideBar.right)) {
-    <ng-icon
-      name="lucideChevronLeft"
-      (click)="toggleSideBar(sideBar.right)"
-      (keydown.enter)="toggleSideBar(sideBar.right)"
-      color="#ffffff"
-      size="24"
-      class="bg-neutral-800 border-y border-l border-neutral-700 rounded-l-md fixed top-1/2 right-0 z-50 duration-500 ease-in-out cursor-pointer"
-      tabindex="0"
-      role="button"
-      [attr.aria-label]="'Show right sidebar'"
-    ></ng-icon>
-  }
-
-  <!-- Right sidebar -->
-  <div
-    #rightTargetDiv
-    class="group flex fixed text-neutral-100 py-2 right-2 top-8 bottom-8 z-10 w-0"
-  >
-    <div #rightContents class="bg-neutral-900/90 border border-neutral-700 self-center rounded-xl h-full w-full flex flex-col backdrop-blur-xl opacity-0">
-      @if (isVisible(sideBar.right)) {
-        <app-workspace-container container="main-right"></app-workspace-container>
-      }
-    </div>
-  </div>
-
-  <div class="flex-1 px-4 py-10 items-center transition-all duration-150 ease-in-out main-container">
-    <div class="h-full rounded-lg border border-neutral-700">
-      <app-workspace-container container="main-center"></app-workspace-container>
-    </div>
+  <div class="flex-1 relative py-10 items-center transition-all duration-150 ease-in-out">
+    <ng-container *ngComponentOutlet="layoutService.activeConfig().component" />
   </div>
 
   <app-statusbar></app-statusbar>

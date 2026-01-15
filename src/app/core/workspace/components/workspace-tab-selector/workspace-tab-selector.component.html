@@ -2,10 +2,10 @@
   <button
     type="button"
     (click)="toggleDropdown()"
-    class="p-1.5 rounded-md text-neutral-400 hover:bg-neutral-700/50 hover:text-neutral-200 transition-colors"
+    class="flex justify-center p-1.5 rounded-full text-neutral-400 hover:bg-neutral-700/50 hover:text-neutral-200 transition-colors"
     title="Add workspace tab"
   >
-    <ng-icon name="lucidePlus" class="w-4 h-4" />
+    <ng-icon name="lucidePlus" class="w-4" />
   </button>
 
   @if (isDropdownOpen && availableWorkspaces.length > 0) {

@@ -1,22 +1,33 @@
-import {AfterViewInit, Component, ElementRef, HostListener, inject, OnDestroy, OnInit, ViewChild,} from '@angular/core';
-import {Subscription} from 'rxjs';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  HostListener,
+  inject,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+} from '@angular/core';
+import { Subscription } from 'rxjs';
 import * as THREE from 'three';
 
-import {SceneFacadeService} from '@services/scene/scene-facade.service';
-import {LayoutService} from '@services/core/layout.service';
-import {ModeManagerService, ModeWasmProvider,} from '@core/mode/services/mode-manager.service';
-import {Mode} from '@core/mode/models/mode.model';
-import {WasmLoaderService} from '@core/domains/modeling/services/wasm-loader.service';
-import {ObjectSelectionService} from '@services/selection/object-selection.service';
-import {OverlayType, SelectionResult,} from '@core/domains/modeling/types/overlay.types';
-import {EditModeControllerService} from '@core/tools/services/edit-mode-controller.service';
-import {OverlayService} from '@core/domains/modeling/services/overlay/overlay.service';
-import {OverlayControllerService} from '@core/domains/modeling/services/overlay/overlay-controller.service';
-import {ViewportGizmo} from 'three-viewport-gizmo';
-import {SceneCoreService} from '@services/scene/scene-core.service';
-import {CameraControlsService} from '@services/core/camera-controls.service';
+import { SceneFacadeService } from '@services/scene/scene-facade.service';
+import { LayoutService } from '@services/core/layout.service';
+import { ModeManagerService, ModeWasmProvider } from '@core/mode/services/mode-manager.service';
+import { Mode } from '@core/mode/models/mode.model';
+import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { OverlayType, SelectionResult } from '@core/domains/modeling/types/overlay.types';
+import { EditModeControllerService } from '@core/tools/services/edit-mode-controller.service';
+import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
+import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
+import { ViewportGizmo } from 'three-viewport-gizmo';
+import { SceneCoreService } from '@services/scene/scene-core.service';
+import { CameraControlsService } from '@services/core/camera-controls.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-three-canvas',
   templateUrl: './three-canvas.component.html',
 })
@@ -37,9 +48,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly wasmLoaderService = inject(WasmLoaderService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly overlayService = inject(OverlayService);
-  private readonly editModeControllerService = inject(
-    EditModeControllerService,
-  );
+  private readonly editModeControllerService = inject(EditModeControllerService);
   private readonly overlayControllerService = inject(OverlayControllerService);
 
   private editModeOverlayVisible = false;
@@ -64,29 +73,20 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     load: async () => {
       if (this.currentSelectedObject) {
         await this.overlayService.createOverlay(this.currentSelectedObject);
-        this.overlayService.addToScene(
-          this.currentSelectedObject.uuid,
-          this.sceneFacadeService.sceneCore.scene,
-        );
+        this.overlayService.addToScene(this.currentSelectedObject.uuid, this.sceneFacadeService.sceneCore.scene);
       }
     },
 
     unload: async () => {
       if (this.currentSelectedObject) {
-        this.overlayService.removeFromScene(
-          this.currentSelectedObject.uuid,
-          this.sceneFacadeService.sceneCore.scene,
-        );
+        this.overlayService.removeFromScene(this.currentSelectedObject.uuid, this.sceneFacadeService.sceneCore.scene);
         this.overlayService.dispose(this.currentSelectedObject.uuid);
       }
     },
 
     enterObject: (canonicalId: string) => {
       const scene = this.sceneFacadeService.sceneCore.scene;
-      const targetObject = scene.getObjectByProperty(
-        'userData.canonicalId',
-        canonicalId,
-      );
+      const targetObject = scene.getObjectByProperty('userData.canonicalId', canonicalId);
       if (targetObject) {
         this.objectSelectionService.selectObject(targetObject);
       }
@@ -104,11 +104,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.modeManagerService.mode$.subscribe((mode) => {
         this.handleModeChange(mode);
       }),
-      this.objectSelectionService
-        .getSelectedObject$()
-        .subscribe((selectedObject) => {
-          this.handleObjectSelection(selectedObject);
-        }),
+      this.objectSelectionService.getSelectedObject$().subscribe((selectedObject) => {
+        this.handleObjectSelection(selectedObject);
+      }),
     );
 
     this.modeManagerService.setModeValidator((targetMode: Mode) => {
@@ -122,9 +120,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   async ngAfterViewInit(): Promise<void> {
     await this.wasmLoaderService.init();
 
-    await this.sceneFacadeService.initializeAll(
-      this.canvasContainer.nativeElement,
-    );
+    await this.sceneFacadeService.initializeAll(this.canvasContainer.nativeElement);
 
     this.initiliazeGizmo();
 
@@ -134,21 +130,14 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.setupDevelopmentGlobals();
     }
 
-    this.subs.push(
-      this.layoutService.getLeftSidebarWidth$().subscribe(() => {
-        this.triggerResize();
-      }),
-      this.layoutService.getRightSidebarWidth$().subscribe(() => {
-        this.triggerResize();
-      }),
-    );
-
     this.animate();
   }
 
   private attachPointerHandlers(): void {
     const canvas = this.sceneFacadeService.sceneCore?.renderer?.domElement;
-    if (!canvas) return;
+    if (!canvas) {
+      return;
+    }
     canvas.addEventListener('pointerdown', this.pointerDownHandler, {
       passive: false,
     });
@@ -165,7 +154,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private detachPointerHandlers(): void {
     const canvas = this.sceneFacadeService.sceneCore?.renderer?.domElement;
-    if (!canvas) return;
+    if (!canvas) {
+      return;
+    }
     canvas.removeEventListener('pointerdown', this.pointerDownHandler);
     canvas.removeEventListener('pointermove', this.pointerMoveHandler);
     canvas.removeEventListener('pointerup', this.pointerUpHandler);
@@ -184,37 +175,26 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.isDragging = false;
 
     if (this.modeManagerService.isMode(Mode.EDIT)) {
-      const ndc = this.getNormalizedDeviceCoordinates(
-        event.clientX - rect.left,
-        event.clientY - rect.top,
-        canvas,
-      );
+      const ndc = this.getNormalizedDeviceCoordinates(event.clientX - rect.left, event.clientY - rect.top, canvas);
 
       const gizmoObject = this.editModeControllerService.getGizmoObject();
       if (gizmoObject) {
-        this.gizmoRaycaster.setFromCamera(
-          ndc,
-          this.sceneFacadeService.sceneCore.camera,
-        );
-        const intersections = this.gizmoRaycaster.intersectObject(
-          gizmoObject,
-          true,
-        );
+        this.gizmoRaycaster.setFromCamera(ndc, this.sceneFacadeService.sceneCore.camera);
+        const intersections = this.gizmoRaycaster.intersectObject(gizmoObject, true);
 
         if (intersections.length > 0) {
           event.preventDefault();
           event.stopPropagation();
           this.isDraggingGizmo = true;
 
-          const screenPos = new THREE.Vector2(
-            event.clientX - rect.left,
-            event.clientY - rect.top,
-          );
+          const screenPos = new THREE.Vector2(event.clientX - rect.left, event.clientY - rect.top);
           this.editModeControllerService.handleGizmoDragStart(screenPos);
 
           try {
             (event.target as Element)?.setPointerCapture?.(event.pointerId);
-          } catch (e) {}
+          } catch (e) {
+            /* empty */
+          }
           return;
         }
       }
@@ -222,12 +202,15 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     try {
       (event.target as Element)?.setPointerCapture?.(event.pointerId);
-    } catch (e) {}
+    } catch (e) {
+      /* empty */
+    }
   }
 
   private onPointerMove(event: PointerEvent): void {
-    if (this.pointerDownPos === null || this.pointerDownId !== event.pointerId)
+    if (this.pointerDownPos === null || this.pointerDownId !== event.pointerId) {
       return;
+    }
 
     const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
     const rect = canvas.getBoundingClientRect();
@@ -239,18 +222,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.isDragging = true;
     }
 
-    if (
-      this.isDraggingGizmo &&
-      this.editModeControllerService.isOperationActive()
-    ) {
-      const screenPos = new THREE.Vector2(
-        event.clientX - rect.left,
-        event.clientY - rect.top,
-      );
-      this.editModeControllerService.handleGizmoDrag(
-        screenPos,
-        this.sceneFacadeService.sceneCore.camera,
-      );
+    if (this.isDraggingGizmo && this.editModeControllerService.isOperationActive()) {
+      const screenPos = new THREE.Vector2(event.clientX - rect.left, event.clientY - rect.top);
+      this.editModeControllerService.handleGizmoDrag(screenPos, this.sceneFacadeService.sceneCore.camera);
     }
   }
 
@@ -275,10 +249,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         -((event.clientY - rect.top) / canvasHeight) * 2 + 1,
       );
 
-      const pickResult = this.overlayService.pick(
-        ndc,
-        this.sceneFacadeService.sceneCore.camera,
-      );
+      const pickResult = this.overlayService.pick(ndc, this.sceneFacadeService.sceneCore.camera);
 
       if (pickResult) {
         console.log('Picked:', pickResult);
@@ -288,7 +259,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     try {
       (event.target as Element)?.releasePointerCapture?.(event.pointerId);
-    } catch (e) {}
+    } catch (e) {
+      /* empty */
+    }
 
     this.resetPointerState();
   }
@@ -301,10 +274,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private initiliazeGizmo(): void {
-    this._gizmo = new ViewportGizmo(
-      this.sceneCoreService.camera,
-      this.sceneCoreService.renderer,
-    );
+    this._gizmo = new ViewportGizmo(this.sceneCoreService.camera, this.sceneCoreService.renderer);
 
     // CRITICAL: The gizmo creates a DOM element that must be added to the UI tree
     const gizmoDom = (this._gizmo as any).domElement;
@@ -317,14 +287,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     this._gizmo.attachControls(this.cameraControlsService.controls);
-
-    this.layoutSub = this.layoutService
-      .getRightSidebarWidth$()
-      .subscribe((px) => {
-        if (gizmoDom) {
-          gizmoDom.style.right = `${this.GIZMO_MARGIN + px}px`;
-        }
-      });
   }
 
   public renderGizmo(): void {
@@ -340,30 +302,22 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       (this._gizmo as any)?.detachControls?.();
       (this._gizmo as any)?.dispose?.();
     } catch {
-      const maybeDom =
-        (this._gizmo as any)?.domElement ??
-        (this._gizmo as any)?.renderer?.domElement;
-      if (maybeDom && maybeDom.parentNode)
+      const maybeDom = (this._gizmo as any)?.domElement ?? (this._gizmo as any)?.renderer?.domElement;
+      if (maybeDom && maybeDom.parentNode) {
         maybeDom.parentNode.removeChild(maybeDom);
+      }
     }
 
     this._gizmo = null as any;
   }
 
-  private getNormalizedDeviceCoordinates(
-    screenX: number,
-    screenY: number,
-    canvas: HTMLCanvasElement,
-  ): THREE.Vector2 {
+  private getNormalizedDeviceCoordinates(screenX: number, screenY: number, canvas: HTMLCanvasElement): THREE.Vector2 {
     const rect = canvas.getBoundingClientRect();
     const canvasStyle = getComputedStyle(canvas);
     const canvasWidth = parseInt(canvasStyle.width, 10);
     const canvasHeight = parseInt(canvasStyle.height, 10);
 
-    return new THREE.Vector2(
-      (screenX / canvasWidth) * 2 - 1,
-      -(screenY / canvasHeight) * 2 + 1,
-    );
+    return new THREE.Vector2((screenX / canvasWidth) * 2 - 1, -(screenY / canvasHeight) * 2 + 1);
   }
 
   private handlePickResult(result: SelectionResult): void {
@@ -396,9 +350,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.currentSelectedObject) {
       await this.showTopologyOverlay(this.currentSelectedObject);
       // Restore persisted overlay type
-      this.overlayControllerService.restorePersistedType(
-        this.currentSelectedObject.uuid,
-      );
+      this.overlayControllerService.restorePersistedType(this.currentSelectedObject.uuid);
     }
   }
 
@@ -406,9 +358,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.editModeOverlayVisible = false;
     this.objectSelectionService.setSelectionLocked(false);
     const selectedObjects = this.objectSelectionService.getSelectedObjects();
-    this.sceneFacadeService.outlineEffect.setSelectedObjects(
-      selectedObjects.length > 0 ? selectedObjects : [],
-    );
+    this.sceneFacadeService.outlineEffect.setSelectedObjects(selectedObjects.length > 0 ? selectedObjects : []);
 
     // Clear any active gizmo
     this.editModeControllerService.clearGizmo();
@@ -438,14 +388,13 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private async showTopologyOverlay(targetObject: any): Promise<void> {
-    if (!targetObject) return;
+    if (!targetObject) {
+      return;
+    }
 
     try {
       await this.overlayService.createOverlay(targetObject);
-      this.overlayService.addToScene(
-        targetObject.uuid,
-        this.sceneFacadeService.sceneCore.scene,
-      );
+      this.overlayService.addToScene(targetObject.uuid, this.sceneFacadeService.sceneCore.scene);
 
       requestAnimationFrame(() => {
         this.sceneFacadeService.render();
@@ -457,12 +406,11 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private hideTopologyOverlay(targetObject: any): void {
-    if (!targetObject) return;
+    if (!targetObject) {
+      return;
+    }
 
-    this.overlayService.removeFromScene(
-      targetObject.uuid,
-      this.sceneFacadeService.sceneCore.scene,
-    );
+    this.overlayService.removeFromScene(targetObject.uuid, this.sceneFacadeService.sceneCore.scene);
     this.overlayService.dispose(targetObject.uuid);
 
     requestAnimationFrame(async () => {
@@ -482,12 +430,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     // Update gizmo billboard facing
     if (this.editModeControllerService.isOperationActive()) {
-      const gizmoManager = (this.editModeControllerService as any)
-        .gizmoManagerService;
+      const gizmoManager = (this.editModeControllerService as any).gizmoManagerService;
       if (gizmoManager) {
-        gizmoManager.updateGizmoFacing(
-          this.sceneFacadeService.sceneCore.camera,
-        );
+        gizmoManager.updateGizmoFacing(this.sceneFacadeService.sceneCore.camera);
       }
     }
 
@@ -495,9 +440,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.overlayService.updateTransform(this.currentSelectedObject.uuid);
 
       if (this.editModeControllerService.isOperationActive()) {
-        const handle = this.overlayService.getOverlayHandle(
-          this.currentSelectedObject.uuid,
-        );
+        const handle = this.overlayService.getOverlayHandle(this.currentSelectedObject.uuid);
         if (handle) {
           const faceLayer = handle.layers.get(OverlayType.FACE);
           if (faceLayer && 'syncWithMesh' in faceLayer) {

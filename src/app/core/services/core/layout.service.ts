@@ -1,49 +1,55 @@
-import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { computed, Injectable, signal } from '@angular/core';
+import { DEFAULT_LAYOUT_CONFIGS, LayoutConfig } from '@core/workspace/models/workspace';
 
 @Injectable({ providedIn: 'root' })
 export class LayoutService {
-  private leftSidebarPx$ = new BehaviorSubject<number>(0);
-  private rightSidebarPx$ = new BehaviorSubject<number>(0);
+  private readonly _leftContainerWidth = signal<number>(0);
+  private readonly _rightContainerWidth = signal<number>(0);
 
-  constructor() {
-    this.syncCssVars(0, 0);
-  }
+  readonly leftContainerWidth = this._leftContainerWidth.asReadonly();
+  readonly rightContainerWidth = this._rightContainerWidth.asReadonly();
 
-  setLeftSidebarWidth(px: number): void {
-    this.leftSidebarPx$.next(px);
-    this.syncCssVars(this.leftSidebarPx$.value, this.rightSidebarPx$.value);
-  }
-  getLeftSidebarWidth$(): Observable<number> {
-    return this.leftSidebarPx$.asObservable();
-  }
-  getLeftSidebarWidth(): number {
-    return this.leftSidebarPx$.value;
-  }
+  readonly activeConfig = signal<LayoutConfig>(DEFAULT_LAYOUT_CONFIGS['editor']);
 
-  setRightSidebarWidth(px: number): void {
-    this.rightSidebarPx$.next(px);
-    this.syncCssVars(this.leftSidebarPx$.value, this.rightSidebarPx$.value);
-  }
-  getRightSidebarWidth$(): Observable<number> {
-    return this.rightSidebarPx$.asObservable();
-  }
-  getRightSidebarWidth(): number {
-    return this.rightSidebarPx$.value;
+  readonly gridTemplate = computed(() => {
+    const config = this.activeConfig();
+    const left = config.containers['main-left'].visible ? `${this._leftContainerWidth()}px` : '0px';
+    const right = config.containers['main-right'].visible ? `${this._rightContainerWidth()}px` : '0px';
+    return `${left} 1fr ${right}`;
+  });
+
+  setConfiguration(configId: string): void {
+    const config = DEFAULT_LAYOUT_CONFIGS[configId];
+    if (config) {
+      this.activeConfig.set(config);
+      this._leftContainerWidth.set(config.containers['main-left'].visible ? config.containers['main-left'].width : 0);
+      this._rightContainerWidth.set(
+        config.containers['main-right'].visible ? config.containers['main-right'].width : 0,
+      );
+    }
   }
 
-  private syncCssVars(left: number, right: number): void {
-    document.documentElement.style.setProperty(
-      '--left-sidebar-width',
-      `${left}px`,
-    );
-    document.documentElement.style.setProperty(
-      '--right-sidebar-width',
-      `${right}px`,
-    );
-    document.documentElement.classList.toggle(
-      'sidebars-open',
-      left + right > 0,
-    );
+  updateWidth(container: 'main-left' | 'main-right', newWidth: number): void {
+    const config = this.activeConfig().containers[container];
+    const snapThreshold = config.minWidth * 0.5;
+
+    let target: number;
+    if (newWidth < snapThreshold) {
+      target = 0;
+    } else {
+      target = Math.max(config.minWidth, Math.min(newWidth, config.maxWidth));
+    }
+
+    if (container === 'main-left') {
+      this._leftContainerWidth.set(target);
+    } else {
+      this._rightContainerWidth.set(target);
+    }
+  }
+
+  toggle(container: 'main-left' | 'main-right'): void {
+    const current = container === 'main-left' ? this._leftContainerWidth() : this._rightContainerWidth();
+    const min = this.activeConfig().containers[container].minWidth;
+    this.updateWidth(container, current <= 0 ? min : 0);
   }
 }

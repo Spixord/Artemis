@@ -52,6 +52,8 @@ input[type='color']::-webkit-color-swatch {
 
 .hide-scrollbar {
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 100, 100, 0.5) transparent;
 }
 
 .hide-scrollbar::-webkit-scrollbar {
@@ -67,9 +69,27 @@ input[type='color']::-webkit-color-swatch {
   border-radius: 4px;
 }
 
-.hide-scrollbar {
+.tabs-scroll-container {
+  overflow-x: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(100, 100, 100, 0.5) transparent;
+  scrollbar-color: #525252 transparent;
+}
+
+.tabs-scroll-container::-webkit-scrollbar {
+  height: 4px;
+}
+
+.tabs-scroll-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tabs-scroll-container::-webkit-scrollbar-thumb {
+  background: #525252;
+  border-radius: 10px;
+}
+
+.tabs-scroll-container::-webkit-scrollbar-thumb:hover {
+  background: #737373;
 }
 
 body {

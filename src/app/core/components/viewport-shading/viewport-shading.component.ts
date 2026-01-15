@@ -1,19 +1,17 @@
 import * as THREE from 'three';
-import { Component, inject, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { distinctUntilChanged, Subscription } from 'rxjs';
-import {
-  ShadingMode,
-  ViewportShadingService,
-} from '@services/viewport-shading.service';
+import { ShadingMode, ViewportShadingService } from '@services/viewport-shading.service';
 import { FormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBox, lucideCodesandbox } from '@ng-icons/lucide';
 import { SceneCoreService } from '@services/scene/scene-core.service';
-import {MaterialXWasmService} from "@core/domains/materialx/services/materialx-wasm.service";
-import {MaterialXShaderService} from "@core/domains/materialx/services/materialx-shader.service";
+import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
+import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-viewport-shading',
   templateUrl: './viewport-shading.component.html',
   imports: [NgClass, FormsModule, NgIcon],
@@ -65,14 +63,12 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   ngOnInit() {
     this.currentMode = this.viewportShadingService.currentMode;
 
-    this.modeSubscription = this.viewportShadingService.currentMode$
-      .pipe(distinctUntilChanged())
-      .subscribe((mode) => {
-        if (mode !== this.currentMode) {
-          this.currentMode = mode;
-          this.manageMaterialMode(mode).then(() => this.applyModeToScene());
-        }
-      });
+    this.modeSubscription = this.viewportShadingService.currentMode$.pipe(distinctUntilChanged()).subscribe((mode) => {
+      if (mode !== this.currentMode) {
+        this.currentMode = mode;
+        this.manageMaterialMode(mode).then(() => this.applyModeToScene());
+      }
+    });
   }
 
   private async manageMaterialMode(mode: ShadingMode): Promise<void> {
@@ -85,12 +81,13 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
       await this.materialXWasmService.initialize();
       await this.materialXShaderService.initDefaultConfig();
     }
-    this.sceneCoreService.scene.background =
-      this.sceneCoreService.getBackground;
+    this.sceneCoreService.scene.background = this.sceneCoreService.getBackground;
   }
 
-  public setMode(mode: ShadingMode): void {
-    if (this.currentMode === mode) return;
+  setMode(mode: ShadingMode): void {
+    if (this.currentMode === mode) {
+      return;
+    }
     this.viewportShadingService.setMode(mode);
   }
 

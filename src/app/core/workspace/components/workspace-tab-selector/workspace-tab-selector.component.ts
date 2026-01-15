@@ -1,10 +1,4 @@
-import {
-  Component,
-  EventEmitter,
-  HostListener,
-  Input,
-  Output,
-} from '@angular/core';
+import { Component, EventEmitter, HostListener, inject, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus, lucideWorkflow } from '@ng-icons/lucide';
@@ -24,6 +18,8 @@ import { WorkspaceContainer, WorkspaceDef } from '../../models/workspace';
   ],
 })
 export class WorkspaceTabSelectorComponent {
+  private readonly workspaceManagerService = inject(WorkspaceManagerService);
+
   @Input({ required: true }) container!: WorkspaceContainer;
   @Output() workspaceSelected = new EventEmitter<string>();
 
@@ -33,9 +29,7 @@ export class WorkspaceTabSelectorComponent {
   constructor(private workspaceManager: WorkspaceManagerService) {}
 
   ngOnInit(): void {
-    this.availableWorkspaces = this.workspaceManager.getByContainer(
-      this.container,
-    );
+    this.availableWorkspaces = this.workspaceManager.getByContainer(this.container);
   }
 
   toggleDropdown(): void {

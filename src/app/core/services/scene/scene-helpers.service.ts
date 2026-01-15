@@ -10,7 +10,7 @@ import { createGridUniforms, gridColorNode, gridOpacityNode } from '@core/tsl/gr
 export class SceneHelpersService {
   private _gridMesh!: THREE.Mesh;
   private gridUniforms!: ReturnType<typeof createGridUniforms>;
-  private currentMaxDimension: number = 0;
+  private currentMaxDimension = 0;
 
   private readonly sceneCore = inject(SceneCoreService);
 

@@ -1,18 +1,14 @@
-import { Component, Injector, Input, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, Injector, input, OnDestroy, OnInit } from '@angular/core';
 import { WorkspaceManagerService } from '../../services/workspace-manager.service';
 import { CommonModule } from '@angular/common';
 import { Subscription } from 'rxjs';
-import {
-  ContainerTabs,
-  WorkspaceContainer,
-  WorkspaceDef,
-  WorkspaceTab,
-} from '../../models/workspace';
+import { ContainerTabs, WorkspaceContainer, WorkspaceDef, WorkspaceTab } from '../../models/workspace';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideX } from '@ng-icons/lucide';
 import { WorkspaceTabSelectorComponent } from '../workspace-tab-selector/workspace-tab-selector.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-workspace-container',
   templateUrl: './workspace-container.component.html',
   standalone: true,
@@ -24,7 +20,10 @@ import { WorkspaceTabSelectorComponent } from '../workspace-tab-selector/workspa
   ],
 })
 export class WorkspaceContainerComponent implements OnInit, OnDestroy {
-  @Input({ required: true }) container!: WorkspaceContainer;
+  private readonly workspaceManagerService = inject(WorkspaceManagerService);
+  private readonly injector = inject(Injector);
+
+  readonly container = input.required<WorkspaceContainer>();
 
   containerTabs: ContainerTabs = { tabs: [], activeTabId: null };
   activeWorkspace: WorkspaceDef | null = null;
@@ -32,36 +31,27 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
 
   private subscription = new Subscription();
 
-  constructor(
-    private workspaceManager: WorkspaceManagerService,
-    private injector: Injector,
-  ) {}
-
   ngOnInit(): void {
     this.workspaceInjector = Injector.create({
       providers: [
         {
           provide: 'container',
-          useValue: this.container,
+          useValue: this.container(),
         },
       ],
       parent: this.injector,
     });
 
     this.subscription.add(
-      this.workspaceManager
-        .getContainerTabs$(this.container)
-        .subscribe((tabs) => {
-          this.containerTabs = tabs;
-        }),
+      this.workspaceManagerService.getContainerTabs$(this.container()).subscribe((tabs) => {
+        this.containerTabs = tabs;
+      }),
     );
 
     this.subscription.add(
-      this.workspaceManager
-        .getActive$(this.container)
-        .subscribe((workspace) => {
-          this.activeWorkspace = workspace;
-        }),
+      this.workspaceManagerService.getActive$(this.container()).subscribe((workspace) => {
+        this.activeWorkspace = workspace;
+      }),
     );
   }
 
@@ -70,19 +60,19 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
   }
 
   selectTab(tabId: string): void {
-    this.workspaceManager.setActiveTab(tabId, this.container);
+    this.workspaceManagerService.setActiveTab(tabId, this.container());
   }
 
   closeTab(event: Event, tabId: string): void {
     event.stopPropagation();
-    this.workspaceManager.closeTab(tabId, this.container);
+    this.workspaceManagerService.closeTab(tabId, this.container());
   }
 
   addNewTab(workspaceId: string): void {
-    this.workspaceManager.addTab(workspaceId, this.container, true);
+    this.workspaceManagerService.addTab(workspaceId, this.container(), true);
   }
 
   getWorkspaceForTab(tab: WorkspaceTab): WorkspaceDef | undefined {
-    return this.workspaceManager.get(tab.workspaceId);
+    return this.workspaceManagerService.get(tab.workspaceId);
   }
 }
