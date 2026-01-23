@@ -1,0 +1,31 @@
+<div class="workspace-tab-selector relative">
+  <button
+    type="button"
+    (click)="toggleDropdown()"
+    class="flex justify-center p-1.5 rounded-full text-neutral-400 hover:bg-neutral-700/50 hover:text-neutral-200 transition-colors"
+    title="Add workspace tab"
+  >
+    <ng-icon name="lucidePlus" class="w-4" />
+  </button>
+
+  @if (isDropdownOpen && availableWorkspaces.length > 0) {
+    <div class="absolute z-50 mt-2 right-0 min-w-[200px] bg-neutral-800/95 border border-neutral-600/50 rounded-lg shadow-xl backdrop-blur-md">
+      <div class="py-1">
+        @for (workspace of availableWorkspaces; track workspace.id) {
+          <button
+            type="button"
+            (click)="selectWorkspace(workspace)"
+            class="flex items-center gap-3 w-full px-3 py-2 text-left text-sm text-neutral-200 hover:bg-neutral-600/50 transition-colors duration-150"
+          >
+            @if (workspace.iconName) {
+              <ng-icon [name]="workspace.iconName" class="w-4 h-4 flex-shrink-0"/>
+            } @else {
+              <ng-icon name="lucideWorkflow" class="w-4 h-4 flex-shrink-0 text-neutral-500"/>
+            }
+            <span class="truncate">{{ workspace.title }}</span>
+          </button>
+        }
+      </div>
+    </div>
+  }
+</div>

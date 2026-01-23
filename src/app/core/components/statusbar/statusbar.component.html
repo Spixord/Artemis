@@ -1,0 +1,9 @@
+<app-panel class="bg-neutral-900" position="bottom" variant="statusbar">
+    <app-panel-content class="px-1 pt-2">
+        <app-panel-tabs
+                [activeTab]="activeTab"
+                [tabs]="toolbarTabs"
+                [theme]="statusbarTheme"
+                (activeTabChange)="onTabChange($event)" />
+    </app-panel-content>
+</app-panel>

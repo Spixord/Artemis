@@ -1,0 +1,15 @@
+:host { display: block; height: 100%; }
+
+.handle-left { right: -2px; }
+.handle-right { left: -2px; }
+
+.expand-trigger {
+    position: absolute; top: 50%; transform: translateY(-50%); z-index: 50;
+    background: #171717; border: 1px solid #404040; color: #a3a3a3;
+    padding: 12px 2px; border-radius: 4px; display: flex; align-items: center;
+}
+.expand-trigger:hover { background: #262626; color: white; }
+.trigger-left { left: 0; border-left: none; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.trigger-right { right: 0; border-right: none; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+
+.is-collapsed { width: 0 !important; }

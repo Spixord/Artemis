@@ -1,8 +1,10 @@
-import { Page, Locator, expect } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import * as path from 'path';
 
 interface SceneChild {
-  isUserModel?: boolean;
+  userData?: {
+    isUserAsset?: boolean;
+  };
   geometry?: {
     index?: { count: number };
     attributes: { position: { count: number } };
@@ -66,7 +68,7 @@ export class SceneTestHelpers {
         const sceneCoreService = (window as any).sceneFacadeService
           ?.sceneCoreService;
         return (sceneCoreService?._scene?.children as SceneChild[])?.some(
-          (child) => child.isUserModel === true,
+          (child) => child.userData?.isUserAsset === true,
         );
       },
       { timeout: 15000 },
@@ -132,7 +134,7 @@ export class SceneTestHelpers {
 
         // Remove all non-essential objects OR objects marked as user models
         const objectsToRemove = children.filter(
-          (child): boolean => child.isUserModel === true,
+          (child): boolean => child.userData?.isUserAsset === true,
         );
 
         objectsToRemove.forEach((obj) => {

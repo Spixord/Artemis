@@ -1,0 +1,227 @@
+use crate::core::topology::{Id, Topology};
+use std::cell::{Ref, RefCell, RefMut};
+
+#[derive(Debug)]
+pub struct Mesh {
+    pub positions: Vec<f32>,
+    pub loops: Vec<u32>,
+    pub face_counts: Vec<u32>,
+    pub triangles: Vec<u32>,
+    pub normals: Vec<f32>,
+
+    pub uvs: Vec<f32>,
+
+    topology: RefCell<Option<Topology>>,
+    topology_version: u32,
+    dirty: bool,
+
+    pub edge_pairs: Vec<u32>,
+    pub edge_faces: Vec<i32>,
+    pub triangle_face_id: Vec<u32>,
+    pub face_ids: Vec<u32>,
+}
+
+impl Mesh {
+    pub fn new() -> Self {
+        Self {
+            positions: Vec::new(),
+            loops: Vec::new(),
+            face_counts: Vec::new(),
+            triangles: Vec::new(),
+            normals: Vec::new(),
+            uvs: Vec::new(),
+            topology: RefCell::new(None),
+            topology_version: 0,
+            dirty: false,
+            edge_pairs: Vec::new(),
+            edge_faces: Vec::new(),
+            triangle_face_id: Vec::new(),
+            face_ids: Vec::new(),
+        }
+    }
+
+    pub fn vertex_count(&self) -> usize {
+        self.positions.len() / 3
+    }
+
+    pub fn add_position(&mut self, x: f32, y: f32, z: f32) -> Id {
+        let id = (self.positions.len() / 3) as Id;
+        self.positions.extend_from_slice(&[x, y, z]);
+        self.mark_dirty();
+        id
+    }
+
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+        self.topology_version = self.topology_version.wrapping_add(1);
+        // drop cached topology
+        *self.topology.get_mut() = None;
+        self.clear_caches();
+    }
+
+    fn clear_caches(&mut self) {
+        self.edge_pairs.clear();
+        self.edge_faces.clear();
+        self.triangle_face_id.clear();
+        self.face_ids.clear();
+    }
+
+    /// Ensure topology exists and return an owning Ref to it.
+    pub fn ensure_topology(&self) -> Ref<Topology> {
+        // create if missing
+        if self.topology.borrow().is_none() {
+            {
+                let mut opt = self.topology.borrow_mut();
+                *opt = Some(Topology::from_mesh(self));
+            }
+        }
+        Ref::map(self.topology.borrow(), |opt| opt.as_ref().unwrap())
+    }
+
+    /// Rebuild triangles from loops/face_counts using fan triangulation.
+    pub fn rebuild_triangles_from_loops(&mut self) {
+        self.triangles.clear();
+        let mut loop_offset = 0usize;
+        for &count in &self.face_counts {
+            if count < 3 {
+                loop_offset += count as usize;
+                continue;
+            }
+            let v0 = self.loops[loop_offset];
+            for i in 1..(count - 1) {
+                let v1 = self.loops[loop_offset + i as usize];
+                let v2 = self.loops[loop_offset + i as usize + 1];
+                self.triangles.extend_from_slice(&[v0, v1, v2]);
+            }
+            loop_offset += count as usize;
+        }
+    }
+
+    /// Ensure topology and all related caches are rebuilt.
+    /// This mutates mesh-level caches and ensures triangles and triangle_face_id align.
+    pub fn ensure_topology_and_caches(&mut self) {
+        if self.topology.borrow().is_none() {
+            *self.topology.get_mut() = Some(Topology::from_mesh(self));
+        }
+
+        self.rebuild_triangles_from_loops();
+
+        self.rebuild_face_metadata();
+
+        let need_uv_len = self.loops.len() * 2;
+        if self.uvs.len() < need_uv_len {
+            self.uvs.resize(need_uv_len, 0.0);
+        }
+
+        if let Some(t) = self.topology.get_mut().as_mut() {
+            t.ensure_caches(&self.positions);
+
+            let (pairs, faces) = t.compute_edge_pairs_and_faces();
+            self.edge_pairs = pairs;
+            self.edge_faces = faces;
+        }
+
+        self.dirty = false;
+    }
+
+    fn rebuild_face_metadata(&mut self) {
+        self.triangle_face_id.clear();
+        self.face_ids.clear();
+
+        for (fi, &count) in self.face_counts.iter().enumerate() {
+            let k = count as usize;
+
+            self.face_ids.push(fi as u32);
+
+            // For each triangle generated from this face, add the face index
+            if k >= 3 {
+                let num_tris = k - 2; // Fan triangulation creates n-2 triangles
+                for _ in 0..num_tris {
+                    self.triangle_face_id.push(fi as u32);
+                }
+            }
+        }
+    }
+
+    /// Mutable access to topology when you already hold &mut self.
+    /// Returns a plain &mut Topology to avoid RefCell borrow overhead.
+    pub fn topology_mut(&mut self) -> &mut Topology {
+        if self.topology.borrow().is_none() {
+            *self.topology.get_mut() = Some(Topology::from_mesh(self));
+        }
+        self.topology.get_mut().as_mut().unwrap()
+    }
+
+    pub fn topology_version(&self) -> u32 {
+        self.topology_version
+    }
+
+    /// Scoped read access using a closure. Borrow lasts only for the closure call.
+    pub fn with_topology<R>(&self, f: impl FnOnce(&Topology) -> R) -> R {
+        if self.topology.borrow().is_none() {
+            let mut opt = self.topology.borrow_mut();
+            *opt = Some(Topology::from_mesh(self));
+        }
+        let topo_ref = Ref::map(self.topology.borrow(), |opt| opt.as_ref().unwrap());
+        f(&*topo_ref)
+    }
+
+    pub fn with_topology_mut<R>(&self, f: impl FnOnce(&mut Topology) -> R) -> R {
+        if self.topology.borrow().is_none() {
+            let mut opt = self.topology.borrow_mut();
+            *opt = Some(Topology::from_mesh(self));
+        }
+        let mut topo_ref = RefMut::map(self.topology.borrow_mut(), |opt| opt.as_mut().unwrap());
+        f(&mut *topo_ref)
+    }
+
+    // Safe pointer access for FFI
+    pub fn topology_ptr<T, F>(&mut self, getter: F) -> Option<*const T>
+    where
+        F: FnOnce(&Topology) -> Option<&Vec<T>>,
+    {
+        self.ensure_topology_and_caches();
+        self.topology
+            .borrow()
+            .as_ref()
+            .and_then(|t| getter(t).map(|v| v.as_ptr()))
+    }
+
+    pub fn topology_len<T, F>(&mut self, getter: F) -> usize
+    where
+        F: FnOnce(&Topology) -> Option<&Vec<T>>,
+    {
+        self.ensure_topology_and_caches();
+        self.topology
+            .borrow()
+            .as_ref()
+            .and_then(|t| getter(t).map(|v| v.len()))
+            .unwrap_or(0)
+    }
+}
+
+impl Default for Mesh {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Clone for Mesh {
+    fn clone(&self) -> Self {
+        Self {
+            positions: self.positions.clone(),
+            loops: self.loops.clone(),
+            face_counts: self.face_counts.clone(),
+            triangles: self.triangles.clone(),
+            normals: self.normals.clone(),
+            uvs: self.uvs.clone(),
+            topology: RefCell::new(None), // Don't clone topology - will rebuild if needed
+            topology_version: self.topology_version,
+            dirty: true,            // Mark as dirty so topology rebuilds
+            edge_pairs: Vec::new(), // Clear caches
+            edge_faces: Vec::new(),
+            triangle_face_id: Vec::new(),
+            face_ids: Vec::new(),
+        }
+    }
+}

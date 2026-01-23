@@ -1,0 +1,12 @@
+@if (isEditMode$ | async) {
+    <div class="flex gap-1">
+        @for (type of overlayTypes; track type) {
+            <button [class]="getButtonClass(type)" (click)="setOverlayType(type)"
+                    [title]="getTooltip(type)">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path [attr.d]="getIconPath(type)" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+                </svg>
+            </button>
+        }
+    </div>
+}

@@ -1,0 +1,41 @@
+<button
+    #trigger
+    type="button"
+    class="flex items-center gap-1 px-3 py-1 rounded-md text-sm bg-neutral-700/80 hover:bg-neutral-600/40 border border-neutral-500/30 text-neutral-100 transition-all duration-200  backdrop-blur-lg"
+    aria-haspopup="true"
+    [attr.aria-expanded]="!!(overlayRef?.hasAttached())"
+    (click)="toggle()"
+    title="Mode"
+>
+    {{ currentMode === modes.OBJECT ? 'Object' : 'Edit' }}
+    <ng-icon name="lucideChevronDown"/>
+</button>
+
+<ng-template #menuTpl>
+    <ul role="menu"
+        class="mode-menu w-[80px] text-sm text-neutral-100 mt-2 rounded-md bg-neutral-800/80 border border-neutral-600/50">
+        <li
+                role="menuitemradio"
+                tabindex="0"
+                data-mode-item
+                class="px-2 py-1"
+                [attr.data-mode]="modes.OBJECT"
+                [attr.aria-checked]="currentMode === modes.OBJECT"
+                (click)="select(modes.OBJECT)"
+        >
+            Object
+        </li>
+
+        <li
+                role="menuitemradio"
+                tabindex="-1"
+                data-mode-item
+                class="px-2 py-1"
+                [attr.data-mode]="modes.EDIT"
+                [attr.aria-checked]="currentMode === modes.EDIT"
+                (click)="select(modes.EDIT)"
+        >
+            Edit
+        </li>
+    </ul>
+</ng-template>

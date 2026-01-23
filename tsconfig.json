@@ -16,56 +16,28 @@
     "experimentalDecorators": true,
     "allowJs": true,
     "resolveJsonModule": true,
+    "incremental": true,
     "moduleResolution": "bundler",
     "importHelpers": true,
     "target": "ES2022",
     "module": "ES2022",
+    "lib": ["esnext", "dom"],
     "paths": {
-      "@app/*": [
-        "src/app/*"
-      ],
-      "@components/*": [
-        "src/app/components/*"
-      ],
-      "@directives/*": [
-        "src/app/directives/*"
-      ],
-      "@extensions/*": [
-        "src/app/extensions/*"
-      ],
-      "@features/*": [
-        "src/app/features/*"
-      ],
-      "@interfaces/*": [
-        "src/app/interfaces/*"
-      ],
-      "@services/*": [
-        "src/app/services/*"
-      ],
-      "@services/export/*": [
-        "src/app/services/export/*"
-      ],
-      "@shared/*": [
-        "src/app/shared/*"
-      ],
-      "@three-canvas/*": [
-        "src/app/three-canvas/*"
-      ],
-      "@assets/*": [
-        "src/assets/*"
-      ],
-      "@shaders/grid/*": [
-        "src/assets/shaders/grid/*"
-      ],
-      "@shaders/outline/*": [
-        "src/assets/shaders/outline/*"
-      ],
-      "@helpers/*": [
-        "e2e/helpers/*"
-      ],
-      "@fixtures/*": [
-        "e2e/fixtures/*"
-      ]
+      "@app/*": ["src/app/*"],
+      "@core/*": ["src/app/core/*"],
+      "@components/*": ["src/app/core/components/*"],
+      "@directives/*": ["src/app/core/directives/*"],
+      "@features/*": ["src/app/features/*"],
+      "@interfaces/*": ["src/app/interfaces/*"],
+      "@services/*": ["src/app/core/services/*"],
+      "@shared/*": ["src/app/shared/*"],
+      "@three-canvas/*": ["src/app/features/three-canvas/*"],
+      "@assets/*": ["src/assets/*"],
+      "@shaders/grid/*": ["src/assets/shaders/grid/*"],
+      "@shaders/outline/*": ["src/assets/shaders/outline/*"],
+      "@workers/*": ["src/workers/*"],
+      "@helpers/*": ["e2e/helpers/*"],
+      "@fixtures/*": ["e2e/fixtures/*"],
     }
   },
   "angularCompilerOptions": {
