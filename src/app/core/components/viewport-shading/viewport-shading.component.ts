@@ -9,6 +9,7 @@ import { lucideBox, lucideCodesandbox } from '@ng-icons/lucide';
 import { SceneCoreService } from '@services/scene/scene-core.service';
 import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
 import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
+import { VisibilityService } from '@services/visibility-service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -27,6 +28,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
+  private readonly visibilityService = inject(VisibilityService);
 
   buttons: {
     id: string;
@@ -60,7 +62,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     },
   ];
 
-  ngOnInit() {
+  ngOnInit(): void {
     this.currentMode = this.viewportShadingService.currentMode;
 
     this.modeSubscription = this.viewportShadingService.currentMode$.pipe(distinctUntilChanged()).subscribe((mode) => {
@@ -81,7 +83,15 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
       await this.materialXWasmService.initialize();
       await this.materialXShaderService.initDefaultConfig();
     }
-    this.sceneCoreService.scene.background = this.sceneCoreService.getBackground;
+    this.visibilityService
+      .visibility$(this.visibilityService.visible.workspace.nodeEditor.showHDRI)
+      .subscribe((value) => {
+        if (value && mode === 'material') {
+          this.sceneCoreService.scene.background = this.sceneCoreService.getBackground;
+        } else {
+          this.sceneCoreService.scene.background = null;
+        }
+      });
   }
 
   setMode(mode: ShadingMode): void {
@@ -104,7 +114,7 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     this.viewportShadingService.applyModeToObjects(allObjects);
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.sceneReadySubscription?.unsubscribe();
     this.modeSubscription?.unsubscribe();
   }

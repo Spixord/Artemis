@@ -1,10 +1,9 @@
 import { inject, Injectable } from '@angular/core';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { BehaviorSubject, fromEvent, takeUntil } from 'rxjs';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { CameraConfig, SceneConfig } from '@interfaces/scene-core';
 import { RenderControlService } from '@services/render-control.service';
-import { WebGPURenderer } from 'three/webgpu';
 import { MaterialXUniformService } from '@core/domains/materialx/services/materialx-uniforms.service';
 import { MaterialXLightsService } from '@core/domains/materialx/services/materialx-lights.service';
 
@@ -16,7 +15,7 @@ export class SceneCoreService extends BaseThreeService {
   private _frame = 0;
   private readonly _scene: THREE.Scene;
   private _camera!: THREE.PerspectiveCamera;
-  private _renderer!: WebGPURenderer;
+  private _renderer!: THREE.WebGPURenderer;
   private _container!: HTMLElement;
   private flipV = true;
   private background: any = null;
@@ -76,7 +75,7 @@ export class SceneCoreService extends BaseThreeService {
     return this._camera;
   }
 
-  public get renderer(): WebGPURenderer {
+  public get renderer(): THREE.WebGPURenderer {
     return this._renderer;
   }
 
@@ -107,7 +106,7 @@ export class SceneCoreService extends BaseThreeService {
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 600;
 
-    this._renderer = new WebGPURenderer({
+    this._renderer = new THREE.WebGPURenderer({
       antialias: config.antialias,
       alpha: config.alpha,
     });
@@ -274,23 +273,23 @@ export class SceneCoreService extends BaseThreeService {
         if (uniforms.u_frame) uniforms.u_frame.value = frame;
       }
 
-      // ---- MaterialX uniforms ----
-      if (child.material instanceof THREE.RawShaderMaterial) {
-        this.materialXUniformService.updateObjectUniforms(child, child.material, this.camera);
-
-        // Update light uniforms for each object
-        // const lightData = this.materialXLightsService.getLightData;
-        // if (lightData) {
-        //   this.materialXUniformService.updateLightUniforms(
-        //     child.material,
-        //     child,
-        //     lightData,
-        //   );
-        // }
-
-        // Force uniform update
-        child.material.uniformsNeedUpdate = true;
-      }
+      // // ---- MaterialX uniforms ----
+      // if (child.material instanceof THREE.RawShaderMaterial) {
+      //   this.materialXUniformService.updateObjectUniforms(child, child.material, this.camera);
+      //
+      //   // Update light uniforms for each object
+      //   // const lightData = this.materialXLightsService.getLightData;
+      //   // if (lightData) {
+      //   //   this.materialXUniformService.updateLightUniforms(
+      //   //     child.material,
+      //   //     child,
+      //   //     lightData,
+      //   //   );
+      //   // }
+      //
+      //   // Force uniform update
+      //   child.material.uniformsNeedUpdate = true;
+      // }
 
       // ---- Geometry fixes ----
       // const geom = child.geometry;

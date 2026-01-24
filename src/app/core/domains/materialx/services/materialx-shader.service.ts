@@ -1,13 +1,12 @@
 import { inject, Injectable } from '@angular/core';
 import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
 import * as THREE from 'three';
-import { BehaviorSubject } from 'rxjs';
 import { VisibilityService } from '@services/visibility-service';
-import { ShaderBallUtilsService } from '@app/materialx/services/shader-ball-utils.service';
 import { MaterialXLightsService } from '@core/domains/materialx/services/materialx-lights.service';
 import { SceneCoreService } from '@services/scene/scene-core.service';
 import { MaterialXUniformService } from '@core/domains/materialx/services/materialx-uniforms.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { ShaderBallUtilsService } from '@core/domains/materialx/services/shader-ball-utils.service';
 
 @Injectable({
   providedIn: 'root',
@@ -69,10 +68,7 @@ export class MaterialXShaderService {
     }
   }
 
-  removeMaterialAssign(
-    assignName: string,
-    lookName: string = 'L_Default',
-  ): void {
+  removeMaterialAssign(assignName: string, lookName: string = 'L_Default'): void {
     const doc = this.materialXWasmService.getDocument;
     const materialAssign = this.getAssignMaterial(doc, assignName, lookName);
     if (!materialAssign) {
@@ -87,19 +83,11 @@ export class MaterialXShaderService {
     return `${name}_${safeUuid}`;
   }
 
-  public makeGeomName(
-    groupName: string,
-    childName: string,
-    uuid: string,
-  ): string {
+  public makeGeomName(groupName: string, childName: string, uuid: string): string {
     return `/geo/${groupName}/${childName}_${uuid}`;
   }
 
-  getAssignMaterial(
-    doc: any,
-    assignName: string,
-    lookName: string = 'L_Default',
-  ) {
+  getAssignMaterial(doc: any, assignName: string, lookName: string = 'L_Default') {
     const look = doc.getLook(lookName);
     return look.getMaterialAssign(assignName);
   }
@@ -130,8 +118,7 @@ export class MaterialXShaderService {
     // Always set to complete.
     // Can consider option to set to reduced as the parsing of large numbers of uniforms (e.g. on shading models)
     // can be quite expensive.
-    options.shaderInterfaceType =
-      mx.ShaderInterfaceType.SHADER_INTERFACE_COMPLETE;
+    options.shaderInterfaceType = mx.ShaderInterfaceType.SHADER_INTERFACE_COMPLETE;
     // options.shaderInterfaceType =
     //   mx.ShaderInterfaceType.SHADER_INTERFACE_REDUCED;
 
@@ -141,17 +128,8 @@ export class MaterialXShaderService {
     const textureLoader = new THREE.TextureLoader();
     const flipV = this.sceneCoreService.getFlipGeometryV;
     const uniforms = {
-      ...this.materialXUniformService.getUniformValues(
-        shader.getStage('vertex'),
-        textureLoader,
-        flipV,
-      ),
-      ...this.materialXUniformService.getUniformValues(
-        shader.getStage('pixel'),
-        textureLoader,
-        flipV,
-        true,
-      ),
+      ...this.materialXUniformService.getUniformValues(shader.getStage('vertex'), textureLoader, flipV),
+      ...this.materialXUniformService.getUniformValues(shader.getStage('pixel'), textureLoader, flipV, true),
     };
 
     const lights = this.materialXLightsService.getLights;
@@ -165,15 +143,7 @@ export class MaterialXShaderService {
       u_envMatrix: { value: this.materialXLightsService.getLightRotation() },
       u_envRadiance: { value: radianceTexture },
       u_envRadianceMips: {
-        value:
-          Math.trunc(
-            Math.log2(
-              Math.max(
-                radianceTexture.image.width,
-                radianceTexture.image.height,
-              ),
-            ),
-          ) + 1,
+        value: Math.trunc(Math.log2(Math.max(radianceTexture.image.width, radianceTexture.image.height))) + 1,
       },
       u_envRadianceSamples: { value: 16 },
       u_envIrradiance: { value: irradianceTexture },
@@ -206,15 +176,8 @@ export class MaterialXShaderService {
     return src.replace(/^#version\s+300\s+es\s*\n/, '');
   }
 
-  private getAllShaderInputs(
-    material: any,
-  ): Array<{ shaderElem: any; shaderType: string }> {
-    const shaderTypes = [
-      'surfaceshader',
-      'volumeshader',
-      'displacementshader',
-      'lightshader',
-    ];
+  private getAllShaderInputs(material: any): Array<{ shaderElem: any; shaderType: string }> {
+    const shaderTypes = ['surfaceshader', 'volumeshader', 'displacementshader', 'lightshader'];
     const availableShaders: Array<{ shaderElem: any; shaderType: string }> = [];
 
     for (const shaderType of shaderTypes) {
@@ -230,28 +193,19 @@ export class MaterialXShaderService {
     return availableShaders;
   }
 
-  public updateShaderForGeometry(
-    obj: THREE.Mesh,
-    currentMode: string = 'solid',
-    lookName: string = 'L_Default',
-  ): void {
+  public updateShaderForGeometry(obj: THREE.Mesh, currentMode: string = 'solid', lookName: string = 'L_Default'): void {
     const doc = this.materialXWasmService.getDocument;
     if (!obj || !doc.validate()) return;
 
-    const [assignName, materialName, materialAssign] =
-      this.getAssignNameAndMaterialName(
-        doc,
-        obj,
-        this.objectSelectionService.selectedGroupName,
-        lookName,
-      );
+    const [assignName, materialName, materialAssign] = this.getAssignNameAndMaterialName(
+      doc,
+      obj,
+      this.objectSelectionService.selectedGroupName,
+      lookName,
+    );
 
     if (materialName === 'M_Default' && this.materialXCache.has(materialName)) {
-      this.loadMaterial(
-        this.materialXCache.get(materialName)!,
-        obj,
-        currentMode,
-      );
+      this.loadMaterial(this.materialXCache.get(materialName)!, obj, currentMode);
       return;
     }
 
@@ -270,10 +224,7 @@ export class MaterialXShaderService {
       if (rawShaderMaterial) {
         rawShaderMaterial.userData['__viewport'] = true;
         this.loadMaterial(rawShaderMaterial, obj, currentMode);
-        this.materialXCache.set(
-          materialName,
-          obj.userData['MaterialX'] as THREE.RawShaderMaterial,
-        );
+        this.materialXCache.set(materialName, obj.userData['MaterialX'] as THREE.RawShaderMaterial);
         this.sceneCoreService.render();
       }
     }
@@ -290,11 +241,7 @@ export class MaterialXShaderService {
     }
   }
 
-  private loadMaterial(
-    rawShaderMaterial: THREE.RawShaderMaterial,
-    child: THREE.Mesh,
-    currentMode = 'solid',
-  ): void {
+  private loadMaterial(rawShaderMaterial: THREE.RawShaderMaterial, child: THREE.Mesh, currentMode = 'solid'): void {
     const material = rawShaderMaterial.clone();
     if (currentMode === 'material') {
       if (child.material !== rawShaderMaterial) {
@@ -315,18 +262,12 @@ export class MaterialXShaderService {
     }
 
     // For now, prioritize surface shader, but you could combine multiple shaders
-    const primaryShader =
-      allShaders.find((s) => s.shaderType === 'surfaceshader') || allShaders[0];
+    const primaryShader = allShaders.find((s) => s.shaderType === 'surfaceshader') || allShaders[0];
 
     return primaryShader.shaderElem;
   }
 
-  getAssignNameAndMaterialName(
-    doc: any,
-    child: THREE.Mesh,
-    groupName: string,
-    lookName = 'L_Default',
-  ): any[] {
+  getAssignNameAndMaterialName(doc: any, child: THREE.Mesh, groupName: string, lookName = 'L_Default'): any[] {
     let assignName = this.makeAssignName(child.name, child.uuid);
     let materialAssign = this.getAssignMaterial(doc, assignName, lookName);
 
@@ -335,9 +276,7 @@ export class MaterialXShaderService {
       materialAssign = this.getAssignMaterial(doc, assignName, lookName);
     }
 
-    const materialName = materialAssign
-      ? materialAssign.getMaterial()
-      : 'M_Default';
+    const materialName = materialAssign ? materialAssign.getMaterial() : 'M_Default';
 
     return [assignName, materialName, materialAssign];
   }
@@ -351,8 +290,12 @@ export class MaterialXShaderService {
     const doc = this.materialXWasmService.getDocument;
     if (!doc.validate()) return;
 
-    const [assignName, materialName, materialAssign] =
-      this.getAssignNameAndMaterialName(doc, child, groupName, lookName);
+    const [assignName, materialName, materialAssign] = this.getAssignNameAndMaterialName(
+      doc,
+      child,
+      groupName,
+      lookName,
+    );
 
     if (!materialAssign) {
       const geomPath = `/geo/${groupName}/*`;
@@ -360,26 +303,17 @@ export class MaterialXShaderService {
     }
 
     if (materialName && this.materialXCache.has(materialName)) {
-      this.loadMaterial(
-        this.materialXCache.get(materialName)!,
-        child,
-        currentMode,
-      );
+      this.loadMaterial(this.materialXCache.get(materialName)!, child, currentMode);
       return;
     }
 
     //Fallback if material is not cached
-    const elem = this.getMaterialElement(
-      this.getAssignMaterial(doc, assignName, lookName),
-    );
+    const elem = this.getMaterialElement(this.getAssignMaterial(doc, assignName, lookName));
     const rawShaderMaterial = this.generateShaderMaterial(elem);
 
     if (rawShaderMaterial) {
       this.loadMaterial(rawShaderMaterial, child, currentMode);
-      this.materialXCache.set(
-        materialName,
-        child.userData['MaterialX'] as THREE.RawShaderMaterial,
-      );
+      this.materialXCache.set(materialName, child.userData['MaterialX'] as THREE.RawShaderMaterial);
     }
   }
 
@@ -390,18 +324,9 @@ export class MaterialXShaderService {
       throw new Error('Wasm module not initialized');
     }
     const doc = this.materialXWasmService.getDocument;
-    const surfaceNode = doc.addNode(
-      'standard_surface',
-      'surface',
-      'surfaceshader',
-    );
-    const materialNode = doc.addMaterialNode(
-      doc.createValidChildName(materialName),
-    );
-    const surfaceShaderInput = materialNode.addInput(
-      'surfaceshader',
-      'surfaceshader',
-    );
+    const surfaceNode = doc.addNode('standard_surface', 'surface', 'surfaceshader');
+    const materialNode = doc.addMaterialNode(doc.createValidChildName(materialName));
+    const surfaceShaderInput = materialNode.addInput('surfaceshader', 'surfaceshader');
     surfaceShaderInput.setConnectedNode(surfaceNode);
     doc.addLook('L_Default');
 
@@ -433,10 +358,7 @@ export class MaterialXShaderService {
   //   return `${base}/*`;
   // }
 
-  getValidationLog(
-    mx = this.materialXWasmService.module,
-    doc = this.materialXWasmService.getDocument,
-  ): void {
+  getValidationLog(mx = this.materialXWasmService.module, doc = this.materialXWasmService.getDocument): void {
     console.log('Final XML String:', mx.writeToXmlString(doc));
     let message: any = {};
     let isValid = doc.validate(message);
@@ -446,19 +368,9 @@ export class MaterialXShaderService {
     }
   }
 
-  public updateEnvironmentUniforms(
-    radianceTexture: any,
-    irradianceTexture: any,
-    lightData: any,
-    lights: any,
-  ): void {
+  public updateEnvironmentUniforms(radianceTexture: any, irradianceTexture: any, lightData: any, lights: any): void {
     const envMatrix = this.materialXLightsService.getLightRotation();
-    const radianceMips =
-      Math.trunc(
-        Math.log2(
-          Math.max(radianceTexture.image.width, radianceTexture.image.height),
-        ),
-      ) + 1;
+    const radianceMips = Math.trunc(Math.log2(Math.max(radianceTexture.image.width, radianceTexture.image.height))) + 1;
 
     const updateMaterialUniforms = (material: THREE.RawShaderMaterial) => {
       if (material.uniforms) {
@@ -496,9 +408,7 @@ export class MaterialXShaderService {
         updateMaterialUniforms(shaderBall.material);
       }
 
-      if (
-        shaderBall.userData?.['MaterialX'] instanceof THREE.RawShaderMaterial
-      ) {
+      if (shaderBall.userData?.['MaterialX'] instanceof THREE.RawShaderMaterial) {
         updateMaterialUniforms(shaderBall.userData['MaterialX']);
       }
     }
@@ -522,31 +432,23 @@ export class MaterialXShaderService {
         const genContext = this.materialXWasmService.genContext;
         const renderer = this.sceneCoreService.renderer;
 
-        const radianceTexture =
-          await this.materialXLightsService.initializeLighting(
-            mx,
-            doc,
-            genContext,
-            renderer,
-            fileUrl,
-          );
+        const radianceTexture = await this.materialXLightsService.initializeLighting(
+          mx,
+          doc,
+          genContext,
+          renderer,
+          fileUrl,
+        );
 
         this.sceneCoreService.setBackground(radianceTexture);
         this.setEnvironment();
 
         const lights = this.materialXLightsService.getLights;
         const lightData = this.materialXLightsService.getLightData;
-        const newRadianceTexture =
-          this.materialXLightsService.getRadianceTexture;
-        const irradianceTexture =
-          this.materialXLightsService.getIrradianceTexture;
+        const newRadianceTexture = this.materialXLightsService.getRadianceTexture;
+        const irradianceTexture = this.materialXLightsService.getIrradianceTexture;
 
-        this.updateEnvironmentUniforms(
-          newRadianceTexture,
-          irradianceTexture,
-          lightData,
-          lights,
-        );
+        this.updateEnvironmentUniforms(newRadianceTexture, irradianceTexture, lightData, lights);
 
         if (this.shaderBall) {
           this.shaderBallUtilsService.render();
@@ -562,31 +464,18 @@ export class MaterialXShaderService {
 
   setEnvironment(): void {
     const id = this.visibilityService.visible.workspace.nodeEditor.showHDRI;
-    this.visibilityService.setVisibility(
-      id,
-      this.visibilityService.isVisible(id),
-    );
+    this.visibilityService.setVisibility(id, this.visibilityService.isVisible(id));
   }
 
   useDefaultHDRI(): void {
     try {
-      const {
-        radianceTexture,
-        irradianceTexture,
-        lightData,
-        lights,
-        loadedTexture,
-      } = this.materialXLightsService.restoreDefaultLighting();
+      const { radianceTexture, irradianceTexture, lightData, lights, loadedTexture } =
+        this.materialXLightsService.restoreDefaultLighting();
 
       this.sceneCoreService.setBackground(loadedTexture);
       this.setEnvironment();
 
-      this.updateEnvironmentUniforms(
-        radianceTexture,
-        irradianceTexture,
-        lightData,
-        lights,
-      );
+      this.updateEnvironmentUniforms(radianceTexture, irradianceTexture, lightData, lights);
       if (this.shaderBall) {
         this.shaderBallUtilsService.render();
       }
@@ -596,13 +485,7 @@ export class MaterialXShaderService {
   }
 
   public setBlendMode(
-    blendMode:
-      | 'opaque'
-      | 'alpha_blend'
-      | 'alpha_clip'
-      | 'alpha_hashed'
-      | 'additive'
-      | 'multiply',
+    blendMode: 'opaque' | 'alpha_blend' | 'alpha_clip' | 'alpha_hashed' | 'additive' | 'multiply',
     currentMode = 'solid',
   ): void {
     const mesh = this.getCurrentMesh;

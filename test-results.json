@@ -1,7 +1,7 @@
 {
   "config": {
-    "configFile": "F:\\product-build\\Playground\\playwright.config.ts",
-    "rootDir": "F:/product-build/Playground/e2e",
+    "configFile": "F:\\product-build\\Artemis\\playwright.config.ts",
+    "rootDir": "F:/product-build/Artemis/e2e",
     "forbidOnly": false,
     "fullyParallel": false,
     "globalSetup": null,
@@ -33,7 +33,7 @@
     "quiet": false,
     "projects": [
       {
-        "outputDir": "F:/product-build/Playground/test-results",
+        "outputDir": "F:/product-build/Artemis/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -41,7 +41,7 @@
         },
         "id": "chromium",
         "name": "chromium",
-        "testDir": "F:/product-build/Playground/e2e",
+        "testDir": "F:/product-build/Artemis/e2e",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
@@ -49,7 +49,7 @@
         "timeout": 30000
       },
       {
-        "outputDir": "F:/product-build/Playground/test-results",
+        "outputDir": "F:/product-build/Artemis/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -57,7 +57,7 @@
         },
         "id": "firefox",
         "name": "firefox",
-        "testDir": "F:/product-build/Playground/e2e",
+        "testDir": "F:/product-build/Artemis/e2e",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
@@ -65,7 +65,7 @@
         "timeout": 30000
       },
       {
-        "outputDir": "F:/product-build/Playground/test-results",
+        "outputDir": "F:/product-build/Artemis/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -73,7 +73,7 @@
         },
         "id": "webkit",
         "name": "webkit",
-        "testDir": "F:/product-build/Playground/e2e",
+        "testDir": "F:/product-build/Artemis/e2e",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
@@ -134,7 +134,7 @@
                         {
                           "name": "trace",
                           "contentType": "application/zip",
-                          "path": "F:\\product-build\\Playground\\test-results\\3d-editor-visual-3D-Editor-62e46-splay-empty-scene-with-grid-chromium\\trace.zip"
+                          "path": "F:\\product-build\\Artemis\\test-results\\3d-editor-visual-3D-Editor-62e46-splay-empty-scene-with-grid-chromium\\trace.zip"
                         }
                       ]
                     }
@@ -174,7 +174,7 @@
                         {
                           "name": "trace",
                           "contentType": "application/zip",
-                          "path": "F:\\product-build\\Playground\\test-results\\3d-editor-visual-3D-Editor-9cc9a--model-and-handle-selection-chromium\\trace.zip"
+                          "path": "F:\\product-build\\Artemis\\test-results\\3d-editor-visual-3D-Editor-9cc9a--model-and-handle-selection-chromium\\trace.zip"
                         }
                       ]
                     }
@@ -214,7 +214,7 @@
                         {
                           "name": "trace",
                           "contentType": "application/zip",
-                          "path": "F:\\product-build\\Playground\\test-results\\3d-editor-visual-3D-Editor-551ed-ests-should-load-FBX-format-chromium\\trace.zip"
+                          "path": "F:\\product-build\\Artemis\\test-results\\3d-editor-visual-3D-Editor-551ed-ests-should-load-FBX-format-chromium\\trace.zip"
                         }
                       ]
                     }
@@ -254,7 +254,7 @@
                         {
                           "name": "trace",
                           "contentType": "application/zip",
-                          "path": "F:\\product-build\\Playground\\test-results\\3d-editor-visual-3D-Editor-00205-ests-should-load-OBJ-format-chromium\\trace.zip"
+                          "path": "F:\\product-build\\Artemis\\test-results\\3d-editor-visual-3D-Editor-00205-ests-should-load-OBJ-format-chromium\\trace.zip"
                         }
                       ]
                     }
@@ -294,7 +294,7 @@
                         {
                           "name": "trace",
                           "contentType": "application/zip",
-                          "path": "F:\\product-build\\Playground\\test-results\\3d-editor-visual-3D-Editor-e6e1a-e-models-and-scene-clearing-chromium\\trace.zip"
+                          "path": "F:\\product-build\\Artemis\\test-results\\3d-editor-visual-3D-Editor-e6e1a-e-models-and-scene-clearing-chromium\\trace.zip"
                         }
                       ]
                     }
@@ -342,7 +342,7 @@
                         {
                           "name": "trace",
                           "contentType": "application/zip",
-                          "path": "F:\\product-build\\Playground\\test-results\\3d-editor-visual-3D-Editor-09af0-from-multiple-camera-angles-chromium\\trace.zip"
+                          "path": "F:\\product-build\\Artemis\\test-results\\3d-editor-visual-3D-Editor-09af0-from-multiple-camera-angles-chromium\\trace.zip"
                         }
                       ]
                     }
@@ -390,7 +390,7 @@
                         {
                           "name": "trace",
                           "contentType": "application/zip",
-                          "path": "F:\\product-build\\Playground\\test-results\\3d-editor-visual-3D-Editor-4bbed-cy-across-browser-refreshes-chromium\\trace.zip"
+                          "path": "F:\\product-build\\Artemis\\test-results\\3d-editor-visual-3D-Editor-4bbed-cy-across-browser-refreshes-chromium\\trace.zip"
                         }
                       ]
                     }
@@ -430,7 +430,7 @@
                         {
                           "name": "trace",
                           "contentType": "application/zip",
-                          "path": "F:\\product-build\\Playground\\test-results\\3d-editor-visual-3D-Editor-0872f-thin-performance-thresholds-chromium\\trace.zip"
+                          "path": "F:\\product-build\\Artemis\\test-results\\3d-editor-visual-3D-Editor-0872f-thin-performance-thresholds-chromium\\trace.zip"
                         }
                       ]
                     }

@@ -19,19 +19,9 @@ export class SceneLoaderService {
   private readonly sceneApiService = inject(SceneApiService);
   private readonly meshCreationService = inject(MeshCreationService);
 
-  async loadScene(
-    sceneId: string,
-    context: LoadSceneContext,
-    loadWorkingSnapshot = true,
-  ): Promise<void> {
-    const snapshotData = await this.getSnapshotData(
-      sceneId,
-      loadWorkingSnapshot,
-      context.scene,
-    );
-    const rawData = await this.resolveBlobsInSnapshot(
-      snapshotData.data || snapshotData,
-    );
+  async loadScene(sceneId: string, context: LoadSceneContext, loadWorkingSnapshot = true): Promise<void> {
+    const snapshotData = await this.getSnapshotData(sceneId, loadWorkingSnapshot, context.scene);
+    const rawData = await this.resolveBlobsInSnapshot(snapshotData.data || snapshotData);
     const threeJson = this.normalizeToThreeFormat(rawData);
 
     if (!threeJson.object || typeof threeJson.object !== 'object') {
@@ -43,20 +33,14 @@ export class SceneLoaderService {
   }
 
   // ========== FIXED: getSnapshotData ==========
-  private async getSnapshotData(
-    sceneId: string,
-    loadWorkingSnapshot: boolean,
-    scene: THREE.Scene,
-  ): Promise<any> {
+  private async getSnapshotData(sceneId: string, loadWorkingSnapshot: boolean, scene: THREE.Scene): Promise<any> {
     scene.userData['sceneId'] = sceneId;
 
     // PRIORITY 1: Load latest working snapshot (draft) if available
     if (loadWorkingSnapshot) {
       try {
         console.log('[SceneLoader] Checking for working snapshots...');
-        const workingSnapshots = await firstValueFrom(
-          this.sceneApiService.getWorkingSnapshots(sceneId),
-        );
+        const workingSnapshots = await firstValueFrom(this.sceneApiService.getWorkingSnapshots(sceneId));
 
         if (workingSnapshots && workingSnapshots.length > 0) {
           // Get the LATEST working snapshot (most recent)
@@ -64,30 +48,20 @@ export class SceneLoaderService {
           scene.userData['currentWorkingSnapshotId'] = latest.id;
           scene.userData['currentWorkingSnapshotContentId'] = latest.content_id;
 
-          console.log(
-            `[SceneLoader] ✓ Found ${workingSnapshots.length} working snapshot(s)`,
-          );
-          console.log(
-            `[SceneLoader] Loading latest working snapshot: ${latest.id}`,
-          );
+          console.log(`[SceneLoader] ✓ Found ${workingSnapshots.length} working snapshot(s)`);
+          console.log(`[SceneLoader] Loading latest working snapshot: ${latest.id}`);
           console.log(`[SceneLoader] Content ID (SHA): ${latest.content_id}`);
           console.log(`[SceneLoader] Created: ${latest.created_at}`);
           console.log(`[SceneLoader] Stored as: ${latest.stored_as}`);
 
           // Fetch and return the full working snapshot data
-          const snapshotData = await this.sceneApiService.getWorkingSnapshot(
-            sceneId,
-            latest.id,
-          );
+          const snapshotData = await this.sceneApiService.getWorkingSnapshot(sceneId, latest.id);
           return snapshotData.data || snapshotData;
         } else {
           console.log('[SceneLoader] No working snapshots found');
         }
       } catch (err) {
-        console.warn(
-          '[SceneLoader] Failed to load working snapshots, will fall back to head commit:',
-          err,
-        );
+        console.warn('[SceneLoader] Failed to load working snapshots, will fall back to head commit:', err);
       }
     }
 
@@ -104,10 +78,7 @@ export class SceneLoaderService {
     scene.userData['headCommitId'] = headCommit;
     console.log(`[SceneLoader] Loading head commit snapshot: ${headCommit}`);
 
-    const snapshotData = await this.sceneApiService.getSnapshot(
-      sceneId,
-      headCommit,
-    );
+    const snapshotData = await this.sceneApiService.getSnapshot(sceneId, headCommit);
     return snapshotData.data || snapshotData;
   }
 
@@ -124,19 +95,9 @@ export class SceneLoaderService {
         const arrayBuffer = await response.arrayBuffer();
 
         if (this.isGeometryPath(path) || path[path.length - 1] === 'index') {
-          await this.reconstructGeometryAttribute(
-            resolved,
-            path,
-            arrayBuffer,
-            metadata,
-          );
+          await this.reconstructGeometryAttribute(resolved, path, arrayBuffer, metadata);
         } else {
-          await this.reconstructImageData(
-            resolved,
-            path,
-            arrayBuffer,
-            response,
-          );
+          await this.reconstructImageData(resolved, path, arrayBuffer, response);
         }
       } catch (err) {
         console.error(`Failed to resolve blob ${blobId}:`, err);
@@ -147,11 +108,7 @@ export class SceneLoaderService {
     return resolved;
   }
 
-  private findBlobs(
-    obj: any,
-    path: string[],
-    blobs: Array<{ path: string[]; blobId: string; metadata?: any }>,
-  ): void {
+  private findBlobs(obj: any, path: string[], blobs: Array<{ path: string[]; blobId: string; metadata?: any }>): void {
     if (!obj || typeof obj !== 'object') return;
 
     for (const [key, value] of Object.entries(obj)) {
@@ -192,10 +149,7 @@ export class SceneLoaderService {
 
     if (finalKey === 'index') {
       const arrayType = metadata?.type || 'Uint16Array';
-      const typedArray =
-        arrayType === 'Uint32Array'
-          ? new Uint32Array(arrayBuffer)
-          : new Uint16Array(arrayBuffer);
+      const typedArray = arrayType === 'Uint32Array' ? new Uint32Array(arrayBuffer) : new Uint16Array(arrayBuffer);
 
       target[finalKey] = {
         array: Array.from(typedArray),
@@ -238,8 +192,7 @@ export class SceneLoaderService {
     response: Response,
   ): Promise<void> {
     const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
-    const mimeType =
-      response.headers.get('content-type') || 'application/octet-stream';
+    const mimeType = response.headers.get('content-type') || 'application/octet-stream';
     const dataUrl = `data:${mimeType};base64,${base64}`;
 
     let target = snapshot;
@@ -255,8 +208,7 @@ export class SceneLoaderService {
   }
 
   private normalizeToThreeFormat(raw: any): any {
-    const makeMetadata = (m?: any) =>
-      m || { type: 'Object', version: 4.6, generator: 'Object3D.toJSON' };
+    const makeMetadata = (m?: any) => m || { type: 'Object', version: 4.6, generator: 'Object3D.toJSON' };
 
     if (raw?.data?.object) {
       return {
@@ -300,10 +252,7 @@ export class SceneLoaderService {
     };
   }
 
-  private async parseAndApplyScene(
-    threeJson: any,
-    context: LoadSceneContext,
-  ): Promise<void> {
+  private async parseAndApplyScene(threeJson: any, context: LoadSceneContext): Promise<void> {
     try {
       const loader = new THREE.ObjectLoader();
       const geometries = loader.parseGeometries(threeJson.geometries);
@@ -311,19 +260,12 @@ export class SceneLoaderService {
       const textures = loader.parseTextures(threeJson.textures, images);
       const materials = loader.parseMaterials(threeJson.materials, textures);
       const animations = loader.parseAnimations(threeJson.animations);
-      const object = loader.parseObject(
-        threeJson.object,
-        geometries,
-        materials,
-        animations,
-      );
+      const object = loader.parseObject(threeJson.object, geometries, materials, animations);
 
       if (!object) throw new Error('Parsed object is falsy');
 
       // Clean up existing user assets
-      const toRemove = context.scene.children.filter(
-        (child) => child.userData?.['isUserAsset'] === true,
-      );
+      const toRemove = context.scene.children.filter((child) => child.userData?.['isUserAsset'] === true);
       toRemove.forEach((child) => {
         context.disposeObjectRecursive(child);
         context.scene.remove(child);
@@ -366,8 +308,7 @@ export class SceneLoaderService {
 
       collectGeometriesMissingMaterial(threeJson.object);
 
-      const snapshotHasMaterials =
-        Array.isArray(threeJson.materials) && threeJson.materials.length > 0;
+      const snapshotHasMaterials = Array.isArray(threeJson.materials) && threeJson.materials.length > 0;
       const treatAllAsMissing = !snapshotHasMaterials;
 
       const meshesNeedingMaterial: THREE.Mesh[] = [];
@@ -381,9 +322,7 @@ export class SceneLoaderService {
           child.receiveShadow = true;
 
           const geomUuid = child.geometry?.uuid;
-          const needsByJson = geomUuid
-            ? geometryUuidsMissingMaterial.has(geomUuid)
-            : false;
+          const needsByJson = geomUuid ? geometryUuidsMissingMaterial.has(geomUuid) : false;
           const needsMaterial = treatAllAsMissing || needsByJson;
 
           if (needsMaterial) {
@@ -406,36 +345,11 @@ export class SceneLoaderService {
 
           // Preserve existing material. Mark for viewport and force update.
           try {
-            (child.material as any).userData =
-              (child.material as any).userData || {};
+            (child.material as any).userData = (child.material as any).userData || {};
             (child.material as any).userData['__viewport'] = true;
           } catch (e) {}
           if (child.material) child.material.needsUpdate = true;
         });
-      }
-
-      // Assign MaterialX material. Generate once and clone per mesh.
-      if (meshesNeedingMaterial.length > 0) {
-        const prototypeGroupName =
-          (addedObjects[0] && (addedObjects[0].name || 'ImportedDefault')) ||
-          'ImportedDefault';
-
-        const prototypeMat =
-          this.meshCreationService.generateGroupMaterial(prototypeGroupName);
-
-        if (prototypeMat) {
-          for (const m of meshesNeedingMaterial) {
-            m.material = prototypeMat.clone();
-            m.material.needsUpdate = true;
-          }
-
-          // Dispose prototype if it holds GPU resources and is not needed further.
-          try {
-            prototypeMat.dispose?.();
-          } catch (e) {
-            // ignore
-          }
-        }
       }
 
       context.render();

@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { BehaviorSubject } from 'rxjs';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { RenderControlService } from '@services/render-control.service';
-import {MaterialXShaderService} from "@core/domains/materialx/services/materialx-shader.service";
+import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
+import { VectorAttribute } from '@interfaces/sceneNode';
 
 export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
 
@@ -90,11 +91,7 @@ export class ViewportShadingService extends BaseThreeService {
     this.renderControl.resume();
   }
 
-  private applyModeToMesh(
-    mesh: THREE.Mesh,
-    mode: ShadingMode,
-    groupName: string,
-  ) {
+  private applyModeToMesh(mesh: THREE.Mesh, mode: ShadingMode, groupName: string) {
     if (!mesh.userData['isUserAsset']) return;
 
     switch (mode) {
@@ -112,9 +109,7 @@ export class ViewportShadingService extends BaseThreeService {
 
   private applyMaterialMode(child: THREE.Mesh, groupName: string): void {
     if (child.userData['MaterialX']) {
-      child.material = child.userData[
-        'MaterialX'
-      ].clone() as THREE.RawShaderMaterial;
+      child.material = child.userData['MaterialX'].clone() as THREE.RawShaderMaterial;
       child.material.needsUpdate = true;
       return;
     }

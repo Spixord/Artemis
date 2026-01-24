@@ -12,17 +12,38 @@ export class SceneHelpersService {
   private gridUniforms!: ReturnType<typeof createGridUniforms>;
   private currentMaxDimension = 0;
 
-  private readonly sceneCore = inject(SceneCoreService);
+  private readonly sceneCoreService = inject(SceneCoreService);
 
-  public async updateGrid(): Promise<void> {
-    const scene = this.sceneCore.scene;
-    if (!scene) return;
+  private _gridVisible = true;
+
+  toggleGrid(): void {
+    if (!this._gridMesh) {
+      return;
+    }
+
+    this._gridVisible = !this._gridVisible;
+    this._gridMesh.visible = this._gridVisible;
+  }
+
+  get gridVisible(): boolean {
+    return this._gridVisible;
+  }
+
+  async updateGrid(): Promise<void> {
+    const scene = this.sceneCoreService.scene;
+    if (!scene) {
+      return;
+    }
 
     const oldGrid = scene.getObjectByName('gridHelper');
-    if (oldGrid) scene.remove(oldGrid);
+    if (oldGrid) {
+      scene.remove(oldGrid);
+    }
 
     const oldAxes = scene.getObjectByName('axesHelper');
-    if (oldAxes) scene.remove(oldAxes);
+    if (oldAxes) {
+      scene.remove(oldAxes);
+    }
 
     this.gridUniforms = createGridUniforms();
 
@@ -47,17 +68,21 @@ export class SceneHelpersService {
     this._gridMesh.renderOrder = 1;
 
     scene.add(this._gridMesh);
-    this.sceneCore.render();
+    this.sceneCoreService.render();
   }
 
-  public updateGridPosition(target: THREE.Vector3): void {
-    if (!this._gridMesh) return;
+  updateGridPosition(target: THREE.Vector3): void {
+    if (!this._gridMesh) {
+      return;
+    }
     // Move grid with camera to maintain "infinite" illusion
     this._gridMesh.position.set(target.x, 0, target.z);
   }
 
-  public updateGridForNewModel(model: THREE.Object3D): void {
-    if (!this.gridUniforms) return;
+  updateGridForNewModel(model: THREE.Object3D): void {
+    if (!this.gridUniforms) {
+      return;
+    }
 
     const boundingBox = new THREE.Box3().setFromObject(model);
     const size = boundingBox.getSize(new THREE.Vector3());
@@ -66,19 +91,25 @@ export class SceneHelpersService {
     this.gridUniforms.fadeDistance.value = Math.max(100, maxDim * 5);
   }
 
-  public setGridColors(gridColor: number): void {
-    if (!this.gridUniforms) return;
+  setGridColors(gridColor: number): void {
+    if (!this.gridUniforms) {
+      return;
+    }
     (this.gridUniforms.gridColor.value as THREE.Color).setHex(gridColor);
   }
 
-  public setAxisColors(xAxisColor: number, zAxisColor: number): void {
-    if (!this.gridUniforms) return;
+  setAxisColors(xAxisColor: number, zAxisColor: number): void {
+    if (!this.gridUniforms) {
+      return;
+    }
     (this.gridUniforms.xAxisColor.value as THREE.Color).setHex(xAxisColor);
     (this.gridUniforms.zAxisColor.value as THREE.Color).setHex(zAxisColor);
   }
 
-  public setGridScale(size: number): void {
-    if (!this.gridUniforms) return;
+  setGridScale(size: number): void {
+    if (!this.gridUniforms) {
+      return;
+    }
     this.gridUniforms.gridSize.value = size;
   }
 }

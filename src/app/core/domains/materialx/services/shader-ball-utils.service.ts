@@ -1,11 +1,10 @@
 import { ElementRef, inject, Injectable } from '@angular/core';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { MaterialXUniformService } from '@core/domains/materialx/services/materialx-uniforms.service';
 import { MaterialXLightsService } from '@core/domains/materialx/services/materialx-lights.service';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { RenderControlService } from '@services/render-control.service';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { WebGPURenderer } from 'three/webgpu';
 
 @Injectable({
   providedIn: 'root',
@@ -15,7 +14,7 @@ export class ShaderBallUtilsService extends BaseThreeService {
   public _frame = 0;
   public scene!: THREE.Scene;
   public camera!: THREE.PerspectiveCamera;
-  public renderer!: WebGPURenderer;
+  public renderer!: THREE.WebGPURenderer;
   public controls!: any;
   public shaderBall?: THREE.Mesh;
   private animateFrameId?: number;
@@ -26,16 +25,11 @@ export class ShaderBallUtilsService extends BaseThreeService {
 
   constructor() {
     super();
-    this.renderControl.paused$.subscribe(
-      (paused) => (this._renderPaused = paused),
-    );
+    this.renderControl.paused$.subscribe((paused) => (this._renderPaused = paused));
   }
 
   public render(): void {
-    if (
-      this.materialXUniformService.hasPendingTextureLoads() ||
-      this._renderPaused
-    ) {
+    if (this.materialXUniformService.hasPendingTextureLoads() || this._renderPaused) {
       if (this.shaderBall) {
         this.shaderBall.visible = false;
       }
@@ -51,9 +45,7 @@ export class ShaderBallUtilsService extends BaseThreeService {
     }
   }
 
-  public async initShaderBallViewer(
-    shaderBallContainer: ElementRef<HTMLDivElement>,
-  ): Promise<void> {
+  public async initShaderBallViewer(shaderBallContainer: ElementRef<HTMLDivElement>): Promise<void> {
     const container = shaderBallContainer.nativeElement;
     const width = container.clientWidth || 300;
     const height = container.clientHeight || 200;
@@ -63,7 +55,7 @@ export class ShaderBallUtilsService extends BaseThreeService {
     this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
     this.camera.position.set(0, 1, 3.5);
 
-    this.renderer = new WebGPURenderer({
+    this.renderer = new THREE.WebGPURenderer({
       antialias: true,
       alpha: true,
     });
@@ -93,16 +85,11 @@ export class ShaderBallUtilsService extends BaseThreeService {
 
     this.animate();
 
-    window.addEventListener(
-      'resize',
-      this.onWindowResize.bind(this, shaderBallContainer),
-    );
+    window.addEventListener('resize', this.onWindowResize.bind(this, shaderBallContainer));
     this.addDisposable(() => {
       if (this.renderer) {
         if (this.renderer.domElement?.parentElement) {
-          this.renderer.domElement.parentElement.removeChild(
-            this.renderer.domElement,
-          );
+          this.renderer.domElement.parentElement.removeChild(this.renderer.domElement);
         }
         this.renderer.dispose();
       }
@@ -116,8 +103,7 @@ export class ShaderBallUtilsService extends BaseThreeService {
     if (
       width > 0 &&
       height > 0 &&
-      (this.renderer.domElement.width !== width ||
-        this.renderer.domElement.height !== height)
+      (this.renderer.domElement.width !== width || this.renderer.domElement.height !== height)
     ) {
       this.camera.aspect = width / height;
       this.camera.updateProjectionMatrix();
@@ -154,24 +140,24 @@ export class ShaderBallUtilsService extends BaseThreeService {
         if (uniforms.u_frame) uniforms.u_frame.value = frame;
       }
 
-      // ---- MaterialX uniforms ----
-      if (child.material instanceof THREE.RawShaderMaterial) {
-        this.materialXUniformService.updateObjectUniforms(
-          child,
-          child.material,
-          this.camera,
-        );
-
-        // Update light uniforms for each object
-        // const lightData = this.materialXLightsService.getLightData;
-        // if (lightData) {
-        //   this.materialXUniformService.updateLightUniforms(
-        //     child.material,
-        //     child,
-        //     lightData,
-        //   );
-        // }
-      }
+      // // ---- MaterialX uniforms ----
+      // if (child.material instanceof THREE.RawShaderMaterial) {
+      //   this.materialXUniformService.updateObjectUniforms(
+      //     child,
+      //     child.material,
+      //     this.camera,
+      //   );
+      //
+      //   // Update light uniforms for each object
+      //   // const lightData = this.materialXLightsService.getLightData;
+      //   // if (lightData) {
+      //   //   this.materialXUniformService.updateLightUniforms(
+      //   //     child.material,
+      //   //     child,
+      //   //     lightData,
+      //   //   );
+      //   // }
+      // }
 
       // ---- Geometry fixes ----
       const geom = child.geometry;
@@ -187,10 +173,7 @@ export class ShaderBallUtilsService extends BaseThreeService {
           uvs.push((pos[i * 3 + 1] - bsphere.center.y) / bsphere.radius);
         }
 
-        geom.setAttribute(
-          'uv',
-          new THREE.BufferAttribute(new Float32Array(uvs), 2),
-        );
+        geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
       } else if (flipV) {
         const uvCount = geom.attributes.position.count;
         const uvs = geom.attributes.uv.array;
@@ -204,9 +187,7 @@ export class ShaderBallUtilsService extends BaseThreeService {
       if (!geom.attributes.tangent) {
         if (!geom.getIndex()) {
           const tempGeom = geom.clone();
-          tempGeom.setIndex(
-            Array.from({ length: geom.attributes.position.count }, (_, i) => i),
-          );
+          tempGeom.setIndex(Array.from({ length: geom.attributes.position.count }, (_, i) => i));
           tempGeom.computeTangents();
           if (tempGeom.attributes.tangent) {
             geom.setAttribute('tangent', tempGeom.attributes.tangent);
@@ -219,25 +200,17 @@ export class ShaderBallUtilsService extends BaseThreeService {
 
       // MaterialX naming convention
       geom.attributes.i_position = geom.attributes.position;
-      if (geom.attributes.normal)
-        geom.attributes.i_normal = geom.attributes.normal;
-      if (geom.attributes.tangent)
-        geom.attributes.i_tangent = geom.attributes.tangent;
-      if (geom.attributes.color)
-        geom.attributes.i_color_0 = geom.attributes.color;
-      if (geom.attributes.color_1)
-        geom.attributes.i_color_1 = geom.attributes.color_1;
+      if (geom.attributes.normal) geom.attributes.i_normal = geom.attributes.normal;
+      if (geom.attributes.tangent) geom.attributes.i_tangent = geom.attributes.tangent;
+      if (geom.attributes.color) geom.attributes.i_color_0 = geom.attributes.color;
+      if (geom.attributes.color_1) geom.attributes.i_color_1 = geom.attributes.color_1;
       if (geom.attributes.uv) geom.attributes.i_texcoord_0 = geom.attributes.uv;
-      if (geom.attributes.uv1)
-        geom.attributes.i_texcoord_1 = geom.attributes.uv1;
-      if (geom.attributes.uv2)
-        geom.attributes.i_texcoord_2 = geom.attributes.uv2;
+      if (geom.attributes.uv1) geom.attributes.i_texcoord_1 = geom.attributes.uv1;
+      if (geom.attributes.uv2) geom.attributes.i_texcoord_2 = geom.attributes.uv2;
     }
   }
 
-  private onWindowResize(
-    shaderBallContainer: ElementRef<HTMLDivElement>,
-  ): void {
+  private onWindowResize(shaderBallContainer: ElementRef<HTMLDivElement>): void {
     if (!shaderBallContainer) return;
 
     const container = shaderBallContainer.nativeElement;

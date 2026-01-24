@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 
@@ -6,18 +6,17 @@ import { firstValueFrom } from 'rxjs';
 export class ShaderLoaderService {
   private readonly basePath = './assets/shaders/';
   private shaderCache = new Map<string, string>();
-
-  constructor(private http: HttpClient) {}
+  private http = inject(HttpClient);
 
   async load(path: string): Promise<string> {
     const key = `${this.basePath}${path}`;
     const cached = this.shaderCache.get(key);
-    if (cached) return cached;
+    if (cached) {
+      return cached;
+    }
 
     try {
-      const shader = await firstValueFrom(
-        this.http.get(key, { responseType: 'text' }),
-      );
+      const shader = await firstValueFrom(this.http.get(key, { responseType: 'text' }));
       this.shaderCache.set(key, shader);
       return shader;
     } catch (err) {
@@ -26,8 +25,11 @@ export class ShaderLoaderService {
     }
   }
 
-  clearCache(path?: string) {
-    if (path) this.shaderCache.delete(`${this.basePath}${path}`);
-    else this.shaderCache.clear();
+  clearCache(path?: string): void {
+    if (path) {
+      this.shaderCache.delete(`${this.basePath}${path}`);
+    } else {
+      this.shaderCache.clear();
+    }
   }
 }
