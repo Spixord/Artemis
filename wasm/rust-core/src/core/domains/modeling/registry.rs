@@ -1,6 +1,6 @@
-use crate::core::ops::modeling::prelude::{OpCtx, Selection};
-use crate::core::ops::modeling::preview::{PreviewMode, PreviewResult};
-use crate::core::ops::modeling::traits::Op;
+use crate::core::domains::modeling::prelude::{OpCtx, Selection};
+use crate::core::domains::modeling::preview::{PreviewMode, PreviewResult};
+use crate::core::domains::modeling::traits::Op;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
@@ -28,7 +28,7 @@ pub fn dispatch(
         .ok_or_else(|| format!("Op '{}' not found", name))?;
 
     let new_snapshot = op.execute(ctx, sel, params_json)?;
-    let _old_snapshot = crate::core::ops::modeling::transaction::apply_snapshot(ctx, new_snapshot);
+    let _old_snapshot = crate::core::domains::modeling::transaction::apply_snapshot(ctx, new_snapshot);
 
     let result = serde_json::json!({
         "status": "ok",

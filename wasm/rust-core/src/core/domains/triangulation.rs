@@ -1,5 +1,5 @@
 use crate::core::mesh::Mesh;
-use crate::core::ops::modeling::prelude::MeshSnapshot;
+use crate::core::domains::modeling::prelude::MeshSnapshot;
 
 /// Re-triangulate faces into a triangle index buffer.
 pub fn triangulate_snapshot(mesh: &Mesh) -> MeshSnapshot {

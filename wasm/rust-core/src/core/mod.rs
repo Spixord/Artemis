@@ -1,6 +1,7 @@
 pub mod builder;
 pub mod mesh;
-pub mod ops;
-pub mod primitives;
+pub mod domains;
 pub mod registry;
 pub mod topology;
+mod nodes;
+mod resources;

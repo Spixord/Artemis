@@ -1,10 +1,4 @@
-import {
-  Component,
-  HostListener,
-  Input,
-  OnDestroy,
-  OnInit,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, inject, input, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideWorkflow } from '@ng-icons/lucide';
@@ -13,6 +7,7 @@ import { WorkspaceContainer, WorkspaceDef } from '../../models/workspace';
 import { Subscription } from 'rxjs';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-workspace-switcher',
   templateUrl: './workspace-switcher.component.html',
   standalone: true,
@@ -25,7 +20,7 @@ import { Subscription } from 'rxjs';
   ],
 })
 export class WorkspaceSwitcherComponent implements OnInit, OnDestroy {
-  @Input({ required: true }) container!: WorkspaceContainer;
+  readonly container = input.required<WorkspaceContainer>();
 
   currentWorkspace: WorkspaceDef | null = null;
   availableWorkspaces: WorkspaceDef[] = [];
@@ -33,20 +28,17 @@ export class WorkspaceSwitcherComponent implements OnInit, OnDestroy {
 
   private subscription = new Subscription();
 
-  constructor(private workspaceManager: WorkspaceManagerService) {}
+  private readonly workspaceManagerService = inject(WorkspaceManagerService);
 
   ngOnInit(): void {
-    // Subscribe to active workspace changes for this specific container
     this.subscription.add(
-      this.workspaceManager
-        .getActive$(this.container)
-        .subscribe((workspace) => {
-          this.currentWorkspace = workspace;
-        }),
+      this.workspaceManagerService.getActive$(this.container()).subscribe((workspace) => {
+        this.currentWorkspace = workspace;
+      }),
     );
 
     // Get all available workspaces (they're all in 'main' category)
-    this.availableWorkspaces = this.workspaceManager.getByCategory();
+    this.availableWorkspaces = this.workspaceManagerService.getByCategory();
   }
 
   ngOnDestroy(): void {
@@ -58,7 +50,7 @@ export class WorkspaceSwitcherComponent implements OnInit, OnDestroy {
   }
 
   selectWorkspace(workspace: WorkspaceDef): void {
-    this.workspaceManager.setActive(workspace.id, this.container);
+    this.workspaceManagerService.setActive(workspace.id, this.container());
     this.isDropdownOpen = false;
   }
 

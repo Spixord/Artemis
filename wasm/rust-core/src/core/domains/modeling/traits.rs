@@ -1,6 +1,6 @@
-use crate::core::ops::modeling::prelude::MeshSnapshot;
-use crate::core::ops::modeling::prelude::{OpCtx, Selection};
-use crate::core::ops::modeling::preview::{PreviewMode, PreviewResult};
+use crate::core::domains::modeling::prelude::MeshSnapshot;
+use crate::core::domains::modeling::prelude::{OpCtx, Selection};
+use crate::core::domains::modeling::preview::{PreviewMode, PreviewResult};
 use serde::{Deserialize, Serialize};
 
 pub trait OpParams: Serialize + for<'de> Deserialize<'de> + Send + Sync {}

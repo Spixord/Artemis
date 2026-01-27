@@ -1,7 +1,7 @@
-use crate::core::ops::modeling::prelude::{MeshSnapshot, OpCtx, Scope, Selection};
-use crate::core::ops::modeling::preview::{PreviewMode, PreviewResult};
-use crate::core::ops::modeling::traits::Op;
-use crate::core::ops::modeling::utils::{vec3_add, vec3_normalize, vec3_scale};
+use crate::core::domains::modeling::prelude::{MeshSnapshot, OpCtx, Scope, Selection};
+use crate::core::domains::modeling::preview::{PreviewMode, PreviewResult};
+use crate::core::domains::modeling::traits::Op;
+use crate::core::domains::modeling::utils::{vec3_add, vec3_normalize, vec3_scale};
 use crate::core::topology::Id;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};

@@ -1,14 +1,13 @@
 mod core {
     pub mod builder;
     pub mod mesh;
-    pub mod ops;
-    pub mod primitives;
+    pub mod domains;
     pub mod registry;
     pub mod topology;
 }
 
-use core::ops::Selection;
-use core::primitives::make_cube;
+use core::domains::Selection;
+use rust_core::core::domains::geometry::primitives::make_cube;
 use core::registry::{insert_mesh, run_op_on_handle, with_mesh};
 use serde_json::json;
 
@@ -82,7 +81,7 @@ fn main() {
     println!("=== Mesh Operations Test ===\n");
 
     // Initialize and register all operations
-    crate::core::ops::register_builtin_ops();
+    crate::core::domains::register_builtin_ops();
 
     // Create a cube
     println!("Creating cube with size 2.0...");
@@ -93,7 +92,7 @@ fn main() {
 
     // Create selection for first face (face 0)
     let selection = Selection {
-        scope: core::ops::Face,
+        scope: core::domains::Face,
         handles: vec![5],
     };
 

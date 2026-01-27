@@ -1,6 +1,6 @@
 use crate::core::builder::MeshBuilder;
 use crate::core::mesh::Mesh;
-use crate::core::ops::UVProjection;
+use crate::core::domains::UVProjection;
 use std::f32::consts::PI;
 
 pub fn make_cube(size: f32) -> Mesh {

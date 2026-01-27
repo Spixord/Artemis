@@ -1,6 +1,6 @@
 mod core;
 
-use crate::core::ops::Selection;
+use crate::core::domains::Selection;
 use serde_json::json;
 use std::any::Any;
 use std::panic;
@@ -42,7 +42,7 @@ pub fn init() {
 
     console_log!("WASM core initialized");
     // register ops (make sure register_builtin_ops is pub in core::ops)
-    crate::core::ops::register_builtin_ops();
+    crate::core::domains::register_builtin_ops();
 }
 
 #[wasm_bindgen]

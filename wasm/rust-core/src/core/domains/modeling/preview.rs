@@ -1,4 +1,4 @@
-use crate::core::ops::modeling::prelude::MeshSnapshot;
+use crate::core::domains::modeling::prelude::MeshSnapshot;
 use serde::{Deserialize, Serialize};
 
 /// Preview result containing optimized data for real-time updates

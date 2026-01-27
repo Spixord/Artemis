@@ -1,5 +1,5 @@
 use crate::core::mesh::Mesh;
-use crate::core::ops::{OpCtx, PreviewResult, Selection};
+use crate::core::domains::{OpCtx, PreviewResult, Selection};
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 use std::sync::{
@@ -216,7 +216,7 @@ pub fn run_op_preview_on_handle(
     };
 
     // Call dispatch_preview - this can now safely acquire registry lock
-    crate::core::ops::dispatch_preview(op_name, &mut ctx, &selection, params_json, seq)
+    crate::core::domains::dispatch_preview(op_name, &mut ctx, &selection, params_json, seq)
 }
 
 /// Run an operator on an owned mesh handle.
@@ -236,7 +236,7 @@ pub fn run_op_on_handle(
             mesh_version: version,
         };
 
-        crate::core::ops::dispatch(op_name, &mut ctx, &selection, params_json)
+        crate::core::domains::dispatch(op_name, &mut ctx, &selection, params_json)
     })
     .ok_or_else(|| format!("mesh handle {} not found", handle))?
 }

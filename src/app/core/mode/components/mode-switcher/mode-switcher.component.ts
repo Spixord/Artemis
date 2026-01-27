@@ -67,7 +67,9 @@ export class ModeSwitcherComponent implements OnDestroy {
   }
 
   open(): void {
-    if (this.overlayRef && this.overlayRef.hasAttached()) return;
+    if (this.overlayRef && this.overlayRef.hasAttached()) {
+      return;
+    }
 
     const pos = this.overlaySvc
       .position()
@@ -97,7 +99,9 @@ export class ModeSwitcherComponent implements OnDestroy {
 
     this.overlayRef.backdropClick().subscribe(() => this.close());
     this.overlayRef.keydownEvents().subscribe((ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') this.close();
+      if (ev.key === 'Escape') {
+        this.close();
+      }
     });
 
     const portal = new TemplatePortal(this.menuTpl, this.vcr);
@@ -106,14 +110,12 @@ export class ModeSwitcherComponent implements OnDestroy {
     // wait a tick then cache menu items for keyboard nav
     setTimeout(() => {
       const root = this.overlayRef!.overlayElement;
-      this.menuItems = Array.from(
-        root.querySelectorAll<HTMLElement>('[data-mode-item]'),
-      );
+      this.menuItems = Array.from(root.querySelectorAll<HTMLElement>('[data-mode-item]'));
       // focus the currently selected item
-      this.focusedIndex = this.menuItems.findIndex(
-        (el) => el.dataset['mode'] === String(this.currentMode),
-      );
-      if (this.focusedIndex < 0) this.focusedIndex = 0;
+      this.focusedIndex = this.menuItems.findIndex((el) => el.dataset['mode'] === String(this.currentMode));
+      if (this.focusedIndex < 0) {
+        this.focusedIndex = 0;
+      }
       this.menuItems[this.focusedIndex]?.focus();
     }, 0);
   }
@@ -133,14 +135,18 @@ export class ModeSwitcherComponent implements OnDestroy {
   select(mode: Mode): void {
     this.currentMode = mode;
     this.cdr.markForCheck();
-    this.modeManagerService.setMode(mode).catch(() => {});
+    this.modeManagerService.setMode(mode).catch(() => {
+      /* empty */
+    });
     this.close();
   }
 
   // keyboard nav while overlay open
   @HostListener('window:keydown', ['$event'])
   onKeydown(ev: KeyboardEvent): void {
-    if (!this.overlayRef || !this.overlayRef.hasAttached()) return;
+    if (!this.overlayRef || !this.overlayRef.hasAttached()) {
+      return;
+    }
 
     if (ev.key === 'ArrowDown') {
       ev.preventDefault();
@@ -148,14 +154,15 @@ export class ModeSwitcherComponent implements OnDestroy {
       this.menuItems[this.focusedIndex]?.focus();
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
-      this.focusedIndex =
-        (this.focusedIndex - 1 + this.menuItems.length) % this.menuItems.length;
+      this.focusedIndex = (this.focusedIndex - 1 + this.menuItems.length) % this.menuItems.length;
       this.menuItems[this.focusedIndex]?.focus();
     } else if (ev.key === 'Enter' || ev.key === ' ') {
       ev.preventDefault();
       const el = this.menuItems[this.focusedIndex];
       const mode = el?.dataset['mode'] as unknown as Mode;
-      if (mode) this.select(mode);
+      if (mode) {
+        this.select(mode);
+      }
     } else if (ev.key === 'Escape') {
       ev.preventDefault();
       this.close();

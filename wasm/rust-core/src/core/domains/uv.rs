@@ -1,5 +1,5 @@
 use crate::core::mesh::Mesh;
-use crate::core::ops::modeling::prelude::MeshSnapshot;
+use crate::core::domains::modeling::prelude::MeshSnapshot;
 use std::f32::consts::PI;
 
 #[derive(Debug, Clone, Copy)]

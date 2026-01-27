@@ -1,4 +1,4 @@
-use crate::core::ops::modeling::prelude::{MeshSnapshot, OpCtx};
+use crate::core::domains::modeling::prelude::{MeshSnapshot, OpCtx};
 use std::result::Result;
 
 /// Apply a full mesh snapshot atomically to the mesh stored in ctx.

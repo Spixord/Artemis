@@ -1,6 +1,6 @@
 use crate::core::mesh::Mesh;
-use crate::core::ops::triangulation::triangulate_snapshot;
-use crate::core::ops::{compute_uvs_snapshot, compute_vertex_normals_snapshot, UVProjection};
+use crate::core::domains::triangulation::triangulate_snapshot;
+use crate::core::domains::{compute_uvs_snapshot, compute_vertex_normals_snapshot, UVProjection};
 
 pub struct MeshBuilder {
     mesh: Mesh,
@@ -40,11 +40,9 @@ impl MeshBuilder {
     /// Finalize the builder and return a constructed Mesh.
     /// This uses the snapshot-style utilities to compute triangles, normals and UVs.
     pub fn finalize(mut self, projection: UVProjection) -> Mesh {
-        // 1) Triangulate into a snapshot and write triangle indices back into mesh
         let tri_snap = triangulate_snapshot(&self.mesh);
         self.mesh.triangles = tri_snap.indices;
 
-        // Ensure normals array exists (vertex-count * 3 floats)
         let vcount = self.mesh.vertex_count();
         if self.mesh.normals.len() < vcount * 3 {
             self.mesh.normals.resize(vcount * 3, 0.0);

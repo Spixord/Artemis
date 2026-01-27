@@ -1,5 +1,5 @@
 use crate::core::mesh::Mesh;
-use crate::core::ops::modeling::prelude::MeshSnapshot;
+use crate::core::domains::modeling::prelude::MeshSnapshot;
 
 pub fn compute_vertex_normals_snapshot(mesh: &Mesh) -> MeshSnapshot {
     let mut snap = MeshSnapshot::default();

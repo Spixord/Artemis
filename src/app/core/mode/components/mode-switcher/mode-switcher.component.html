@@ -8,7 +8,10 @@
     title="Mode"
 >
     {{ currentMode === modes.OBJECT ? 'Object' : 'Edit' }}
-    <ng-icon name="lucideChevronDown"/>
+    <ng-icon name="lucideChevronDown"
+             class="w-4 h-4 transition-transform duration-200 flex-shrink-0"
+             [class.rotate-180]="!!(overlayRef?.hasAttached())"
+    />
 </button>
 
 <ng-template #menuTpl>

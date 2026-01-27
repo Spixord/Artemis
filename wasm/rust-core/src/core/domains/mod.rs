@@ -2,6 +2,7 @@ mod modeling;
 pub mod normals;
 pub mod triangulation;
 pub mod uv;
+pub mod geometry;
 
 pub use normals::compute_vertex_normals_snapshot;
 pub use uv::{compute_uvs_snapshot, UVProjection};
