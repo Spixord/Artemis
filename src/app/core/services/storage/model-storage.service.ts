@@ -12,18 +12,6 @@ import { ViewportShadingService } from '@services/viewport-shading.service';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { SceneSaveService } from '@services/scene/scene-save.service';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MeshCreationService } from '../mesh-creation.service';
-
-export interface SavedObject {
-  id?: number;
-  name: string;
-  fileContent: string;
-  fileType: string;
-  dateAdded: number;
-  position?: { x: number; y: number; z: number };
-  rotation?: { x: number; y: number; z: number };
-  scale?: { x: number; y: number; z: number };
-}
 
 export enum SupportedFormats {
   OBJ = 'obj',
@@ -60,22 +48,14 @@ export class ModelStorageService extends BaseThreeService {
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
   private readonly viewportShadingService = inject(ViewportShadingService);
   private readonly sceneSaveService = inject(SceneSaveService);
-  private readonly meshCreationService = inject(MeshCreationService);
 
   private loaderCache!: LoaderCache;
 
   private loadingTasks = new Map<string, LoadingTask>();
   private outlinerUpdateSubject = this.createThrottledSubject<void>(100);
-  private shadingApplySubject =
-    this.createDebouncedSubject<THREE.Object3D[]>(50);
+  private shadingApplySubject = this.createDebouncedSubject<THREE.Object3D[]>(50);
 
-  private readonly SUPPORTED_EXTENSIONS = [
-    '.obj',
-    '.gltf',
-    '.glb',
-    '.fbx',
-    '.dae',
-  ];
+  private readonly SUPPORTED_EXTENSIONS = ['.obj', '.gltf', '.glb', '.fbx', '.dae'];
 
   constructor() {
     super();
@@ -109,11 +89,9 @@ export class ModelStorageService extends BaseThreeService {
       this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
     });
 
-    this.shadingApplySubject
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((objects) => {
-        this.viewportShadingService.applyModeToObjects(objects);
-      });
+    this.shadingApplySubject.pipe(takeUntil(this.destroy$)).subscribe((objects) => {
+      this.viewportShadingService.applyModeToObjects(objects);
+    });
   }
 
   private getFileExtension(filename: string): string {
@@ -131,9 +109,7 @@ export class ModelStorageService extends BaseThreeService {
 
   public async handleFileUpload(file: File): Promise<void> {
     if (!this.isSupportedFormat(file.name)) {
-      throw new Error(
-        `Unsupported file format. Supported formats: ${this.SUPPORTED_EXTENSIONS.join(', ')}`,
-      );
+      throw new Error(`Unsupported file format. Supported formats: ${this.SUPPORTED_EXTENSIONS.join(', ')}`);
     }
 
     const taskId = `${file.name}-${Date.now()}`;
@@ -182,15 +158,9 @@ export class ModelStorageService extends BaseThreeService {
     this.updateLoadingTasksSubject();
   }
 
-  private async processFileUpload(
-    file: File,
-    signal: AbortSignal,
-  ): Promise<void> {
+  private async processFileUpload(file: File, signal: AbortSignal): Promise<void> {
     const fileType = this.getFileExtension(file.name) as SupportedFormats;
-    const isBinaryFormat = [
-      SupportedFormats.GLB,
-      SupportedFormats.FBX,
-    ].includes(fileType);
+    const isBinaryFormat = [SupportedFormats.GLB, SupportedFormats.FBX].includes(fileType);
 
     return new Promise(async (resolve, reject) => {
       if (signal.aborted) {
@@ -222,28 +192,19 @@ export class ModelStorageService extends BaseThreeService {
 
         try {
           // Load model into scene
-          const objects = await this.loadModelIntoScene(
-            content,
-            file.name,
-            fileType,
-            signal,
-          );
+          const objects = await this.loadModelIntoScene(content, file.name, fileType, signal);
 
           // Save the scene with the newly imported model
           const sceneId = this.sceneCoreService.scene.userData['sceneId'];
           if (!sceneId) {
-            console.warn(
-              '[ModelStorage] No sceneId found - skipping scene save after import',
-            );
+            console.warn('[ModelStorage] No sceneId found - skipping scene save after import');
             resolve();
             return;
           }
 
           // Use the new saveScene API
           try {
-            console.log(
-              `[ModelStorage] Saving scene with imported ${file.name}...`,
-            );
+            console.log(`[ModelStorage] Saving scene with imported ${file.name}...`);
             const result = await this.sceneSaveService.saveScene({
               scene: this.sceneCoreService.scene,
               sceneId,
@@ -251,15 +212,10 @@ export class ModelStorageService extends BaseThreeService {
               autoCommit: false, // Just create working snapshot, don't commit
             });
 
-            console.log(
-              `[ModelStorage] Scene saved: working_snapshot_id=${result.working_snapshot_id}`,
-            );
+            console.log(`[ModelStorage] Scene saved: working_snapshot_id=${result.working_snapshot_id}`);
             resolve();
           } catch (saveError) {
-            console.error(
-              '[ModelStorage] Failed to save scene after import:',
-              saveError,
-            );
+            console.error('[ModelStorage] Failed to save scene after import:', saveError);
             // Don't reject - model was loaded successfully, just save failed
             // User can manually save or autosave will pick it up
             resolve();
@@ -365,10 +321,7 @@ export class ModelStorageService extends BaseThreeService {
         if (child.isMesh) {
           let geometry = child.geometry;
 
-          console.log(
-            'Original geometry attributes:',
-            Object.keys(geometry.attributes),
-          );
+          console.log('Original geometry attributes:', Object.keys(geometry.attributes));
 
           // Compute vertex normals if they don't exist
           if (!geometry.attributes.normal) {
@@ -392,10 +345,7 @@ export class ModelStorageService extends BaseThreeService {
 
           child.geometry = geometry;
 
-          console.log(
-            'Final geometry attributes:',
-            Object.keys(geometry.attributes),
-          );
+          console.log('Final geometry attributes:', Object.keys(geometry.attributes));
         }
       });
 
@@ -438,10 +388,7 @@ export class ModelStorageService extends BaseThreeService {
   private computeOrCreateTangents(geometry: THREE.BufferGeometry): void {
     // Only compute tangents if we have all required attributes
     const hasRequiredAttributes =
-      geometry.attributes['position'] &&
-      geometry.attributes['normal'] &&
-      geometry.attributes['uv'] &&
-      geometry.index;
+      geometry.attributes['position'] && geometry.attributes['normal'] && geometry.attributes['uv'] && geometry.index;
 
     if (hasRequiredAttributes && !geometry.attributes['tangent']) {
       try {
@@ -452,9 +399,7 @@ export class ModelStorageService extends BaseThreeService {
         this.createDefaultTangents(geometry);
       }
     } else if (!hasRequiredAttributes) {
-      console.warn(
-        'Missing required attributes for tangent computation, using default tangents',
-      );
+      console.warn('Missing required attributes for tangent computation, using default tangents');
       this.createDefaultTangents(geometry);
     }
   }
@@ -465,16 +410,10 @@ export class ModelStorageService extends BaseThreeService {
     for (let i = 0; i < count; i++) {
       tangents.push(1, 0, 0, 1); // Default tangent vector
     }
-    geometry.setAttribute(
-      'tangent',
-      new THREE.Float32BufferAttribute(tangents, 4),
-    );
+    geometry.setAttribute('tangent', new THREE.Float32BufferAttribute(tangents, 4));
   }
 
-  private async loadGLTF(
-    content: string,
-    fileName: string,
-  ): Promise<THREE.Group> {
+  private async loadGLTF(content: string, fileName: string): Promise<THREE.Group> {
     return new Promise((resolve, reject) => {
       try {
         this.loaderCache.gltf.parse(
@@ -487,8 +426,7 @@ export class ModelStorageService extends BaseThreeService {
             }
             resolve(gltf.scene);
           },
-          (error) =>
-            reject(new Error(`Failed to load GLTF: ${error.message || error}`)),
+          (error) => reject(new Error(`Failed to load GLTF: ${error.message || error}`)),
         );
       } catch (error: any) {
         reject(new Error(`Failed to parse GLTF: ${error.message}`));
@@ -509,8 +447,7 @@ export class ModelStorageService extends BaseThreeService {
             }
             resolve(gltf.scene);
           },
-          (error) =>
-            reject(new Error(`Failed to load GLB: ${error.message || error}`)),
+          (error) => reject(new Error(`Failed to load GLB: ${error.message || error}`)),
         );
       } catch (error: any) {
         reject(new Error(`Failed to parse GLB: ${error.message}`));
@@ -560,10 +497,7 @@ export class ModelStorageService extends BaseThreeService {
     modelGroup.name = baseName;
     modelGroup.userData['isUserAsset'] = true;
 
-    if (
-      loadedObject instanceof THREE.Group ||
-      loadedObject.children.length > 0
-    ) {
+    if (loadedObject instanceof THREE.Group || loadedObject.children.length > 0) {
       while (loadedObject.children.length > 0) {
         const child = loadedObject.children[0];
         modelGroup.add(child);
@@ -574,44 +508,12 @@ export class ModelStorageService extends BaseThreeService {
 
     modelGroup.traverse((child) => {
       child.userData['isUserAsset'] = true;
-
-      if (child instanceof THREE.Mesh) {
-        child.userData['isUserAsset'] = true;
-
-        // Enable shadows
-        child.castShadow = true;
-        child.receiveShadow = true;
-
-        // Ensure geometry is properly computed
-        if (child.geometry) {
-          child.geometry.computeBoundingBox();
-          child.geometry.computeBoundingSphere();
-          if (!child.geometry.attributes.normal) {
-            child.geometry.computeVertexNormals();
-          }
-        }
-
-        // Dispose existing materials before applying new ones
-        if (child.material) {
-          if (Array.isArray(child.material)) {
-            child.material.forEach((mat) => mat.dispose());
-          } else {
-            child.material.dispose();
-          }
-        }
-      }
     });
-
-    // Apply MaterialX material
-    this.meshCreationService.applyGroupMaterial(modelGroup, baseName);
 
     individualObjects.push(modelGroup);
   }
 
-  private positionAndAddToScene(
-    objects: THREE.Object3D[],
-    scene: THREE.Scene,
-  ): void {
+  private positionAndAddToScene(objects: THREE.Object3D[], scene: THREE.Scene): void {
     if (objects.length === 0) return;
 
     objects.forEach((obj) => {

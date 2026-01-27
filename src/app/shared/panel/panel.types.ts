@@ -4,9 +4,11 @@ export type PanelSize = 'sm' | 'md' | 'lg';
 
 export interface PanelTab {
   id: string;
-  label: string;
+  label?: string;
   icon?: string;
   disabled?: boolean;
+  noTheme?: boolean;
+  iconName?: string;
   badge?: string | number;
   type?: 'tab' | 'dropdown';
   children?: PanelTabDropdownItem[];

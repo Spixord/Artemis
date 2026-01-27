@@ -21,6 +21,11 @@ export class MaterialXLightsService {
   private readonly MAX_ENV_TEXEL_RADIANCE = 100000;
   private readonly ENV_MAP_SPLIT_RADIANCE = 16.0;
   private readonly HDR_PATH = 'assets/hdri/default-2k.hdr';
+  private defaultRadianceTexture: any = null;
+  private defaultIrradianceTexture: any = null;
+  private defaultLightData: any = null;
+  private defaultLights: any = null;
+  private defaultLoadedTexture: any = null;
   private lights: any = null;
   private lightrig: any = null;
   private lightData: any = null;
@@ -34,9 +39,7 @@ export class MaterialXLightsService {
 
   public lightParams$ = this.lightParamsSubject.asObservable();
 
-  private readonly sphericalHarmonicsService = inject(
-    SphericalHarmonicsService,
-  );
+  private readonly sphericalHarmonicsService = inject(SphericalHarmonicsService);
 
   /**
    * Get the array of MaterialX light nodes
@@ -78,6 +81,48 @@ export class MaterialXLightsService {
     return this.irradianceTexture;
   }
 
+  public restoreDefaultLighting(): {
+    radianceTexture: any;
+    irradianceTexture: any;
+    lightData: any;
+    lights: any;
+    loadedTexture: any;
+  } {
+    this.radianceTexture = this.defaultRadianceTexture;
+    this.irradianceTexture = this.defaultIrradianceTexture;
+    this.lightData = this.defaultLightData;
+    this.lights = this.defaultLights;
+
+    return {
+      radianceTexture: this.radianceTexture,
+      irradianceTexture: this.irradianceTexture,
+      lightData: this.lightData,
+      lights: this.lights,
+      loadedTexture: this.defaultLoadedTexture,
+    };
+  }
+
+  private cleanupLightRig(document: any): void {
+    if (this.lightrig) {
+      // Remove the light rig from the document
+      const lightNodes = this.findLights(document);
+      lightNodes.forEach((lightNode: any) => {
+        try {
+          const parent = lightNode.getParent();
+          if (parent) {
+            parent.removeChild(lightNode.getName());
+          }
+        } catch (error) {
+          console.warn('Failed to remove light node:', error);
+        }
+      });
+
+      // Clear the light rig reference
+      this.lightrig = null;
+      this.lights = null;
+    }
+  }
+
   /**
    * Initialize the complete lighting system from HDR environment map
    * Loads HDR, extracts light parameters, creates MaterialX lights, and generates IBL textures
@@ -93,10 +138,12 @@ export class MaterialXLightsService {
     document: any,
     genContext: any,
     renderer: THREE.WebGPURenderer,
+    customHdrPath?: string,
   ): Promise<any> {
+    const hdrPath = customHdrPath || this.HDR_PATH;
     const loader = new RGBELoader();
     let loadedTexture: any = await new Promise((resolve, reject) => {
-      loader.load(this.HDR_PATH, resolve, undefined, reject);
+      loader.load(hdrPath, resolve, undefined, reject);
     });
 
     let envRadianceMap = this.convertToFloat32(loadedTexture.image.data);
@@ -119,13 +166,12 @@ export class MaterialXLightsService {
     );
     envRadianceMap = splitData.indirectMap;
 
-    const shIrradiance: Sh3ColorCoeffs =
-      this.sphericalHarmonicsService.projectEnvironment(
-        envRadianceMap,
-        width,
-        height,
-        true,
-      );
+    const shIrradiance: Sh3ColorCoeffs = this.sphericalHarmonicsService.projectEnvironment(
+      envRadianceMap,
+      width,
+      height,
+      true,
+    );
 
     const envIrradianceMap = this.sphericalHarmonicsService.renderEnvironment(
       shIrradiance,
@@ -148,6 +194,7 @@ export class MaterialXLightsService {
     };
 
     this.lightParamsSubject.next(lightParams);
+    this.cleanupLightRig(document);
     this.lightrig = this.createLightMtlx(mx, lightParams);
     document.importLibrary(this.lightrig);
 
@@ -161,6 +208,7 @@ export class MaterialXLightsService {
       THREE.RGBAFormat,
       THREE.FloatType,
       renderer,
+      // renderer.capabilities, //Does not supports in WebGPU
     );
 
     this.radianceTexture = this.prepareEnvTexture(
@@ -170,9 +218,19 @@ export class MaterialXLightsService {
       THREE.RGBAFormat,
       THREE.FloatType,
       renderer,
+      // renderer.capabilities, //Does not supports in WebGPU
     );
 
     loadedTexture.mapping = THREE.EquirectangularReflectionMapping;
+
+    if (!customHdrPath) {
+      this.defaultRadianceTexture = this.radianceTexture;
+      this.defaultIrradianceTexture = this.irradianceTexture;
+      this.defaultLightData = this.lightData;
+      this.defaultLights = this.lights;
+      this.defaultLoadedTexture = loadedTexture;
+    }
+
     return loadedTexture;
   }
 
@@ -186,13 +244,11 @@ export class MaterialXLightsService {
         const f = h & 0x03ff;
 
         if (e === 0) {
-          float32Data[i] =
-            (s ? -1 : 1) * Math.pow(2, -14) * (f / Math.pow(2, 10));
+          float32Data[i] = (s ? -1 : 1) * Math.pow(2, -14) * (f / Math.pow(2, 10));
         } else if (e === 0x1f) {
           float32Data[i] = f ? NaN : (s ? -1 : 1) * Infinity;
         } else {
-          float32Data[i] =
-            (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / Math.pow(2, 10));
+          float32Data[i] = (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / Math.pow(2, 10));
         }
       }
       envMap = float32Data;
@@ -217,29 +273,15 @@ export class MaterialXLightsService {
     },
   ) {
     const doc = mx.createDocument();
-    const dirLight = doc.addNode(
-      'directional_light',
-      'dir_light',
-      'lightshader',
-    );
+    const dirLight = doc.addNode('directional_light', 'dir_light', 'lightshader');
 
     const directionInput = dirLight.addInput('direction');
     directionInput.setValueVector3(
-      new mx.Vector3(
-        lightParams.direction.x,
-        lightParams.direction.y,
-        lightParams.direction.z,
-      ),
+      new mx.Vector3(lightParams.direction.x, lightParams.direction.y, lightParams.direction.z),
     );
 
     const colorInput = dirLight.addInput('color');
-    colorInput.setValueColor3(
-      new mx.Color3(
-        lightParams.color.r,
-        lightParams.color.g,
-        lightParams.color.b,
-      ),
-    );
+    colorInput.setValueColor3(new mx.Color3(lightParams.color.r, lightParams.color.g, lightParams.color.b));
 
     const intensityInput = dirLight.addInput('intensity');
     intensityInput.setValueFloat(lightParams.intensity);
@@ -290,17 +332,10 @@ export class MaterialXLightsService {
   public updateLightFromThreeJS(threeLight: THREE.DirectionalLight): void {
     if (!this.lightData || this.lightData.length === 0) return;
 
-    const direction = new THREE.Vector3()
-      .copy(threeLight.position)
-      .normalize()
-      .negate();
+    const direction = new THREE.Vector3().copy(threeLight.position).normalize().negate();
 
     this.lightData[0].direction = direction;
-    this.lightData[0].color = new THREE.Vector3(
-      threeLight.color.r,
-      threeLight.color.g,
-      threeLight.color.b,
-    );
+    this.lightData[0].color = new THREE.Vector3(threeLight.color.r, threeLight.color.g, threeLight.color.b);
     this.lightData[0].intensity = threeLight.intensity;
   }
 
@@ -340,20 +375,9 @@ export class MaterialXLightsService {
         mx.HwShaderGenerator.bindLightShader(nodeDef, lightId++, genContext);
       }
 
-      const lightDirection = light
-        .getValueElement('direction')
-        .getValue()
-        .getData()
-        .data();
-      const lightColor = light
-        .getValueElement('color')
-        .getValue()
-        .getData()
-        .data();
-      const lightIntensity = light
-        .getValueElement('intensity')
-        .getValue()
-        .getData();
+      const lightDirection = light.getValueElement('direction').getValue().getData().data();
+      const lightColor = light.getValueElement('color').getValue().getData().data();
+      const lightIntensity = light.getValueElement('intensity').getValue().getData();
 
       let rotatedLightDirection = new THREE.Vector3(...lightDirection);
       rotatedLightDirection.transformDirection(this.getLightRotation());

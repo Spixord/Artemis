@@ -4,6 +4,7 @@ import { ContextMenuService } from './context-menu.service';
 import { MeshCreationService } from '../mesh-creation.service';
 import { SceneSaveManagerService } from '@services/scene/scene-save-manager.service';
 import { ContextMenuItem } from '@components/context-menu/context-menu.component';
+import { SceneHelpersService } from '@services/scene/scene-helpers.service';
 
 @Injectable({
   providedIn: 'root',
@@ -13,17 +14,20 @@ export class KeyboardShortcutsService {
   private readonly contextMenuService = inject(ContextMenuService);
   private readonly meshCreationService = inject(MeshCreationService);
   private readonly sceneSaveManager = inject(SceneSaveManagerService);
+  private readonly sceneHelpersService = inject(SceneHelpersService);
 
   public initializeKeyboardListeners(): void {
     document.addEventListener('keydown', (event) => this.onKeyDown(event));
   }
 
   private onKeyDown(event: KeyboardEvent): void {
+    if ((event.key === 'g' || event.key === 'G') && event.ctrlKey && event.shiftKey) {
+      event.preventDefault();
+      this.sceneHelpersService.toggleGrid();
+    }
+
     // Ctrl+S or Cmd+S to save
-    if (
-      (event.ctrlKey || event.metaKey) &&
-      (event.key === 's' || event.key === 'S')
-    ) {
+    if ((event.ctrlKey || event.metaKey) && (event.key === 's' || event.key === 'S')) {
       event.preventDefault();
       this.handleSave();
       return;

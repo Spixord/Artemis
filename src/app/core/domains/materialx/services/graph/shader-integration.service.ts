@@ -28,7 +28,7 @@ export class ShaderIntegrationService {
   private materialNodeCache = new Set<string>();
   private uniformLocationCache = new Map<string, string>();
   private materialConnectivityCache = new Map<string, boolean>();
-  private cacheValid = true;
+  private cacheValid = false;
 
   updateUniformValueDirectly(
     obj: THREE.Mesh,
@@ -159,10 +159,29 @@ export class ShaderIntegrationService {
         : (selectedObject.userData['MaterialX'] as THREE.RawShaderMaterial);
 
     if (this.updateMaterialUniforms(material, nodeId, inputName, value, type)) {
+      this.updateMaterialCache(connectedMaterialId, material);
       this.sceneCoreService.render();
     }
 
     this.updateShaderBallUniforms(nodeId, inputName, value, type);
+  }
+
+  private updateMaterialCache(
+    materialId: string,
+    material: THREE.RawShaderMaterial,
+  ): void {
+    if (this.materialXShaderService.materialXCache.has(materialId)) {
+      const cachedMaterial =
+        this.materialXShaderService.materialXCache.get(materialId);
+      if (cachedMaterial?.uniforms) {
+        Object.keys(material.uniforms).forEach((uniformKey) => {
+          if (cachedMaterial.uniforms[uniformKey]) {
+            cachedMaterial.uniforms[uniformKey].value =
+              material.uniforms[uniformKey].value;
+          }
+        });
+      }
+    }
   }
 
   updateShaderBallUniforms(

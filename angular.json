@@ -3,7 +3,7 @@
   "version": 1,
   "newProjectRoot": "projects",
   "projects": {
-    "Playground": {
+    "Artemis": {
       "projectType": "application",
       "schematics": {},
       "root": "",
@@ -15,7 +15,7 @@
           "options": {
             "baseHref": "/editor/",
             "deployUrl": "/editor/",
-            "outputPath": "dist/playground",
+            "outputPath": "dist/artemis",
             "index": "src/index.html",
             "browser": "src/main.ts",
             "polyfills": [
@@ -122,10 +122,10 @@
           },
           "configurations": {
             "production": {
-              "buildTarget": "Playground:build:production"
+              "buildTarget": "Artemis:build:production"
             },
             "development": {
-              "buildTarget": "Playground:build:development"
+              "buildTarget": "Artemis:build:development"
             }
           },
           "defaultConfiguration": "development"

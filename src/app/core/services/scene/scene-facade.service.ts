@@ -1,5 +1,5 @@
 import { EventEmitter, inject, Injectable } from '@angular/core';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { filter, firstValueFrom, Observable } from 'rxjs';
 
 import { SceneCoreService } from './scene-core.service';
@@ -13,15 +13,13 @@ import { LoadSceneContext, SceneLoaderService } from './scene-loader.service';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { SceneApiService } from '@services/scene/scene-api.service';
 import { SceneSerializerService } from '@services/export/scene-serializer.service';
-import { WebGPURenderer } from 'three/webgpu';
-import {MaterialXWasmService} from "@core/domains/materialx/services/materialx-wasm.service";
-import {MaterialXShaderService} from "@core/domains/materialx/services/materialx-shader.service";
+import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
+import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class SceneFacadeService {
-  private _frame = 0;
   private readyPromise: Promise<void> | null = null;
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly cameraControlsService = inject(CameraControlsService);
@@ -76,7 +74,7 @@ export class SceneFacadeService {
     return this.cameraControlsService.controls;
   }
 
-  public get renderer(): WebGPURenderer {
+  public get renderer(): THREE.WebGPURenderer {
     return this.sceneCoreService.renderer;
   }
 
@@ -133,9 +131,7 @@ export class SceneFacadeService {
 
   public async render(): Promise<void> {
     this.cameraControlsService.update();
-    this.outlineEffectService.setSelectedObjects(
-      this.objectSelectionService.getSelectedObjects(),
-    );
+    this.outlineEffectService.setSelectedObjects(this.objectSelectionService.getSelectedObjects());
     if (this.outlineEffectService.isActive()) {
       await this.outlineEffectService.render();
     } else {
@@ -150,9 +146,7 @@ export class SceneFacadeService {
     this.sceneCoreService.dispose();
   }
 
-  public async getRemoteHead(
-    sceneId: string,
-  ): Promise<string | null | undefined> {
+  public async getRemoteHead(sceneId: string): Promise<string | null | undefined> {
     const resp = await this.sceneApiService.getScene(sceneId);
     if (!resp.head_commit) return null;
     this.scene.userData['headCommitId'] = resp.head_commit;
@@ -160,12 +154,10 @@ export class SceneFacadeService {
   }
 
   public prepareLocalEmptyScene(name?: string) {
-    while (this.scene.children.length)
-      this.scene.remove(this.scene.children[0]);
+    while (this.scene.children.length) this.scene.remove(this.scene.children[0]);
 
     (this.scene as any).userData = (this.scene as any).userData || {};
-    (this.scene as any).userData.editorId ||=
-      `scene-${Date.now().toString(36)}`;
+    (this.scene as any).userData.editorId ||= `scene-${Date.now().toString(36)}`;
     if (name) (this.scene as any).userData.name = name;
 
     this.sceneHelpers.updateGrid();
@@ -176,26 +168,17 @@ export class SceneFacadeService {
     }
   }
 
-  public async createWorkingSnapshot(
-    sceneId: string,
-    message = 'Working changes',
-  ) {
+  public async createWorkingSnapshot(sceneId: string, message = 'Working changes') {
     await firstValueFrom(this.sceneReady$.pipe(filter((r) => !!r)));
-    return this.serializerService
-      .serializeSceneForCommit(this.scene)
-      .then(({ snapshot }) =>
-        this.sceneApiService.createWorkingSnapshot(sceneId, {
-          snapshot,
-          message,
-        }),
-      );
+    return this.serializerService.serializeSceneForCommit(this.scene).then(({ snapshot }) =>
+      this.sceneApiService.createWorkingSnapshot(sceneId, {
+        snapshot,
+        message,
+      }),
+    );
   }
 
-  public async commitWorkingSnapshot(
-    sceneId: string,
-    workingSnapshotId: string,
-    message = 'Commit changes',
-  ) {
+  public async commitWorkingSnapshot(sceneId: string, workingSnapshotId: string, message = 'Commit changes') {
     const result = await this.sceneApiService.commitWorkingSnapshot(sceneId, {
       working_snapshot_id: workingSnapshotId,
       message,
@@ -204,9 +187,7 @@ export class SceneFacadeService {
     return result;
   }
 
-  public async createAndPersistEmptyScene(
-    opts?: { sceneId?: string; name?: string } | string,
-  ) {
+  public async createAndPersistEmptyScene(opts?: { sceneId?: string; name?: string } | string) {
     let providedSceneId: string | undefined;
     let providedName = 'Untitled Scene';
 
@@ -225,15 +206,8 @@ export class SceneFacadeService {
       created = await this.sceneApiService.createScene({ name: providedName });
     }
 
-    const workingSnapshot = await this.createWorkingSnapshot(
-      created.scene_id,
-      'Initial commit',
-    );
-    await this.commitWorkingSnapshot(
-      created.scene_id,
-      workingSnapshot.working_snapshot_id,
-      'Initial commit',
-    );
+    const workingSnapshot = await this.createWorkingSnapshot(created.scene_id, 'Initial commit');
+    await this.commitWorkingSnapshot(created.scene_id, workingSnapshot.working_snapshot_id, 'Initial commit');
 
     this.scene.userData['sceneId'] = created.scene_id;
     return { scene_id: created.scene_id };
@@ -279,10 +253,7 @@ export class SceneFacadeService {
     });
   }
 
-  public async loadScene(
-    sceneId: string,
-    loadWorkingSnapshot = true,
-  ): Promise<void> {
+  public async loadScene(sceneId: string, loadWorkingSnapshot = true): Promise<void> {
     const context: LoadSceneContext = {
       scene: this.scene,
       disposeObjectRecursive: this.disposeObjectRecursive.bind(this),
@@ -296,10 +267,6 @@ export class SceneFacadeService {
       console.warn('MaterialX WASM not ready - skipping MaterialX assign', e);
     }
 
-    return this.sceneLoaderService.loadScene(
-      sceneId,
-      context,
-      loadWorkingSnapshot,
-    );
+    return this.sceneLoaderService.loadScene(sceneId, context, loadWorkingSnapshot);
   }
 }

@@ -11,7 +11,7 @@ import { SceneSaveManagerService } from '@services/scene/scene-save-manager.serv
   templateUrl: './app.component.html',
 })
 export class AppComponent implements OnInit, OnDestroy {
-  title = 'Playground';
+  title = 'Artemis';
   private readonly sceneSaveManager = inject(SceneSaveManagerService);
 
   ngOnInit(): void {

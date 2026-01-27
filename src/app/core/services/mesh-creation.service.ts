@@ -6,11 +6,8 @@ import { SceneHelpersService } from '@services/scene/scene-helpers.service';
 import { SceneOutlinerService } from '@services/scene/scene-outliner.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { ViewportShadingService } from './viewport-shading.service';
-import {
-  WasmLoaderService,
-  WasmMeshData,
-} from '@core/domains/modeling/services/wasm-loader.service';
-import {MaterialXShaderService} from "@core/domains/materialx/services/materialx-shader.service";
+import { WasmLoaderService, WasmMeshData } from '@core/domains/modeling/services/wasm-loader.service';
+import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
 
 interface GeometryResult {
   geometry: THREE.BufferGeometry;
@@ -70,8 +67,7 @@ export class MeshCreationService extends BaseThreeService {
         threeFn: () => new THREE.BoxGeometry(2, 2, 2),
         wasmFn: async () => {
           const handle = await this.wasmLoaderService.createCubeHandle(2);
-          const data =
-            await this.wasmLoaderService.readMeshDataFromHandle(handle);
+          const data = await this.wasmLoaderService.readMeshDataFromHandle(handle);
           return { data, handle };
         },
       },
@@ -79,13 +75,8 @@ export class MeshCreationService extends BaseThreeService {
         type: 'sphere',
         threeFn: () => new THREE.SphereGeometry(1, 32, 16),
         wasmFn: async () => {
-          const handle = await this.wasmLoaderService.createSphereHandle(
-            1,
-            32,
-            16,
-          );
-          const data =
-            await this.wasmLoaderService.readMeshDataFromHandle(handle);
+          const handle = await this.wasmLoaderService.createSphereHandle(1, 32, 16);
+          const data = await this.wasmLoaderService.readMeshDataFromHandle(handle);
           return { data, handle };
         },
       },
@@ -124,17 +115,11 @@ export class MeshCreationService extends BaseThreeService {
   private createGeometryFromWasm(wasmData: WasmMeshData): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
 
-    geometry.setAttribute(
-      'position',
-      new THREE.BufferAttribute(wasmData.positions, 3),
-    );
+    geometry.setAttribute('position', new THREE.BufferAttribute(wasmData.positions, 3));
     geometry.setIndex(new THREE.BufferAttribute(wasmData.indices, 1));
 
     if (wasmData.normals?.length) {
-      geometry.setAttribute(
-        'normal',
-        new THREE.BufferAttribute(wasmData.normals, 3),
-      );
+      geometry.setAttribute('normal', new THREE.BufferAttribute(wasmData.normals, 3));
     } else {
       geometry.computeVertexNormals();
     }
@@ -160,10 +145,7 @@ export class MeshCreationService extends BaseThreeService {
         const geometry = this.createGeometryFromWasm(data);
         return { geometry, wasmHandle: handle };
       } catch (error) {
-        console.warn(
-          `WASM creation failed for ${type}, falling back to Three.js:`,
-          error,
-        );
+        console.warn(`WASM creation failed for ${type}, falling back to Three.js:`, error);
       }
     }
 
@@ -174,60 +156,6 @@ export class MeshCreationService extends BaseThreeService {
     return { geometry };
   }
 
-  public applyGroupMaterial(
-    group: THREE.Object3D,
-    groupName: string,
-    materialName = 'M_Default',
-  ): void {
-    const geomPath = `/geo/${groupName}/*`;
-    const assignName = `${groupName}`;
-
-    this.materialXShaderService.setAssignMaterial(
-      assignName,
-      geomPath,
-      materialName,
-    );
-    const elem =
-      this.materialXShaderService.getMaterialElementByAssignName(assignName);
-    const rawShaderMaterial =
-      this.materialXShaderService.generateShaderMaterial(elem);
-
-    group.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        if (child.material && child.material !== rawShaderMaterial) {
-          if (Array.isArray(child.material)) {
-            child.material.forEach((mat) => mat.dispose());
-          } else {
-            child.material.dispose();
-          }
-        }
-        child.material = rawShaderMaterial?.clone();
-        child.material.needsUpdate = true;
-
-        if (child.geometry) {
-          child.geometry.computeBoundingBox();
-          child.geometry.computeBoundingSphere();
-        }
-      }
-    });
-  }
-
-  public generateGroupMaterial(
-    groupName: string,
-    materialName = 'M_Default',
-  ): THREE.Material | null {
-    const geomPath = `/geo/${groupName}/*`;
-    const assignName = `${groupName}`;
-    this.materialXShaderService.setAssignMaterial(
-      assignName,
-      geomPath,
-      materialName,
-    );
-    const elem =
-      this.materialXShaderService.getMaterialElementByAssignName(assignName);
-    return this.materialXShaderService.generateShaderMaterial(elem);
-  }
-
   private getNextName(baseName: string): string {
     const count = this.meshCounters.get(baseName) ?? 0;
     this.meshCounters.set(baseName, count + 1);
@@ -235,13 +163,8 @@ export class MeshCreationService extends BaseThreeService {
     return count === 0 ? baseName : `${baseName}_${count}`;
   }
 
-  private async createMesh(
-    geometryType: string,
-    name: string,
-    customMaterial?: THREE.Material,
-  ): Promise<THREE.Mesh> {
-    const { geometry, wasmHandle } =
-      await this.createOrGetGeometry(geometryType);
+  private async createMesh(geometryType: string, name: string, customMaterial?: THREE.Material): Promise<THREE.Mesh> {
+    const { geometry, wasmHandle } = await this.createOrGetGeometry(geometryType);
     const material = customMaterial || this.createBasicMaterial();
     const mesh = new THREE.Mesh(geometry, material);
 
@@ -256,7 +179,6 @@ export class MeshCreationService extends BaseThreeService {
     }
 
     // mesh.position.set(0, 0, 0);
-    this.applyGroupMaterial(mesh, name);
     return mesh;
   }
 
