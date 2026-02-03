@@ -1,2 +1,2 @@
-mod vm;
-mod handler;
+pub mod handler;
+pub mod vm;

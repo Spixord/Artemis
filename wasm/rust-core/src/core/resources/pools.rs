@@ -45,11 +45,16 @@ impl MeshPool {
         }
     }
 
-    // For GPU sync later: iterate over dirty meshes
+    // For GPU sync, iterate over dirty meshes
     pub fn iter_dirty_mut(&mut self) -> impl Iterator<Item = (MeshHandle, &mut Mesh)> {
         self.meshes.iter_mut().enumerate().filter_map(|(i, slot)| {
-            /* Check dirty flag logic here */
-            slot.as_mut().map(|m| (MeshHandle(i as u32), m))
+            slot.as_mut().and_then(|m| {
+                if m.dirty() {
+                    Some((MeshHandle(i as u32), m))
+                } else {
+                    None
+                }
+            })
         })
     }
 }

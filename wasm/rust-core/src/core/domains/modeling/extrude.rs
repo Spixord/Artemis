@@ -107,10 +107,10 @@ pub fn extrude_faces_snapshot(
     }
 
     // Read-only aliases
-    let positions = &ctx.mesh.positions;
-    let normals = &ctx.mesh.normals;
-    let uvs = &ctx.mesh.uvs;
-    let loops = &ctx.mesh.loops;
+    let positions = &ctx.mesh.positions();
+    let normals = &ctx.mesh.normals();
+    let uvs = &ctx.mesh.uvs();
+    let loops = &ctx.mesh.loops();
     let face_counts = &ctx.mesh.face_counts;
 
     if positions.len() % 3 != 0 {

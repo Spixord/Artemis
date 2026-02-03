@@ -1,5 +1,5 @@
-use crate::core::mesh::Mesh;
 use crate::core::domains::{OpCtx, PreviewResult, Selection};
+use crate::core::mesh::Mesh;
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 use std::sync::{
@@ -35,41 +35,6 @@ where
 {
     REGISTRY.lock().unwrap().get_mut(&handle).map(f)
 }
-
-// Pointer access helpers for FFI
-macro_rules! mesh_ptr {
-    ($name:ident, $field:ident, $type:ty) => {
-        pub fn $name(handle: Handle) -> Option<*const $type> {
-            with_mesh(handle, |m| m.$field.as_ptr())
-        }
-    };
-}
-
-macro_rules! mesh_len {
-    ($name:ident, $field:ident) => {
-        pub fn $name(handle: Handle) -> Option<usize> {
-            with_mesh(handle, |m| m.$field.len())
-        }
-    };
-}
-
-mesh_ptr!(mesh_positions_ptr, positions, f32);
-mesh_len!(mesh_positions_len, positions);
-
-mesh_ptr!(mesh_indices_ptr, triangles, u32);
-mesh_len!(mesh_indices_len, triangles);
-
-mesh_ptr!(mesh_normals_ptr, normals, f32);
-mesh_len!(mesh_normals_len, normals);
-
-mesh_ptr!(mesh_uvs_ptr, uvs, f32);
-mesh_len!(mesh_uvs_len, uvs);
-
-mesh_ptr!(mesh_loops_ptr, loops, u32);
-mesh_len!(mesh_loops_len, loops);
-
-mesh_ptr!(mesh_face_counts_ptr, face_counts, u32);
-mesh_len!(mesh_face_counts_len, face_counts);
 
 pub fn mesh_topology_version(handle: Handle) -> Option<u32> {
     with_mesh(handle, |m| m.topology_version())

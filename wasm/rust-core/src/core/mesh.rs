@@ -3,33 +3,33 @@ use std::cell::{Ref, RefCell, RefMut};
 
 #[derive(Debug)]
 pub struct Mesh {
-    pub positions: Vec<f32>,
-    pub loops: Vec<u32>,
-    pub face_counts: Vec<u32>,
-    pub triangles: Vec<u32>,
-    pub normals: Vec<f32>,
+    positions: Vec<f32>,
+    normals: Vec<f32>,
+    uvs: Vec<f32>,
+    triangles: Vec<u32>,
 
-    pub uvs: Vec<f32>,
+    loops: Vec<u32>,
+    face_counts: Vec<u32>,
 
     topology: RefCell<Option<Topology>>,
     topology_version: u32,
     dirty: bool,
 
-    pub edge_pairs: Vec<u32>,
-    pub edge_faces: Vec<i32>,
-    pub triangle_face_id: Vec<u32>,
-    pub face_ids: Vec<u32>,
+    edge_pairs: Vec<u32>,
+    edge_faces: Vec<i32>,
+    triangle_face_id: Vec<u32>,
+    face_ids: Vec<u32>,
 }
 
 impl Mesh {
     pub fn new() -> Self {
         Self {
             positions: Vec::new(),
-            loops: Vec::new(),
-            face_counts: Vec::new(),
-            triangles: Vec::new(),
             normals: Vec::new(),
             uvs: Vec::new(),
+            triangles: Vec::new(),
+            loops: Vec::new(),
+            face_counts: Vec::new(),
             topology: RefCell::new(None),
             topology_version: 0,
             dirty: false,
@@ -38,6 +38,64 @@ impl Mesh {
             triangle_face_id: Vec::new(),
             face_ids: Vec::new(),
         }
+    }
+
+    pub fn positions(&self) -> &[f32] {
+        &self.positions
+    }
+
+    pub fn positions_mut(&mut self) -> &mut Vec<f32> {
+        self.mark_dirty();
+        &mut self.positions
+    }
+
+    pub fn normals(&self) -> &[f32] {
+        &self.normals
+    }
+
+    pub fn normals_mut(&mut self) -> &mut Vec<f32> {
+        self.mark_dirty();
+        &mut self.normals
+    }
+
+    pub fn uvs(&self) -> &[f32] {
+        &self.uvs
+    }
+
+    pub fn uvs_mut(&mut self) -> &mut Vec<f32> {
+        self.mark_dirty();
+        &mut self.uvs
+    }
+
+    pub fn triangles(&self) -> &[u32] {
+        &self.triangles
+    }
+
+    pub fn triangles_mut(&mut self) -> &mut Vec<u32> {
+        self.mark_dirty();
+        &mut self.triangles
+    }
+
+    pub fn face_counts(&self) -> &[u32] {
+        &self.face_counts
+    }
+
+    pub fn face_counts_mut(&mut self) -> &mut Vec<u32> {
+        self.mark_dirty();
+        &mut self.face_counts
+    }
+
+    pub fn loops(&self) -> &[u32] {
+        &self.loops
+    }
+
+    pub fn loops_mut(&mut self) -> &mut Vec<u32> {
+        self.mark_dirty();
+        &mut self.loops
+    }
+
+    pub fn dirty(&self) -> bool {
+        self.dirty
     }
 
     pub fn vertex_count(&self) -> usize {
@@ -57,6 +115,10 @@ impl Mesh {
         // drop cached topology
         *self.topology.get_mut() = None;
         self.clear_caches();
+    }
+
+    pub fn mark_clean(&mut self) {
+        self.dirty = false;
     }
 
     fn clear_caches(&mut self) {

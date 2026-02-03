@@ -6,12 +6,12 @@ use std::result::Result;
 pub fn apply_snapshot(ctx: &mut OpCtx, snap: MeshSnapshot) -> Result<MeshSnapshot, String> {
     // Capture current mesh as inverse snapshot
     let inverse = MeshSnapshot {
-        positions: ctx.mesh.positions.clone(),
-        normals: ctx.mesh.normals.clone(),
-        uvs: ctx.mesh.uvs.clone(),
-        indices: ctx.mesh.triangles.clone(),
-        loops: ctx.mesh.loops.clone(),
-        face_counts: ctx.mesh.face_counts.clone(),
+        positions: Vec::from(ctx.mesh.positions()),
+        normals: Vec::from(ctx.mesh.normals()),
+        uvs: Vec::from(ctx.mesh.uvs()),
+        indices: Vec::from(ctx.mesh.triangles()),
+        loops: Vec::from(ctx.mesh.loops()),
+        face_counts: Vec::from(ctx.mesh.face_counts()),
     };
 
     // Replace mesh arrays atomically
@@ -26,7 +26,6 @@ pub fn apply_snapshot(ctx: &mut OpCtx, snap: MeshSnapshot) -> Result<MeshSnapsho
     ctx.mesh.mark_dirty();
     ctx.mesh.ensure_topology_and_caches();
 
-    // bump mesh version if you keep such a field
     if let Some(version) = ctx.mesh_version.checked_add(1) {
         ctx.mesh_version = version;
     }

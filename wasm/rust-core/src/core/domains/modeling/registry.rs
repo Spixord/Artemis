@@ -28,14 +28,15 @@ pub fn dispatch(
         .ok_or_else(|| format!("Op '{}' not found", name))?;
 
     let new_snapshot = op.execute(ctx, sel, params_json)?;
-    let _old_snapshot = crate::core::domains::modeling::transaction::apply_snapshot(ctx, new_snapshot);
+    let _old_snapshot =
+        crate::core::domains::modeling::transaction::apply_snapshot(ctx, new_snapshot);
 
     let result = serde_json::json!({
         "status": "ok",
         "vertex_count": ctx.mesh.vertex_count(),
-        "loop_count": ctx.mesh.loops.len(),
-        "face_count": ctx.mesh.face_counts.len(),
-        "uv_pairs": ctx.mesh.uvs.len() / 2,
+        "loop_count": ctx.mesh.loops().len(),
+        "face_count": ctx.mesh.face_counts().len(),
+        "uv_pairs": ctx.mesh.uvs().len() / 2,
         "topology_version": ctx.mesh.topology_version(),
     });
 

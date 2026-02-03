@@ -1,5 +1,5 @@
-pub mod types;
+pub mod executor;
+pub mod gpu;
+pub mod graph;
 pub mod registry;
-mod executor;
-mod gpu;
-mod graph;
+pub mod types;

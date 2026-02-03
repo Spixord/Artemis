@@ -1,7 +1,7 @@
-use std::ops::Range;
-use serde::{Serialize, Deserialize};
 use crate::core::nodes::gpu::backend::GpuContext;
 use crate::core::resources::pools::{MeshHandle, MeshPool};
+use serde::{Deserialize, Serialize};
+use std::ops::Range;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Hash, PartialEq, Eq)]
 pub struct DomainId(u32);
@@ -13,18 +13,30 @@ pub struct CategoryId(u32);
 pub struct NodeId(u32);
 
 impl DomainId {
-    pub(crate) fn new(raw: u32) -> Self { Self(raw) }
-    pub(crate) fn raw(self) -> u32 { self.0 }
+    pub(crate) fn new(raw: u32) -> Self {
+        Self(raw)
+    }
+    pub(crate) fn raw(self) -> u32 {
+        self.0
+    }
 }
 
 impl CategoryId {
-    pub(crate) fn new(raw: u32) -> Self { Self(raw) }
-    pub(crate) fn raw(self) -> u32 { self.0 }
+    pub(crate) fn new(raw: u32) -> Self {
+        Self(raw)
+    }
+    pub(crate) fn raw(self) -> u32 {
+        self.0
+    }
 }
 
 impl NodeId {
-    pub(crate) fn new(raw: u32) -> Self { Self(raw) }
-    pub(crate) fn raw(self) -> u32 { self.0 }
+    pub(crate) fn new(raw: u32) -> Self {
+        Self(raw)
+    }
+    pub(crate) fn raw(self) -> u32 {
+        self.0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,5 +141,5 @@ pub enum ExecMode {
 pub struct ExecutionContext<'a> {
     pub mode: ExecMode,
     pub meshes: &'a mut MeshPool,
-    pub gpu: Option<&'a GpuContext>,
+    pub gpu: Option<&'a mut GpuContext>,
 }

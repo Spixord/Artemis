@@ -1,26 +1,25 @@
-use crate::core::mesh::Mesh;
 use crate::core::domains::modeling::prelude::MeshSnapshot;
+use crate::core::mesh::Mesh;
 
 pub fn compute_vertex_normals_snapshot(mesh: &Mesh) -> MeshSnapshot {
     let mut snap = MeshSnapshot::default();
 
     // copy positions and other arrays
-    snap.positions = mesh.positions.clone();
-    snap.indices = mesh.triangles.clone();
-    snap.loops = mesh.loops.clone();
-    snap.face_counts = mesh.face_counts.clone();
-    snap.uvs = mesh.uvs.clone();
+    snap.positions = Vec::from(mesh.positions());
+    snap.indices = Vec::from(mesh.triangles());
+    snap.uvs = Vec::from(mesh.uvs());
+    snap.loops = Vec::from(mesh.loops());
+    snap.face_counts = Vec::from(mesh.face_counts());
 
     let vcount = mesh.vertex_count();
     if vcount == 0 {
         return snap;
     }
 
-    // accumulator per-vertex
     let mut accum: Vec<[f32; 3]> = vec![[0.0f32; 3]; vcount];
 
     // iterate triangles, accumulate face normals into vertices
-    for tri in mesh.triangles.chunks_exact(3) {
+    for tri in mesh.triangles().chunks_exact(3) {
         let i0 = tri[0] as usize;
         let i1 = tri[1] as usize;
         let i2 = tri[2] as usize;
@@ -72,13 +71,13 @@ pub fn compute_vertex_normals_snapshot(mesh: &Mesh) -> MeshSnapshot {
 
 fn get_pos(mesh: &Mesh, vi: usize) -> [f32; 3] {
     let b = vi * 3;
-    if b + 2 >= mesh.positions.len() {
+    if b + 2 >= mesh.positions().len() {
         [0.0, 0.0, 0.0]
     } else {
         [
-            mesh.positions[b],
-            mesh.positions[b + 1],
-            mesh.positions[b + 2],
+            mesh.positions()[b],
+            mesh.positions()[b + 1],
+            mesh.positions()[b + 2],
         ]
     }
 }
