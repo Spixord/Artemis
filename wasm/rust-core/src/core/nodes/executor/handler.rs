@@ -1,7 +1,12 @@
 use crate::core::nodes::types::{ExecutionContext, OpCode, Registers, ResourceStack, Tape};
 
-pub type OpHandler =
-fn(op_idx: usize, tape: &Tape, regs: &mut Registers, res: &mut ResourceStack, ctx: &mut ExecutionContext);
+pub type OpHandler = fn(
+    op_idx: usize,
+    tape: &Tape,
+    regs: &mut Registers,
+    resource_stack: &mut ResourceStack,
+    ctx: &mut ExecutionContext,
+);
 
 pub struct OpRegistry {
     handlers: Vec<Option<OpHandler>>,
@@ -9,7 +14,9 @@ pub struct OpRegistry {
 
 impl OpRegistry {
     pub fn new(max_opcode_exclusive: usize) -> Self {
-        Self { handlers: vec![None; max_opcode_exclusive] }
+        Self {
+            handlers: vec![None; max_opcode_exclusive],
+        }
     }
 
     pub fn register(&mut self, code: OpCode, handler: OpHandler) {

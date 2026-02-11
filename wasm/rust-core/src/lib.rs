@@ -1,26 +1,23 @@
 mod core;
 
 use crate::core::domains::Selection;
+use crate::core::nodes::gpu::backend::GpuContext;
+use crate::core::registry::{
+    export_topology_if_dirty, free_mesh, topology_edge_faces_len, topology_edge_faces_ptr, topology_edge_pairs_len,
+    topology_edge_pairs_ptr, topology_face_centers_len, topology_face_centers_ptr,
+    topology_face_ids_len, topology_face_ids_ptr, topology_face_normals_len,
+    topology_face_normals_ptr, topology_face_to_edge_len, topology_face_to_edge_ptr,
+    topology_triangle_face_ids_len, topology_triangle_face_ids_ptr, topology_vertex_face_offsets_len,
+    topology_vertex_face_offsets_ptr, topology_vertex_faces_len, topology_vertex_faces_ptr,
+    Handle,
+};
+use crate::core::resources::pools::MeshHandle;
 use serde_json::json;
 use std::any::Any;
+use std::cell::RefCell;
 use std::panic;
 use wasm_bindgen::prelude::*;
-
-use crate::core::registry::{
-    Handle, export_topology_if_dirty, free_mesh, topology_edge_faces_len, topology_edge_faces_ptr,
-    topology_edge_pairs_len, topology_edge_pairs_ptr, topology_face_centers_len,
-    topology_face_centers_ptr, topology_face_ids_len, topology_face_ids_ptr,
-    topology_face_normals_len, topology_face_normals_ptr, topology_face_to_edge_len,
-    topology_face_to_edge_ptr, topology_triangle_face_ids_len, topology_triangle_face_ids_ptr,
-    topology_vertex_face_offsets_len, topology_vertex_face_offsets_ptr, topology_vertex_faces_len,
-    topology_vertex_faces_ptr,
-};
-
-#[wasm_bindgen]
-pub fn wasm_memory() -> JsValue {
-    // returns the WebAssembly.Memory object to JS
-    wasm_bindgen::memory().into()
-}
+use web_sys::{GpuBuffer, GpuDevice, GpuQueue};
 
 #[wasm_bindgen]
 extern "C" {
@@ -32,13 +29,38 @@ macro_rules! console_log {
     ($($t:tt)*) => (log(&format_args!($($t)*).to_string()))
 }
 
+thread_local! {
+    static GPU_CONTEXT: RefCell<Option<GpuContext>> = RefCell::new(None);
+}
+
 #[wasm_bindgen]
-pub fn init() {
+pub async fn init_engine(device: GpuDevice, queue: GpuQueue) {
     console_error_panic_hook::set_once();
 
-    console_log!("WASM core initialized");
-    // register ops (make sure register_builtin_ops is pub in core::ops)
-    crate::core::domains::register_builtin_ops();
+    core::domains::register_builtin_ops();
+
+    let gpu = GpuContext::new(device, queue);
+
+    GPU_CONTEXT.with(|ctx| {
+        *ctx.borrow_mut() = Some(gpu);
+    });
+
+    console_log!("Rust initialized");
+}
+
+#[wasm_bindgen]
+pub fn set_mesh_buffers(
+    handle: Handle,
+    pos: GpuBuffer,
+    norm: GpuBuffer,
+    uv: GpuBuffer,
+    vertex_count: u32,
+) {
+    GPU_CONTEXT.with(|ctx| {
+        if let Some(gpu) = ctx.borrow_mut().as_mut() {
+            gpu.set_mesh_buffers(MeshHandle(handle), pos, norm, uv, vertex_count);
+        }
+    });
 }
 
 #[wasm_bindgen]
@@ -161,7 +183,7 @@ pub fn run_op_preview_json(
     seq: u32,
 ) -> String {
     let res = panic::catch_unwind(|| {
-        let sel: Selection = match serde_json::from_str(selection_json) {
+        let selection: Selection = match serde_json::from_str(selection_json) {
             Ok(s) => s,
             Err(e) => {
                 return serde_json::to_string(
@@ -171,7 +193,8 @@ pub fn run_op_preview_json(
             }
         };
 
-        match core::registry::run_op_preview_on_handle(handle, op_name, sel, params_json, seq) {
+        match core::registry::run_op_preview_on_handle(handle, op_name, selection, params_json, seq)
+        {
             Ok(preview) => serde_json::to_string(&preview)
                 .unwrap_or_else(|e| format!("{{\"error\":\"serialization error: {}\"}}", e)),
             Err(e) => format!("{{\"error\":\"{}\"}}", e),
@@ -193,13 +216,6 @@ pub fn run_op_preview_json(
 }
 
 #[wasm_bindgen]
-pub fn cancel_preview(handle: Handle, seq: u32) {
-    // Future: track active preview tasks and cancel them
-    // For now, client-side sequence checking handles this
-    console_log!("Preview cancelled: seq={}", seq);
-}
-
-#[wasm_bindgen]
 pub fn run_op_json(
     handle: Handle,
     op_name: &str,
@@ -208,7 +224,7 @@ pub fn run_op_json(
 ) -> String {
     let res = panic::catch_unwind(|| {
         // parse selection
-        let sel: Selection = match serde_json::from_str(selection_json) {
+        let selection: Selection = match serde_json::from_str(selection_json) {
             Ok(s) => s,
             Err(e) => {
                 return serde_json::to_string(
@@ -218,7 +234,7 @@ pub fn run_op_json(
             }
         };
 
-        core::registry::run_op_on_handle(handle, op_name, sel, params_json)
+        core::registry::run_op_on_handle(handle, op_name, selection, params_json)
             .unwrap_or_else(|e| format!("{{\"error\":\"{}\"}}", e))
     });
 

@@ -40,6 +40,46 @@ export class MeshCreationService extends BaseThreeService {
     this.setupObjectDeletionListener();
   }
 
+  public async freeWasmHandleForObject(obj: THREE.Object3D): Promise<void> {
+    const handle = obj.userData['wasmHandle'];
+    if (typeof handle === 'number') {
+      await this.wasmLoaderService.freeMesh(handle);
+      delete obj.userData['wasmHandle'];
+    }
+  }
+
+  public async addCube(): Promise<void> {
+    await this.createAndAdd('box', 'Cube');
+  }
+
+  public async addSphere(): Promise<void> {
+    await this.createAndAdd('sphere', 'Sphere');
+  }
+
+  public async addPlane(): Promise<void> {
+    await this.createAndAdd('plane', 'Plane');
+  }
+
+  public async addCylinder(): Promise<void> {
+    await this.createAndAdd('cylinder', 'Cylinder');
+  }
+
+  public async addCone(): Promise<void> {
+    await this.createAndAdd('cone', 'Cone');
+  }
+
+  public async addTorus(): Promise<void> {
+    await this.createAndAdd('torus', 'Torus');
+  }
+
+  public async addIcosphere(): Promise<void> {
+    await this.createAndAdd('icosahedron', 'Icosphere');
+  }
+
+  public isWasmInitialized(): boolean {
+    return this.wasmLoaderService.isInitialized();
+  }
+
   private setupObjectDeletionListener(): void {
     this.objectSelectionService.objectsDeleted.subscribe(() => {
       this.clearGeometryCache();
@@ -136,7 +176,9 @@ export class MeshCreationService extends BaseThreeService {
 
   private async createOrGetGeometry(type: string): Promise<GeometryResult> {
     const config = this.getGeometryConfig(type);
-    if (!config) throw new Error(`Unknown geometry type: ${type}`);
+    if (!config) {
+      throw new Error(`Unknown geometry type: ${type}`);
+    }
 
     // Try WASM first if available and initialized
     if (this.wasmLoaderService.isInitialized() && config.wasmFn) {
@@ -180,14 +222,6 @@ export class MeshCreationService extends BaseThreeService {
 
     // mesh.position.set(0, 0, 0);
     return mesh;
-  }
-
-  public async freeWasmHandleForObject(obj: THREE.Object3D): Promise<void> {
-    const handle = obj.userData['wasmHandle'];
-    if (typeof handle === 'number') {
-      await this.wasmLoaderService.freeMesh(handle);
-      delete obj.userData['wasmHandle'];
-    }
   }
 
   private addObjectToScene(object: THREE.Object3D): void {
@@ -238,37 +272,5 @@ export class MeshCreationService extends BaseThreeService {
     // mesh.material.needsUpdate = true;
     this.addObjectToScene(mesh);
     this.selectObjectAfterCreation(mesh);
-  }
-
-  public async addCube(): Promise<void> {
-    await this.createAndAdd('box', 'Cube');
-  }
-
-  public async addSphere(): Promise<void> {
-    await this.createAndAdd('sphere', 'Sphere');
-  }
-
-  public async addPlane(): Promise<void> {
-    await this.createAndAdd('plane', 'Plane');
-  }
-
-  public async addCylinder(): Promise<void> {
-    await this.createAndAdd('cylinder', 'Cylinder');
-  }
-
-  public async addCone(): Promise<void> {
-    await this.createAndAdd('cone', 'Cone');
-  }
-
-  public async addTorus(): Promise<void> {
-    await this.createAndAdd('torus', 'Torus');
-  }
-
-  public async addIcosphere(): Promise<void> {
-    await this.createAndAdd('icosahedron', 'Icosphere');
-  }
-
-  public isWasmInitialized(): boolean {
-    return this.wasmLoaderService.isInitialized();
   }
 }

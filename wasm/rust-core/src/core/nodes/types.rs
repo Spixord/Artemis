@@ -1,40 +1,30 @@
+use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::backend::GpuContext;
 use crate::core::resources::pools::{MeshHandle, MeshPool};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Hash, PartialEq, Eq)]
-pub struct DomainId(u32);
+pub struct DomainId(pub u32);
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Hash, PartialEq, Eq)]
-pub struct CategoryId(u32);
+pub struct CategoryId(pub u32);
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Hash, PartialEq, Eq)]
-pub struct NodeId(u32);
+pub struct NodeId(pub u32);
 
 impl DomainId {
-    pub(crate) fn new(raw: u32) -> Self {
-        Self(raw)
-    }
-    pub(crate) fn raw(self) -> u32 {
+    pub const fn raw(self) -> u32 {
         self.0
     }
 }
-
 impl CategoryId {
-    pub(crate) fn new(raw: u32) -> Self {
-        Self(raw)
-    }
-    pub(crate) fn raw(self) -> u32 {
+    pub const fn raw(self) -> u32 {
         self.0
     }
 }
-
 impl NodeId {
-    pub(crate) fn new(raw: u32) -> Self {
-        Self(raw)
-    }
-    pub(crate) fn raw(self) -> u32 {
+    pub const fn raw(self) -> u32 {
         self.0
     }
 }
@@ -64,8 +54,8 @@ pub struct NodeMetadata {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeSignature {
-    inputs: Vec<Port>,
-    outputs: Vec<Port>,
+    pub inputs: Vec<Port>,
+    pub outputs: Vec<Port>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,8 +119,61 @@ pub struct Registers {
     pub mat4s: Vec<[[f32; 4]; 4]>,
 }
 
+impl Registers {
+    pub fn new() -> Self {
+        Self {
+            f32s: Vec::new(),
+            vec3s: Vec::new(),
+            mat4s: Vec::new(),
+        }
+    }
+
+    pub fn with_capacity(f32_count: usize, vec3_count: usize, mat4_count: usize) -> Self {
+        Self {
+            f32s: Vec::with_capacity(f32_count),
+            vec3s: Vec::with_capacity(vec3_count),
+            mat4s: Vec::with_capacity(mat4_count),
+        }
+    }
+}
+
+impl Default for Registers {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub struct ResourceStack {
     pub meshes: Vec<MeshHandle>,
+}
+
+impl ResourceStack {
+    pub fn new() -> Self {
+        Self { meshes: Vec::new() }
+    }
+
+    pub fn get_or_create_mesh(&mut self, reg_index: usize, pool: &mut MeshPool) -> MeshHandle {
+        // Ensure stack is large enough
+        if self.meshes.len() <= reg_index {
+            self.meshes.resize(reg_index + 1, MeshHandle(0));
+        }
+
+        if self.meshes[reg_index].0 != 0 {
+            // Return existing handle
+            self.meshes[reg_index]
+        } else {
+            // Create new mesh, store handle, and return it
+            let handle = pool.insert(Mesh::new());
+            self.meshes[reg_index] = handle;
+            handle
+        }
+    }
+}
+
+impl Default for ResourceStack {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 pub enum ExecMode {

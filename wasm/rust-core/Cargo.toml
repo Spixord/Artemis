@@ -12,8 +12,43 @@ serde = { version = "1.0", features = ["derive"] }
 once_cell = "1.21.3"
 serde_json = "1.0.145"
 console_error_panic_hook = "0.1"
-wgpu = "27.0.1"
 smallvec = "1.15.1"
 hashbrown = "0.16.1"
-bytemuck = "1.24.0"
-futures-intrusive = "0.5.0"
+bytemuck = { version = "1.24.0", features = ["derive"] }
+wasm-bindgen-futures = "0.4.58"
+js-sys = "0.3.85"
+
+[dependencies.web-sys]
+version = "0.3.85"
+features = [
+    "console",
+    "Gpu",
+    "GpuAdapter",
+    "GpuBindGroup",
+    "GpuBindGroupDescriptor",
+    "GpuBindGroupEntry",
+    "GpuBindGroupLayout",
+    "GpuBindGroupLayoutEntry",
+    "GpuBindGroupLayoutDescriptor",
+    "GpuBuffer",
+    "GpuBufferBinding",
+    "GpuBufferBindingType",
+    "GpuBufferBindingLayout",
+    "GpuCommandBuffer",
+    "GpuCommandBufferDescriptor",
+    "GpuCommandEncoder",
+    "GpuCommandEncoderDescriptor",
+    "GpuComputePassEncoder",
+    "GpuComputePassDescriptor",
+    "GpuComputePipeline",
+    "GpuComputePipelineDescriptor",
+    "GpuDevice",
+    "GpuPipelineLayout",
+    "GpuPipelineLayoutDescriptor",
+    "GpuProgrammableStage",
+    "GpuQueue",
+    "gpu_shader_stage",
+    "GpuShaderModule",
+    "GpuShaderModuleDescriptor",
+    "GpuBufferDescriptor",
+]

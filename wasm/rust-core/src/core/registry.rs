@@ -51,65 +51,65 @@ pub fn export_topology_if_dirty(handle: Handle) -> Option<u32> {
 pub fn topology_edge_pairs_ptr(handle: Handle) -> Option<*const u32> {
     with_mesh_mut(handle, |m| {
         m.ensure_topology_and_caches();
-        if m.edge_pairs.is_empty() {
+        if m.edge_pairs().is_empty() {
             None
         } else {
-            Some(m.edge_pairs.as_ptr())
+            Some(m.edge_pairs().as_ptr())
         }
     })
     .flatten()
 }
 
 pub fn topology_edge_pairs_len(handle: Handle) -> Option<usize> {
-    with_mesh(handle, |m| m.edge_pairs.len())
+    with_mesh(handle, |m| m.edge_pairs().len())
 }
 
 pub fn topology_edge_faces_ptr(handle: Handle) -> Option<*const i32> {
     with_mesh_mut(handle, |m| {
         m.ensure_topology_and_caches();
-        if m.edge_faces.is_empty() {
+        if m.edge_faces().is_empty() {
             None
         } else {
-            Some(m.edge_faces.as_ptr())
+            Some(m.edge_faces().as_ptr())
         }
     })
     .flatten()
 }
 
 pub fn topology_edge_faces_len(handle: Handle) -> Option<usize> {
-    with_mesh(handle, |m| m.edge_faces.len())
+    with_mesh(handle, |m| m.edge_faces().len())
 }
 
 pub fn topology_triangle_face_ids_ptr(handle: Handle) -> Option<*const u32> {
     with_mesh_mut(handle, |m| {
         m.ensure_topology_and_caches();
-        if m.triangle_face_id.is_empty() {
+        if m.triangle_face_id().is_empty() {
             None
         } else {
-            Some(m.triangle_face_id.as_ptr())
+            Some(m.triangle_face_id().as_ptr())
         }
     })
     .flatten()
 }
 
 pub fn topology_triangle_face_ids_len(handle: Handle) -> Option<usize> {
-    with_mesh(handle, |m| m.triangle_face_id.len())
+    with_mesh(handle, |m| m.triangle_face_id().len())
 }
 
 pub fn topology_face_ids_ptr(handle: Handle) -> Option<*const u32> {
     with_mesh_mut(handle, |m| {
         m.ensure_topology_and_caches();
-        if m.face_ids.is_empty() {
+        if m.face_ids().is_empty() {
             None
         } else {
-            Some(m.face_ids.as_ptr())
+            Some(m.face_ids().as_ptr())
         }
     })
     .flatten()
 }
 
 pub fn topology_face_ids_len(handle: Handle) -> Option<usize> {
-    with_mesh(handle, |m| m.face_ids.len())
+    with_mesh(handle, |m| m.face_ids().len())
 }
 
 // Generic topology pointer accessors

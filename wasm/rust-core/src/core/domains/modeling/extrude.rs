@@ -75,7 +75,7 @@ impl Op for ExtrudeOp {
         sel: &Selection,
         params_json: &str,
         _mode: PreviewMode,
-        seq: u32,
+        sequence: u32,
     ) -> Result<PreviewResult, String> {
         let params: ExtrudeParams = serde_json::from_str(params_json)
             .map_err(|e| format!("Invalid extrude params: {}", e))?;
@@ -84,7 +84,7 @@ impl Op for ExtrudeOp {
         let snapshot = extrude_faces_snapshot(ctx, sel, params)?;
 
         // For extrude, topology always changes
-        Ok(PreviewResult::from_snapshot(snapshot, seq, 0))
+        Ok(PreviewResult::from_snapshot(snapshot, sequence, 0))
     }
 
     fn supports_preview(&self) -> bool {
@@ -107,11 +107,12 @@ pub fn extrude_faces_snapshot(
     }
 
     // Read-only aliases
-    let positions = &ctx.mesh.positions();
-    let normals = &ctx.mesh.normals();
-    let uvs = &ctx.mesh.uvs();
-    let loops = &ctx.mesh.loops();
-    let face_counts = &ctx.mesh.face_counts;
+    let mesh = &ctx.mesh;
+    let positions = mesh.positions();
+    let normals = mesh.normals();
+    let uvs = mesh.uvs();
+    let loops = mesh.loops();
+    let face_counts = mesh.face_counts();
 
     if positions.len() % 3 != 0 {
         return Err("positions length not multiple of 3".to_string());
@@ -208,8 +209,8 @@ pub fn extrude_faces_snapshot(
     }
 
     // Start snapshot: keep vertex arrays (positions/normals) but rebuild loops/face_counts/uvs excluding selected faces.
-    let mut out_positions = positions.clone();
-    let mut out_normals = normals.clone();
+    let mut out_positions = positions.to_vec();
+    let mut out_normals = normals.to_vec();
     let mut out_loops: Vec<u32> = Vec::new();
     let mut out_face_counts: Vec<u32> = Vec::new();
     let mut out_uvs: Vec<f32> = Vec::new();
@@ -293,7 +294,6 @@ pub fn extrude_faces_snapshot(
     // Keep a map face -> cap_uv_start (per-loop index) so side quads can sample inner cap UVs.
     let mut cap_uv_start: HashMap<Id, usize> = HashMap::new();
 
-    // 2) create cap faces (if requested) -- push loops, uvs and per-loop normals (face normal for flat cap)
     if params.create_caps {
         for &face in &faces {
             let verts = face_verts_map.get(&face).unwrap();

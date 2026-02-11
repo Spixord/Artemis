@@ -14,13 +14,14 @@ pub fn apply_snapshot(ctx: &mut OpCtx, snap: MeshSnapshot) -> Result<MeshSnapsho
         face_counts: Vec::from(ctx.mesh.face_counts()),
     };
 
-    // Replace mesh arrays atomically
-    ctx.mesh.positions = snap.positions;
-    ctx.mesh.normals = snap.normals;
-    ctx.mesh.uvs = snap.uvs;
-    ctx.mesh.triangles = snap.indices;
-    ctx.mesh.loops = snap.loops;
-    ctx.mesh.face_counts = snap.face_counts;
+    ctx.mesh.replace_geometry(
+        snap.positions,
+        snap.normals,
+        snap.uvs,
+        snap.indices,
+        snap.loops,
+        snap.face_counts,
+    );
 
     // Mark dirty and rebuild topology/caches
     ctx.mesh.mark_dirty();

@@ -1,409 +1,185 @@
-use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::gmesh::GMesh;
 use crate::core::nodes::gpu::registry::{snapshot_shader_defs, ShaderLayoutType};
-use crate::core::nodes::types::{OpCode, Registers};
-use crate::core::resources::pools::{MeshHandle, MeshPool};
-use futures_intrusive::channel::shared::oneshot_channel;
-use std::collections::{HashMap, VecDeque};
-use wgpu::util::DeviceExt;
+use crate::core::nodes::types::OpCode;
+use crate::core::resources::pools::MeshHandle;
+use js_sys::Array;
+use std::collections::HashMap;
+use web_sys::{
+    gpu_shader_stage, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
+    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBinding,
+    GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor,
+    GpuCommandBufferDescriptor, GpuCommandEncoderDescriptor, GpuComputePassDescriptor,
+    GpuComputePipeline, GpuComputePipelineDescriptor, GpuDevice, GpuPipelineLayoutDescriptor,
+    GpuProgrammableStage, GpuQueue, GpuShaderModuleDescriptor,
+};
+
+const GPU_BUFFER_USAGE_MAP_READ: u32 = 1;
+const GPU_BUFFER_USAGE_MAP_WRITE: u32 = 2;
+const GPU_BUFFER_USAGE_COPY_SRC: u32 = 4;
+const GPU_BUFFER_USAGE_COPY_DST: u32 = 8;
+const GPU_BUFFER_USAGE_INDEX: u32 = 16;
+const GPU_BUFFER_USAGE_VERTEX: u32 = 32;
+const GPU_BUFFER_USAGE_UNIFORM: u32 = 64;
+const GPU_BUFFER_USAGE_STORAGE: u32 = 128;
+const GPU_BUFFER_USAGE_INDIRECT: u32 = 256;
+const GPU_BUFFER_USAGE_QUERY_RESOLVE: u32 = 512;
 
 pub struct GpuContext {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    register_layout: wgpu::BindGroupLayout,
-    geometry_layout: wgpu::BindGroupLayout,
-    pipeline_cache: HashMap<OpCode, wgpu::ComputePipeline>,
+    device: GpuDevice,
+    queue: GpuQueue,
+    geometry_layout: GpuBindGroupLayout,
+    pipeline_cache: HashMap<OpCode, GpuComputePipeline>,
     gpu_meshes: Vec<Option<GMesh>>,
-    free_gpu_slots: VecDeque<u32>,
+    param_buffer: GpuBuffer,
 }
 
 impl GpuContext {
-    pub async fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
-        let register_layout = Self::create_register_layout(&device);
+    pub fn new(device: GpuDevice, queue: GpuQueue) -> Self {
         let geometry_layout = Self::create_geometry_layout(&device);
-        let pipeline_cache =
-            Self::build_pipeline_cache(&device, &register_layout, &geometry_layout);
+        let pipeline_cache = Self::build_pipeline_cache(&device, &geometry_layout);
+
+        // UNIFORM | COPY_DST = 64 | 8
+        let param_buf_desc = GpuBufferDescriptor::new(256.0, 64 | 8);
+        let param_buffer = device
+            .create_buffer(&param_buf_desc)
+            .expect("parameter buffer");
 
         Self {
             device,
             queue,
-            register_layout,
             geometry_layout,
             pipeline_cache,
             gpu_meshes: Vec::new(),
-            free_gpu_slots: VecDeque::new(),
+            param_buffer,
         }
     }
 
-    fn create_register_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Register Layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::COMPUTE,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage { read_only: false },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }],
-        })
-    }
+    fn create_geometry_layout(device: &GpuDevice) -> GpuBindGroupLayout {
+        let entries = Array::new();
 
-    fn create_geometry_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Geometry Layout"),
-            entries: &[
-                // Uniforms
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                // Positions
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: false },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                //Normals
-                wgpu::BindGroupLayoutEntry {
-                    binding: 2,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: false },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                // UVs
-                wgpu::BindGroupLayoutEntry {
-                    binding: 3,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: false },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-            ],
-        })
-    }
+        // 0=Params (Uniform), 1=Pos, 2=Norm, 3=UV (Storage)
+        for i in 0..4 {
+            let entry = GpuBindGroupLayoutEntry::new(i, gpu_shader_stage::COMPUTE);
+            let buffer_layout = GpuBufferBindingLayout::new();
 
-    fn build_pipeline_cache(
-        device: &wgpu::Device,
-        register_layout: &wgpu::BindGroupLayout,
-        geometry_layout: &wgpu::BindGroupLayout,
-    ) -> HashMap<OpCode, wgpu::ComputePipeline> {
-        let shader_defs = snapshot_shader_defs();
+            if i == 0 {
+                buffer_layout.set_type(GpuBufferBindingType::Uniform);
+            } else {
+                buffer_layout.set_type(GpuBufferBindingType::Storage);
+            }
 
-        let mut pipeline_layouts: HashMap<ShaderLayoutType, wgpu::PipelineLayout> = HashMap::new();
-
-        // Math pipeline layout
-        let math_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("pipeline_layout_math"),
-            bind_group_layouts: &[register_layout],
-            push_constant_ranges: &[],
-        });
-        pipeline_layouts.insert(ShaderLayoutType::Math, math_pl);
-
-        // Geometry pipeline layout
-        let geom_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("pipeline_layout_geometry"),
-            bind_group_layouts: &[geometry_layout],
-            push_constant_ranges: &[],
-        });
-        pipeline_layouts.insert(ShaderLayoutType::Geometry, geom_pl);
-
-        // Build pipelines for each shader
-        let mut pipeline_cache: HashMap<OpCode, wgpu::ComputePipeline> = HashMap::new();
-        for (opcode, def) in shader_defs.into_iter() {
-            let pipeline_layout = pipeline_layouts
-                .get(&def.layout)
-                .expect("pipeline_layout for shader layout missing");
-
-            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(&format!("shader_{:?}", opcode)),
-                source: wgpu::ShaderSource::Wgsl(def.source.into()),
-            });
-
-            let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(&format!("pipeline_{:?}", opcode)),
-                layout: Some(pipeline_layout),
-                module: &module,
-                compilation_options: Default::default(),
-                cache: None,
-                entry_point: def.entry_point,
-            });
-
-            pipeline_cache.insert(opcode, pipeline);
+            entry.set_buffer(&buffer_layout);
+            entries.push(&entry);
         }
 
-        pipeline_cache
+        let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+        desc.set_label("geometry_layout");
+
+        device
+            .create_bind_group_layout(&desc)
+            .expect("failed to create bind group layout")
     }
 
-    fn ensure_gpu_slot(&mut self, handle: MeshHandle) {
+    pub fn set_mesh_buffers(
+        &mut self,
+        handle: MeshHandle,
+        pos: GpuBuffer,
+        norm: GpuBuffer,
+        uv: GpuBuffer,
+        vertex_count: u32,
+    ) {
         let idx = handle.0 as usize;
         if idx >= self.gpu_meshes.len() {
             self.gpu_meshes.resize_with(idx + 1, || None);
         }
-        if self.gpu_meshes[idx].is_none() {
-            self.gpu_meshes[idx] = Some(GMesh::new());
-        }
-    }
 
-    pub fn upload_mesh_if_needed(&mut self, handle: MeshHandle, mesh_pool: &MeshPool) {
-        let mesh = match mesh_pool.get(handle) {
-            Some(m) => m,
-            None => return,
-        };
+        let gm = self.gpu_meshes[idx].get_or_insert_with(GMesh::new);
+        gm.vertex_count = vertex_count;
+        gm.position_buffer = Some(pos);
+        gm.normal_buffer = Some(norm);
+        gm.uv_buffer = Some(uv);
 
-        self.ensure_gpu_slot(handle);
-
-        let idx = handle.0 as usize;
-        let gm = self.gpu_meshes[idx].as_mut().expect("gpu slot created");
-        let mesh_ver = mesh.topology_version();
-        if gm.cpu_version_uploaded == mesh_ver {
-            return;
-        }
-
-        gm.upload_from_mesh(&self.device, &self.queue, mesh);
-
-        gm.cpu_version_uploaded = mesh_ver;
-    }
-
-    async fn map_read_buffer(device: &wgpu::Device, buffer: &wgpu::Buffer) -> Vec<u8> {
-        let slice = buffer.slice(..);
-
-        let (sender, receiver) = oneshot_channel();
-
-        slice.map_async(wgpu::MapMode::Read, move |res| {
-            sender.send(res).unwrap();
-        });
-
-        receiver.receive().await.unwrap().unwrap();
-
-        let data = slice.get_mapped_range().to_vec();
-        buffer.unmap();
-        data
-    }
-
-    pub async fn read_mesh_back(&self, handle: MeshHandle, mesh: &mut Mesh) {
-        let gm = match self
-            .gpu_meshes
-            .get(handle.0 as usize)
-            .and_then(|o| o.as_ref())
-        {
-            Some(g) => g,
-            None => return,
-        };
-
-        // Create staging buffers
-        let position_staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("pos_staging"),
-            size: gm.position_capacity,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        let normal_staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("norm_staging"),
-            size: gm.normal_capacity,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        let uv_staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("uv_staging"),
-            size: gm.uv_capacity,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        // Encode copies
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-
-        encoder.copy_buffer_to_buffer(
+        // Pre-create BindGroup entries
+        let entries = Array::new();
+        let buffers = [
+            &self.param_buffer,
             gm.position_buffer.as_ref().unwrap(),
-            0,
-            &position_staging,
-            0,
-            gm.position_capacity,
-        );
-
-        encoder.copy_buffer_to_buffer(
             gm.normal_buffer.as_ref().unwrap(),
-            0,
-            &normal_staging,
-            0,
-            gm.normal_capacity,
-        );
-
-        encoder.copy_buffer_to_buffer(
             gm.uv_buffer.as_ref().unwrap(),
-            0,
-            &uv_staging,
-            0,
-            gm.uv_capacity,
-        );
+        ];
 
-        self.queue.submit(Some(encoder.finish()));
-
-        let pos_bytes = Self::map_read_buffer(&self.device, &position_staging).await;
-        let norm_bytes = Self::map_read_buffer(&self.device, &normal_staging).await;
-        let uv_bytes = Self::map_read_buffer(&self.device, &uv_staging).await;
-
-        let pos: &[f32] = bytemuck::cast_slice(&pos_bytes);
-        let norm: &[f32] = bytemuck::cast_slice(&norm_bytes);
-        let uv: &[f32] = bytemuck::cast_slice(&uv_bytes);
-
-        // Write into mesh
-        mesh.positions_mut().clear();
-        mesh.positions_mut().extend_from_slice(pos);
-
-        mesh.normals_mut().clear();
-        mesh.normals_mut().extend_from_slice(norm);
-
-        mesh.uvs_mut().clear();
-        mesh.uvs_mut().extend_from_slice(uv);
-    }
-
-    pub fn evict_mesh(&mut self, handle: MeshHandle) {
-        if let Some(slot) = self.gpu_meshes.get_mut(handle.0 as usize) {
-            if let Some(gm) = slot {
-                gm.destroy();
-            }
-            *slot = None;
-            self.free_gpu_slots.push_back(handle.0);
-        }
-    }
-
-    pub fn dispatch_batch(
-        &self,
-        opcode: OpCode,
-        range: std::ops::Range<u32>,
-        regs: &mut Registers,
-    ) {
-        let f32_buffer = self
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("f32 Registers"),
-                contents: bytemuck::cast_slice(&regs.f32s),
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-            });
-
-        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            layout: &self.register_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: f32_buffer.as_entire_binding(),
-            }],
-            label: None,
-        });
-
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
-            if let Some(pipeline) = self.pipeline_cache.get(&opcode) {
-                pass.set_pipeline(pipeline);
-                pass.set_bind_group(0, &bind_group, &[]);
-                pass.dispatch_workgroups(range.len() as u32, 1, 1);
-            }
+        for (i, buf) in buffers.iter().enumerate() {
+            let binding = GpuBufferBinding::new(buf);
+            entries.push(&GpuBindGroupEntry::new(i as u32, &binding));
         }
 
-        self.queue.submit(Some(encoder.finish()));
+        let bg_desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout);
+        gm.bind_group = Some(self.device.create_bind_group(&bg_desc));
     }
 
-    pub fn dispatch_geometry(
-        &mut self,
-        opcode: OpCode,
-        params: &[u8],
-        mesh_handle: MeshHandle,
-        mesh_pool: &MeshPool,
-    ) {
-        // Ensure CPU to GPU sync
-        self.upload_mesh_if_needed(mesh_handle, mesh_pool);
+    fn build_pipeline_cache(
+        device: &GpuDevice,
+        geometry_layout: &GpuBindGroupLayout,
+    ) -> HashMap<OpCode, GpuComputePipeline> {
+        let shader_defs = snapshot_shader_defs();
+        let mut cache = HashMap::new();
 
-        // Get GMesh
-        let gm = self
+        let layouts = Array::new();
+        layouts.push(geometry_layout);
+        let pl_desc = GpuPipelineLayoutDescriptor::new(&layouts);
+        let pipeline_layout = device.create_pipeline_layout(&pl_desc);
+
+        for (opcode, def) in shader_defs {
+            if def.layout != ShaderLayoutType::Geometry {
+                continue;
+            }
+
+            let sm_desc = GpuShaderModuleDescriptor::new(def.source);
+            let module = device.create_shader_module(&sm_desc);
+            let stage = GpuProgrammableStage::new(&module);
+            stage.set_entry_point("main");
+
+            let cp_desc = GpuComputePipelineDescriptor::new(&pipeline_layout, &stage);
+            let pipeline = device.create_compute_pipeline(&cp_desc);
+            cache.insert(opcode, pipeline);
+        }
+        cache
+    }
+
+    pub fn dispatch_geometry(&self, opcode: OpCode, params: &[u8], mesh_handle: MeshHandle) {
+        let gm = match self
             .gpu_meshes
             .get(mesh_handle.0 as usize)
             .and_then(|o| o.as_ref())
-            .expect("GMesh missing after upload");
+        {
+            Some(m) if m.bind_group.is_some() => m,
+            _ => {
+                web_sys::console::error_1(&"GMesh or BindGroup missing for dispatch".into());
+                return;
+            }
+        };
 
-        let position_buffer = gm
-            .position_buffer
-            .as_ref()
-            .expect("pos_buffer should exist after upload");
-
-        let normal_buffer = gm
-            .normal_buffer
-            .as_ref()
-            .expect("pos_buffer should exist after upload");
-
-        let uv_buffer = gm
-            .uv_buffer
-            .as_ref()
-            .expect("pos_buffer should exist after upload");
-
-        let param_buf = self
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("Prim Params"),
-                contents: params,
-                usage: wgpu::BufferUsages::UNIFORM,
-            });
-
-        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            layout: &self.geometry_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: param_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: position_buffer.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: normal_buffer.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: uv_buffer.as_entire_binding(),
-                },
-            ],
-            label: None,
-        });
+        let array = js_sys::Uint8Array::from(params);
+        self.queue
+            .write_buffer_with_u32_and_u8_array(&self.param_buffer, 0, &array)
+            .expect("failed to write buffer");
 
         let pipeline = self.pipeline_cache.get(&opcode).expect("Pipeline missing");
-        let mut encoder = self
+
+        let encoder = self
             .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, &bind_group, &[]);
-            pass.dispatch_workgroups(1, 1, 1);
-        }
-        self.queue.submit(Some(encoder.finish()));
+            .create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
+        let pass = encoder.begin_compute_pass_with_descriptor(&GpuComputePassDescriptor::new());
+
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, gm.bind_group.as_ref());
+
+        let workgroups = (gm.vertex_count + 63) / 64;
+        pass.dispatch_workgroups(workgroups);
+
+        pass.end();
+
+        let command_buffer = encoder.finish_with_descriptor(&GpuCommandBufferDescriptor::new());
+        self.queue.submit(&command_buffer);
     }
 }

@@ -1,4 +1,4 @@
-use crate::core::topology::{Id, Topology};
+use crate::core::topology::Topology;
 use std::cell::{Ref, RefCell, RefMut};
 
 #[derive(Debug)]
@@ -76,15 +76,6 @@ impl Mesh {
         &mut self.triangles
     }
 
-    pub fn face_counts(&self) -> &[u32] {
-        &self.face_counts
-    }
-
-    pub fn face_counts_mut(&mut self) -> &mut Vec<u32> {
-        self.mark_dirty();
-        &mut self.face_counts
-    }
-
     pub fn loops(&self) -> &[u32] {
         &self.loops
     }
@@ -94,19 +85,57 @@ impl Mesh {
         &mut self.loops
     }
 
+    pub fn face_counts(&self) -> &[u32] {
+        &self.face_counts
+    }
+
+    pub fn face_counts_mut(&mut self) -> &mut Vec<u32> {
+        self.mark_dirty();
+        &mut self.face_counts
+    }
+
+    pub fn edge_pairs(&self) -> &[u32] {
+        &self.edge_pairs
+    }
+
+    pub fn edge_pairs_mut(&mut self) -> &mut Vec<u32> {
+        self.mark_dirty();
+        &mut self.edge_pairs
+    }
+
+    pub fn edge_faces(&self) -> &[i32] {
+        &self.edge_faces
+    }
+
+    pub fn edge_faces_mut(&mut self) -> &mut Vec<i32> {
+        self.mark_dirty();
+        &mut self.edge_faces
+    }
+
+    pub fn triangle_face_id(&self) -> &[u32] {
+        &self.triangle_face_id
+    }
+
+    pub fn triangle_face_id_mut(&mut self) -> &mut Vec<u32> {
+        self.mark_dirty();
+        &mut self.triangle_face_id
+    }
+
+    pub fn face_ids(&self) -> &[u32] {
+        &self.face_ids
+    }
+
+    pub fn face_ids_mut(&mut self) -> &mut Vec<u32> {
+        self.mark_dirty();
+        &mut self.face_ids
+    }
+
     pub fn dirty(&self) -> bool {
         self.dirty
     }
 
     pub fn vertex_count(&self) -> usize {
         self.positions.len() / 3
-    }
-
-    pub fn add_position(&mut self, x: f32, y: f32, z: f32) -> Id {
-        let id = (self.positions.len() / 3) as Id;
-        self.positions.extend_from_slice(&[x, y, z]);
-        self.mark_dirty();
-        id
     }
 
     pub fn mark_dirty(&mut self) {
@@ -126,6 +155,25 @@ impl Mesh {
         self.edge_faces.clear();
         self.triangle_face_id.clear();
         self.face_ids.clear();
+    }
+
+    pub fn replace_geometry(
+        &mut self,
+        positions: Vec<f32>,
+        normals: Vec<f32>,
+        uvs: Vec<f32>,
+        triangles: Vec<u32>,
+        loops: Vec<u32>,
+        face_counts: Vec<u32>,
+    ) {
+        self.positions = positions;
+        self.normals = normals;
+        self.uvs = uvs;
+        self.triangles = triangles;
+        self.loops = loops;
+        self.face_counts = face_counts;
+
+        self.mark_dirty();
     }
 
     /// Ensure topology exists and return an owning Ref to it.
@@ -279,8 +327,8 @@ impl Clone for Mesh {
             uvs: self.uvs.clone(),
             topology: RefCell::new(None), // Don't clone topology - will rebuild if needed
             topology_version: self.topology_version,
-            dirty: true,            // Mark as dirty so topology rebuilds
-            edge_pairs: Vec::new(), // Clear caches
+            dirty: true, // Mark as dirty so topology rebuilds
+            edge_pairs: Vec::new(),
             edge_faces: Vec::new(),
             triangle_face_id: Vec::new(),
             face_ids: Vec::new(),

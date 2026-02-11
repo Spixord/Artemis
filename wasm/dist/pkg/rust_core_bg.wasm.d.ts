@@ -1,0 +1,37 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const edge_faces_len: (a: number) => number;
+export const edge_faces_ptr: (a: number) => number;
+export const edge_pairs_len: (a: number) => number;
+export const edge_pairs_ptr: (a: number) => number;
+export const ensure_topology: (a: number) => number;
+export const face_centers_len: (a: number) => number;
+export const face_centers_ptr: (a: number) => number;
+export const face_ids_len: (a: number) => number;
+export const face_ids_ptr: (a: number) => number;
+export const face_normals_len: (a: number) => number;
+export const face_normals_ptr: (a: number) => number;
+export const face_to_edge_len: (a: number) => number;
+export const face_to_edge_ptr: (a: number) => number;
+export const init_engine: (a: any, b: any) => any;
+export const run_op_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+export const run_op_preview_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+export const set_mesh_buffers: (a: number, b: any, c: any, d: any, e: number) => void;
+export const triangle_face_ids_len: (a: number) => number;
+export const triangle_face_ids_ptr: (a: number) => number;
+export const vertex_face_offsets_len: (a: number) => number;
+export const vertex_face_offsets_ptr: (a: number) => number;
+export const vertex_faces_len: (a: number) => number;
+export const vertex_faces_ptr: (a: number) => number;
+export const free_mesh_handle: (a: number) => void;
+export const wasm_bindgen__closure__destroy__hba90aeef2d364dd1: (a: number, b: number) => void;
+export const wasm_bindgen__convert__closures_____invoke__h4be72c1cb78f142a: (a: number, b: number, c: any, d: any) => void;
+export const wasm_bindgen__convert__closures_____invoke__h2d46dbdb65275e90: (a: number, b: number, c: any) => void;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __wbindgen_exn_store: (a: number) => void;
+export const __externref_table_alloc: () => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_start: () => void;

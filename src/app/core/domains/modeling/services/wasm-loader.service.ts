@@ -1,11 +1,11 @@
 import { Injectable } from '@angular/core';
 
-export interface WasmMeshData {
+export type WasmMeshData = {
   positions: Float32Array;
   indices: Uint32Array;
   normals?: Float32Array;
   uvs?: Float32Array;
-}
+};
 
 @Injectable({
   providedIn: 'root',
@@ -24,37 +24,16 @@ export class WasmLoaderService {
     WasmLoaderService.instance = this;
   }
 
-  async init(): Promise<void> {
-    if (this.initialized) return;
-    if (this.initPromise) return this.initPromise;
-
-    this.initPromise = this.doInit();
-    return this.initPromise;
-  }
-
-  private async doInit(): Promise<void> {
-    try {
-      const wasmPath = '/editor/assets/wasm/rust_core.js';
-      const mod = await import(/* @vite-ignore */ wasmPath);
-
-      if (typeof mod.default === 'function') {
-        await mod.default();
-      }
-
-      this.wasmModule = mod;
-      this.exports = mod;
-
-      if (typeof mod.init === 'function') {
-        mod.init();
-      }
-
-      this.initialized = true;
-      console.log('WASM initialized');
-    } catch (err) {
-      this.initPromise = null;
-      console.error('WASM init failed', err);
-      throw err;
+  async init(device?: GPUDevice, queue?: GPUQueue): Promise<void> {
+    if (this.initialized) {
+      return;
     }
+    if (this.initPromise) {
+      return this.initPromise;
+    }
+
+    this.initPromise = this.doInit(device, queue);
+    return this.initPromise;
   }
 
   isInitialized(): boolean {
@@ -62,37 +41,10 @@ export class WasmLoaderService {
   }
 
   getModule(): any {
-    if (!this.initialized) throw new Error('WASM not initialized');
+    if (!this.initialized) {
+      throw new Error('WASM not initialized');
+    }
     return this.exports;
-  }
-
-  private getMemoryBuffer(): ArrayBuffer | null {
-    if (!this.wasmModule) return null;
-
-    const mod = this.wasmModule;
-
-    // Try accessor function first
-    if (typeof mod.wasm_memory === 'function') {
-      try {
-        const memObj = mod.wasm_memory();
-        if (memObj?.buffer instanceof ArrayBuffer) return memObj.buffer;
-      } catch (e) {}
-    }
-
-    // Try common exports
-    const candidates = [
-      mod.memory,
-      mod.wasm?.memory,
-      mod.__wbg_memory,
-      (window as any).wasm_bindgen?.memory,
-    ];
-
-    for (const c of candidates) {
-      if (c instanceof WebAssembly.Memory) return c.buffer;
-      if (c?.buffer instanceof ArrayBuffer) return c.buffer;
-    }
-
-    return null;
   }
 
   // Handle creation
@@ -103,19 +55,11 @@ export class WasmLoaderService {
     return this.exports.create_cube_handle(size);
   }
 
-  async createSphereHandle(
-    radius = 1,
-    widthSegments = 32,
-    heightSegments = 16,
-  ): Promise<number> {
+  async createSphereHandle(radius = 1, widthSegments = 32, heightSegments = 16): Promise<number> {
     if (!this.exports?.create_sphere_handle) {
       throw new Error('WASM: create_sphere_handle not exported');
     }
-    return this.exports.create_sphere_handle(
-      radius,
-      widthSegments,
-      heightSegments,
-    );
+    return this.exports.create_sphere_handle(radius, widthSegments, heightSegments);
   }
 
   // Pointer getters
@@ -271,15 +215,21 @@ export class WasmLoaderService {
 
   async readMeshDataFromHandle(handle: number): Promise<WasmMeshData> {
     const mem = this.getMemoryBuffer();
-    if (!mem) throw new Error('WASM memory not available');
+    if (!mem) {
+      throw new Error('WASM memory not available');
+    }
 
     const posPtr = this.positionsPtr(handle);
     const posLen = this.positionsLen(handle);
-    if (!posPtr || !posLen) throw new Error('WASM positions not present');
+    if (!posPtr || !posLen) {
+      throw new Error('WASM positions not present');
+    }
 
     const idxPtr = this.indicesPtr(handle);
     const idxLen = this.indicesLen(handle);
-    if (!idxPtr || !idxLen) throw new Error('WASM indices not present');
+    if (!idxPtr || !idxLen) {
+      throw new Error('WASM indices not present');
+    }
 
     const positions = new Float32Array(posLen);
     positions.set(new Float32Array(mem, posPtr, posLen));
@@ -320,7 +270,9 @@ export class WasmLoaderService {
     faceCounts: Uint32Array;
   }> {
     const mem = this.getMemoryBuffer();
-    if (!mem) throw new Error('WASM memory not available');
+    if (!mem) {
+      throw new Error('WASM memory not available');
+    }
 
     // Ensure topology is built
     this.ensureTopology(handle);
@@ -457,12 +409,7 @@ export class WasmLoaderService {
 
     let rawRes: any;
     try {
-      rawRes = this.exports.run_op_json(
-        handle,
-        opName,
-        selectionJson,
-        paramsJson,
-      );
+      rawRes = this.exports.run_op_json(handle, opName, selectionJson, paramsJson);
     } catch (err) {
       console.error('runOpJson wasm call failed', err);
       throw err;
@@ -490,13 +437,7 @@ export class WasmLoaderService {
   /**
    * Run operation in preview mode (non-destructive)
    */
-  async runOpPreview(
-    handle: number,
-    opName: string,
-    selection: any,
-    params: any,
-    seq: number,
-  ): Promise<any> {
+  async runOpPreview(handle: number, opName: string, selection: any, params: any, seq: number): Promise<any> {
     if (!this.exports?.run_op_preview_json) {
       throw new Error('WASM: run_op_preview_json not exported');
     }
@@ -514,13 +455,7 @@ export class WasmLoaderService {
 
     let rawRes: any;
     try {
-      rawRes = this.exports.run_op_preview_json(
-        handle,
-        opName,
-        selectionJson,
-        paramsJson,
-        seq,
-      );
+      rawRes = this.exports.run_op_preview_json(handle, opName, selectionJson, paramsJson, seq);
     } catch (err) {
       console.error('runOpPreview wasm call failed', err);
       throw err;
@@ -546,6 +481,87 @@ export class WasmLoaderService {
     }
 
     return rawRes;
+  }
+
+  /**
+   * Cancel preview operation
+   */
+  cancelPreview(handle: number, seq: number): void {
+    if (this.exports?.cancel_preview) {
+      this.exports.cancel_preview(handle, seq);
+    }
+  }
+
+  async getVertexAdjacentFaces(handle: number, vertexIndex: number): Promise<number[]> {
+    const topology = await this.readTopologyData(handle);
+
+    if (vertexIndex >= topology.vertexFaceOffsets.length - 1) {
+      return [];
+    }
+
+    const start = topology.vertexFaceOffsets[vertexIndex];
+    const end = topology.vertexFaceOffsets[vertexIndex + 1];
+
+    return Array.from(topology.vertexFaces.slice(start, end));
+  }
+
+  private async doInit(device?: GPUDevice, queue?: GPUQueue): Promise<void> {
+    try {
+      const wasmPath = '/editor/assets/wasm/rust_core.js';
+      const mod = await import(/* @vite-ignore */ wasmPath);
+
+      if (typeof mod.default === 'function') {
+        await mod.default();
+      }
+
+      this.wasmModule = mod;
+      this.exports = mod;
+
+      if (typeof mod.init_engine === 'function') {
+        mod.init_engine(device, queue);
+      }
+
+      this.initialized = true;
+      console.log('WASM initialized');
+    } catch (err) {
+      this.initPromise = null;
+      console.error('WASM init failed', err);
+      throw err;
+    }
+  }
+
+  private getMemoryBuffer(): ArrayBuffer | null {
+    if (!this.wasmModule) {
+      return null;
+    }
+
+    const mod = this.wasmModule;
+
+    // Try accessor function first
+    if (typeof mod.wasm_memory === 'function') {
+      try {
+        const memObj = mod.wasm_memory();
+        if (memObj?.buffer instanceof ArrayBuffer) {
+          return memObj.buffer;
+        }
+      } catch (e) {
+        /* empty */
+      }
+    }
+
+    // Try common exports
+    const candidates = [mod.memory, mod.wasm?.memory, mod.__wbg_memory, (window as any).wasm_bindgen?.memory];
+
+    for (const c of candidates) {
+      if (c instanceof WebAssembly.Memory) {
+        return c.buffer;
+      }
+      if (c?.buffer instanceof ArrayBuffer) {
+        return c.buffer;
+      }
+    }
+
+    return null;
   }
 
   /**
@@ -578,30 +594,5 @@ export class WasmLoaderService {
     }
 
     return result;
-  }
-
-  /**
-   * Cancel preview operation
-   */
-  cancelPreview(handle: number, seq: number): void {
-    if (this.exports?.cancel_preview) {
-      this.exports.cancel_preview(handle, seq);
-    }
-  }
-
-  async getVertexAdjacentFaces(
-    handle: number,
-    vertexIndex: number,
-  ): Promise<number[]> {
-    const topology = await this.readTopologyData(handle);
-
-    if (vertexIndex >= topology.vertexFaceOffsets.length - 1) {
-      return [];
-    }
-
-    const start = topology.vertexFaceOffsets[vertexIndex];
-    const end = topology.vertexFaceOffsets[vertexIndex + 1];
-
-    return Array.from(topology.vertexFaces.slice(start, end));
   }
 }

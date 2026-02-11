@@ -1,5 +1,5 @@
-use hashbrown::HashMap;
 use crate::core::nodes::types::{CategoryId, NodeDef, NodeId, NodeSignature, OpCode};
+use hashbrown::HashMap;
 
 pub struct NodeRegistry {
     pub node_ids: Vec<NodeId>,
@@ -23,6 +23,29 @@ pub struct NodeRegistry {
 }
 
 impl NodeRegistry {
+    pub fn new() -> Self {
+        Self {
+            node_ids: Vec::new(),
+            node_labels: Vec::new(),
+            node_categories: Vec::new(),
+            node_signatures: Vec::new(),
+
+            lowering_input_base: Vec::new(),
+            lowering_input_count: Vec::new(),
+            lowering_inputs: Vec::new(),
+
+            lowering_output_base: Vec::new(),
+            lowering_output_count: Vec::new(),
+            lowering_outputs: Vec::new(),
+
+            node_lowering_offsets: Vec::new(),
+            node_lowering_counts: Vec::new(),
+            lowering_ops: Vec::new(),
+
+            label_to_node: HashMap::new(),
+        }
+    }
+
     pub fn register_node(&mut self, def: NodeDef) {
         if self.label_to_node.contains_key(def.metadata.label) {
             panic!("label already defined");
@@ -37,11 +60,13 @@ impl NodeRegistry {
         let counts = def.lowering.len() as u32;
 
         for t in def.lowering.iter() {
-            self.lowering_input_base.push(self.lowering_inputs.len() as u32);
+            self.lowering_input_base
+                .push(self.lowering_inputs.len() as u32);
             self.lowering_input_count.push(t.inputs.len() as u32);
             self.lowering_inputs.extend_from_slice(t.inputs);
 
-            self.lowering_output_base.push(self.lowering_outputs.len() as u32);
+            self.lowering_output_base
+                .push(self.lowering_outputs.len() as u32);
             self.lowering_output_count.push(t.outputs.len() as u32);
             self.lowering_outputs.extend_from_slice(t.outputs);
 

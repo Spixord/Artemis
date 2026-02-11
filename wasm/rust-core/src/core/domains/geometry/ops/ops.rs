@@ -1,6 +1,5 @@
 use crate::core::mesh::Mesh;
-use crate::core::nodes::types::*;
-use crate::core::resources::pools::MeshHandle;
+use crate::core::nodes::types::{ExecutionContext, OpCode, Registers, ResourceStack, Tape};
 use bytemuck::{Pod, Zeroable};
 
 #[repr(C)]
@@ -13,51 +12,26 @@ pub fn generate_cube_handler(
     op_idx: usize,
     tape: &Tape,
     regs: &mut Registers,
-    resource: &mut ResourceStack,
+    resource_stack: &mut ResourceStack,
     ctx: &mut ExecutionContext,
 ) {
-    let input_base = tape.input_base[op_idx] as usize;
-    let input_reg = tape.inputs[input_base] as usize;
-    let size = regs.f32s[input_reg];
+    let size = regs.f32s[tape.inputs[tape.input_base[op_idx] as usize] as usize];
+    let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
 
-    let out_base = tape.output_base[op_idx] as usize;
-    let out_reg = tape.outputs[out_base] as usize;
-
-    // Ensure resource stack has space
-    if resource.meshes.len() <= out_reg {
-        resource.meshes.resize(out_reg + 1, MeshHandle(0));
-    }
-
-    let mesh_handle = if resource.meshes[out_reg].0 != 0 {
-        resource.meshes[out_reg]
-    } else {
-        let h = ctx.meshes.insert(Mesh::new());
-        resource.meshes[out_reg] = h;
-        h
-    };
-
-    let mesh = match ctx.meshes.get_mut(mesh_handle) {
-        Some(m) => m,
-        None => {
-            eprintln!("Failed to get mesh handle {}", mesh_handle.0);
-            return;
-        }
-    };
+    let mesh_handle = resource_stack.get_or_create_mesh(out_reg, &mut ctx.meshes);
 
     if let Some(gpu_ctx) = ctx.gpu.as_mut() {
-        ensure_cube_topology(mesh);
-
         let params = CubeParams { size };
-        let params_bytes = bytemuck::bytes_of(&params);
-
-        gpu_ctx.dispatch_geometry(OpCode::GenerateCube, params_bytes, mesh_handle, &ctx.meshes);
-
-        gpu_ctx.read_mesh_back(mesh_handle, mesh);
-
-        mesh.mark_clean();
+        gpu_ctx.dispatch_geometry(
+            OpCode::GenerateCube,
+            bytemuck::bytes_of(&params),
+            mesh_handle,
+        );
     }
 
-    mesh.ensure_topology_and_caches();
+    if let Some(mesh) = ctx.meshes.get_mut(mesh_handle) {
+        ensure_cube_topology(mesh);
+    }
 }
 
 fn ensure_cube_topology(mesh: &mut Mesh) {

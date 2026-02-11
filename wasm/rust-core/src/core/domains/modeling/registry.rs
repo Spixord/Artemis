@@ -48,7 +48,7 @@ pub fn dispatch_preview(
     ctx: &mut OpCtx,
     sel: &Selection,
     params_json: &str,
-    seq: u32,
+    sequence: u32,
 ) -> Result<PreviewResult, String> {
     let reg = REGISTRY.read().unwrap();
     let op = reg
@@ -56,7 +56,7 @@ pub fn dispatch_preview(
         .ok_or_else(|| format!("Op '{}' not found", name))?;
 
     // Execute preview on the provided context (which should already be a clone)
-    let result = op.execute_preview(ctx, sel, params_json, PreviewMode::Preview, seq)?;
+    let result = op.execute_preview(ctx, sel, params_json, PreviewMode::Preview, sequence)?;
 
     Ok(result)
 }

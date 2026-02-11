@@ -16,18 +16,18 @@ impl Tape {
     pub fn run(
         &self,
         regs: &mut Registers,
-        res: &mut ResourceStack,
+        resource: &mut ResourceStack,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
     ) {
         for (op_idx, &opcode) in self.opcodes.iter().enumerate() {
-            let op = OpCode::try_from(self.opcodes[op_idx]).expect("Invalid opcode in tape");
+            let op = OpCode::try_from(opcode).expect("Invalid opcode in tape");
 
             let handler = op_registry
                 .get(op)
                 .unwrap_or_else(|| panic!("No handler registered for opcode: {:?}", op));
 
-            handler(op_idx, self, regs, res, ctx);
+            handler(op_idx, self, regs, resource, ctx);
         }
     }
 }

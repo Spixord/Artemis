@@ -1,5 +1,5 @@
-use crate::core::mesh::Mesh;
 use crate::core::domains::modeling::prelude::MeshSnapshot;
+use crate::core::mesh::Mesh;
 use std::f32::consts::PI;
 
 #[derive(Debug, Clone, Copy)]
@@ -18,12 +18,11 @@ pub enum UVProjection {
 pub fn compute_uvs_snapshot(mesh: &Mesh, projection: UVProjection) -> MeshSnapshot {
     let mut snap = MeshSnapshot::default();
 
-    // copy mesh base arrays
-    snap.positions = mesh.positions.clone();
-    snap.indices = mesh.triangles.clone();
-    snap.loops = mesh.loops.clone();
-    snap.face_counts = mesh.face_counts.clone();
-    snap.normals = mesh.normals.clone();
+    snap.positions = mesh.positions().to_vec();
+    snap.normals = mesh.normals().to_vec();
+    snap.indices = mesh.triangles().to_vec();
+    snap.loops = mesh.loops().to_vec();
+    snap.face_counts = mesh.face_counts().to_vec();
 
     let vcount = mesh.vertex_count();
     if vcount == 0 {
@@ -35,9 +34,9 @@ pub fn compute_uvs_snapshot(mesh: &Mesh, projection: UVProjection) -> MeshSnapsh
     for i in 0..vcount {
         let b = i * 3;
         pos_v.push([
-            mesh.positions[b],
-            mesh.positions[b + 1],
-            mesh.positions[b + 2],
+            mesh.positions()[b],
+            mesh.positions()[b + 1],
+            mesh.positions()[b + 2],
         ]);
     }
 
@@ -76,11 +75,15 @@ pub fn compute_uvs_snapshot(mesh: &Mesh, projection: UVProjection) -> MeshSnapsh
         }
         UVProjection::Box => {
             // build per-vertex normals (fallback to mesh.normals if present)
-            let normals = if mesh.normals.len() / 3 == vcount {
+            let normals = if mesh.normals().len() / 3 == vcount {
                 let mut ns = Vec::with_capacity(vcount);
                 for i in 0..vcount {
                     let b = i * 3;
-                    ns.push([mesh.normals[b], mesh.normals[b + 1], mesh.normals[b + 2]]);
+                    ns.push([
+                        mesh.normals()[b],
+                        mesh.normals()[b + 1],
+                        mesh.normals()[b + 2],
+                    ]);
                 }
                 ns
             } else {
@@ -112,9 +115,9 @@ pub fn compute_uvs_snapshot(mesh: &Mesh, projection: UVProjection) -> MeshSnapsh
     }
 
     // map per-vertex uvs to per-loop uvs
-    let loop_count = mesh.loops.len();
+    let loop_count = mesh.loops().len();
     let mut per_loop_uv: Vec<[f32; 2]> = vec![[0.0; 2]; loop_count];
-    for (li, &v) in mesh.loops.iter().enumerate() {
+    for (li, &v) in mesh.loops().iter().enumerate() {
         let vi = v as usize;
         if vi < vcount {
             per_loop_uv[li] = per_vertex_uv[vi];
@@ -156,7 +159,7 @@ fn compute_spherical_uvs(pos: &[[f32; 3]], uvs: &mut [[f32; 2]]) {
 
 fn fix_seams_on_loops(per_loop_uv: &mut [[f32; 2]], mesh: &Mesh) {
     let mut loop_offset = 0usize;
-    for &count in &mesh.face_counts {
+    for &count in mesh.face_counts() {
         let k = count as usize;
         if k < 3 {
             loop_offset += k;

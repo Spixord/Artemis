@@ -118,7 +118,10 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async ngAfterViewInit(): Promise<void> {
-    await this.wasmLoaderService.init();
+    const adapter = await navigator.gpu?.requestAdapter();
+    const device = await adapter?.requestDevice();
+
+    await this.wasmLoaderService.init(device, device?.queue);
 
     await this.sceneFacadeService.initializeAll(this.canvasContainer.nativeElement);
 
@@ -131,6 +134,62 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     this.animate();
+  }
+
+  public renderGizmo(): void {
+    this._gizmo.update();
+    this._gizmo.render();
+  }
+
+  public disposeGizmo(): void {
+    this.layoutSub?.unsubscribe();
+    this.layoutSub = null;
+
+    try {
+      (this._gizmo as any)?.detachControls?.();
+      (this._gizmo as any)?.dispose?.();
+    } catch {
+      const maybeDom = (this._gizmo as any)?.domElement ?? (this._gizmo as any)?.renderer?.domElement;
+      if (maybeDom && maybeDom.parentNode) {
+        maybeDom.parentNode.removeChild(maybeDom);
+      }
+    }
+
+    this._gizmo = null as any;
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    const c = this.canvasContainer.nativeElement;
+    const w = c.clientWidth;
+    const h = c.clientHeight;
+    this.sceneFacadeService.outlineEffect.onWindowResize();
+    this.overlayService.updateResolution(w, h);
+  }
+
+  public triggerResize(): void {
+    setTimeout(async () => {
+      const c = this.canvasContainer.nativeElement;
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+
+      this.sceneFacadeService.sceneCore.camera.aspect = w / h;
+      this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
+      this.sceneFacadeService.sceneCore.renderer.setSize(w, h);
+      this.sceneFacadeService.outlineEffect.onWindowResize();
+      this.overlayService.updateResolution(w, h);
+      await this.sceneFacadeService.render();
+      // this.renderGizmo();
+    }, 100);
+  }
+
+  ngOnDestroy(): void {
+    this.subs.forEach((s) => s.unsubscribe());
+    this.detachPointerHandlers();
+    this.hideAllTopologyOverlays();
+    this.overlayService.disposeAll();
+    this.disposeGizmo();
+    this.sceneFacadeService.sceneCore.dispose();
   }
 
   private attachPointerHandlers(): void {
@@ -287,28 +346,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     this._gizmo.attachControls(this.cameraControlsService.controls);
-  }
-
-  public renderGizmo(): void {
-    this._gizmo.update();
-    this._gizmo.render();
-  }
-
-  public disposeGizmo(): void {
-    this.layoutSub?.unsubscribe();
-    this.layoutSub = null;
-
-    try {
-      (this._gizmo as any)?.detachControls?.();
-      (this._gizmo as any)?.dispose?.();
-    } catch {
-      const maybeDom = (this._gizmo as any)?.domElement ?? (this._gizmo as any)?.renderer?.domElement;
-      if (maybeDom && maybeDom.parentNode) {
-        maybeDom.parentNode.removeChild(maybeDom);
-      }
-    }
-
-    this._gizmo = null as any;
   }
 
   private getNormalizedDeviceCoordinates(screenX: number, screenY: number, canvas: HTMLCanvasElement): THREE.Vector2 {
@@ -473,39 +510,5 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       editModeControllerService: this.editModeControllerService,
       testingServicesReady: true,
     });
-  }
-
-  @HostListener('window:resize')
-  onWindowResize(): void {
-    const c = this.canvasContainer.nativeElement;
-    const w = c.clientWidth;
-    const h = c.clientHeight;
-    this.sceneFacadeService.outlineEffect.onWindowResize();
-    this.overlayService.updateResolution(w, h);
-  }
-
-  public triggerResize(): void {
-    setTimeout(async () => {
-      const c = this.canvasContainer.nativeElement;
-      const w = c.clientWidth;
-      const h = c.clientHeight;
-
-      this.sceneFacadeService.sceneCore.camera.aspect = w / h;
-      this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
-      this.sceneFacadeService.sceneCore.renderer.setSize(w, h);
-      this.sceneFacadeService.outlineEffect.onWindowResize();
-      this.overlayService.updateResolution(w, h);
-      await this.sceneFacadeService.render();
-      // this.renderGizmo();
-    }, 100);
-  }
-
-  ngOnDestroy(): void {
-    this.subs.forEach((s) => s.unsubscribe());
-    this.detachPointerHandlers();
-    this.hideAllTopologyOverlays();
-    this.overlayService.disposeAll();
-    this.disposeGizmo();
-    this.sceneFacadeService.sceneCore.dispose();
   }
 }

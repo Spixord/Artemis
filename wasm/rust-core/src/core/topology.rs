@@ -118,9 +118,9 @@ impl Topology {
             .map_or(false, |h| h.twin == NONE)
     }
 
-    pub fn from_mesh(m: &Mesh) -> Self {
-        let vertex_count = m.positions.len() / 3;
-        let tri_count = m.triangles.len() / 3;
+    pub fn from_mesh(mesh: &Mesh) -> Self {
+        let vertex_count = mesh.positions().len() / 3;
+        let tri_count = mesh.triangles().len() / 3;
 
         let mut vertices = vec![Vertex { halfedge: NONE }; vertex_count];
         let mut halfedges = Vec::with_capacity(tri_count * 3);
@@ -130,7 +130,11 @@ impl Topology {
 
         for fi in 0..tri_count {
             let ti = fi * 3;
-            let [a, b, c] = [m.triangles[ti], m.triangles[ti + 1], m.triangles[ti + 2]];
+            let [a, b, c] = [
+                mesh.triangles()[ti],
+                mesh.triangles()[ti + 1],
+                mesh.triangles()[ti + 2],
+            ];
 
             if a as usize >= vertex_count
                 || b as usize >= vertex_count
