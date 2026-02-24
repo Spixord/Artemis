@@ -1,50 +1,69 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, OnInit } from '@angular/core';
+import { ContextMenuService } from '@services/core/context-menu.service';
+import { lucideBox, lucideChevronRight } from '@ng-icons/lucide';
+import { NgIcon, provideIcons } from '@ng-icons/core';
 
-export interface ContextMenuItem {
+export type ContextMenuItem = {
   label: string;
   icon?: string;
   action?: () => void;
   disabled?: boolean;
   submenu?: ContextMenuItem[];
   separator?: boolean;
-}
+};
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-context-menu',
+  viewProviders: [
+    provideIcons({
+      lucideChevronRight,
+      lucideBox,
+    }),
+  ],
   templateUrl: './context-menu.component.html',
+  imports: [NgIcon],
 })
 export class ContextMenuComponent implements OnInit {
-  @Input() items: ContextMenuItem[] = [];
-  @Input() title?: string;
+  readonly items = input<ContextMenuItem[]>();
+  readonly title = input<string>();
+  readonly level = input<number>(0);
 
-  ngOnInit() {
-    // Focus the menu for keyboard navigation
-    setTimeout(() => {
-      const firstButton = document.querySelector(
-        '.context-menu-item',
-      ) as HTMLElement;
-      if (firstButton) {
-        firstButton.focus();
-      }
-    });
+  private readonly contextMenuService = inject(ContextMenuService);
+
+  ngOnInit(): void {
+    if (this.level() === 0) {
+      setTimeout(() => {
+        const first = document.querySelector('.context-menu-item') as HTMLElement;
+        first?.focus();
+      });
+    }
   }
 
-  onClick(item: ContextMenuItem, event?: MouseEvent) {
+  onMouseEnter(item: ContextMenuItem, event: MouseEvent): void {
     if (item.disabled || item.separator) {
       return;
     }
 
     if (item.submenu) {
-      // Handle submenu logic here if needed
-      return;
-    }
+      const target = event.currentTarget as HTMLElement;
+      const rect = target.getBoundingClientRect();
 
-    if (item.action) {
-      item.action();
+      this.contextMenuService.openSubmenu({ x: rect.right, y: rect.top }, item.submenu, this.level() + 1);
+    } else {
+      this.contextMenuService.closeLevelsFrom(this.level() + 1);
     }
   }
 
-  onKeyDown(event: KeyboardEvent, item: ContextMenuItem) {
+  onClick(item: ContextMenuItem): void {
+    if (item.disabled || item.separator || item.submenu) {
+      return;
+    }
+    item.action?.();
+    this.contextMenuService.closeAll();
+  }
+
+  onKeyDown(event: KeyboardEvent, item: ContextMenuItem): void {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       this.onClick(item);

@@ -15,6 +15,8 @@ import { SceneApiService } from '@services/scene/scene-api.service';
 import { SceneSerializerService } from '@services/export/scene-serializer.service';
 import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
 import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
+import { DomainInitializerService } from '@core/domains/node-graph/services/domain-initializer.service';
+import { RendererService } from '@services/core/renderer.service';
 
 @Injectable({
   providedIn: 'root',
@@ -33,6 +35,8 @@ export class SceneFacadeService {
   private readonly serializerService = inject(SceneSerializerService);
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly materialXShaderService = inject(MaterialXShaderService);
+  private readonly rendererService = inject(RendererService);
+  private readonly domainInitializerService = inject(DomainInitializerService);
 
   public get sceneCore(): SceneCoreService {
     return this.sceneCoreService;
@@ -93,10 +97,17 @@ export class SceneFacadeService {
   public async initializeAll(container: HTMLElement): Promise<void> {
     this.keyboardShortcutsService.initializeKeyboardListeners();
     await this.sceneCoreService.initScene(container);
+
+    const renderer = this.sceneCoreService.renderer as any;
+    const device = renderer.backend.device;
+    const canvas = this.sceneCoreService.renderer.domElement;
+    await this.rendererService.initWithDevice(device, canvas);
+
     this.cameraControlsService.initControls();
     await this.sceneHelpersService.updateGrid();
     this.objectSelectionService.initialize();
     await this.initializeOutlineEffects(container);
+    this.domainInitializerService.initialize();
     await this.ensureWasmReady();
     await this.materialXShaderService.initDefaultConfig();
   }
@@ -137,7 +148,6 @@ export class SceneFacadeService {
     } else {
       this.sceneCoreService.render();
     }
-    // this.cameraControlsService.renderGizmo();
   }
 
   public dispose(): void {
@@ -213,6 +223,23 @@ export class SceneFacadeService {
     return { scene_id: created.scene_id };
   }
 
+  public async loadScene(sceneId: string, loadWorkingSnapshot = true): Promise<void> {
+    const context: LoadSceneContext = {
+      scene: this.scene,
+      disposeObjectRecursive: this.disposeObjectRecursive.bind(this),
+      render: this.render.bind(this),
+      updateSceneTree: this.updateSceneTree.bind(this),
+    };
+
+    try {
+      await this.ensureWasmReady();
+    } catch (e) {
+      console.warn('MaterialX WASM not ready - skipping MaterialX assign', e);
+    }
+
+    return this.sceneLoaderService.loadScene(sceneId, context, loadWorkingSnapshot);
+  }
+
   private disposeObjectRecursive(obj: THREE.Object3D) {
     obj.traverse((o: any) => {
       if (o.isMesh) {
@@ -251,22 +278,5 @@ export class SceneFacadeService {
         });
       }
     });
-  }
-
-  public async loadScene(sceneId: string, loadWorkingSnapshot = true): Promise<void> {
-    const context: LoadSceneContext = {
-      scene: this.scene,
-      disposeObjectRecursive: this.disposeObjectRecursive.bind(this),
-      render: this.render.bind(this),
-      updateSceneTree: this.updateSceneTree.bind(this),
-    };
-
-    try {
-      await this.ensureWasmReady();
-    } catch (e) {
-      console.warn('MaterialX WASM not ready - skipping MaterialX assign', e);
-    }
-
-    return this.sceneLoaderService.loadScene(sceneId, context, loadWorkingSnapshot);
   }
 }

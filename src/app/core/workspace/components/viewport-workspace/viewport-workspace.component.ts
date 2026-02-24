@@ -1,4 +1,4 @@
-import { Component, Inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { ThreeCanvasComponent } from '@features/three-canvas/three-canvas.component';
 import { CommonModule } from '@angular/common';
 import { ToolShelfComponent } from '@core/components/tool-shelf/tool-shelf.component';
@@ -11,6 +11,7 @@ import { ModeSwitcherComponent } from '@core/mode/components/mode-switcher/mode-
 import { OverlaySwitcherComponent } from '@core/domains/modeling/components/overlay-switcher/overlay-switcher.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-viewport-workspace',
   standalone: true,
   imports: [
@@ -26,9 +27,6 @@ import { OverlaySwitcherComponent } from '@core/domains/modeling/components/over
   templateUrl: './viewport-workspace.component.html',
 })
 export class ViewportWorkspaceComponent {
-  constructor(
-    @Inject('container')
-    public container: WorkspaceContainer,
-    public modeManager: ModeManagerService,
-  ) {}
+  readonly container = input.required<WorkspaceContainer>();
+  private readonly modeManagerService = inject(ModeManagerService);
 }

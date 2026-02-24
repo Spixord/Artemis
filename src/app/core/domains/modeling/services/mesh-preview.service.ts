@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 export interface PreviewResult {
   seq: number;
@@ -72,10 +72,7 @@ export class MeshPreviewService {
   /**
    * Apply full geometry preview (topology changed)
    */
-  private applyFullPreview(
-    state: MeshPreviewState,
-    result: PreviewResult,
-  ): void {
+  private applyFullPreview(state: MeshPreviewState, result: PreviewResult): void {
     if (!result.full_snapshot) {
       console.error('Full snapshot required for topology change');
       return;
@@ -92,18 +89,9 @@ export class MeshPreviewService {
     state.previewGeometry = new THREE.BufferGeometry();
 
     // Set attributes
-    state.previewGeometry.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(positions, 3),
-    );
-    state.previewGeometry.setAttribute(
-      'normal',
-      new THREE.Float32BufferAttribute(normals, 3),
-    );
-    state.previewGeometry.setAttribute(
-      'uv',
-      new THREE.Float32BufferAttribute(uvs, 2),
-    );
+    state.previewGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    state.previewGeometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    state.previewGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     state.previewGeometry.setIndex(new THREE.Uint32BufferAttribute(indices, 1));
 
     // Mark for dynamic updates
@@ -129,10 +117,7 @@ export class MeshPreviewService {
   /**
    * Apply position-only delta (topology unchanged)
    */
-  private applyPositionDelta(
-    state: MeshPreviewState,
-    result: PreviewResult,
-  ): void {
+  private applyPositionDelta(state: MeshPreviewState, result: PreviewResult): void {
     if (!state.previewGeometry) {
       // First preview with same topology - clone committed
       state.previewGeometry = state.committedGeometry.clone();
@@ -142,9 +127,7 @@ export class MeshPreviewService {
     const positionAttr = state.previewGeometry.attributes['position'];
 
     if (positionAttr.count * 3 !== result.positions?.length) {
-      console.error(
-        `Position delta size mismatch: ${positionAttr.count * 3} vs ${result.positions?.length}`,
-      );
+      console.error(`Position delta size mismatch: ${positionAttr.count * 3} vs ${result.positions?.length}`);
       return;
     }
 

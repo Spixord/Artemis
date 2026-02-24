@@ -13,7 +13,6 @@ import { Subscription } from 'rxjs';
 import * as THREE from 'three';
 
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
-import { LayoutService } from '@services/core/layout.service';
 import { ModeManagerService, ModeWasmProvider } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
 import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
@@ -22,28 +21,28 @@ import { OverlayType, SelectionResult } from '@core/domains/modeling/types/overl
 import { EditModeControllerService } from '@core/tools/services/edit-mode-controller.service';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
 import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
-import { ViewportGizmo } from 'three-viewport-gizmo';
 import { SceneCoreService } from '@services/scene/scene-core.service';
 import { CameraControlsService } from '@services/core/camera-controls.service';
+import { ContextMenuDirective } from '@directives/context-menu.directive';
+import { RendererService } from '@services/core/renderer.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-three-canvas',
   templateUrl: './three-canvas.component.html',
+  imports: [ContextMenuDirective],
 })
 export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('canvasContainer', { static: true })
   canvasContainer!: ElementRef<HTMLDivElement>;
 
-  private _gizmo!: ViewportGizmo;
-  private readonly GIZMO_MARGIN = 8;
   private layoutSub: Subscription | null = null;
 
   private subs: Subscription[] = [];
   private readonly sceneFacadeService = inject(SceneFacadeService);
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly cameraControlsService = inject(CameraControlsService);
-  private readonly layoutService = inject(LayoutService);
+  private readonly rendererService = inject(RendererService);
   private readonly modeManagerService = inject(ModeManagerService);
   private readonly wasmLoaderService = inject(WasmLoaderService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
@@ -118,14 +117,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async ngAfterViewInit(): Promise<void> {
-    const adapter = await navigator.gpu?.requestAdapter();
-    const device = await adapter?.requestDevice();
-
-    await this.wasmLoaderService.init(device, device?.queue);
-
     await this.sceneFacadeService.initializeAll(this.canvasContainer.nativeElement);
 
-    this.initiliazeGizmo();
+    this.rendererService.startLoop(this.sceneFacadeService.camera);
 
     this.attachPointerHandlers();
 
@@ -133,29 +127,12 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.setupDevelopmentGlobals();
     }
 
-    this.animate();
+    await this.animate();
   }
 
-  public renderGizmo(): void {
-    this._gizmo.update();
-    this._gizmo.render();
-  }
-
-  public disposeGizmo(): void {
+  disposeGizmo(): void {
     this.layoutSub?.unsubscribe();
     this.layoutSub = null;
-
-    try {
-      (this._gizmo as any)?.detachControls?.();
-      (this._gizmo as any)?.dispose?.();
-    } catch {
-      const maybeDom = (this._gizmo as any)?.domElement ?? (this._gizmo as any)?.renderer?.domElement;
-      if (maybeDom && maybeDom.parentNode) {
-        maybeDom.parentNode.removeChild(maybeDom);
-      }
-    }
-
-    this._gizmo = null as any;
   }
 
   @HostListener('window:resize')
@@ -167,7 +144,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.overlayService.updateResolution(w, h);
   }
 
-  public triggerResize(): void {
+  triggerResize(): void {
     setTimeout(async () => {
       const c = this.canvasContainer.nativeElement;
       const w = c.clientWidth;
@@ -332,22 +309,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.isDraggingGizmo = false;
   }
 
-  private initiliazeGizmo(): void {
-    this._gizmo = new ViewportGizmo(this.sceneCoreService.camera, this.sceneCoreService.renderer);
-
-    // CRITICAL: The gizmo creates a DOM element that must be added to the UI tree
-    const gizmoDom = (this._gizmo as any).domElement;
-    if (gizmoDom) {
-      this.canvasContainer.nativeElement.appendChild(gizmoDom);
-      gizmoDom.style.position = 'absolute';
-      gizmoDom.style.top = '0';
-      gizmoDom.style.right = `${this.GIZMO_MARGIN}px`;
-      gizmoDom.style.zIndex = '100';
-    }
-
-    this._gizmo.attachControls(this.cameraControlsService.controls);
-  }
-
   private getNormalizedDeviceCoordinates(screenX: number, screenY: number, canvas: HTMLCanvasElement): THREE.Vector2 {
     const rect = canvas.getBoundingClientRect();
     const canvasStyle = getComputedStyle(canvas);
@@ -488,7 +449,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     await this.sceneFacadeService.render();
-    // this.renderGizmo();
   }
 
   private isDevelopmentEnvironment(): boolean {

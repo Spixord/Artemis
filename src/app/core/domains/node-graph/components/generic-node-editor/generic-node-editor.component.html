@@ -1,61 +1,59 @@
 <div class="flex h-full w-full text-neutral-50 font-thin hide-scrollbar relative">
-  <!-- Main Canvas Area -->
-  <div class="flex-1 flex flex-col">
-    <!-- Node Graph Canvas -->
-    <div
-      class="flex-1 relative overflow-hidden"
-      #graphContainer
-      (drop)="onCanvasDrop($event)"
-      (dragover)="onCanvasDragOver($event)"
-      (wheel)="onWheel($event)"
-      (mousedown)="onCanvasMouseDown($event)"
-      (mousemove)="onCanvasMouseMove($event)"
-      (mouseup)="onCanvasMouseUp($event)"
-      (contextmenu)="onCanvasContextMenu($event)"
-    >
-      <!-- SVG connections layer -->
-      <svg
-        class="absolute inset-0 cursor-pointer z-10 pointer-events-auto"
-        [attr.width]="containerSize.width"
-        [attr.height]="containerSize.height"
-      >
-        <!-- Render connections -->
-        @for (connection of connections; track connection.id) {
-          <path
-            [attr.d]="getConnectionPath(connection.id)"
-            [attr.stroke]="getConnectionColor(connection.type)"
-            [attr.stroke-width]="
+    <div class="flex-1 flex flex-col">
+        <div
+            #graphContainer
+            class="flex-1 relative overflow-hidden"
+            (contextmenu)="onCanvasContextMenu($event)"
+            (dragover)="onCanvasDragOver($event)"
+            (drop)="onCanvasDrop($event)"
+            (mousedown)="onCanvasMouseDown($event)"
+            (mousemove)="onCanvasMouseMove($event)"
+            (mouseup)="onCanvasMouseUp($event)"
+            (wheel)="onWheel($event)"
+        >
+            <!-- SVG connections layer -->
+            <svg
+                    class="absolute inset-0 cursor-pointer z-10 pointer-events-auto"
+                    [attr.height]="containerSize.height"
+                    [attr.width]="containerSize.width"
+            >
+                <!-- Render connections -->
+                @for (connection of connections; track connection.id) {
+                    <path
+                            class="cursor-pointer hover:stroke-width-5 pointer-events-auto transition-all"
+                            fill="none"
+                            stroke-linecap="round"
+                            [attr.d]="getConnectionPath(connection.id)"
+                            [attr.stroke]="getConnectionColor(connection.type)"
+                            [attr.stroke-width]="
               (interaction$ | async)?.selectedConnectionId === connection.id ? '4' : '3'
             "
-            fill="none"
-            stroke-linecap="round"
-            class="cursor-pointer hover:stroke-width-5 pointer-events-auto transition-all"
-            [ngClass]="{
+                            [ngClass]="{
               'drop-shadow-lg':
                 (interaction$ | async)?.selectedConnectionId === connection.id,
             }"
-            (click)="onConnectionClick($event, connection.id)"
-          />
-        }
+                            (click)="onConnectionClick($event, connection.id)"
+                    />
+                }
 
-        <!-- Connection preview -->
-        @if ((interaction$ | async)?.connectionPreview) {
-          <path
-            [attr.d]="(interaction$ | async)?.connectionPreview?.path"
-            [attr.stroke]="(interaction$ | async)?.connectionPreview?.color"
-            stroke-width="3"
-            fill="none"
-            stroke-dasharray="5,5"
-            stroke-linecap="round"
-            class="pointer-events-none"
-          />
-        }
-      </svg>
+                <!-- Connection preview -->
+                @if ((interaction$ | async)?.connectionPreview) {
+                    <path
+                            class="pointer-events-none"
+                            fill="none"
+                            stroke-dasharray="5,5"
+                            stroke-linecap="round"
+                            stroke-width="3"
+                            [attr.d]="(interaction$ | async)?.connectionPreview?.path"
+                            [attr.stroke]="(interaction$ | async)?.connectionPreview?.color"
+                    />
+                }
+            </svg>
 
-      <!-- Nodes container -->
-      <div
-        class="absolute inset-0 z-20"
-        [style.transform]="
+            <!-- Nodes container -->
+            <div
+                    class="absolute inset-0 z-20"
+                    [style.transform]="
           'translate(' +
           ((viewport$ | async)?.panX || 0) +
           'px, ' +
@@ -64,60 +62,60 @@
           ((viewport$ | async)?.zoom || 1) +
           ')'
         "
-      >
-        @for (node of graphNodes; track node.id) {
-          <app-node-wrapper
-            cdkDrag
-            [cdkDragData]="node"
-            [cdkDragFreeDragPosition]="{ x: 0, y: 0 }"
-            (cdkDragStarted)="onNodeDragStart($event)"
-            (cdkDragMoved)="onNodeDragMove($event)"
-            (cdkDragEnded)="onNodeDragEnd($event)"
-            [attr.data-node-id]="node.id"
-            class="absolute z-20 cursor-grab active:cursor-grabbing"
-            [style.left.px]="node.position.x"
-            [style.top.px]="node.position.y"
-            [node]="node"
-            [isSelected]="graph?.selectedNodes?.has(node.id) || false"
-            [isConnecting]="(interaction$ | async)?.isConnecting || false"
-            [connectionStart]="(interaction$ | async)?.connectionStart"
-            (nodeSelect)="onNodeSelect($event)"
-            (nodeDelete)="onNodeDelete($event)"
-            (socketMouseDown)="onSocketMouseDown($event)"
-            (socketMouseEnter)="onSocketMouseEnter($event)"
-            (socketMouseLeave)="onSocketMouseLeave($event)"
-            (socketMouseUp)="onSocketMouseUp($event)"
-            (inputValueChange)="onInputValueChange($event)"
-            (customAction)="onCustomAction($event)"
-          />
-        }
-      </div>
-
-      <!-- Empty state -->
-      @if (!graph || graph.nodes.size === 0) {
-        <div
-          class="absolute inset-0 flex items-center justify-center pointer-events-none z-30"
-        >
-          <div class="text-center text-neutral-50">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke-width="1.5"
-              stroke="currentColor"
-              class="size-16 mx-auto mb-4 opacity-50"
             >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M12 9v6m3-3H9m12 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
-              />
-            </svg>
-            <h3 class="text-lg mb-2">Start building</h3>
-            <p class="text-sm">Drag nodes from the palette to create your graph</p>
-          </div>
+                @for (node of graphNodes; track node.id) {
+                    <app-node-wrapper
+                            cdkDrag
+                            class="absolute z-20 cursor-grab active:cursor-grabbing"
+                            [attr.data-node-id]="node.id"
+                            [cdkDragData]="node"
+                            [cdkDragFreeDragPosition]="{ x: 0, y: 0 }"
+                            [connectionStart]="(interaction$ | async)?.connectionStart"
+                            [isConnecting]="(interaction$ | async)?.isConnecting || false"
+                            [isSelected]="graph?.selectedNodes?.has(node.id) || false"
+                            [node]="node"
+                            [style.left.px]="node.position.x"
+                            [style.top.px]="node.position.y"
+                            (cdkDragEnded)="onNodeDragEnd($event)"
+                            (cdkDragMoved)="onNodeDragMove($event)"
+                            (cdkDragStarted)="onNodeDragStart($event)"
+                            (customAction)="onCustomAction($event)"
+                            (inputValueChange)="onInputValueChange($event)"
+                            (nodeDelete)="onNodeDelete($event)"
+                            (nodeSelect)="onNodeSelect($event)"
+                            (socketMouseDown)="onSocketMouseDown($event)"
+                            (socketMouseEnter)="onSocketMouseEnter($event)"
+                            (socketMouseLeave)="onSocketMouseLeave($event)"
+                            (socketMouseUp)="onSocketMouseUp($event)"
+                    />
+                }
+            </div>
+
+            <!-- Empty state -->
+            @if (!graph || graph.nodes.size === 0) {
+                <div
+                        class="absolute inset-0 flex items-center justify-center pointer-events-none z-30"
+                >
+                    <div class="text-center text-neutral-50">
+                        <svg
+                                class="size-16 mx-auto mb-4 opacity-50"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.5"
+                                viewBox="0 0 24 24"
+                                xmlns="http://www.w3.org/2000/svg"
+                        >
+                            <path
+                                    d="M12 9v6m3-3H9m12 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                            />
+                        </svg>
+                        <h3 class="text-lg mb-2">Start building</h3>
+                        <p class="text-sm">Drag nodes from the palette to create your graph</p>
+                    </div>
+                </div>
+            }
         </div>
-      }
     </div>
-  </div>
 </div>

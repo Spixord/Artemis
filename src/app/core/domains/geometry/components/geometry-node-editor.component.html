@@ -1,0 +1,76 @@
+@let isSideBarEnable = isVisible$(workspace.nodeEditor.sideBar) | async;
+<div
+        class="flex h-full w-full p-2 text-neutral-50 font-thin hide-scrollbar relative overflow-hidden"
+        [appContextMenu]="'geometry'"
+        [menuTitle]="'Add Node'"
+>
+    <!-- Node Palette -->
+    @if (isSideBarEnable) {
+        <div
+                class="w-[350px] flex flex-col max-w-72 absolute top-0 bottom-0 left-0 z-50 p-2 bg-neutral-900/90 rounded-xl backdrop-blur-md"
+        >
+            <div
+                    [ngClass]="{ 'border-b border-neutral-700': isSideBarEnable }"
+                    class="p-2"
+            >
+                <div class="flex items-center space-x-8 justify-between m-2">
+                    <button
+                            (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
+                            class="cursor-pointer flex items-center justify-center"
+                            title="Toggle sidebar"
+                    >
+                        <ng-icon name="lucideSidebarClose" size="16"/>
+                    </button>
+                </div>
+            </div>
+        </div>
+    } @else {
+        <div class="p-2">
+            <div class="flex items-center space-x-8 justify-between m-2">
+                <button
+                        (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
+                        class="cursor-pointer flex items-center justify-center"
+                        title="Toggle sidebar"
+                >
+                    <ng-icon name="lucideSidebarOpen" size="16"/>
+                </button>
+            </div>
+        </div>
+    }
+    <div class="h-full w-full overflow-hidden">
+        <div
+                class="text-neutral-100 flex items-center p-4 space-x-4 justify-end"
+        >
+            <div class="flex items-center space-x-3">
+        <span class="text-xs">
+          Nodes: {{ graph?.nodes?.size || 0 }} | Connections:
+            {{ graph?.connections?.size || 0 }} | Zoom:
+            {{ ((viewport$ | async)?.zoom || 1 | number : '1.0-0') }}%
+        </span>
+
+                <button
+                        (click)="toggleAllCategories()"
+                        class="cursor-pointer flex items-center justify-center"
+                        title="Expand all categories"
+                >
+                    <ng-icon name="tablerListTree" size="24"/>
+                </button>
+                <button
+                        (click)="resetViewport()"
+                        class="cursor-pointer flex items-center justify-center"
+                        title="Reset view"
+                >
+                    <ng-icon name="tablerZoomReset" size="24"/>
+                </button>
+            </div>
+        </div>
+        <!-- Generic editor -->
+        <app-generic-node-editor
+                (customAction)="onCustomAction($event)"
+                (editorClosed)="onEditorClosed()"
+                (inputValueChange)="onInputValueChange($event)"
+                [onCanvasDropHandler]="handleCanvasDrop"
+                class="flex-1"
+        ></app-generic-node-editor>
+    </div>
+</div>

@@ -5,7 +5,7 @@ import {
   NodeInput,
   NodeOutput,
   NodePosition,
-  SubgraphData,
+  SubgraphData
 } from '@core/domains/node-graph/types/node-graph.types';
 import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
@@ -35,7 +35,7 @@ export class MaterialXNodeOperationsService {
   };
 
   constructor() {
-    this.initializeMaterialXDocument();
+    // this.initializeMaterialXDocument();
   }
 
   private initializeMaterialXDocument(): void {
@@ -47,12 +47,7 @@ export class MaterialXNodeOperationsService {
     return this.nodeMap;
   }
 
-  private addNodeGraphInstance(
-    nodeGraph: any,
-    nodeId: string,
-    nodeName: string,
-    position: NodePosition,
-  ): string {
+  private addNodeGraphInstance(nodeGraph: any, nodeId: string, nodeName: string, position: NodePosition): string {
     const instanceName = this.materialXDoc.createValidChildName(nodeName);
     const nodeGraphInstance = this.materialXDoc.addNodeGraph(instanceName);
     if (nodeGraph.hasNodeDefString()) {
@@ -63,14 +58,8 @@ export class MaterialXNodeOperationsService {
     const nodeMapping = new Map<string, any>();
 
     originalNodes.forEach((originalNode: any) => {
-      const newNodeName = this.materialXDoc.createValidChildName(
-        originalNode.getName(),
-      );
-      const newNode = nodeGraphInstance.addNode(
-        originalNode.getCategory(),
-        newNodeName,
-        originalNode.getType(),
-      );
+      const newNodeName = this.materialXDoc.createValidChildName(originalNode.getName());
+      const newNode = nodeGraphInstance.addNode(originalNode.getCategory(), newNodeName, originalNode.getType());
 
       const inputs = originalNode.getInputs();
       inputs.forEach((input: any) => {
@@ -114,18 +103,12 @@ export class MaterialXNodeOperationsService {
 
     const interfaceInputs = nodeGraph.getInputs();
     interfaceInputs.forEach((originalInput: any) => {
-      const newInterfaceInput = nodeGraphInstance.addInput(
-        originalInput.getName(),
-        originalInput.getType(),
-      );
+      const newInterfaceInput = nodeGraphInstance.addInput(originalInput.getName(), originalInput.getType());
 
       const attributeNames = originalInput.getAttributeNames();
       attributeNames.forEach((attrName: string) => {
         if (!['name', 'type'].includes(attrName)) {
-          newInterfaceInput.setAttribute(
-            attrName,
-            originalInput.getAttribute(attrName),
-          );
+          newInterfaceInput.setAttribute(attrName, originalInput.getAttribute(attrName));
         }
       });
 
@@ -136,19 +119,13 @@ export class MaterialXNodeOperationsService {
 
     const interfaceOutputs = nodeGraph.getOutputs();
     interfaceOutputs.forEach((originalOutput: any) => {
-      const newInterfaceOutput = nodeGraphInstance.addOutput(
-        originalOutput.getName(),
-        originalOutput.getType(),
-      );
+      const newInterfaceOutput = nodeGraphInstance.addOutput(originalOutput.getName(), originalOutput.getType());
 
       if (originalOutput.hasNodeName()) {
         const sourceNode = nodeMapping.get(originalOutput.getNodeName());
         if (sourceNode) {
           if (originalOutput.hasOutputString()) {
-            newInterfaceOutput.setConnectedNode(
-              sourceNode,
-              originalOutput.getOutputString(),
-            );
+            newInterfaceOutput.setConnectedNode(sourceNode, originalOutput.getOutputString());
           } else {
             newInterfaceOutput.setConnectedNode(sourceNode);
           }
@@ -218,10 +195,7 @@ export class MaterialXNodeOperationsService {
 
   public refreshNodeGraphInterfaces(nodeId: string): void {
     const materialXNode = this.nodeMap.get(nodeId);
-    if (
-      !materialXNode ||
-      !(materialXNode instanceof this.materialXWasmService.module.NodeGraph)
-    ) {
+    if (!materialXNode || !(materialXNode instanceof this.materialXWasmService.module.NodeGraph)) {
       return;
     }
 
@@ -232,9 +206,7 @@ export class MaterialXNodeOperationsService {
     const existingOutputIds = new Map<string, string>();
 
     node.inputs.forEach((input) => existingInputIds.set(input.name, input.id));
-    node.outputs.forEach((output) =>
-      existingOutputIds.set(output.name, output.id),
-    );
+    node.outputs.forEach((output) => existingOutputIds.set(output.name, output.id));
 
     node.inputs = [];
     node.outputs = [];
@@ -260,9 +232,7 @@ export class MaterialXNodeOperationsService {
       const existingInput = materialXNode.getInput(inputName);
 
       node.inputs.push({
-        id:
-          existingInputIds.get(inputName) ||
-          this.graphCoreService.generateNodeId(),
+        id: existingInputIds.get(inputName) || this.graphCoreService.generateNodeId(),
         name: inputName,
         type: type,
         value:
@@ -278,9 +248,7 @@ export class MaterialXNodeOperationsService {
     interfaceOutputs.forEach((output: any) => {
       const outputName = output.getName();
       node.outputs.push({
-        id:
-          existingOutputIds.get(outputName) ||
-          this.graphCoreService.generateNodeId(),
+        id: existingOutputIds.get(outputName) || this.graphCoreService.generateNodeId(),
         name: outputName,
         type: output.getType(),
         connections: [],
@@ -307,9 +275,7 @@ export class MaterialXNodeOperationsService {
       }
     });
 
-    this.graphCoreService['graphSubject'].next(
-      this.graphCoreService.currentGraph,
-    );
+    this.graphCoreService['graphSubject'].next(this.graphCoreService.currentGraph);
   }
 
   addStandaloneIO(
@@ -396,38 +362,16 @@ export class MaterialXNodeOperationsService {
     return null;
   }
 
-  addNode(
-    nodeDefId: string,
-    position: NodePosition,
-    name: string,
-    category: string,
-    type: string,
-  ): string {
+  addNode(nodeDefId: string, position: NodePosition, name: string, category: string, type: string): string {
     const nodeId = this.graphCoreService.generateNodeId();
     const nodeName = name || `Node_${nodeId}`;
     const currentNodeGraph = this.getCurrentNodeGraph();
 
     if (category === 'input' || category === 'output') {
       if (currentNodeGraph) {
-        return this.addStandaloneIO(
-          currentNodeGraph,
-          nodeDefId,
-          nodeId,
-          position,
-          nodeName,
-          category,
-          type,
-        );
+        return this.addStandaloneIO(currentNodeGraph, nodeDefId, nodeId, position, nodeName, category, type);
       } else {
-        return this.addStandaloneIO(
-          this.materialXDoc,
-          nodeDefId,
-          nodeId,
-          position,
-          nodeName,
-          category,
-          type,
-        );
+        return this.addStandaloneIO(this.materialXDoc, nodeDefId, nodeId, position, nodeName, category, type);
       }
     }
 
@@ -443,24 +387,15 @@ export class MaterialXNodeOperationsService {
 
     let materialXNode;
     if (currentNodeGraph) {
-      materialXNode = currentNodeGraph.addNodeInstance(
-        nodeDef,
-        this.materialXDoc.createValidChildName(nodeName),
-      );
+      materialXNode = currentNodeGraph.addNodeInstance(nodeDef, this.materialXDoc.createValidChildName(nodeName));
     } else {
-      materialXNode = this.materialXDoc.addNodeInstance(
-        nodeDef,
-        this.materialXDoc.createValidChildName(nodeName),
-      );
+      materialXNode = this.materialXDoc.addNodeInstance(nodeDef, this.materialXDoc.createValidChildName(nodeName));
     }
 
     this.nodeMap.set(nodeId, materialXNode);
 
     const inputs = this.extractInputsFromMaterialXNode(nodeDef, materialXNode);
-    const outputs = this.extractOutputsFromMaterialXNode(
-      nodeDef,
-      materialXNode,
-    );
+    const outputs = this.extractOutputsFromMaterialXNode(nodeDef, materialXNode);
 
     const node: GraphNode = {
       id: nodeId,
@@ -487,31 +422,15 @@ export class MaterialXNodeOperationsService {
     this.graphCoreService.removeNode(nodeId);
   }
 
-  updateNodeInputValue(
-    nodeId: string,
-    inputName: string,
-    value: any,
-    type: string,
-  ): void {
+  updateNodeInputValue(nodeId: string, inputName: string, value: any, type: string): void {
     const materialXNode = this.getMaterialXNodeInCurrentContext(nodeId);
     const actualValue = type === 'string' ? value?.xmlValue || value : value;
 
     if (materialXNode) {
       const input = materialXNode.getInput(inputName);
       if (input && !input.getConnectedNode()) {
-        this.setValue(
-          materialXNode,
-          type,
-          inputName,
-          'input',
-          actualValue,
-          null,
-        );
-        this.graphCoreService.updateNodeInputValue(
-          nodeId,
-          inputName,
-          actualValue,
-        );
+        this.setValue(materialXNode, type, inputName, 'input', actualValue, null);
+        this.graphCoreService.updateNodeInputValue(nodeId, inputName, actualValue);
       }
     }
   }
@@ -539,11 +458,9 @@ export class MaterialXNodeOperationsService {
     value?: any,
     materialXNode?: any,
   ): void {
-    const safeValue =
-      mode === 'input' ? (value ?? this.TYPE_DEFAULTS[type]) : value;
+    const safeValue = mode === 'input' ? (value ?? this.TYPE_DEFAULTS[type]) : value;
 
-    const actualTarget =
-      mode === 'output' ? materialXNode.addOutput(name, type) : target;
+    const actualTarget = mode === 'output' ? materialXNode.addOutput(name, type) : target;
 
     const inputHandlers: Record<string, (val: any) => void> = {
       integer: (v) => {
@@ -569,70 +486,49 @@ export class MaterialXNodeOperationsService {
       },
       vector2: (v) => {
         try {
-          actualTarget.setInputValueVector2(
-            name,
-            this.createVectorOrMatrix(type, v),
-          );
+          actualTarget.setInputValueVector2(name, this.createVectorOrMatrix(type, v));
         } catch {
           actualTarget.setValueVector2(this.createVectorOrMatrix(type, v));
         }
       },
       vector3: (v) => {
         try {
-          actualTarget.setInputValueVector3(
-            name,
-            this.createVectorOrMatrix(type, v),
-          );
+          actualTarget.setInputValueVector3(name, this.createVectorOrMatrix(type, v));
         } catch {
           actualTarget.setValueVector3(this.createVectorOrMatrix(type, v));
         }
       },
       vector4: (v) => {
         try {
-          actualTarget.setInputValueVector4(
-            name,
-            this.createVectorOrMatrix(type, v),
-          );
+          actualTarget.setInputValueVector4(name, this.createVectorOrMatrix(type, v));
         } catch {
           actualTarget.setValueVector4(this.createVectorOrMatrix(type, v));
         }
       },
       color3: (v) => {
         try {
-          actualTarget.setInputValueColor3(
-            name,
-            this.createVectorOrMatrix(type, v),
-          );
+          actualTarget.setInputValueColor3(name, this.createVectorOrMatrix(type, v));
         } catch {
           actualTarget.setValueColor3(this.createVectorOrMatrix(type, v));
         }
       },
       color4: (v) => {
         try {
-          actualTarget.setInputValueColor4(
-            name,
-            this.createVectorOrMatrix(type, v),
-          );
+          actualTarget.setInputValueColor4(name, this.createVectorOrMatrix(type, v));
         } catch {
           actualTarget.setValueColor4(this.createVectorOrMatrix(type, v));
         }
       },
       matrix33: (v) => {
         try {
-          actualTarget.setInputValueMatrix33(
-            name,
-            this.createVectorOrMatrix(type, v),
-          );
+          actualTarget.setInputValueMatrix33(name, this.createVectorOrMatrix(type, v));
         } catch {
           actualTarget.setValueMatrix33(this.createVectorOrMatrix(type, v));
         }
       },
       matrix44: (v) => {
         try {
-          actualTarget.setInputValueMatrix44(
-            name,
-            this.createVectorOrMatrix(type, v),
-          );
+          actualTarget.setInputValueMatrix44(name, this.createVectorOrMatrix(type, v));
         } catch {
           actualTarget.setValueMatrix44(this.createVectorOrMatrix(type, v));
         }
@@ -657,20 +553,13 @@ export class MaterialXNodeOperationsService {
       integer: (v) => actualTarget.setValueInteger(v, type),
       float: (v) => actualTarget.setValueFloat(v, type),
       boolean: (v) => actualTarget.setValueBoolean(v, type),
-      vector2: (v) =>
-        actualTarget.setValueVector2(this.createVectorOrMatrix(type, v), type),
-      vector3: (v) =>
-        actualTarget.setValueVector3(this.createVectorOrMatrix(type, v), type),
-      vector4: (v) =>
-        actualTarget.setValueVector4(this.createVectorOrMatrix(type, v), type),
-      color3: (v) =>
-        actualTarget.setValueColor3(this.createVectorOrMatrix(type, v), type),
-      color4: (v) =>
-        actualTarget.setValueColor4(this.createVectorOrMatrix(type, v), type),
-      matrix33: (v) =>
-        actualTarget.setValueMatrix33(this.createVectorOrMatrix(type, v), type),
-      matrix44: (v) =>
-        actualTarget.setValueMatrix44(this.createVectorOrMatrix(type, v), type),
+      vector2: (v) => actualTarget.setValueVector2(this.createVectorOrMatrix(type, v), type),
+      vector3: (v) => actualTarget.setValueVector3(this.createVectorOrMatrix(type, v), type),
+      vector4: (v) => actualTarget.setValueVector4(this.createVectorOrMatrix(type, v), type),
+      color3: (v) => actualTarget.setValueColor3(this.createVectorOrMatrix(type, v), type),
+      color4: (v) => actualTarget.setValueColor4(this.createVectorOrMatrix(type, v), type),
+      matrix33: (v) => actualTarget.setValueMatrix33(this.createVectorOrMatrix(type, v), type),
+      matrix44: (v) => actualTarget.setValueMatrix44(this.createVectorOrMatrix(type, v), type),
       filename: (v) => actualTarget.setAttribute('value', v),
       string: (v) => actualTarget.setValueString(v),
     };
@@ -693,10 +582,7 @@ export class MaterialXNodeOperationsService {
     }
   }
 
-  private extractInputsFromMaterialXNode(
-    nodeDef: any,
-    materialXNode: any,
-  ): NodeInput[] {
+  private extractInputsFromMaterialXNode(nodeDef: any, materialXNode: any): NodeInput[] {
     const inputs: NodeInput[] = [];
     const processedInputs = new Set<string>();
 
@@ -704,9 +590,7 @@ export class MaterialXNodeOperationsService {
       if (!currentNodeDef) return;
 
       if (currentNodeDef.hasInheritString()) {
-        const inheritedNodeDef = this.materialXDoc.getNodeDef(
-          currentNodeDef.getInheritString(),
-        );
+        const inheritedNodeDef = this.materialXDoc.getNodeDef(currentNodeDef.getInheritString());
         if (inheritedNodeDef) {
           collectInputsFromNodeDef(inheritedNodeDef);
         }
@@ -721,22 +605,12 @@ export class MaterialXNodeOperationsService {
         }
 
         if (input.getValue() === null) {
-          this.setValue(
-            materialXNode,
-            input.getType(),
-            inputName,
-            'input',
-            null,
-            null,
-          );
+          this.setValue(materialXNode, input.getType(), inputName, 'input', null, null);
         }
 
         const existingIndex = inputs.findIndex((inp) => inp.name === inputName);
         const inputData = {
-          id:
-            existingIndex >= 0
-              ? inputs[existingIndex].id
-              : this.graphCoreService.generateNodeId(),
+          id: existingIndex >= 0 ? inputs[existingIndex].id : this.graphCoreService.generateNodeId(),
           name: inputName,
           type: input.getType(),
           value: this.getNodeValue(input),
@@ -781,10 +655,7 @@ export class MaterialXNodeOperationsService {
     return nodeId;
   }
 
-  private extractOutputsFromMaterialXNode(
-    nodeDef: any,
-    materialXNode: any,
-  ): NodeOutput[] {
+  private extractOutputsFromMaterialXNode(nodeDef: any, materialXNode: any): NodeOutput[] {
     const outputs: NodeOutput[] = [];
     const processedOutputs = new Set<string>();
 
@@ -792,9 +663,7 @@ export class MaterialXNodeOperationsService {
       if (!currentNodeDef) return;
 
       if (currentNodeDef.hasInheritString()) {
-        const inheritedNodeDef = this.materialXDoc.getNodeDef(
-          currentNodeDef.getInheritString(),
-        );
+        const inheritedNodeDef = this.materialXDoc.getNodeDef(currentNodeDef.getInheritString());
         if (inheritedNodeDef) {
           collectOutputsFromNodeDef(inheritedNodeDef);
         }
@@ -805,14 +674,7 @@ export class MaterialXNodeOperationsService {
         const outputName = output.getName();
 
         if (output.getValue() !== null) {
-          this.setValue(
-            null,
-            output.getType(),
-            outputName,
-            'output',
-            this.getNodeValue(output),
-            materialXNode,
-          );
+          this.setValue(null, output.getType(), outputName, 'output', this.getNodeValue(output), materialXNode);
           materialXNode.getOutput(outputName);
         } else {
           if (!materialXNode.getOutput(outputName)) {
@@ -820,18 +682,12 @@ export class MaterialXNodeOperationsService {
           }
         }
 
-        const existingIndex = outputs.findIndex(
-          (out) => out.name === outputName,
-        );
+        const existingIndex = outputs.findIndex((out) => out.name === outputName);
         const outputData = {
-          id:
-            existingIndex >= 0
-              ? outputs[existingIndex].id
-              : this.graphCoreService.generateNodeId(),
+          id: existingIndex >= 0 ? outputs[existingIndex].id : this.graphCoreService.generateNodeId(),
           name: outputName,
           type: output.getType(),
-          connections:
-            existingIndex >= 0 ? outputs[existingIndex].connections : [],
+          connections: existingIndex >= 0 ? outputs[existingIndex].connections : [],
           attributes: this.getAttributes(output),
         };
 
@@ -919,10 +775,7 @@ export class MaterialXNodeOperationsService {
 
     const connections = this.graphCoreService.currentGraph.connections;
     connections.forEach((conn) => {
-      if (
-        nodes.some((n) => n.id === conn.fromNodeId) &&
-        nodes.some((n) => n.id === conn.toNodeId)
-      ) {
+      if (nodes.some((n) => n.id === conn.fromNodeId) && nodes.some((n) => n.id === conn.toNodeId)) {
         outgoing.get(conn.fromNodeId)!.push(conn.toNodeId);
         incoming.get(conn.toNodeId)!.push(conn.fromNodeId);
         inDegree.set(conn.toNodeId, inDegree.get(conn.toNodeId)! + 1);
@@ -955,23 +808,15 @@ export class MaterialXNodeOperationsService {
 
     levelGroups.forEach((nodeIds, level) => {
       nodeIds.sort((a, b) => {
-        const aPrevConnections = incoming
-          .get(a)!
-          .filter((sourceId) => nodeLevels.get(sourceId)! < level).length;
-        const bPrevConnections = incoming
-          .get(b)!
-          .filter((sourceId) => nodeLevels.get(sourceId)! < level).length;
+        const aPrevConnections = incoming.get(a)!.filter((sourceId) => nodeLevels.get(sourceId)! < level).length;
+        const bPrevConnections = incoming.get(b)!.filter((sourceId) => nodeLevels.get(sourceId)! < level).length;
 
         if (aPrevConnections !== bPrevConnections) {
           return bPrevConnections - aPrevConnections;
         }
 
-        const aNextConnections = outgoing
-          .get(a)!
-          .filter((targetId) => nodeLevels.get(targetId)! > level).length;
-        const bNextConnections = outgoing
-          .get(b)!
-          .filter((targetId) => nodeLevels.get(targetId)! > level).length;
+        const aNextConnections = outgoing.get(a)!.filter((targetId) => nodeLevels.get(targetId)! > level).length;
+        const bNextConnections = outgoing.get(b)!.filter((targetId) => nodeLevels.get(targetId)! > level).length;
 
         return bNextConnections - aNextConnections;
       });
@@ -1010,13 +855,7 @@ export class MaterialXNodeOperationsService {
 
     const children = outgoing.get(nodeId) || [];
     children.forEach((childId) => {
-      this.traceFlowPaths(
-        childId,
-        currentLevel + 1,
-        outgoing,
-        nodeLevels,
-        processedPaths,
-      );
+      this.traceFlowPaths(childId, currentLevel + 1, outgoing, nodeLevels, processedPaths);
     });
   }
 
@@ -1038,9 +877,7 @@ export class MaterialXNodeOperationsService {
     return inputs;
   }
 
-  private createOutputsDirectlyFromInternalNode(
-    internalNode: any,
-  ): NodeOutput[] {
+  private createOutputsDirectlyFromInternalNode(internalNode: any): NodeOutput[] {
     const outputs: NodeOutput[] = [];
 
     outputs.push({
@@ -1096,10 +933,7 @@ export class MaterialXNodeOperationsService {
 
   public getSubgraphNodes(nodeId: string): SubgraphData {
     const materialXNode = this.nodeMap.get(nodeId);
-    if (
-      !materialXNode ||
-      !(materialXNode instanceof this.materialXWasmService.module.NodeGraph)
-    ) {
+    if (!materialXNode || !(materialXNode instanceof this.materialXWasmService.module.NodeGraph)) {
       return { nodes: [], connections: [] };
     }
 
@@ -1237,21 +1071,14 @@ export class MaterialXNodeOperationsService {
             const targetNode = nodes.find((n) => n.id === targetGraphId);
 
             if (sourceNode && targetNode) {
-              const outputName = input.hasOutputString()
-                ? input.getOutputString()
-                : 'out';
+              const outputName = input.hasOutputString() ? input.getOutputString() : 'out';
               const inputName = input.getName();
 
-              const sourceOutput = sourceNode.outputs.find(
-                (o) => o.name === outputName,
-              );
-              const targetInput = targetNode.inputs.find(
-                (i) => i.name === inputName,
-              );
+              const sourceOutput = sourceNode.outputs.find((o) => o.name === outputName);
+              const targetInput = targetNode.inputs.find((i) => i.name === inputName);
 
               if (sourceOutput && targetInput) {
-                const connectionId =
-                  this.graphCoreService.generateConnectionId();
+                const connectionId = this.graphCoreService.generateConnectionId();
 
                 const connection: NodeConnection = {
                   id: connectionId,
@@ -1283,16 +1110,11 @@ export class MaterialXNodeOperationsService {
             if (sourceNode && targetNode) {
               const inputName = input.getName();
 
-              const sourceOutput = sourceNode.outputs.find(
-                (o) => o.name === 'out',
-              );
-              const targetInput = targetNode.inputs.find(
-                (i) => i.name === inputName,
-              );
+              const sourceOutput = sourceNode.outputs.find((o) => o.name === 'out');
+              const targetInput = targetNode.inputs.find((i) => i.name === inputName);
 
               if (sourceOutput && targetInput) {
-                const connectionId =
-                  this.graphCoreService.generateConnectionId();
+                const connectionId = this.graphCoreService.generateConnectionId();
 
                 const connection: NodeConnection = {
                   id: connectionId,
@@ -1326,13 +1148,9 @@ export class MaterialXNodeOperationsService {
           const outputNode = nodes.find((n) => n.id === outputGraphId);
 
           if (sourceNode && outputNode) {
-            const outputName = interfaceOutput.hasOutputString()
-              ? interfaceOutput.getOutputString()
-              : 'out';
+            const outputName = interfaceOutput.hasOutputString() ? interfaceOutput.getOutputString() : 'out';
 
-            const sourceOutput = sourceNode.outputs.find(
-              (o) => o.name === outputName,
-            );
+            const sourceOutput = sourceNode.outputs.find((o) => o.name === outputName);
             const targetInput = outputNode.inputs.find((i) => i.name === 'in');
 
             if (sourceOutput && targetInput) {

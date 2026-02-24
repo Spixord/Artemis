@@ -1,4 +1,4 @@
-import { Component, Inject } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SearchBarComponent } from '@core/components/search-bar/search-bar.component';
 import { SceneOutlinerComponent } from '@core/components/scene-outliner/scene-outliner.component';
@@ -19,5 +19,5 @@ import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace
   templateUrl: './scene-outliner-workspace.component.html',
 })
 export class SceneOutlinerWorkspaceComponent {
-  constructor(@Inject('container') public container: WorkspaceContainer) {}
+  readonly container = input.required<WorkspaceContainer>();
 }

@@ -1,8 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import {
-  ITypeResolver,
-  NodeConnection,
-} from '@core/domains/node-graph/types/node-graph.types';
+import { ITypeResolver, NodeConnection } from '@core/domains/node-graph/types/node-graph.types';
 import { GraphCoreService } from './graph-core.service';
 import { IConnectionHandler } from '@core/domains/node-graph/interfaces/connection-handler.interface';
 
@@ -22,12 +19,7 @@ export class ConnectionCoreService {
     this.connectionHandler = handler;
   }
 
-  addConnection(
-    fromNodeId: string,
-    fromOutputId: string,
-    toNodeId: string,
-    toInputId: string,
-  ): string | null {
+  addConnection(fromNodeId: string, fromOutputId: string, toNodeId: string, toInputId: string): string | null {
     if (!this.canConnect(fromNodeId, fromOutputId, toNodeId, toInputId)) {
       return null;
     }
@@ -38,12 +30,16 @@ export class ConnectionCoreService {
     const fromNode = graph.nodes.get(fromNodeId);
     const toNode = graph.nodes.get(toNodeId);
 
-    if (!fromNode || !toNode) return null;
+    if (!fromNode || !toNode) {
+      return null;
+    }
 
     const fromOutput = fromNode.outputs.find((o) => o.id === fromOutputId);
     const toInput = toNode.inputs.find((i) => i.id === toInputId);
 
-    if (!fromOutput || !toInput) return null;
+    if (!fromOutput || !toInput) {
+      return null;
+    }
 
     // Remove existing connection to the input
     const existingConnection = Array.from(graph.connections.values()).find(
@@ -56,12 +52,7 @@ export class ConnectionCoreService {
 
     // Domain-specific connection logic
     if (this.connectionHandler) {
-      const handlerResult = this.connectionHandler.onConnect(
-        fromNode,
-        fromOutput,
-        toNode,
-        toInput,
-      );
+      const handlerResult = this.connectionHandler.onConnect(fromNode, fromOutput, toNode, toInput);
 
       if (!handlerResult) {
         return null;
@@ -91,16 +82,16 @@ export class ConnectionCoreService {
     const graph = this.graphCoreService.currentGraph;
     const connection = graph.connections.get(connectionId);
 
-    if (!connection) return;
+    if (!connection) {
+      return;
+    }
 
     const fromNode = graph.nodes.get(connection.fromNodeId);
     const toNode = graph.nodes.get(connection.toNodeId);
 
     if (fromNode && toNode) {
       const toInput = toNode.inputs.find((i) => i.id === connection.toInputId);
-      const fromOutput = fromNode.outputs.find(
-        (o) => o.id === connection.fromOutputId,
-      );
+      const fromOutput = fromNode.outputs.find((o) => o.id === connection.fromOutputId);
 
       // Domain-specific disconnection logic
       if (this.connectionHandler && toInput) {
@@ -108,9 +99,7 @@ export class ConnectionCoreService {
       }
 
       if (fromOutput) {
-        fromOutput.connections = fromOutput.connections.filter(
-          (id) => id !== connection.toInputId,
-        );
+        fromOutput.connections = fromOutput.connections.filter((id) => id !== connection.toInputId);
       }
 
       if (toInput) {
@@ -122,25 +111,26 @@ export class ConnectionCoreService {
     this.graphCoreService.removeConnection(connectionId);
   }
 
-  canConnect(
-    fromNodeId: string,
-    fromOutputId: string,
-    toNodeId: string,
-    toInputId: string,
-  ): boolean {
+  canConnect(fromNodeId: string, fromOutputId: string, toNodeId: string, toInputId: string): boolean {
     // Prevent self-connection
-    if (fromNodeId === toNodeId) return false;
+    if (fromNodeId === toNodeId) {
+      return false;
+    }
 
     const graph = this.graphCoreService.currentGraph;
     const fromNode = graph.nodes.get(fromNodeId);
     const toNode = graph.nodes.get(toNodeId);
 
-    if (!fromNode || !toNode) return false;
+    if (!fromNode || !toNode) {
+      return false;
+    }
 
     const fromOutput = fromNode.outputs.find((o) => o.id === fromOutputId);
     const toInput = toNode.inputs.find((i) => i.id === toInputId);
 
-    if (!fromOutput || !toInput) return false;
+    if (!fromOutput || !toInput) {
+      return false;
+    }
 
     // Type compatibility check using injected resolver
     if (this.typeResolver) {
@@ -166,8 +156,12 @@ export class ConnectionCoreService {
     while (queue.length > 0) {
       const currentNodeId = queue.shift()!;
 
-      if (currentNodeId === fromNodeId) return true;
-      if (visited.has(currentNodeId)) continue;
+      if (currentNodeId === fromNodeId) {
+        return true;
+      }
+      if (visited.has(currentNodeId)) {
+        continue;
+      }
 
       visited.add(currentNodeId);
 

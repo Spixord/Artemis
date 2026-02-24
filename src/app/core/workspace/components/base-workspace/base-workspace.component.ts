@@ -1,13 +1,14 @@
-import { Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { WorkspaceContainer } from '../../models/workspace';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-base-workspace',
   templateUrl: './base-workspace.component.html',
   standalone: true,
   imports: [CommonModule],
 })
 export class BaseWorkspaceComponent {
-  @Input({ required: true }) container!: WorkspaceContainer;
+  readonly container = input.required<WorkspaceContainer>();
 }

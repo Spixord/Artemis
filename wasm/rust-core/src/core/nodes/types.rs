@@ -29,66 +29,81 @@ impl NodeId {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DomainDef {
     pub id: DomainId,
     pub name: &'static str,
     pub description: &'static str,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CategoryDef {
     pub id: CategoryId,
     pub domain: DomainId,
-    pub parents: smallvec::SmallVec<[CategoryId; 1]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parents: Vec<CategoryId>,
     pub name: &'static str,
     pub description: &'static str,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NodeMetadata {
     pub label: &'static str,
     pub description: &'static str,
     pub category: CategoryId,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct NodeSignature {
-    pub inputs: Vec<Port>,
-    pub outputs: Vec<Port>,
+    pub inputs: Vec<InputPort>,
+    pub outputs: Vec<OutputPort>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum DataType {
     Bool,
     Int,
     Float,
     Vec3,
-    Mat4,
     Mesh,
-    Texture,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Port {
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum DefaultValue {
+    Bool(bool),
+    Int(i32),
+    Float(f32),
+    Vec3([f32; 3]),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct InputPort {
+    pub name: &'static str,
+    pub data_type: DataType,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default: Option<DefaultValue>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OutputPort {
     pub name: &'static str,
     pub data_type: DataType,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Hash)]
 #[repr(u32)]
 pub enum OpCode {
     GenerateCube = 0,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OpTemplate {
     pub op: OpCode,
     pub inputs: &'static [u32],
     pub outputs: &'static [u32],
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct NodeDef {
     pub id: NodeId,
     pub metadata: NodeMetadata,
@@ -96,11 +111,13 @@ pub struct NodeDef {
     pub lowering: &'static [OpTemplate],
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ExecSegment {
     Cpu { range: Range<u32> },
     Gpu { range: Range<u32> },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tape {
     pub opcodes: Vec<u32>,
 
@@ -113,38 +130,8 @@ pub struct Tape {
     pub segments: Vec<ExecSegment>,
 }
 
-pub struct Registers {
-    pub f32s: Vec<f32>,
-    pub vec3s: Vec<[f32; 3]>,
-    pub mat4s: Vec<[[f32; 4]; 4]>,
-}
-
-impl Registers {
-    pub fn new() -> Self {
-        Self {
-            f32s: Vec::new(),
-            vec3s: Vec::new(),
-            mat4s: Vec::new(),
-        }
-    }
-
-    pub fn with_capacity(f32_count: usize, vec3_count: usize, mat4_count: usize) -> Self {
-        Self {
-            f32s: Vec::with_capacity(f32_count),
-            vec3s: Vec::with_capacity(vec3_count),
-            mat4s: Vec::with_capacity(mat4_count),
-        }
-    }
-}
-
-impl Default for Registers {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 pub struct ResourceStack {
-    pub meshes: Vec<MeshHandle>,
+    pub meshes: Vec<Option<MeshHandle>>,
 }
 
 impl ResourceStack {
@@ -153,18 +140,15 @@ impl ResourceStack {
     }
 
     pub fn get_or_create_mesh(&mut self, reg_index: usize, pool: &mut MeshPool) -> MeshHandle {
-        // Ensure stack is large enough
         if self.meshes.len() <= reg_index {
-            self.meshes.resize(reg_index + 1, MeshHandle(0));
+            self.meshes.resize(reg_index + 1, None);
         }
 
-        if self.meshes[reg_index].0 != 0 {
-            // Return existing handle
-            self.meshes[reg_index]
+        if let Some(handle) = self.meshes[reg_index] {
+            handle
         } else {
-            // Create new mesh, store handle, and return it
             let handle = pool.insert(Mesh::new());
-            self.meshes[reg_index] = handle;
+            self.meshes[reg_index] = Some(handle);
             handle
         }
     }

@@ -4,6 +4,7 @@ import { ViewportWorkspaceComponent } from '../components/viewport-workspace/vie
 import { SceneOutlinerWorkspaceComponent } from '../components/scene-outliner-workspace/scene-outliner-workspace.component';
 import { LibraryWorkspaceComponent } from '../components/library-workspace/library-workspace.component';
 import { ShaderEditorWorkspaceComponent } from '@core/workspace/components/shader-editor-workspace/shader-editor-workspace.component';
+import { NodeGraphWorkspaceComponent } from '../components/node-graph-workspace/node-graph-workspace.component';
 
 @Injectable({
   providedIn: 'root',
@@ -49,6 +50,16 @@ export class WorkspaceInitializationService {
       title: 'Shader Node Editor',
       iconName: 'lucideNetwork',
       component: ShaderEditorWorkspaceComponent,
+      category: 'main',
+    });
+
+    this.workspaceManager.register({
+      placement: 'all',
+      size: 'full-width',
+      id: 'node-graph',
+      title: 'Node Graph',
+      iconName: 'lucideBox',
+      component: NodeGraphWorkspaceComponent,
       category: 'main',
     });
   }

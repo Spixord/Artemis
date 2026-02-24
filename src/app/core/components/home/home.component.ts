@@ -5,8 +5,9 @@ import { StatusbarComponent } from '@core/components/statusbar/statusbar.compone
 import { ActivatedRoute } from '@angular/router';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { DragDropModule } from '@angular/cdk/drag-drop';
-import { NgIcon, provideIcons } from '@ng-icons/core';
+import { provideIcons } from '@ng-icons/core';
 import {
+  lucideBox,
   lucideChevronLeft,
   lucideChevronRight,
   lucideLibrary,
@@ -14,7 +15,6 @@ import {
   lucideMonitor,
   lucideNetwork,
 } from '@ng-icons/lucide';
-import { WorkspaceContainerComponent } from '@core/workspace/components/workspace-container/workspace-container.component';
 import { ThreeCanvasComponent } from '@features/three-canvas/three-canvas.component';
 import { filter, firstValueFrom } from 'rxjs';
 import { WorkspaceInitializationService } from '@core/workspace/services/workspace-initialization.service';
@@ -35,6 +35,7 @@ import { LayoutService } from '@services/core/layout.service';
       lucideLibrary,
       lucideListTree,
       lucideNetwork,
+      lucideBox,
     }),
   ],
 })

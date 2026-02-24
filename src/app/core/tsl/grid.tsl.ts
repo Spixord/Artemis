@@ -7,11 +7,11 @@ import {
   float,
   Fn,
   fract,
+  fwidth,
   length,
   max,
   mul,
   positionWorld,
-  step,
   sub,
   uniform,
   vec2,
@@ -21,79 +21,78 @@ import { Color } from 'three';
 
 export const createGridUniforms = () => {
   return {
-    gridSize: uniform(2.0),
+    gridSize: uniform(3.0),
     gridColor: uniform(new Color(0x888888)),
     xAxisColor: uniform(new Color(0xff4444)),
     zAxisColor: uniform(new Color(0x4444ff)),
     fadeDistance: uniform(100.0),
-    gridOpacity: uniform(0.5),
-    axisThickness: uniform(5.0),
+    gridOpacity: uniform(0.25),
+    axisThickness: uniform(1.5),
   };
 };
 
-/**
- * Shared builder that returns the small set of nodes used by both
- * the color node and the opacity node.
- */
 const buildGrid = (uniforms: any) => {
   const worldPosXZ = vec2(positionWorld.x, positionWorld.z);
 
-  const grid = div(worldPosXZ, uniforms.gridSize);
-  const cell = abs(sub(fract(sub(grid, float(0.5))), float(0.5)));
+  const dXZ = fwidth(worldPosXZ);
+  const deriv = max(dXZ.x, dXZ.y);
 
-  const lineWidth = float(0.005);
+  const drawMinorGrid = (size: any, thickness: any) => {
+    const gridPos = div(worldPosXZ, size);
 
-  const gridLine = max(step(cell.x, lineWidth), step(cell.y, lineWidth));
+    const distVec = mul(abs(sub(fract(sub(gridPos, float(0.5))), float(0.5))), size);
 
-  const axisX = step(abs(positionWorld.x), mul(lineWidth, uniforms.axisThickness));
-  const axisZ = step(abs(positionWorld.z), mul(lineWidth, uniforms.axisThickness));
-  const axisMask = max(axisX, axisZ);
+    const lineX = clamp(sub(thickness, div(distVec.x, deriv)), float(0.0), float(1.0));
 
-  // grid-only excludes axis area so colored axes don't get underlying gray
-  const gridOnly = max(sub(gridLine, axisMask), float(0.0));
+    const lineZ = clamp(sub(thickness, div(distVec.y, deriv)), float(0.0), float(1.0));
 
-  // fade by camera distance
-  const camXZ = vec2(cameraPosition.x, cameraPosition.z);
-  const dist = length(sub(camXZ, worldPosXZ));
-  let fade = sub(float(1.0), clamp(div(dist, uniforms.fadeDistance), float(0.0), float(1.0)));
-  fade = mul(fade, fade); // smooth falloff
-
-  const gridAlpha = mul(gridOnly, mul(fade, uniforms.gridOpacity));
-  const axisAlpha = mul(axisMask, fade);
-  const mask = max(gridAlpha, axisAlpha);
-
-  return {
-    worldPosXZ,
-    gridOnly,
-    axisX,
-    axisZ,
-    fade,
-    mask,
+    return max(lineX, lineZ);
   };
+
+  const minorLine = drawMinorGrid(uniforms.gridSize, float(1.0));
+
+  const eps = float(1e-6);
+
+  const axisX = clamp(
+    sub(uniforms.axisThickness, div(abs(positionWorld.z), max(fwidth(positionWorld.z), eps))),
+    float(0.0),
+    float(1.0),
+  );
+
+  const axisZ = clamp(
+    sub(uniforms.axisThickness, div(abs(positionWorld.x), max(fwidth(positionWorld.x), eps))),
+    float(0.0),
+    float(1.0),
+  );
+
+  const centerAxisMask = max(axisX, axisZ);
+
+  const gridOnly = max(sub(minorLine, centerAxisMask), float(0.0));
+
+  const camXZ = vec2(cameraPosition.x, cameraPosition.z);
+  const distToCam = length(sub(camXZ, worldPosXZ));
+
+  let fade = sub(float(1.0), clamp(div(distToCam, uniforms.fadeDistance), float(0.0), float(1.0)));
+  fade = mul(fade, fade);
+
+  const mask = mul(max(gridOnly, centerAxisMask), fade);
+
+  return { gridOnly, axisX, axisZ, fade, mask };
 };
 
-/**
- * TSL Color Node for viewport grid system
- */
 export const gridColorNode = Fn(([uniforms]: [any]) => {
   const g = buildGrid(uniforms);
 
   let color: any = vec3(float(0.0));
 
-  // base thin grid lines
-  color = add(color, mul(g.gridOnly, mul(uniforms.gridColor, float(1.0))));
-
+  color = add(color, mul(g.gridOnly, uniforms.gridColor));
   color = add(color, mul(g.axisX, uniforms.xAxisColor));
   color = add(color, mul(g.axisZ, uniforms.zAxisColor));
 
   return mul(color, g.fade);
 });
 
-/**
- * TSL Opacity Node for viewport grid system
- */
 export const gridOpacityNode = Fn(([uniforms]: [any]) => {
   const g = buildGrid(uniforms);
-  // mask is already combinedLine * fade
   return g.mask;
 });

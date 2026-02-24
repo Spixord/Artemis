@@ -53,6 +53,10 @@ export class SceneHelpersService {
     gridMaterial.opacityNode = gridOpacityNode(this.gridUniforms);
     gridMaterial.transparent = true;
     gridMaterial.depthWrite = false;
+    gridMaterial.depthTest = true;
+    gridMaterial.polygonOffset = true;
+    gridMaterial.polygonOffsetFactor = 1;
+    gridMaterial.polygonOffsetUnits = 1;
     gridMaterial.side = THREE.DoubleSide;
 
     const gridSize = Math.max(1000, this.currentMaxDimension * 10);

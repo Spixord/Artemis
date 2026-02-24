@@ -1,5 +1,19 @@
 /* tslint:disable */
 /* eslint-disable */
+/**
+ * The `GpuTextureFormat` enum.
+ *
+ * *This API requires the following crate features to be activated: `GpuTextureFormat`*
+ *
+ * *This API is unstable and requires `--cfg=web_sys_unstable_apis` to be activated, as
+ * [described in the `wasm-bindgen` guide](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html)*
+ */
+
+type GpuTextureFormat = "r8unorm" | "r8snorm" | "r8uint" | "r8sint" | "r16uint" | "r16sint" | "r16float" | "rg8unorm" | "rg8snorm" | "rg8uint" | "rg8sint" | "r32uint" | "r32sint" | "r32float" | "rg16uint" | "rg16sint" | "rg16float" | "rgba8unorm" | "rgba8unorm-srgb" | "rgba8snorm" | "rgba8uint" | "rgba8sint" | "bgra8unorm" | "bgra8unorm-srgb" | "rgb9e5ufloat" | "rgb10a2uint" | "rgb10a2unorm" | "rg11b10ufloat" | "rg32uint" | "rg32sint" | "rg32float" | "rgba16uint" | "rgba16sint" | "rgba16float" | "rgba32uint" | "rgba32sint" | "rgba32float" | "stencil8" | "depth16unorm" | "depth24plus" | "depth24plus-stencil8" | "depth32float" | "depth32float-stencil8" | "bc1-rgba-unorm" | "bc1-rgba-unorm-srgb" | "bc2-rgba-unorm" | "bc2-rgba-unorm-srgb" | "bc3-rgba-unorm" | "bc3-rgba-unorm-srgb" | "bc4-r-unorm" | "bc4-r-snorm" | "bc5-rg-unorm" | "bc5-rg-snorm" | "bc6h-rgb-ufloat" | "bc6h-rgb-float" | "bc7-rgba-unorm" | "bc7-rgba-unorm-srgb" | "etc2-rgb8unorm" | "etc2-rgb8unorm-srgb" | "etc2-rgb8a1unorm" | "etc2-rgb8a1unorm-srgb" | "etc2-rgba8unorm" | "etc2-rgba8unorm-srgb" | "eac-r11unorm" | "eac-r11snorm" | "eac-rg11unorm" | "eac-rg11snorm" | "astc-4x4-unorm" | "astc-4x4-unorm-srgb" | "astc-5x4-unorm" | "astc-5x4-unorm-srgb" | "astc-5x5-unorm" | "astc-5x5-unorm-srgb" | "astc-6x5-unorm" | "astc-6x5-unorm-srgb" | "astc-6x6-unorm" | "astc-6x6-unorm-srgb" | "astc-8x5-unorm" | "astc-8x5-unorm-srgb" | "astc-8x6-unorm" | "astc-8x6-unorm-srgb" | "astc-8x8-unorm" | "astc-8x8-unorm-srgb" | "astc-10x5-unorm" | "astc-10x5-unorm-srgb" | "astc-10x6-unorm" | "astc-10x6-unorm-srgb" | "astc-10x8-unorm" | "astc-10x8-unorm-srgb" | "astc-10x10-unorm" | "astc-10x10-unorm-srgb" | "astc-12x10-unorm" | "astc-12x10-unorm-srgb" | "astc-12x12-unorm" | "astc-12x12-unorm-srgb";
+
+export function allocate_resources_for_tape(tape_json: string): string;
+
+export function compile_graph(graph_json: string): string;
 
 export function edge_faces_len(handle: number): number;
 
@@ -29,17 +43,37 @@ export function face_to_edge_ptr(handle: number): number;
 
 export function free_mesh_handle(handle: number): void;
 
+export function get_node_by_label(label: string): string;
+
+export function get_registry_schema(): string;
+
+export function get_shader_source(opcode: number): string;
+
 export function init_engine(device: GPUDevice, queue: GPUQueue): Promise<void>;
+
+export function list_category_names(domain_name: string): string;
+
+export function list_domain_names(): string;
+
+export function list_node_names(category_name: string): string;
+
+export function render_frame(proj: Float32Array, view: Float32Array): void;
 
 export function run_op_json(handle: number, op_name: string, selection_json: string, params_json: string): string;
 
 export function run_op_preview_json(handle: number, op_name: string, selection_json: string, params_json: string, seq: number): string;
 
-export function set_mesh_buffers(handle: number, pos: GPUBuffer, norm: GPUBuffer, uv: GPUBuffer, vertex_count: number): void;
+export function run_tape(tape_json: string): void;
+
+export function set_canvas_context(ctx: GPUCanvasContext, format: GpuTextureFormat): void;
+
+export function set_mesh_buffers(handle: number, pos: GPUBuffer, norm: GPUBuffer, uv: GPUBuffer, index: GPUBuffer, vertex_count: number, index_count: number): void;
 
 export function triangle_face_ids_len(handle: number): number;
 
 export function triangle_face_ids_ptr(handle: number): number;
+
+export function update_model_matrix(_handle: number, _mat: Float32Array): void;
 
 export function vertex_face_offsets_len(handle: number): number;
 
@@ -53,6 +87,8 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly allocate_resources_for_tape: (a: number, b: number) => [number, number, number, number];
+    readonly compile_graph: (a: number, b: number) => [number, number, number, number];
     readonly edge_faces_len: (a: number) => number;
     readonly edge_faces_ptr: (a: number) => number;
     readonly edge_pairs_len: (a: number) => number;
@@ -66,26 +102,37 @@ export interface InitOutput {
     readonly face_normals_ptr: (a: number) => number;
     readonly face_to_edge_len: (a: number) => number;
     readonly face_to_edge_ptr: (a: number) => number;
+    readonly get_node_by_label: (a: number, b: number) => [number, number];
+    readonly get_registry_schema: () => [number, number];
+    readonly get_shader_source: (a: number) => [number, number];
     readonly init_engine: (a: any, b: any) => any;
+    readonly list_category_names: (a: number, b: number) => [number, number];
+    readonly list_domain_names: () => [number, number];
+    readonly list_node_names: (a: number, b: number) => [number, number];
+    readonly render_frame: (a: any, b: any) => [number, number];
     readonly run_op_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly run_op_preview_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
-    readonly set_mesh_buffers: (a: number, b: any, c: any, d: any, e: number) => void;
+    readonly run_tape: (a: number, b: number) => [number, number];
+    readonly set_canvas_context: (a: any, b: number) => [number, number];
+    readonly set_mesh_buffers: (a: number, b: any, c: any, d: any, e: any, f: number, g: number) => void;
     readonly triangle_face_ids_len: (a: number) => number;
     readonly triangle_face_ids_ptr: (a: number) => number;
+    readonly update_model_matrix: (a: number, b: any) => void;
     readonly vertex_face_offsets_len: (a: number) => number;
     readonly vertex_face_offsets_ptr: (a: number) => number;
     readonly vertex_faces_len: (a: number) => number;
     readonly vertex_faces_ptr: (a: number) => number;
     readonly free_mesh_handle: (a: number) => void;
-    readonly wasm_bindgen__closure__destroy__hba90aeef2d364dd1: (a: number, b: number) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h4be72c1cb78f142a: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h2d46dbdb65275e90: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen__closure__destroy__hce9969e81045dabd: (a: number, b: number) => void;
+    readonly wasm_bindgen__convert__closures_____invoke__h26eb515268696d20: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen__convert__closures_____invoke__h282eb8fc8c1d72b4: (a: number, b: number, c: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

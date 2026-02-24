@@ -1,5 +1,5 @@
 use crate::core::mesh::Mesh;
-use crate::core::nodes::types::{ExecutionContext, OpCode, Registers, ResourceStack, Tape};
+use crate::core::nodes::types::{ExecutionContext, OpCode, ResourceStack, Tape};
 use bytemuck::{Pod, Zeroable};
 
 #[repr(C)]
@@ -11,11 +11,20 @@ pub struct CubeParams {
 pub fn generate_cube_handler(
     op_idx: usize,
     tape: &Tape,
-    regs: &mut Registers,
     resource_stack: &mut ResourceStack,
     ctx: &mut ExecutionContext,
 ) {
-    let size = regs.f32s[tape.inputs[tape.input_base[op_idx] as usize] as usize];
+    let size = if tape.input_base.len() > op_idx {
+        let input_index = tape.input_base[op_idx] as usize;
+        if input_index < tape.inputs.len() {
+            f32::from_bits(tape.inputs[input_index])
+        } else {
+            2.0
+        }
+    } else {
+        2.0
+    };
+
     let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
 
     let mesh_handle = resource_stack.get_or_create_mesh(out_reg, &mut ctx.meshes);

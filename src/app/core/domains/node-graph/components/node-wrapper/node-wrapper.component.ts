@@ -10,7 +10,7 @@ import {
   Output,
   SimpleChanges,
   ViewChild,
-  ViewContainerRef,
+  ViewContainerRef
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GraphNode, SocketEvent } from '../../types/node-graph.types';
@@ -76,7 +76,9 @@ export class NodeWrapperComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (!this.componentRef) return;
+    if (!this.componentRef) {
+      return;
+    }
 
     const inst = this.componentRef.instance;
 
@@ -119,17 +121,12 @@ export class NodeWrapperComponent implements OnInit, OnChanges, OnDestroy {
     // Try to get domain-specific component
     if (config?.nodeRenderer?.getNodeComponent) {
       try {
-        const customComponent = config.nodeRenderer.getNodeComponent(
-          this.node.category,
-        );
+        const customComponent = config.nodeRenderer.getNodeComponent(this.node.category);
         if (customComponent) {
           return customComponent;
         }
       } catch (error) {
-        console.warn(
-          'Failed to get custom node component, falling back to generic',
-          error,
-        );
+        console.warn('Failed to get custom node component, falling back to generic', error);
       }
     }
 
@@ -137,7 +134,9 @@ export class NodeWrapperComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private bindComponentInputsAndOutputs(): void {
-    if (!this.componentRef) return;
+    if (!this.componentRef) {
+      return;
+    }
     const inst = this.componentRef.instance;
 
     // inputs
@@ -163,7 +162,9 @@ export class NodeWrapperComponent implements OnInit, OnChanges, OnDestroy {
     if (this.componentRef) {
       try {
         this.componentRef.destroy();
-      } catch {}
+      } catch {
+        /* empty */
+      }
       this.componentRef = undefined;
     }
     this.subs.forEach((s) => s.unsubscribe());

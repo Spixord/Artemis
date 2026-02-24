@@ -1,47 +1,46 @@
 <div
-  class="context-menu bg-neutral-800 border border-neutral-700 min-w-52 px-1 py-2 text-neutral-50 text-xs rounded-xl shadow-neutral-800/50 shadow-xl">
+        class="context-menu min-w-52 text-neutral-50 text-xs">
 
-  @if (title) {
-    <div
-      class="context-menu-title px-3 py-2 font-semibold text-neutral-400 uppercase tracking-wider border-b border-neutral-700 mb-1">
-      {{ title }}
-    </div>
-  }
-
-  @for (item of items; track $index; let isLast = $last) {
-
-    @if (item.separator) {
-      <div class="context-menu-separator border-t border-neutral-700 my-1"></div>
-    } @else {
-      <button
-        (click)="onClick(item, $event)"
-        (keydown)="onKeyDown($event, item)"
-        [disabled]="item.disabled"
-        [attr.tabindex]="item.disabled ? -1 : 0"
-        class="context-menu-item w-full text-left flex items-center gap-3 hover:cursor-pointer hover:bg-neutral-700/50 px-3 py-2 rounded-lg transition-colors duration-150 focus:outline-none focus:bg-neutral-700/50"
-        [class.opacity-50]="item.disabled"
-        [class.cursor-not-allowed]="item.disabled"
-      >
-
-        @if (item.icon) {
-          <span class="context-menu-icon w-4 h-4 flex-shrink-0">
-            <i class="{{ item.icon }}"></i>
-          </span>
-        }
-
-        <span class="context-menu-label flex-1">{{ item.label }}</span>
-
-        @if (item.submenu) {
-          <span class="context-menu-arrow w-4 h-4 flex-shrink-0">
-            <svg viewBox="0 0 16 16" fill="currentColor" class="w-3 h-3">
-              <path
-                d="M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06L7.28 12.78a.75.75 0 0 1-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z"/>
-            </svg>
-          </span>
-        }
-
-      </button>
+    @if (title()) {
+        <div
+                class="context-menu-title bg-neutral-900/70 rounded-md p-2 backdrop-blur-3xl text-neutral-100 mb-1">
+            {{ title() }}
+        </div>
     }
 
-  }
+    <div class="bg-neutral-800/90 border border-neutral-700 backdrop-blur-3xl rounded-lg p-2 ml-2">
+        @for (item of items(); track $index; let isLast = $last) {
+
+            @if (item.separator) {
+                <div class="context-menu-separator border-t border-neutral-700 my-1"></div>
+            } @else {
+                <button
+                        class="context-menu-item w-full text-left flex items-center gap-3 hover:cursor-pointer hover:bg-neutral-700/50 px-3 py-2 rounded-md transition-colors duration-150 focus:outline-none focus:bg-neutral-700/50"
+                        type="button"
+                        [attr.tabindex]="item.disabled ? -1 : 0"
+                        [class.cursor-not-allowed]="item.disabled"
+                        [class.opacity-50]="item.disabled"
+                        [disabled]="item.disabled"
+                        (click)="onClick(item)"
+                        (keydown)="onKeyDown($event, item)"
+                        (mouseenter)="onMouseEnter(item, $event)"
+                >
+                    @if (item.icon) {
+                        <span class="context-menu-icon flex items-center justify-center w-4 h-4 shrink-0">
+                            <ng-icon name="{{ item.icon }}"></ng-icon>
+                        </span>
+                    }
+
+                    <span class="context-menu-label flex-1">{{ item.label }}</span>
+
+                    @if (item.submenu) {
+                        <span class="context-menu-arrow flex items-center justify-center w-4 h-4 shrink-0">
+                            <ng-icon name="lucideChevronRight"/>
+                        </span>
+                    }
+                </button>
+            }
+
+        }
+    </div>
 </div>

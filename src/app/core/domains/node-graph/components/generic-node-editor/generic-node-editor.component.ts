@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   EventEmitter,
@@ -14,13 +15,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { debounceTime, Observable, Subject, takeUntil } from 'rxjs';
 import { provideIcons } from '@ng-icons/core';
-import {
-  tablerDragDrop,
-  tablerDragDrop2,
-  tablerListTree,
-  tablerX,
-  tablerZoomReset,
-} from '@ng-icons/tabler-icons';
+import { tablerDragDrop, tablerDragDrop2, tablerListTree, tablerX, tablerZoomReset } from '@ng-icons/tabler-icons';
 
 import { GraphCoreService } from '../../services/graph-core.service';
 import { ConnectionCoreService } from '../../services/connection-core.service';
@@ -42,6 +37,7 @@ import { NodeWrapperComponent } from '@core/domains/node-graph/components/node-w
 import { ViewportService } from '@core/domains/node-graph/services/viewport.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-generic-node-editor',
   standalone: true,
   imports: [CommonModule, FormsModule, NodeWrapperComponent, CdkDrag],
@@ -100,9 +96,7 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
   private readonly connectionCoreService = inject(ConnectionCoreService);
   private readonly interactionService = inject(InteractionService);
   private readonly socketPositionService = inject(SocketPositionService);
-  private readonly connectionRendererService = inject(
-    ConnectionRendererService,
-  );
+  private readonly connectionRendererService = inject(ConnectionRendererService);
   private readonly domainRegistryService = inject(DomainRegistryService);
 
   ngOnInit(): void {
@@ -115,53 +109,16 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
     this.setupPathUpdates();
   }
 
-  private setupSubscriptions(): void {
-    this.graphCoreService.graph$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((graph) => {
-        this.graph = graph;
-        this.graphNodes = Array.from(graph.nodes.values());
-        this.connections = Array.from(graph.connections.values());
-        this.updatePathsSubject.next();
-      });
-  }
-
-  private setupResizeObserver(): void {
-    if (typeof ResizeObserver === 'undefined') return;
-
-    this.resizeObserver = new ResizeObserver(() => {
-      this.updateContainerSize();
-      this.updatePathsSubject.next();
-    });
-    this.resizeObserver.observe(this.graphContainer.nativeElement);
-  }
-
-  private setupPathUpdates(): void {
-    this.updatePathsSubject
-      .pipe(debounceTime(16), takeUntil(this.destroy$))
-      .subscribe(() => {
-        this.updateConnectionPaths();
-      });
-  }
-
-  private updateContainerSize(): void {
-    const rect = this.graphContainer.nativeElement.getBoundingClientRect();
-    this.containerSize = { width: rect.width, height: rect.height };
-  }
-
   updateConnectionPaths(): void {
-    if (this.animationFrameId) cancelAnimationFrame(this.animationFrameId);
+    if (this.animationFrameId) {
+      cancelAnimationFrame(this.animationFrameId);
+    }
 
     this.animationFrameId = requestAnimationFrame(() => {
       this.connectionRendererService.updatePaths(
         this.connections,
         (nodeId, socketId, type) =>
-          this.socketPositionService.getSocketWorldPosition(
-            nodeId,
-            socketId,
-            type,
-            this.graphContainer.nativeElement,
-          ),
+          this.socketPositionService.getSocketWorldPosition(nodeId, socketId, type, this.graphContainer.nativeElement),
         this.viewportService.current,
       );
     });
@@ -191,11 +148,7 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
     } else if (event.button === 0) {
       // Left click on canvas - deselect all
       const target = event.target as HTMLElement;
-      if (
-        target === this.graphContainer.nativeElement ||
-        target.tagName === 'svg' ||
-        target.tagName === 'path'
-      ) {
+      if (target === this.graphContainer.nativeElement || target.tagName === 'svg' || target.tagName === 'path') {
         this.graphCoreService.selectNode('', false); // Deselect all
       }
     }
@@ -231,14 +184,8 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
 
       if (startPos) {
         // Both positions now in screen space - convert to world for path calculation
-        const worldStart = this.viewportService.screenToWorld(
-          startPos.x - rect.left,
-          startPos.y - rect.top,
-        );
-        const worldEnd = this.viewportService.screenToWorld(
-          event.clientX - rect.left,
-          event.clientY - rect.top,
-        );
+        const worldStart = this.viewportService.screenToWorld(startPos.x - rect.left, startPos.y - rect.top);
+        const worldEnd = this.viewportService.screenToWorld(event.clientX - rect.left, event.clientY - rect.top);
 
         const path = this.connectionRendererService.calculateBezierPath(
           worldStart,
@@ -248,9 +195,7 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
 
         this.interactionService.updateConnectionPreview({
           path,
-          color: this.getConnectionColor(
-            interaction.connectionStart.socketType,
-          ),
+          color: this.getConnectionColor(interaction.connectionStart.socketType),
         });
       }
     }
@@ -270,10 +215,7 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
     if (this.interactionService.current.isConnecting && event.button === 0) {
       const target = event.target as HTMLElement;
       // Only cancel if clicking directly on canvas/svg, not on nodes/sockets
-      if (
-        target === this.graphContainer.nativeElement ||
-        target.tagName === 'svg'
-      ) {
+      if (target === this.graphContainer.nativeElement || target.tagName === 'svg') {
         this.interactionService.cancelConnection();
       }
     }
@@ -330,12 +272,8 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
 
   onNodeDelete(nodeId: string): void {
     // Remove connections first
-    const connectionsToRemove = this.connections.filter(
-      (c) => c.fromNodeId === nodeId || c.toNodeId === nodeId,
-    );
-    connectionsToRemove.forEach((c) =>
-      this.connectionCoreService.removeConnection(c.id),
-    );
+    const connectionsToRemove = this.connections.filter((c) => c.fromNodeId === nodeId || c.toNodeId === nodeId);
+    connectionsToRemove.forEach((c) => this.connectionCoreService.removeConnection(c.id));
     // Remove node through GraphCoreService
     this.graphCoreService.removeNode(nodeId);
   }
@@ -392,9 +330,7 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
   onSocketMouseDown(event: any): void {
     if (event.type === 'disconnect' && event.connectionId) {
       // Handle disconnect-reconnect
-      const connection = this.connections.find(
-        (c) => c.id === event.connectionId,
-      );
+      const connection = this.connections.find((c) => c.id === event.connectionId);
       if (connection) {
         this.connectionCoreService.removeConnection(event.connectionId);
         this.interactionService.startConnection({
@@ -419,11 +355,7 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
 
   onSocketMouseUp(event: any): void {
     const interaction = this.interactionService.current;
-    if (
-      interaction.isConnecting &&
-      interaction.connectionStart &&
-      event.type !== interaction.connectionStart.type
-    ) {
+    if (interaction.isConnecting && interaction.connectionStart && event.type !== interaction.connectionStart.type) {
       this.connectionCoreService.addConnection(
         interaction.connectionStart.nodeId,
         interaction.connectionStart.socketId,
@@ -449,12 +381,8 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
   onConnectionClick(event: MouseEvent, connectionId: string): void {
     event.stopPropagation();
     const rect = this.graphContainer.nativeElement.getBoundingClientRect();
-    const clickX =
-      (event.clientX - rect.left - this.viewportService.current.panX) /
-      this.viewportService.current.zoom;
-    const clickY =
-      (event.clientY - rect.top - this.viewportService.current.panY) /
-      this.viewportService.current.zoom;
+    const clickX = (event.clientX - rect.left - this.viewportService.current.panX) / this.viewportService.current.zoom;
+    const clickY = (event.clientY - rect.top - this.viewportService.current.panY) / this.viewportService.current.zoom;
 
     const connection = this.connections.find((c) => c.id === connectionId);
     if (!connection) return;
@@ -472,20 +400,9 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
       this.graphContainer.nativeElement,
     );
 
-    if (
-      startPos &&
-      endPos &&
-      this.connectionRendererService.isPointNearBezier(
-        clickX,
-        clickY,
-        startPos,
-        endPos,
-      )
-    ) {
+    if (startPos && endPos && this.connectionRendererService.isPointNearBezier(clickX, clickY, startPos, endPos)) {
       const current = this.interactionService.current.selectedConnectionId;
-      this.interactionService.selectConnection(
-        current === connectionId ? null : connectionId,
-      );
+      this.interactionService.selectConnection(current === connectionId ? null : connectionId);
     }
   }
 
@@ -495,11 +412,7 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
   }
 
   onInputValueChange(event: any): void {
-    this.graphCoreService.updateNodeInputValue(
-      event.nodeId,
-      event.inputName,
-      event.value,
-    );
+    this.graphCoreService.updateNodeInputValue(event.nodeId, event.inputName, event.value);
 
     this.inputValueChange.emit(event);
   }
@@ -536,9 +449,7 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
 
   toggleAllCategories(): void {
     this.allCategoriesExpanded = !this.allCategoriesExpanded;
-    this.categories.forEach(
-      (cat) => (cat.expanded = this.allCategoriesExpanded),
-    );
+    this.categories.forEach((cat) => (cat.expanded = this.allCategoriesExpanded));
   }
 
   toggleCategory(name: string): void {
@@ -554,5 +465,35 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
     if (this.resizeObserver) this.resizeObserver.disconnect();
     if (this.animationFrameId) cancelAnimationFrame(this.animationFrameId);
     this.interactionService.reset();
+  }
+
+  private setupSubscriptions(): void {
+    this.graphCoreService.graph$.pipe(takeUntil(this.destroy$)).subscribe((graph) => {
+      this.graph = graph;
+      this.graphNodes = Array.from(graph.nodes.values());
+      this.connections = Array.from(graph.connections.values());
+      this.updatePathsSubject.next();
+    });
+  }
+
+  private setupResizeObserver(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+
+    this.resizeObserver = new ResizeObserver(() => {
+      this.updateContainerSize();
+      this.updatePathsSubject.next();
+    });
+    this.resizeObserver.observe(this.graphContainer.nativeElement);
+  }
+
+  private setupPathUpdates(): void {
+    this.updatePathsSubject.pipe(debounceTime(16), takeUntil(this.destroy$)).subscribe(() => {
+      this.updateConnectionPaths();
+    });
+  }
+
+  private updateContainerSize(): void {
+    const rect = this.graphContainer.nativeElement.getBoundingClientRect();
+    this.containerSize = { width: rect.width, height: rect.height };
   }
 }

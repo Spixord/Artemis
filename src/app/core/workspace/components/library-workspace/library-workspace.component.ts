@@ -1,4 +1,4 @@
-import { Component, Inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SearchBarComponent } from '@core/components/search-bar/search-bar.component';
 import { TransformControlsComponent } from '@core/components/transform-controls/transform-controls.component';
@@ -7,6 +7,7 @@ import { WorkspaceContainer } from '@core/workspace/models/workspace';
 import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace-switcher/workspace-switcher.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-library-workspace',
   standalone: true,
   imports: [
@@ -19,5 +20,5 @@ import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace
   templateUrl: './library-workspace.component.html',
 })
 export class LibraryWorkspaceComponent {
-  constructor(@Inject('container') public container: WorkspaceContainer) {}
+  readonly container = input.required<WorkspaceContainer>();
 }

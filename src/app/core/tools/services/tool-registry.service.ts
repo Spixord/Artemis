@@ -11,27 +11,17 @@ import { EditModeControllerService } from './edit-mode-controller.service';
 })
 export class ToolRegistryService {
   private readonly modeManagerService = inject(ModeManagerService);
-  private readonly editModeControllerService = inject(
-    EditModeControllerService,
-    { optional: true },
-  );
+  private readonly editModeControllerService = inject(EditModeControllerService, { optional: true });
 
-  private readonly toolConfigs$ = new BehaviorSubject<
-    Map<Mode, ModeToolsConfig>
-  >(new Map());
+  private readonly toolConfigs$ = new BehaviorSubject<Map<Mode, ModeToolsConfig>>(new Map());
 
   private readonly toolActions = new Map<string, () => void | Promise<void>>();
 
-  public readonly activeTools$: Observable<Tool[]>;
+  readonly activeTools$: Observable<Tool[]>;
 
   constructor() {
-    this.activeTools$ = combineLatest([
-      this.modeManagerService.mode$,
-      this.toolConfigs$,
-    ]).pipe(
-      map(([currentMode, configs]) =>
-        this.resolveToolsForMode(currentMode, configs),
-      ),
+    this.activeTools$ = combineLatest([this.modeManagerService.mode$, this.toolConfigs$]).pipe(
+      map(([currentMode, configs]) => this.resolveToolsForMode(currentMode, configs)),
       distinctUntilChanged((a, b) => this.areToolArraysEqual(a, b)),
     );
   }
@@ -66,9 +56,7 @@ export class ToolRegistryService {
   /**
    * Register multiple tool action handlers
    */
-  registerToolActions(
-    actions: Record<string, () => void | Promise<void>>,
-  ): void {
+  registerToolActions(actions: Record<string, () => void | Promise<void>>): void {
     Object.entries(actions).forEach(([toolId, action]) => {
       this.toolActions.set(toolId, action);
     });
@@ -116,10 +104,7 @@ export class ToolRegistryService {
   /**
    * Resolve tools for a mode, including inheritance
    */
-  private resolveToolsForMode(
-    mode: Mode,
-    configs: Map<Mode, ModeToolsConfig>,
-  ): Tool[] {
+  private resolveToolsForMode(mode: Mode, configs: Map<Mode, ModeToolsConfig>): Tool[] {
     const config = configs.get(mode);
     if (!config) {
       return [];
@@ -145,28 +130,26 @@ export class ToolRegistryService {
     });
 
     // Convert to Tool objects with actions
-    const tools: Tool[] = Array.from(toolsMap.values())
+    return Array.from(toolsMap.values())
       .map((toolConfig) => ({
         ...toolConfig,
         action:
           this.toolActions.get(toolConfig.id) ||
-          (() => {
+          ((): void => {
             console.warn(`No action registered for tool: ${toolConfig.id}`);
           }),
       }))
       .sort((a, b) => a.order - b.order);
-
-    return tools;
   }
 
   /**
    * Compare two tool arrays for equality
    */
   private areToolArraysEqual(a: Tool[], b: Tool[]): boolean {
-    if (a.length !== b.length) return false;
-    return a.every(
-      (tool, index) => tool.id === b[index].id && tool.mode === b[index].mode,
-    );
+    if (a.length !== b.length) {
+      return false;
+    }
+    return a.every((tool, index) => tool.id === b[index].id && tool.mode === b[index].mode);
   }
 
   /**

@@ -24,7 +24,7 @@ export class SceneCoreService extends BaseThreeService {
   private readonly renderControl = inject(RenderControlService);
 
   private sceneReady = new BehaviorSubject<boolean>(false);
-  public sceneReady$ = this.sceneReady.asObservable();
+  sceneReady$ = this.sceneReady.asObservable();
 
   private resizeSubject = this.createDebouncedSubject<void>(100);
 
@@ -55,27 +55,27 @@ export class SceneCoreService extends BaseThreeService {
     this.renderControl.paused$.subscribe((paused) => (this._renderPaused = paused));
   }
 
-  public get getFlipGeometryV(): boolean {
+  get getFlipGeometryV(): boolean {
     return this.flipV;
   }
 
-  public get getBackground(): any | null {
+  get getBackground(): any | null {
     return this.background;
   }
 
-  public setBackground(background: any): void {
+  setBackground(background: any): void {
     this.background = background;
   }
 
-  public get scene(): THREE.Scene {
+  get scene(): THREE.Scene {
     return this._scene;
   }
 
-  public get camera(): THREE.PerspectiveCamera {
+  get camera(): THREE.PerspectiveCamera {
     return this._camera;
   }
 
-  public get renderer(): THREE.WebGPURenderer {
+  get renderer(): THREE.WebGPURenderer {
     return this._renderer;
   }
 
@@ -135,7 +135,7 @@ export class SceneCoreService extends BaseThreeService {
     });
   }
 
-  public async initScene(
+  async initScene(
     container: HTMLElement,
     sceneConfig?: Partial<SceneConfig>,
     cameraConfig?: Partial<CameraConfig>,
@@ -201,7 +201,9 @@ export class SceneCoreService extends BaseThreeService {
   // }
 
   private setupEventListeners(): void {
-    if (!this._container) return;
+    if (!this._container) {
+      return;
+    }
 
     const resizeObservable = fromEvent(window, 'resize');
     resizeObservable.pipe(takeUntil(this.destroy$)).subscribe(() => {
@@ -210,12 +212,16 @@ export class SceneCoreService extends BaseThreeService {
   }
 
   private performResize(): void {
-    if (!this._container || !this._camera || !this._renderer) return;
+    if (!this._container || !this._camera || !this._renderer) {
+      return;
+    }
 
     const width = this._container.clientWidth;
     const height = this._container.clientHeight;
 
-    if (width === 0 || height === 0) return;
+    if (width === 0 || height === 0) {
+      return;
+    }
 
     this._camera.aspect = width / height;
     this._camera.updateProjectionMatrix();
@@ -224,8 +230,10 @@ export class SceneCoreService extends BaseThreeService {
     this.render();
   }
 
-  public async render(scene?: THREE.Scene, camera?: THREE.Camera): Promise<void> {
-    if (this._renderPaused) return;
+  async render(scene?: THREE.Scene, camera?: THREE.Camera): Promise<void> {
+    if (this._renderPaused) {
+      return;
+    }
 
     this.updateFrameState();
 
@@ -252,7 +260,9 @@ export class SceneCoreService extends BaseThreeService {
     const currentMesh = this.materialXUniformService.currentMeshSubject.value;
     const hasLoadingTextures = this.materialXUniformService.hasPendingTextureLoads();
     this.scene.traverse((child: any) => {
-      if (!child.isMesh) return;
+      if (!child.isMesh) {
+        return;
+      }
 
       if (child === currentMesh && hasLoadingTextures) {
         child.visible = false;
@@ -269,8 +279,12 @@ export class SceneCoreService extends BaseThreeService {
       // ---- Time uniforms ----
       if (child.material && child.material.uniforms) {
         const uniforms = child.material.uniforms;
-        if (uniforms.u_time) uniforms.u_time.value = time;
-        if (uniforms.u_frame) uniforms.u_frame.value = frame;
+        if (uniforms.u_time) {
+          uniforms.u_time.value = time;
+        }
+        if (uniforms.u_frame) {
+          uniforms.u_frame.value = frame;
+        }
       }
 
       // // ---- MaterialX uniforms ----
@@ -355,7 +369,7 @@ export class SceneCoreService extends BaseThreeService {
     });
   }
 
-  public clearScene(): void {
+  clearScene(): void {
     const objectsToRemove: THREE.Object3D[] = [];
 
     this._scene.traverse((object) => {
@@ -372,16 +386,16 @@ export class SceneCoreService extends BaseThreeService {
     this.render();
   }
 
-  public get getSceneReady(): boolean {
+  get getSceneReady(): boolean {
     return this.sceneReady.value;
   }
 
-  public dispose(): void {
+  dispose(): void {
     this.clearScene();
     this.sceneReady.next(false);
   }
 
-  public override ngOnDestroy(): void {
+  override ngOnDestroy(): void {
     this.dispose();
     super.ngOnDestroy();
   }

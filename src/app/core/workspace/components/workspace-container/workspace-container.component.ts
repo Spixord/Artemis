@@ -27,21 +27,10 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
 
   containerTabs: ContainerTabs = { tabs: [], activeTabId: null };
   activeWorkspace: WorkspaceDef | null = null;
-  workspaceInjector!: Injector;
 
   private subscription = new Subscription();
 
   ngOnInit(): void {
-    this.workspaceInjector = Injector.create({
-      providers: [
-        {
-          provide: 'container',
-          useValue: this.container(),
-        },
-      ],
-      parent: this.injector,
-    });
-
     this.subscription.add(
       this.workspaceManagerService.getContainerTabs$(this.container()).subscribe((tabs) => {
         this.containerTabs = tabs;

@@ -1,16 +1,27 @@
-use std::collections::HashMap;
 use crate::core::nodes::types::NodeId;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Graph {
     pub nodes: Vec<NodeInstance>,
     pub connections: Vec<Connection>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NodeInstance {
     pub id: u32,
     pub def_id: NodeId,
+    pub inputs: Vec<NodeInputValue>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeInputValue {
+    pub port: u32,
+    pub value: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Connection {
     pub from_node: u32,
     pub from_port: u32,
@@ -18,6 +29,7 @@ pub struct Connection {
     pub to_port: u32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Compiler {
     vreg_map: HashMap<(u32, u32), u32>, // (NodeInstance, Port) -> VirtualReg
     tape_ops: Vec<u32>,

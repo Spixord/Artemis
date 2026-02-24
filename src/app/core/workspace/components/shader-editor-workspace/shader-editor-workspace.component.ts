@@ -1,11 +1,4 @@
-import {
-  Component,
-  inject,
-  Inject,
-  OnDestroy,
-  OnInit,
-  ViewChild,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { BaseWorkspaceComponent } from '@core/workspace/components/base-workspace/base-workspace.component';
 import { WorkspaceContainer } from '@core/workspace/models/workspace';
@@ -17,6 +10,7 @@ import { NodeEditorStateService } from '@core/domains/materialx/services/node-ed
 import { ShaderNodeEditorComponent } from '@core/domains/materialx/components/materialx-node-editor/shader-node-editor.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-shader-editor-workspace',
   standalone: true,
   imports: [CommonModule, BaseWorkspaceComponent, ShaderNodeEditorComponent],
@@ -31,8 +25,7 @@ export class ShaderEditorWorkspaceComponent implements OnInit, OnDestroy {
   private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly nodeEditorStateService = inject(NodeEditorStateService);
   private readonly visibilityService = inject(VisibilityService);
-
-  constructor(@Inject('container') public container: WorkspaceContainer) {}
+  readonly container = input.required<WorkspaceContainer>();
 
   async ngOnInit(): Promise<void> {
     if (!this.materialXWasmService.module) {

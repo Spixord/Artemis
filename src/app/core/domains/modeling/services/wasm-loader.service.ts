@@ -47,19 +47,67 @@ export class WasmLoaderService {
     return this.exports;
   }
 
-  // Handle creation
-  async createCubeHandle(size = 1): Promise<number> {
-    if (!this.exports?.create_cube_handle) {
-      throw new Error('WASM: create_cube_handle not exported');
+  getRegistrySchema(): string {
+    const mod = this.getModule();
+
+    if (!mod.get_registry_schema()) {
+      throw new Error('WASM: get_registry_schema not exported');
     }
-    return this.exports.create_cube_handle(size);
+
+    return mod.get_registry_schema();
   }
 
-  async createSphereHandle(radius = 1, widthSegments = 32, heightSegments = 16): Promise<number> {
-    if (!this.exports?.create_sphere_handle) {
-      throw new Error('WASM: create_sphere_handle not exported');
+  /**
+   * Get a specific node definition by label
+   */
+  async getNodeByLabel(label: string): Promise<string> {
+    if (!this.exports?.get_node_by_label) {
+      throw new Error('WASM: get_node_by_label not exported');
     }
-    return this.exports.create_sphere_handle(radius, widthSegments, heightSegments);
+    return this.exports.get_node_by_label(label);
+  }
+
+  /**
+   * Get shader source for a given opcode
+   */
+  async getShaderSource(opcode: number): Promise<string> {
+    if (!this.exports?.get_shader_source) {
+      throw new Error('WASM: get_shader_source not exported');
+    }
+    return this.exports.get_shader_source(opcode);
+  }
+
+  /**
+   * List all domain names
+   */
+  async listDomainNames(): Promise<string[]> {
+    if (!this.exports?.list_domain_names) {
+      throw new Error('WASM: list_domain_names not exported');
+    }
+    const json = this.exports.list_domain_names();
+    return JSON.parse(json);
+  }
+
+  /**
+   * List category names for a domain
+   */
+  async listCategoryNames(domainName: string): Promise<string[]> {
+    if (!this.exports?.list_category_names) {
+      throw new Error('WASM: list_category_names not exported');
+    }
+    const json = this.exports.list_category_names(domainName);
+    return JSON.parse(json);
+  }
+
+  /**
+   * List node names for a category
+   */
+  async listNodeNames(categoryName: string): Promise<string[]> {
+    if (!this.exports?.list_node_names) {
+      throw new Error('WASM: list_node_names not exported');
+    }
+    const json = this.exports.list_node_names(categoryName);
+    return JSON.parse(json);
   }
 
   // Pointer getters

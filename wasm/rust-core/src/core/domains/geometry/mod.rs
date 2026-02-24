@@ -1,6 +1,12 @@
-use crate::core::domains::ids::CATEGORY_PRIMITIVE;
+use crate::core::domains::geometry::shaders::cube::CUBE_WGSL;
+use crate::core::domains::ids::{CATEGORY_PRIMITIVE, DOMAIN_GEOMETRY};
 use crate::core::nodes::executor::handler::OpRegistry;
-use crate::core::nodes::registry::NodeRegistry;
+use crate::core::nodes::gpu::shader::{ShaderDefinition, ShaderLayoutType};
+use crate::core::nodes::types::{
+    CategoryDef, DataType, DefaultValue, DomainDef, InputPort, NodeDef, NodeId, NodeMetadata,
+    NodeSignature, OpCode, OpTemplate, OutputPort,
+};
+use crate::core::registry::CoreRegistryBuilder;
 
 mod ops;
 mod shaders;
@@ -9,23 +15,34 @@ pub fn register_geometry_ops(reg: &mut OpRegistry) {
     ops::register_geometry_ops(reg);
 }
 
-pub fn register_geometry_shaders() {
-    shaders::register_geometry_shaders();
+pub fn register_geometry_domain(builder: &mut CoreRegistryBuilder) {
+    builder.register_domain(DomainDef {
+        id: DOMAIN_GEOMETRY,
+        name: "Geometry",
+        description: "Geometry generation",
+    });
 }
 
-pub fn register_geometry_nodes(reg: &mut NodeRegistry) {
+pub fn register_geometry_categories(builder: &mut CoreRegistryBuilder) {
+    builder.register_category(CategoryDef {
+        id: CATEGORY_PRIMITIVE,
+        domain: DOMAIN_GEOMETRY,
+        parents: vec![],
+        name: "Primitive",
+        description: "Basic shapes",
+    });
+}
+
+pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
     // Cube node
     {
-        use crate::core::nodes::types::{
-            DataType, NodeDef, NodeId, NodeMetadata, NodeSignature, OpCode, OpTemplate, Port,
-        };
-
         let signature = NodeSignature {
-            inputs: vec![Port {
+            inputs: vec![InputPort {
                 name: "Size",
                 data_type: DataType::Float,
+                default: Some(DefaultValue::Float(2.0)),
             }],
-            outputs: vec![Port {
+            outputs: vec![OutputPort {
                 name: "Mesh",
                 data_type: DataType::Mesh,
             }],
@@ -48,8 +65,13 @@ pub fn register_geometry_nodes(reg: &mut NodeRegistry) {
             lowering: &CUBE_LOWERING,
         };
 
-        reg.register_node(cube_def);
-    }
+        builder.register_node(cube_def);
 
-    // register more geometry nodes here similarly
+        builder.register_shader(ShaderDefinition {
+            opcode: OpCode::GenerateCube,
+            source: CUBE_WGSL,
+            layout: ShaderLayoutType::Geometry,
+            entry_point: Some("main"),
+        });
+    }
 }

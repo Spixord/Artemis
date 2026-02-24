@@ -18,9 +18,7 @@ export class ShaderIntegrationService {
   private readonly sceneCoreService = inject(SceneCoreService);
   private readonly viewportShadingService = inject(ViewportShadingService);
   private readonly shaderBallUtilsService = inject(ShaderBallUtilsService);
-  private readonly materialXNodeService = inject(
-    MaterialXNodeOperationsService,
-  );
+  private readonly materialXNodeService = inject(MaterialXNodeOperationsService);
   private readonly graphCoreService = inject(GraphCoreService);
 
   private lastUniformUpdate = 0;
@@ -30,33 +28,18 @@ export class ShaderIntegrationService {
   private materialConnectivityCache = new Map<string, boolean>();
   private cacheValid = false;
 
-  updateUniformValueDirectly(
-    obj: THREE.Mesh,
-    nodeId: string,
-    inputName: string,
-    value: any,
-    type: string,
-  ): void {
+  updateUniformValueDirectly(obj: THREE.Mesh, nodeId: string, inputName: string, value: any, type: string): void {
     // Update the MaterialX document first
-    this.materialXNodeService.updateNodeInputValue(
-      nodeId,
-      inputName,
-      value,
-      type,
-    );
+    this.materialXNodeService.updateNodeInputValue(nodeId, inputName, value, type);
 
-    this.updateUniformsDirectlyIfConnectedToMaterial(
-      obj,
-      nodeId,
-      inputName,
-      value,
-      type,
-    );
+    this.updateUniformsDirectlyIfConnectedToMaterial(obj, nodeId, inputName, value, type);
   }
 
   private shouldUpdateUniforms(): boolean {
     const now = performance.now();
-    if (now - this.lastUniformUpdate < 16) return false;
+    if (now - this.lastUniformUpdate < 16) {
+      return false;
+    }
 
     this.lastUniformUpdate = now;
     return true;
@@ -69,7 +52,9 @@ export class ShaderIntegrationService {
     value: any,
     type: string,
   ): boolean {
-    if (!material?.uniforms) return false;
+    if (!material?.uniforms) {
+      return false;
+    }
 
     const cacheKey = `${inputName}_${nodeId}`;
     let uniformName = this.uniformLocationCache.get(cacheKey);
@@ -90,10 +75,11 @@ export class ShaderIntegrationService {
   }
 
   private getShaderPortUniformName(nodeId: string, inputName: string): string {
-    const materialXNode =
-      this.materialXNodeService.getMaterialXNodeInCurrentContext(nodeId);
+    const materialXNode = this.materialXNodeService.getMaterialXNodeInCurrentContext(nodeId);
 
-    if (!materialXNode) return inputName;
+    if (!materialXNode) {
+      return inputName;
+    }
 
     const nodeName = materialXNode.getName();
     const currentObjectUuid = this.graphCoreService.currentObjectUuid;
@@ -101,8 +87,7 @@ export class ShaderIntegrationService {
 
     if (currentObjectUuid && currentObjectUuid.endsWith('_subgraph')) {
       const parentNodeId = currentObjectUuid.replace('_subgraph', '');
-      const parentNodeGraph =
-        this.materialXNodeService.getNodeMap.get(parentNodeId);
+      const parentNodeGraph = this.materialXNodeService.getNodeMap.get(parentNodeId);
 
       if (parentNodeGraph) {
         const nodeGraphName = parentNodeGraph.getName();
@@ -110,8 +95,7 @@ export class ShaderIntegrationService {
       }
     }
 
-    const uniformName =
-      this.materialXUniformService.getUniformNameCache.get(searchPath);
+    const uniformName = this.materialXUniformService.getUniformNameCache.get(searchPath);
 
     return uniformName ? uniformName : inputName;
   }
@@ -123,24 +107,27 @@ export class ShaderIntegrationService {
     value: any,
     type: string,
   ): void {
-    if (!this.shouldUpdateUniforms()) return;
+    if (!this.shouldUpdateUniforms()) {
+      return;
+    }
 
     const cacheKey = `${nodeId}_${inputName}`;
     const cachedValue = this.uniformUpdateCache.get(cacheKey);
 
-    if (cachedValue === value) return;
+    if (cachedValue === value) {
+      return;
+    }
 
     this.uniformUpdateCache.set(cacheKey, value);
 
     const connectedMaterialId = this.getConnectedMaterialId(nodeId);
 
-    if (!connectedMaterialId) return;
+    if (!connectedMaterialId) {
+      return;
+    }
 
     if (selectedObject && type === 'filename') {
-      this.materialXShaderService.updateShaderForGeometry(
-        selectedObject,
-        this.viewportShadingService.currentMode,
-      );
+      this.materialXShaderService.updateShaderForGeometry(selectedObject, this.viewportShadingService.currentMode);
       return;
     }
 
@@ -150,8 +137,9 @@ export class ShaderIntegrationService {
       return;
     }
 
-    if (!(selectedObject instanceof THREE.Mesh) || !selectedObject.material)
+    if (!(selectedObject instanceof THREE.Mesh) || !selectedObject.material) {
       return;
+    }
 
     const material =
       this.viewportShadingService.currentMode === 'material'
@@ -166,44 +154,23 @@ export class ShaderIntegrationService {
     this.updateShaderBallUniforms(nodeId, inputName, value, type);
   }
 
-  private updateMaterialCache(
-    materialId: string,
-    material: THREE.RawShaderMaterial,
-  ): void {
+  private updateMaterialCache(materialId: string, material: THREE.RawShaderMaterial): void {
     if (this.materialXShaderService.materialXCache.has(materialId)) {
-      const cachedMaterial =
-        this.materialXShaderService.materialXCache.get(materialId);
+      const cachedMaterial = this.materialXShaderService.materialXCache.get(materialId);
       if (cachedMaterial?.uniforms) {
         Object.keys(material.uniforms).forEach((uniformKey) => {
           if (cachedMaterial.uniforms[uniformKey]) {
-            cachedMaterial.uniforms[uniformKey].value =
-              material.uniforms[uniformKey].value;
+            cachedMaterial.uniforms[uniformKey].value = material.uniforms[uniformKey].value;
           }
         });
       }
     }
   }
 
-  updateShaderBallUniforms(
-    nodeId: string,
-    inputName: string,
-    value: any,
-    type: string,
-  ): void {
+  updateShaderBallUniforms(nodeId: string, inputName: string, value: any, type: string): void {
     const child = this.materialXShaderService.shaderBall;
-    if (
-      child instanceof THREE.Mesh &&
-      child.material instanceof THREE.RawShaderMaterial
-    ) {
-      if (
-        this.updateMaterialUniforms(
-          child.material,
-          nodeId,
-          inputName,
-          value,
-          type,
-        )
-      ) {
+    if (child instanceof THREE.Mesh && child.material instanceof THREE.RawShaderMaterial) {
+      if (this.updateMaterialUniforms(child.material, nodeId, inputName, value, type)) {
         this.shaderBallUtilsService.render();
       }
     }
@@ -217,16 +184,20 @@ export class ShaderIntegrationService {
       nodeToCheck = currentObjectUuid.replace('_subgraph', '');
     }
 
-    if (this.materialNodeCache.has(nodeToCheck)) return nodeToCheck;
+    if (this.materialNodeCache.has(nodeToCheck)) {
+      return nodeToCheck;
+    }
 
     return this.isNodeConnectedToMaterial(nodeToCheck) ? nodeToCheck : null;
   }
 
-  public wasConnectedToMaterialBeforeDisconnect(connectionId: string): boolean {
+  wasConnectedToMaterialBeforeDisconnect(connectionId: string): boolean {
     const graph = this.graphCoreService.currentGraph;
     const connection = graph.connections.get(connectionId);
 
-    if (!connection) return false;
+    if (!connection) {
+      return false;
+    }
 
     return this.isNodeConnectedToMaterial(connection.fromNodeId);
   }
@@ -235,8 +206,8 @@ export class ShaderIntegrationService {
     this.materialConnectivityCache.clear();
     let graph: NodeGraph;
     if (this.graphCoreService.isInSubgraph) {
-      const mainGraphEntry = this.graphCoreService['graphStack'][0];
-      graph = mainGraphEntry.graph;
+      const parentGraph = this.graphCoreService.getParentGraph();
+      graph = parentGraph || this.graphCoreService.currentGraph;
     } else {
       graph = this.graphCoreService.currentGraph;
     }
@@ -283,7 +254,7 @@ export class ShaderIntegrationService {
     }
   }
 
-  public isNodeConnectedToMaterial(nodeId: string): boolean {
+  isNodeConnectedToMaterial(nodeId: string): boolean {
     if (!this.cacheValid) {
       this.buildMaterialConnectivityCache();
       this.cacheValid = true;
@@ -291,7 +262,7 @@ export class ShaderIntegrationService {
     return this.materialConnectivityCache.get(nodeId) || false;
   }
 
-  public invalidateConnectivityCache(): void {
+  invalidateConnectivityCache(): void {
     this.cacheValid = false;
   }
 
@@ -325,9 +296,7 @@ export class ShaderIntegrationService {
 
   invalidateUniformCache(nodeId?: string): void {
     if (nodeId) {
-      const keysToDelete = Array.from(this.uniformLocationCache.keys()).filter(
-        (key) => key.startsWith(`${nodeId}_`),
-      );
+      const keysToDelete = Array.from(this.uniformLocationCache.keys()).filter((key) => key.startsWith(`${nodeId}_`));
       keysToDelete.forEach((key) => this.uniformLocationCache.delete(key));
     } else {
       this.uniformLocationCache.clear();

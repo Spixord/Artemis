@@ -1,19 +1,23 @@
-import { Directive, HostListener, Input } from '@angular/core';
-import { ContextMenuItem } from '@components/context-menu/context-menu.component';
+import { Directive, HostListener, inject, input } from '@angular/core';
 import { ContextMenuService } from '@services/core/context-menu.service';
+import { CommandRegistryService } from '@services/core/command-registry.service';
 
 @Directive({
   selector: '[appContextMenu]',
 })
 export class ContextMenuDirective {
-  @Input('appContextMenu') menuItems: ContextMenuItem[] = [];
+  readonly menuTitle = input<string | undefined>(undefined);
+  readonly workspace = input.required<string>({ alias: 'appContextMenu' });
 
-  constructor(private contextMenuService: ContextMenuService) {}
+  private readonly commandRegistryService = inject(CommandRegistryService);
+  private readonly contextMenuService = inject(ContextMenuService);
 
   @HostListener('contextmenu', ['$event'])
-  onRightClick(event: MouseEvent) {
-    this.contextMenuService.openContextMenu(event, this.menuItems);
-
+  onRightClick(event: MouseEvent): void {
+    event.preventDefault();
     event.stopPropagation();
+
+    const items = this.commandRegistryService.getAvailableActions(this.workspace());
+    this.contextMenuService.openContextMenu(event, items, this.menuTitle());
   }
 }

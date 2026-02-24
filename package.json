@@ -49,7 +49,6 @@
     "three": "^0.182.0",
     "three-stdlib": "^2.36.0",
     "three-transform-controls": "^1.0.4",
-    "three-viewport-gizmo": "^2.2.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.15.0"
   },

@@ -3,7 +3,7 @@ import { BehaviorSubject, Observable } from 'rxjs';
 import { distinctUntilChanged, map, pairwise, startWith } from 'rxjs/operators';
 import { Mode, ModeChange } from '../models/mode.model';
 
-export interface ModeWasmProvider {
+export type ModeWasmProvider = {
   load(): Promise<void> | void;
 
   unload(): Promise<void> | void;
@@ -11,14 +11,14 @@ export interface ModeWasmProvider {
   enterObject?(canonicalId: string): void;
 
   exitObject?(): void;
-}
+};
 
 @Injectable({
   providedIn: 'root',
 })
 export class ModeManagerService {
+  readonly modeChanges$: Observable<ModeChange>;
   private readonly _mode$ = new BehaviorSubject<Mode>(Mode.OBJECT);
-  public readonly modeChanges$: Observable<ModeChange>;
   private modeValidator?: (mode: Mode) => boolean;
 
   private wasmProviders = new Set<ModeWasmProvider>();
@@ -28,9 +28,7 @@ export class ModeManagerService {
       startWith<Mode | null>(null),
       pairwise(),
       map(([prev, curr]): ModeChange => ({ prev, current: curr as Mode })),
-      distinctUntilChanged(
-        (a, b) => a.current === b.current && a.prev === b.prev,
-      ),
+      distinctUntilChanged((a, b) => a.current === b.current && a.prev === b.prev),
     );
   }
 
@@ -56,7 +54,9 @@ export class ModeManagerService {
     }
 
     const prev = this._mode$.value;
-    if (prev === m) return;
+    if (prev === m) {
+      return;
+    }
 
     if (prev === Mode.EDIT) {
       await this.callProviders('unload');
@@ -106,7 +106,9 @@ export class ModeManagerService {
     for (const p of this.wasmProviders) {
       try {
         const res = op === 'load' ? p.load() : p.unload();
-        if (res instanceof Promise) calls.push(res.then(() => {}));
+        if (res instanceof Promise) {
+          calls.push(res.then(() => {}));
+        }
       } catch (e) {
         console.error('ModeManager provider error', e);
       }

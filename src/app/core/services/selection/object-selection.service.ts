@@ -42,9 +42,7 @@ export class ObjectSelectionService extends BaseThreeService {
   private transformControls!: TransformControls;
 
   private readonly selectedObjects = new BehaviorSubject<THREE.Object3D[]>([]);
-  private readonly lastSelectedObjects = new BehaviorSubject<THREE.Object3D[]>(
-    [],
-  );
+  private readonly lastSelectedObjects = new BehaviorSubject<THREE.Object3D[]>([]);
   private readonly draggingChangedSubject = new Subject<boolean>();
   private readonly originalTransforms = new Map<string, OriginalTransform>();
 
@@ -63,15 +61,9 @@ export class ObjectSelectionService extends BaseThreeService {
   public readonly sceneTreeUpdateRequested = new EventEmitter<void>();
   public readonly objectsDeleted = new EventEmitter<string[]>();
 
-  private readonly selectedVertex = new BehaviorSubject<VertexSelection | null>(
-    null,
-  );
-  private readonly selectedEdge = new BehaviorSubject<EdgeSelection | null>(
-    null,
-  );
-  private readonly selectedFace = new BehaviorSubject<FaceSelection | null>(
-    null,
-  );
+  private readonly selectedVertex = new BehaviorSubject<VertexSelection | null>(null);
+  private readonly selectedEdge = new BehaviorSubject<EdgeSelection | null>(null);
+  private readonly selectedFace = new BehaviorSubject<FaceSelection | null>(null);
 
   private selectedSubElements = new Map<string, number[]>(); // meshUuid -> [indices]
   private currentSubElementType: OverlayType = OverlayType.FACE;
@@ -173,10 +165,7 @@ export class ObjectSelectionService extends BaseThreeService {
     };
 
     this.transformControls.addEventListener('change', onTransformChange);
-    this.transformControls.addEventListener(
-      'dragging-changed',
-      onDraggingChanged,
-    );
+    this.transformControls.addEventListener('dragging-changed', onDraggingChanged);
 
     const onMouseDown = (event: MouseEvent) => this.onMouseDown(event);
     const onMouseUp = (event: MouseEvent) => this.onMouseUp(event);
@@ -190,10 +179,7 @@ export class ObjectSelectionService extends BaseThreeService {
 
     this.addDisposable(() => {
       this.transformControls.removeEventListener('change', onTransformChange);
-      this.transformControls.removeEventListener(
-        'dragging-changed',
-        onDraggingChanged,
-      );
+      this.transformControls.removeEventListener('dragging-changed', onDraggingChanged);
 
       domElement.removeEventListener('mousedown', onMouseDown);
       domElement.removeEventListener('mouseup', onMouseUp);
@@ -203,9 +189,7 @@ export class ObjectSelectionService extends BaseThreeService {
   }
 
   private setupRxJSSubscriptions(): void {
-    const debouncedDraggingSubject = this.createDebouncedSubject<boolean>(
-      ObjectSelectionService.DEBOUNCE_TIME,
-    );
+    const debouncedDraggingSubject = this.createDebouncedSubject<boolean>(ObjectSelectionService.DEBOUNCE_TIME);
 
     debouncedDraggingSubject.subscribe((dragging) => {
       if (!dragging) {
@@ -213,11 +197,9 @@ export class ObjectSelectionService extends BaseThreeService {
       }
     });
 
-    this.draggingChangedSubject
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((dragging) => {
-        debouncedDraggingSubject.next(dragging);
-      });
+    this.draggingChangedSubject.pipe(takeUntil(this.destroy$)).subscribe((dragging) => {
+      debouncedDraggingSubject.next(dragging);
+    });
   }
 
   private handleDraggingChanged(event: any): void {
@@ -272,22 +254,14 @@ export class ObjectSelectionService extends BaseThreeService {
       return;
     }
 
-    const primaryOriginal = this.originalTransforms.get(
-      this.primaryObject.uuid,
-    );
+    const primaryOriginal = this.originalTransforms.get(this.primaryObject.uuid);
     if (!primaryOriginal) return;
 
     this.applyTransformToSelection(selectedObjects, primaryOriginal);
   }
 
-  private applyTransformToSelection(
-    selectedObjects: THREE.Object3D[],
-    primaryOriginal: OriginalTransform,
-  ): void {
-    const deltaPosition = new THREE.Vector3().subVectors(
-      this.primaryObject!.position,
-      primaryOriginal.position,
-    );
+  private applyTransformToSelection(selectedObjects: THREE.Object3D[], primaryOriginal: OriginalTransform): void {
+    const deltaPosition = new THREE.Vector3().subVectors(this.primaryObject!.position, primaryOriginal.position);
 
     const deltaRotation = new THREE.Euler(
       this.primaryObject!.rotation.x - primaryOriginal.rotation.x,
@@ -309,14 +283,7 @@ export class ObjectSelectionService extends BaseThreeService {
       const objOriginal = this.originalTransforms.get(obj.uuid);
       if (!objOriginal) return;
 
-      this.applyTransformToObject(
-        obj,
-        objOriginal,
-        mode,
-        deltaPosition,
-        deltaRotation,
-        deltaScale,
-      );
+      this.applyTransformToObject(obj, objOriginal, mode, deltaPosition, deltaRotation, deltaScale);
     });
   }
 
@@ -385,10 +352,7 @@ export class ObjectSelectionService extends BaseThreeService {
     this.updateMouseCoordinates(event);
     this.raycaster.setFromCamera(this.mouse, this.sceneCoreService.camera);
 
-    const intersects = this.raycaster.intersectObjects(
-      this.sceneCoreService.scene.children,
-      true,
-    );
+    const intersects = this.raycaster.intersectObjects(this.sceneCoreService.scene.children, true);
 
     this.handleClickIntersections(intersects, event);
   }
@@ -396,7 +360,7 @@ export class ObjectSelectionService extends BaseThreeService {
   private onMouseRightClick(event: MouseEvent): void {
     if (this.selectionLocked) return;
     event.preventDefault();
-    this.contextMenuService.close();
+    this.contextMenuService.closeAll();
 
     const selectedObjects = this.getSelectedObjects();
     if (selectedObjects.length === 0) return;
@@ -407,10 +371,7 @@ export class ObjectSelectionService extends BaseThreeService {
     this.contextMenuService.openContextMenu(event, contextItems);
   }
 
-  private calculateMouseDistance(
-    event: MouseEvent,
-    startPosition: MousePosition,
-  ): number {
+  private calculateMouseDistance(event: MouseEvent, startPosition: MousePosition): number {
     const dx = event.clientX - startPosition.x;
     const dy = event.clientY - startPosition.y;
     return Math.sqrt(dx * dx + dy * dy);
@@ -421,8 +382,7 @@ export class ObjectSelectionService extends BaseThreeService {
   }
 
   private updateMouseCoordinates(event: MouseEvent): void {
-    const rect =
-      this.sceneCoreService.renderer.domElement.getBoundingClientRect();
+    const rect = this.sceneCoreService.renderer.domElement.getBoundingClientRect();
     this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
   }
@@ -449,10 +409,7 @@ export class ObjectSelectionService extends BaseThreeService {
     });
   }
 
-  private handleClickIntersections(
-    intersects: THREE.Intersection[],
-    event: MouseEvent,
-  ): void {
+  private handleClickIntersections(intersects: THREE.Intersection[], event: MouseEvent): void {
     if (intersects.length > 0) {
       const selectedIntersection = this.findSelectableObject(intersects);
 
@@ -460,10 +417,7 @@ export class ObjectSelectionService extends BaseThreeService {
         let objectToSelect: THREE.Object3D = selectedIntersection.object;
 
         // Handle DirectionalLightHelper selection
-        if (
-          objectToSelect.type === 'Line' &&
-          objectToSelect.parent?.type === 'DirectionalLightHelper'
-        ) {
+        if (objectToSelect.type === 'Line' && objectToSelect.parent?.type === 'DirectionalLightHelper') {
           objectToSelect = objectToSelect.parent;
         }
 
@@ -480,9 +434,7 @@ export class ObjectSelectionService extends BaseThreeService {
     }
   }
 
-  private findSelectableObject(
-    intersects: THREE.Intersection[],
-  ): THREE.Intersection | undefined {
+  private findSelectableObject(intersects: THREE.Intersection[]): THREE.Intersection | undefined {
     return intersects.find((intersection) => {
       const obj = intersection.object;
 
@@ -490,11 +442,7 @@ export class ObjectSelectionService extends BaseThreeService {
         return false;
       }
 
-      if (
-        obj.type === 'Line' &&
-        obj.parent &&
-        obj.parent.type === 'DirectionalLightHelper'
-      ) {
+      if (obj.type === 'Line' && obj.parent && obj.parent.type === 'DirectionalLightHelper') {
         return obj.parent.visible;
       }
 
@@ -543,7 +491,7 @@ export class ObjectSelectionService extends BaseThreeService {
         label: `Delete Selected (${meshCount})`,
         action: () => {
           this.deleteSelectedObjects();
-          this.contextMenuService.close();
+          this.contextMenuService.closeAll();
         },
       },
     ];
@@ -599,10 +547,7 @@ export class ObjectSelectionService extends BaseThreeService {
     this.sceneCoreService.render();
   }
 
-  private resetObjectTransform(
-    object: THREE.Object3D,
-    mode: TransformMode,
-  ): void {
+  private resetObjectTransform(object: THREE.Object3D, mode: TransformMode): void {
     switch (mode) {
       case 'translate':
         object.position.copy(this.originalPosition);
@@ -643,18 +588,9 @@ export class ObjectSelectionService extends BaseThreeService {
 
     selectedObjects.forEach((obj) => {
       if (obj.userData['isUserAsset']) {
-        this.addUserModelForDeletion(
-          obj,
-          objectsToDelete,
-          modelsToDeleteFromDB,
-        );
+        this.addUserModelForDeletion(obj, objectsToDelete, modelsToDeleteFromDB);
       } else if (obj instanceof THREE.Mesh) {
-        this.addMeshForDeletion(
-          obj,
-          objectsToDelete,
-          modelsToDeleteFromDB,
-          parentModelsToCheck,
-        );
+        this.addMeshForDeletion(obj, objectsToDelete, modelsToDeleteFromDB, parentModelsToCheck);
       } else if (obj instanceof THREE.Light) {
         // Add light deletion handling
         objectsToDelete.push(obj);
@@ -710,9 +646,7 @@ export class ObjectSelectionService extends BaseThreeService {
           obj.parent.remove(obj);
         }
         // Remove light helper if it exists
-        const helper = obj.children.find((child) =>
-          child.name?.includes('Helper'),
-        );
+        const helper = obj.children.find((child) => child.name?.includes('Helper'));
         if (helper && helper.parent) {
           helper.parent.remove(helper);
         }
@@ -724,10 +658,7 @@ export class ObjectSelectionService extends BaseThreeService {
     });
   }
 
-  private cleanupEmptyParentModels(
-    parentModelsToCheck: Set<THREE.Object3D>,
-    modelsToDeleteFromDB: string[],
-  ): void {
+  private cleanupEmptyParentModels(parentModelsToCheck: Set<THREE.Object3D>, modelsToDeleteFromDB: string[]): void {
     parentModelsToCheck.forEach((parentModel) => {
       const hasMeshes = this.hasChildMeshes(parentModel);
 
@@ -762,9 +693,7 @@ export class ObjectSelectionService extends BaseThreeService {
     const index = currentSelection.findIndex((obj) => obj.uuid === mesh.uuid);
 
     const newSelection =
-      index >= 0
-        ? currentSelection.filter((obj) => obj.uuid !== mesh.uuid)
-        : [...currentSelection, mesh];
+      index >= 0 ? currentSelection.filter((obj) => obj.uuid !== mesh.uuid) : [...currentSelection, mesh];
 
     this.setSelectedObjects(newSelection);
     this.updateTransformControls();
@@ -891,11 +820,7 @@ export class ObjectSelectionService extends BaseThreeService {
     this.selectSubElement(object, [faceIndex], OverlayType.FACE);
   }
 
-  private selectSubElement(
-    mesh: THREE.Object3D,
-    indices: number[],
-    type: OverlayType,
-  ): void {
+  private selectSubElement(mesh: THREE.Object3D, indices: number[], type: OverlayType): void {
     const meshUuid = mesh.uuid;
 
     // If selection type changes, clear previous selection
@@ -962,12 +887,7 @@ export class ObjectSelectionService extends BaseThreeService {
       this.overlayService.clearSelection(obj.uuid);
     });
 
-    if (
-      objects.length === 0 &&
-      !this.selectedVertex.value &&
-      !this.selectedEdge.value &&
-      !this.selectedFace.value
-    )
+    if (objects.length === 0 && !this.selectedVertex.value && !this.selectedEdge.value && !this.selectedFace.value)
       return;
 
     this.setSelectedObjects([]);
@@ -986,9 +906,7 @@ export class ObjectSelectionService extends BaseThreeService {
     const index = currentSelection.findIndex((obj) => obj.uuid === object.uuid);
 
     const newSelection =
-      index >= 0
-        ? currentSelection.filter((obj) => obj.uuid !== object.uuid)
-        : [...currentSelection, object];
+      index >= 0 ? currentSelection.filter((obj) => obj.uuid !== object.uuid) : [...currentSelection, object];
 
     this.setSelectedObjects(newSelection);
     this.updateTransformControls();
@@ -1009,18 +927,14 @@ export class ObjectSelectionService extends BaseThreeService {
 
   public getSelectedObject$() {
     return this.selectedObjects.asObservable().pipe(
-      map((objects: THREE.Object3D[]) =>
-        objects.length > 0 ? objects[0] : null,
-      ),
+      map((objects: THREE.Object3D[]) => (objects.length > 0 ? objects[0] : null)),
       takeUntil(this.destroy$),
     );
   }
 
   public getLastSelectedObject$() {
     return this.lastSelectedObjects.asObservable().pipe(
-      map((objects: THREE.Object3D[]) =>
-        objects.length > 0 ? objects[0] : null,
-      ),
+      map((objects: THREE.Object3D[]) => (objects.length > 0 ? objects[0] : null)),
       takeUntil(this.destroy$),
     );
   }

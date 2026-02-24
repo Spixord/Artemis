@@ -1,13 +1,107 @@
 import { IConnectionHandler } from '@core/domains/node-graph/interfaces/connection-handler.interface';
 
-export type NodeGraphType = 'Geometry' | 'Material' | 'Modeling';
+export type DomainDef = {
+  id: number;
+  name: string;
+  description: string;
+};
 
-export interface NodePosition {
-  x: number;
-  y: number;
+export type CategoryDef = {
+  id: number;
+  domain: number;
+  parents: number[];
+  name: string;
+  description: string;
+};
+
+export type WasmNodeDef = {
+  id: number;
+  metadata: WasmNodeMetadata;
+  signature: WasmNodeSignature;
+  lowering: WasmOpTemplate[];
+};
+
+export type WasmNodeMetadata = {
+  label: string;
+  description: string;
+  category: number;
+};
+
+export type WasmNodeSignature = {
+  inputs: WasmInputPort[];
+  outputs: WasmOutputPort[];
+};
+
+export type WasmOpTemplate = {
+  op: WasmOpCode;
+  inputs: number[];
+  outputs: number[];
+};
+
+export enum WasmOpCode {
+  GenerateCube = 0,
 }
 
-export interface NodeInput {
+export type WasmInputPort = {
+  name: string;
+  data_type: WasmDataType;
+  default?: WasmDefaultValue;
+};
+
+export type WasmOutputPort = {
+  name: string;
+  data_type: WasmDataType;
+};
+
+export enum WasmDataType {
+  Bool = 'Bool',
+  Int = 'Int',
+  Float = 'Float',
+  Vec3 = 'Vec3',
+  Mesh = 'Mesh',
+}
+
+export type WasmDefaultValue =
+  | { kind: 'Bool'; value: boolean }
+  | { kind: 'Int'; value: number }
+  | { kind: 'Float'; value: number }
+  | { kind: 'Vec3'; value: [number, number, number] };
+
+export type DomainSchema = {
+  domain: DomainDef;
+  categories: CategorySchema[];
+};
+
+export type CategorySchema = {
+  category: CategoryDef;
+  nodes: WasmNodeDef[];
+};
+
+export type WasmSchema = {
+  domains: DomainSchema[];
+};
+
+export type WasmNodeInstance = {
+  id: number;
+  def_id: number;
+  inputs: WasmNodeInputValue[];
+};
+
+export type WasmNodeInputValue = {
+  port: number;
+  value: unknown;
+};
+
+export type WasmConnection = { from_node: number; from_port: number; to_node: number; to_port: number };
+
+export type NodeGraphType = 'Geometry' | 'Material' | 'Modeling';
+
+export type NodePosition = {
+  x: number;
+  y: number;
+};
+
+export type NodeInput = {
   id: string;
   name: string;
   type: string;
@@ -15,26 +109,26 @@ export interface NodeInput {
   connected: boolean;
   connectionId?: string;
   attributes?: Record<string, any>;
-}
+};
 
-export interface NodeOutput {
+export type NodeOutput = {
   id: string;
   name: string;
   type: string;
   connections: string[];
   attributes?: Record<string, any>;
-}
+};
 
-export interface NodeConnection {
+export type NodeConnection = {
   id: string;
   fromNodeId: string;
   fromOutputId: string;
   toNodeId: string;
   toInputId: string;
   type: string;
-}
+};
 
-export interface GraphNode {
+export type GraphNode = {
   id: string;
   name: string;
   category: string;
@@ -43,14 +137,14 @@ export interface GraphNode {
   inputs: NodeInput[];
   outputs: NodeOutput[];
   collapsed?: boolean;
-}
+};
 
-export interface SubgraphData {
+export type SubgraphData = {
   nodes: GraphNode[];
   connections: NodeConnection[];
-}
+};
 
-export interface NodeGraph {
+export type NodeGraph = {
   id: string;
   name: string;
   type: NodeGraphType;
@@ -58,23 +152,24 @@ export interface NodeGraph {
   connections: Map<string, NodeConnection>;
   selectedNodes: Set<string>;
   selectedConnections: Set<string>;
-}
+};
 
-export interface NodeDefinition {
+export type NodeDefinition = {
   id: string;
+  numericId?: number;
   name: string;
   category: string;
   type: string;
   description: string;
-}
+};
 
-export interface NodeDropData {
+export type NodeDropData = {
   id: string;
   name: string;
   category: string;
   type: string;
   nodeDefId: string;
-}
+};
 
 /**
  * Interface for type compatibility resolution
@@ -85,7 +180,7 @@ export abstract class ITypeResolver {
   abstract getGraphType(): NodeGraphType;
 }
 
-export interface INodeRenderer {
+export type INodeRenderer = {
   /**Renders custom node header - Material only returns null for default*/
   renderNodeHeader?(node: GraphNode): any;
   renderNodeBody?(node: GraphNode): any;
@@ -95,68 +190,68 @@ export interface INodeRenderer {
   getHeaderActions?(node: GraphNode): HeaderAction[];
   /**Get domain-specific node component - returns component class or null*/
   getNodeComponent?(category: string): any;
-}
+};
 
-export interface HeaderAction {
+export type HeaderAction = {
   id: string;
   icon?: string;
   label: string;
   title: string;
   disabled?: boolean;
   handler: (nodeId: string) => void;
-}
+};
 
-export interface IInputControlRenderer {
+export type IInputControlRenderer = {
   /**Can this renderer handle this input type?*/
   canHandle(inputType: string): boolean;
   /**Return component type or null for default*/
   getComponent(): any;
   /**Helper to get default value for this type*/
   getDefaultValue(input: NodeInput): any;
-}
+};
 
-export interface IDomainConfig {
+export type IDomainConfig = {
   typeResolver: ITypeResolver;
   connectionHandler: IConnectionHandler;
   nodeRenderer?: INodeRenderer;
   inputControlRenderers?: Map<string, IInputControlRenderer>;
   socketColorMap?: Map<string, string>;
   allowSubgraphs?: boolean;
-}
+};
 
-export interface ConnectionStartInfo {
+export type ConnectionStartInfo = {
   nodeId: string;
   socketId: string;
   socketType: string;
   type: 'input' | 'output';
-}
+};
 
-export interface ConnectionPreviewInfo {
+export type ConnectionPreviewInfo = {
   path: string;
   color: string;
-}
+};
 
-export interface InteractionState {
+export type InteractionState = {
   isConnecting: boolean;
   isPanning: boolean;
   connectionStart: ConnectionStartInfo | null;
   connectionPreview: ConnectionPreviewInfo | null;
   selectedConnectionId: string | null;
-}
+};
 
-export interface CategoryState {
+export type CategoryState = {
   name: string;
   expanded: boolean;
   nodes: NodeDefinition[];
-}
+};
 
-export interface ViewportState {
+export type ViewportState = {
   zoom: number;
   panX: number;
   panY: number;
-}
+};
 
-export interface SocketEvent {
+export type SocketEvent = {
   nodeId: string;
   socketId: string;
   socketType: string;
@@ -164,11 +259,11 @@ export interface SocketEvent {
   event: MouseEvent;
   socketPos?: { x: number; y: number };
   connectionId?: string;
-}
+};
 
-export interface InputValueChangeEvent {
+export type InputValueChangeEvent = {
   nodeId: string;
   inputName: string;
   value: any;
   inputType: string;
-}
+};

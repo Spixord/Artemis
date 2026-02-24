@@ -1,9 +1,10 @@
-import { Injectable } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import {Injectable} from '@angular/core';
+import {BehaviorSubject} from 'rxjs';
 import {
   GraphNode,
   NodeConnection,
   NodeGraph,
+  NodeGraphType,
   NodePosition,
 } from '@core/domains/node-graph/types/node-graph.types';
 
@@ -11,27 +12,69 @@ import {
   providedIn: 'root',
 })
 export class GraphCoreService {
-  private graphsMap = new Map<string, NodeGraph>();
-  private graphStack: Array<{ objectUuid: string | null; graph: NodeGraph }> =
-    [];
-  public currentObjectUuid: string | null = null;
-  private graphSubject = new BehaviorSubject<NodeGraph>(
-    this.createEmptyGraph(),
-  );
+  private domainGraphsMap = new Map<NodeGraphType, Map<string, NodeGraph>>();
+  private domainStackMap = new Map<NodeGraphType, { objectUuid: string | null; graph: NodeGraph }[]>();
 
-  public graph$ = this.graphSubject.asObservable();
+  private currentDomain: NodeGraphType = 'Geometry';
+  currentObjectUuid: string | null = null;
+  private graphSubject = new BehaviorSubject<NodeGraph>(this.createEmptyGraph());
 
-  constructor() {}
+  graph$ = this.graphSubject.asObservable();
 
   get currentGraph(): NodeGraph {
     return this.graphSubject.value;
+  }
+
+  private getDomainGraphsMap(domain: NodeGraphType): Map<string, NodeGraph> {
+    if (!this.domainGraphsMap.has(domain)) {
+      this.domainGraphsMap.set(domain, new Map());
+    }
+    return this.domainGraphsMap.get(domain)!;
+  }
+
+  private getDomainStack(domain: NodeGraphType): { objectUuid: string | null; graph: NodeGraph }[] {
+    if (!this.domainStackMap.has(domain)) {
+      this.domainStackMap.set(domain, []);
+    }
+    return this.domainStackMap.get(domain)!;
+  }
+
+  getGraphsForDomain(domain: NodeGraphType): Map<string, NodeGraph> {
+    return this.getDomainGraphsMap(domain);
+  }
+
+  getGraphForObject(domain: NodeGraphType, objectUuid: string): NodeGraph | undefined {
+    const map = this.getDomainGraphsMap(domain);
+    return map.get(objectUuid);
+  }
+
+  saveGraphForObject(domain: NodeGraphType, objectUuid: string, graph: NodeGraph): void {
+    const map = this.getDomainGraphsMap(domain);
+    map.set(objectUuid, graph);
+    // if we are currently editing that object, update graphSubject
+    if (this.currentObjectUuid === objectUuid && this.currentDomain === domain) {
+      this.graphSubject.next(graph);
+    }
+  }
+
+  switchDomain(domain: NodeGraphType): void {
+    if (this.currentObjectUuid) {
+      const graphsMap = this.getDomainGraphsMap(this.currentDomain);
+      graphsMap.set(this.currentObjectUuid, this.graphSubject.value);
+    }
+
+    this.currentDomain = domain;
+
+    this.currentObjectUuid = null;
+
+    this.graphSubject.next(this.createEmptyGraph());
   }
 
   private createEmptyGraph(): NodeGraph {
     return {
       id: 'empty',
       name: 'No Object Selected',
-      type: 'Material',
+      type: this.currentDomain,
       nodes: new Map(),
       connections: new Map(),
       selectedNodes: new Set(),
@@ -39,7 +82,15 @@ export class GraphCoreService {
     };
   }
 
-  public enterSubgraph(nodeId: string): boolean {
+  getParentGraph(): NodeGraph | null {
+    const stack = this.getDomainStack(this.currentDomain);
+    if (stack.length === 0) {
+      return null;
+    }
+    return stack[0].graph;
+  }
+
+  enterSubgraph(nodeId: string): boolean {
     const currentGraph = this.currentGraph;
     const node = currentGraph.nodes.get(nodeId);
 
@@ -47,8 +98,8 @@ export class GraphCoreService {
       return false;
     }
 
-    // Push current state onto stack
-    this.graphStack.push({
+    const stack = this.getDomainStack(this.currentDomain);
+    stack.push({
       objectUuid: this.currentObjectUuid,
       graph: currentGraph,
     });
@@ -57,7 +108,7 @@ export class GraphCoreService {
     const subgraph: NodeGraph = {
       id: `${nodeId}_subgraph`,
       name: `Subgraph - ${node.name}`,
-      type: 'Material',
+      type: this.currentDomain,
       nodes: new Map(),
       connections: new Map(),
       selectedNodes: new Set(),
@@ -70,10 +121,7 @@ export class GraphCoreService {
   }
 
   // Add method to populate subgraph after creation
-  public populateSubgraph(
-    nodes: GraphNode[],
-    connections: NodeConnection[],
-  ): void {
+  populateSubgraph(nodes: GraphNode[], connections: NodeConnection[]): void {
     const graph = this.currentGraph;
 
     // Clear and populate nodes
@@ -91,37 +139,41 @@ export class GraphCoreService {
     this.graphSubject.next(graph);
   }
 
-  public exitSubgraph(): boolean {
-    if (this.graphStack.length === 0) {
+  exitSubgraph(): boolean {
+    const stack = this.getDomainStack(this.currentDomain);
+    if (stack.length === 0) {
       return false;
     }
 
-    // Pop previous state from stack
-    const previousState = this.graphStack.pop()!;
+    // Pop previous state from domain-specific stack
+    const previousState = stack.pop()!;
     this.currentObjectUuid = previousState.objectUuid;
     this.graphSubject.next(previousState.graph);
     return true;
   }
 
-  public get isInSubgraph(): boolean {
-    return this.graphStack.length > 0;
+  get isInSubgraph(): boolean {
+    const stack = this.getDomainStack(this.currentDomain);
+    return stack.length > 0;
   }
 
-  public switchToObjectGraph(objectUuid: string): void {
-    this.graphStack = [];
+  switchToObjectGraph(objectUuid: string): void {
+    const stack = this.getDomainStack(this.currentDomain);
+    stack.length = 0;
 
     // Save current graph state if there was one
     if (this.currentObjectUuid) {
-      this.graphsMap.set(this.currentObjectUuid, this.graphSubject.value);
+      const graphsMap = this.getDomainGraphsMap(this.currentDomain);
+      graphsMap.set(this.currentObjectUuid, this.graphSubject.value);
     }
 
     this.currentObjectUuid = objectUuid;
 
-    // Load existing graph or show empty state for this object
-    const objectGraph = this.graphsMap.get(objectUuid) || {
+    const graphsMap = this.getDomainGraphsMap(this.currentDomain);
+    const objectGraph = graphsMap.get(objectUuid) || {
       id: objectUuid,
       name: `nodegraph - ${objectUuid.substring(0, 8)}`,
-      type: 'Material',
+      type: this.currentDomain,
       nodes: new Map(),
       connections: new Map(),
       selectedNodes: new Set(),
@@ -131,7 +183,7 @@ export class GraphCoreService {
     this.graphSubject.next(objectGraph);
   }
 
-  public clearObjectGraph(): void {
+  clearObjectGraph(): void {
     this.currentObjectUuid = null;
     this.graphSubject.next(this.createEmptyGraph());
   }
@@ -139,8 +191,11 @@ export class GraphCoreService {
   addNode(node: GraphNode): void {
     const graph = this.currentGraph;
 
-    if (this.currentObjectUuid && !this.graphsMap.has(this.currentObjectUuid)) {
-      this.graphsMap.set(this.currentObjectUuid, graph);
+    if (this.currentObjectUuid) {
+      const graphsMap = this.getDomainGraphsMap(this.currentDomain);
+      if (!graphsMap.has(this.currentObjectUuid)) {
+        graphsMap.set(this.currentObjectUuid, graph);
+      }
     }
 
     graph.nodes.set(node.id, node);
@@ -201,11 +256,38 @@ export class GraphCoreService {
     return crypto.randomUUID().replace(/-/g, '_');
   }
 
-  public generateNodeId(): string {
+  generateNodeId(): string {
     return this.generateId();
   }
 
-  public generateConnectionId(): string {
+  generateConnectionId(): string {
     return this.generateId();
+  }
+
+  extractDefaultFromPort(port: any): any {
+    if (!port || port.default === undefined || port.default === null) {
+      return null;
+    }
+
+    const d = port.default;
+    if (typeof d === 'object') {
+      if ('Float' in d) {
+        return Number(d.Float);
+      }
+      if ('Int' in d) {
+        return Number(d.Int);
+      }
+      if ('Bool' in d) {
+        return Boolean(d.Bool);
+      }
+      if ('Vec3' in d && Array.isArray(d.Vec3)) {
+        return d.Vec3.map(Number);
+      }
+      if ('kind' in d && 'value' in d) {
+        return d.value;
+      }
+    }
+    // fallback
+    return d;
   }
 }

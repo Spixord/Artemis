@@ -12,7 +12,9 @@ export class MaterialXTypeResolverService extends ITypeResolver {
   };
 
   isCompatible(fromType: string, toType: string): boolean {
-    if (fromType === toType) return true;
+    if (fromType === toType) {
+      return true;
+    }
     return this.compatibilityMap[fromType]?.includes(toType) || false;
   }
 

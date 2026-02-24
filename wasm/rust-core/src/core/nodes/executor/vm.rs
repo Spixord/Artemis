@@ -15,7 +15,6 @@ impl TryFrom<u32> for OpCode {
 impl Tape {
     pub fn run(
         &self,
-        regs: &mut Registers,
         resource: &mut ResourceStack,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
@@ -27,7 +26,7 @@ impl Tape {
                 .get(op)
                 .unwrap_or_else(|| panic!("No handler registered for opcode: {:?}", op));
 
-            handler(op_idx, self, regs, resource, ctx);
+            handler(op_idx, self, resource, ctx);
         }
     }
 }

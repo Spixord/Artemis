@@ -1,22 +1,264 @@
-use crate::core::domains::{OpCtx, PreviewResult, Selection};
+use crate::core::domains::geometry::register_geometry_ops;
+use crate::core::domains::{OpCtx, PreviewResult, Selection, register_geometry_config};
 use crate::core::mesh::Mesh;
+use crate::core::nodes::executor::handler::OpRegistry;
+use crate::core::nodes::gpu::shader::ShaderDefinition;
+use crate::core::nodes::types::{
+    CategoryDef, CategoryId, DomainDef, DomainId, NodeDef, NodeId, OpCode,
+};
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
-use std::sync::{
-    atomic::{AtomicU32, Ordering},
-    Mutex,
-};
+use std::sync::Mutex;
 
 pub type Handle = u32;
 
-static NEXT_HANDLE: AtomicU32 = AtomicU32::new(1);
 static REGISTRY: Lazy<Mutex<HashMap<Handle, Mesh>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
-pub fn insert_mesh(mesh: Mesh) -> Handle {
-    let h = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
-    REGISTRY.lock().unwrap().insert(h, mesh);
-    h
+pub struct CoreRegistry {
+    // Hierarchy maps
+    pub domains: Vec<DomainDef>,
+    pub categories: Vec<CategoryDef>,
+    pub nodes: Vec<NodeDef>,
+
+    domain_index: HashMap<DomainId, usize>,
+    category_index: HashMap<CategoryId, usize>,
+    node_index: HashMap<NodeId, usize>,
+
+    pub lowering_input_base: Vec<u32>,
+    pub lowering_input_count: Vec<u32>,
+    pub lowering_inputs: Vec<u32>,
+
+    pub lowering_output_base: Vec<u32>,
+    pub lowering_output_count: Vec<u32>,
+    pub lowering_outputs: Vec<u32>,
+
+    pub node_lowering_offsets: Vec<u32>,
+    pub node_lowering_counts: Vec<u32>,
+    pub lowering_ops: Vec<OpCode>,
+
+    pub shaders: Vec<ShaderDefinition>,
+
+    // Label to ID lookups
+    pub(crate) domain_labels: HashMap<&'static str, DomainId>,
+    pub(crate) category_labels: HashMap<&'static str, CategoryId>,
+    pub(crate) node_labels: HashMap<&'static str, NodeId>,
 }
+
+impl CoreRegistry {
+    pub fn from_builder(b: CoreRegistryBuilder) -> Self {
+        // Build index maps
+        let mut domain_index = HashMap::with_capacity(b.domains.len());
+        for (i, d) in b.domains.iter().enumerate() {
+            domain_index.insert(d.id, i);
+        }
+        let mut category_index = HashMap::with_capacity(b.categories.len());
+        for (i, c) in b.categories.iter().enumerate() {
+            category_index.insert(c.id, i);
+        }
+        let mut node_index = HashMap::with_capacity(b.nodes.len());
+        for (i, n) in b.nodes.iter().enumerate() {
+            node_index.insert(n.id, i);
+        }
+
+        let mut lowering_input_base = Vec::new();
+        let mut lowering_input_count = Vec::new();
+        let mut lowering_inputs = Vec::new();
+
+        let mut lowering_output_base = Vec::new();
+        let mut lowering_output_count = Vec::new();
+        let mut lowering_outputs = Vec::new();
+
+        let mut node_lowering_offsets = Vec::new();
+        let mut node_lowering_counts = Vec::new();
+        let mut lowering_ops = Vec::new();
+
+        for node in &b.nodes {
+            let node_offset = lowering_ops.len() as u32;
+            let node_count = node.lowering.len() as u32;
+
+            for t in node.lowering.iter() {
+                // inputs
+                lowering_input_base.push(lowering_inputs.len() as u32);
+                lowering_input_count.push(t.inputs.len() as u32);
+                lowering_inputs.extend_from_slice(t.inputs);
+
+                // outputs
+                lowering_output_base.push(lowering_outputs.len() as u32);
+                lowering_output_count.push(t.outputs.len() as u32);
+                lowering_outputs.extend_from_slice(t.outputs);
+
+                // opcode
+                lowering_ops.push(t.op);
+            }
+
+            node_lowering_offsets.push(node_offset);
+            node_lowering_counts.push(node_count);
+        }
+
+        CoreRegistry {
+            domains: b.domains,
+            categories: b.categories,
+            nodes: b.nodes,
+            domain_index,
+            category_index,
+            node_index,
+            lowering_input_base,
+            lowering_input_count,
+            lowering_inputs,
+            lowering_output_base,
+            lowering_output_count,
+            lowering_outputs,
+            node_lowering_offsets,
+            node_lowering_counts,
+            lowering_ops,
+            shaders: b.shaders,
+            domain_labels: b.domain_labels,
+            category_labels: b.category_labels,
+            node_labels: b.node_labels,
+        }
+    }
+
+    /// Query helpers
+    pub fn get_domain(&self, id: DomainId) -> Option<&DomainDef> {
+        self.domain_index
+            .get(&id)
+            .and_then(|&i| self.domains.get(i))
+    }
+    pub fn get_category(&self, id: CategoryId) -> Option<&CategoryDef> {
+        self.category_index
+            .get(&id)
+            .and_then(|&i| self.categories.get(i))
+    }
+    pub fn get_node(&self, id: NodeId) -> Option<&NodeDef> {
+        self.node_index.get(&id).and_then(|&i| self.nodes.get(i))
+    }
+
+    /// Return the slice of OpCode for a node's lowering
+    pub fn get_node_opcodes(&self, id: NodeId) -> Option<&[OpCode]> {
+        self.node_index.get(&id).map(|&idx| {
+            let offset = self.node_lowering_offsets[idx] as usize;
+            let count = self.node_lowering_counts[idx] as usize;
+            &self.lowering_ops[offset..offset + count]
+        })
+    }
+
+    /// Return lowering OpTemplate inputs/outputs ranges for a given node and lowering index
+    pub fn get_lowering_io_for_node(
+        &self,
+        id: NodeId,
+        lowering_idx: usize,
+    ) -> Option<(&[u32], &[u32])> {
+        let node_idx = *self.node_index.get(&id)?;
+        let node_offset = self.node_lowering_offsets[node_idx] as usize;
+        let count = self.node_lowering_counts[node_idx] as usize;
+        if lowering_idx >= count {
+            return None;
+        }
+        let global_idx = node_offset + lowering_idx;
+        let in_base = self.lowering_input_base[global_idx] as usize;
+        let in_count = self.lowering_input_count[global_idx] as usize;
+        let out_base = self.lowering_output_base[global_idx] as usize;
+        let out_count = self.lowering_output_count[global_idx] as usize;
+
+        Some((
+            &self.lowering_inputs[in_base..in_base + in_count],
+            &self.lowering_outputs[out_base..out_base + out_count],
+        ))
+    }
+
+    /// Shader lookup
+    pub fn get_shader(&self, opcode: OpCode) -> Option<&ShaderDefinition> {
+        self.shaders.iter().find(|s| s.opcode == opcode)
+    }
+}
+
+pub struct CoreRegistryBuilder {
+    pub domains: Vec<DomainDef>,
+    pub categories: Vec<CategoryDef>,
+    pub nodes: Vec<NodeDef>,
+
+    pub shaders: Vec<ShaderDefinition>,
+
+    pub domain_labels: HashMap<&'static str, DomainId>,
+    pub category_labels: HashMap<&'static str, CategoryId>,
+    pub node_labels: HashMap<&'static str, NodeId>,
+}
+
+impl CoreRegistryBuilder {
+    pub fn new() -> Self {
+        Self {
+            domains: Vec::new(),
+            categories: Vec::new(),
+            nodes: Vec::new(),
+            shaders: Vec::new(),
+            domain_labels: HashMap::new(),
+            category_labels: HashMap::new(),
+            node_labels: HashMap::new(),
+        }
+    }
+
+    pub fn register_domain(&mut self, def: DomainDef) {
+        if self.domain_labels.contains_key(def.name) {
+            panic!("domain label already registered: {}", def.name);
+        }
+        if self.domains.iter().any(|d| d.id == def.id) {
+            panic!("domain id already registered: {:?}", def.id);
+        }
+        self.domain_labels.insert(def.name, def.id);
+        self.domains.push(def);
+    }
+
+    pub fn register_category(&mut self, def: CategoryDef) {
+        if self.category_labels.contains_key(def.name) {
+            panic!("category label already registered: {}", def.name);
+        }
+        if self.categories.iter().any(|c| c.id == def.id) {
+            panic!("category id already registered: {:?}", def.id);
+        }
+        self.category_labels.insert(def.name, def.id);
+        self.categories.push(def);
+    }
+
+    pub fn register_node(&mut self, def: NodeDef) {
+        if self.node_labels.contains_key(def.metadata.label) {
+            panic!("node label already registered: {}", def.metadata.label);
+        }
+        if self.nodes.iter().any(|n| n.id == def.id) {
+            panic!("node id already registered: {:?}", def.id);
+        }
+        self.node_labels.insert(def.metadata.label, def.id);
+        self.nodes.push(def);
+    }
+
+    pub fn register_shader(&mut self, def: ShaderDefinition) {
+        if self.shaders.iter().any(|s| s.opcode == def.opcode) {
+            panic!("shader already registered for opcode {:?}", def.opcode);
+        }
+        self.shaders.push(def);
+    }
+
+    pub fn build(self) -> CoreRegistry {
+        CoreRegistry::from_builder(self)
+    }
+}
+
+pub static CORE_REGISTRY: Lazy<CoreRegistry> = Lazy::new(|| {
+    let mut builder = CoreRegistryBuilder::new();
+
+    register_geometry_config(&mut builder);
+    // register other domains here
+
+    builder.build()
+});
+
+pub static OP_REGISTRY: Lazy<OpRegistry> = Lazy::new(|| {
+    let mut reg = OpRegistry::new(256);
+
+    register_geometry_ops(&mut reg);
+    // other domains register ops here
+
+    reg
+});
 
 pub fn free_mesh(handle: Handle) {
     REGISTRY.lock().unwrap().remove(&handle);
