@@ -150,13 +150,16 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       const w = c.clientWidth;
       const h = c.clientHeight;
 
+      // camera + overlay renderer (existing)
       this.sceneFacadeService.sceneCore.camera.aspect = w / h;
       this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
       this.sceneFacadeService.sceneCore.renderer.setSize(w, h);
+
+      this.rendererService.updateResolution(w, h);
+
       this.sceneFacadeService.outlineEffect.onWindowResize();
       this.overlayService.updateResolution(w, h);
       await this.sceneFacadeService.render();
-      // this.renderGizmo();
     }, 100);
   }
 

@@ -1,8 +1,8 @@
-import {inject, Injectable, NgZone} from '@angular/core';
+import { inject, Injectable, NgZone } from '@angular/core';
 import * as THREE from 'three';
-import {WasmLoaderService} from '@core/domains/modeling/services/wasm-loader.service';
-import {GraphCoreService} from '@core/domains/node-graph/services/graph-core.service';
-import {GraphModelService} from '@core/domains/geometry/services/graph-model.service';
+import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
+import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import { GraphModelService } from '@core/domains/geometry/services/graph-model.service';
 
 type AllocDesc = {
   op_index: number;
@@ -44,6 +44,29 @@ export class RendererService {
     if (this.wasm && typeof this.wasm.set_canvas_context === 'function') {
       this.wasm.set_canvas_context(ctx, format);
     }
+  }
+
+  updateResolution(width: number, height: number): void {
+    if (!this.canvas || !this.device) {
+      return;
+    }
+    const ratio = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.floor(width * ratio));
+    const h = Math.max(1, Math.floor(height * ratio));
+
+    this.canvas.style.width = `${width}px`;
+    this.canvas.style.height = `${height}px`;
+    this.canvas.width = w;
+    this.canvas.height = h;
+
+    const ctx = this.canvas.getContext('webgpu') as GPUCanvasContext | null;
+    if (!ctx) {
+      return;
+    }
+
+    const format = navigator.gpu.getPreferredCanvasFormat?.() || 'bgra8unorm';
+    // re-configure with same device and format to make sure presentation size matches backing store
+    ctx.configure({ device: this.device, format, alphaMode: 'premultiplied' });
   }
 
   async executeGraphForObject(objectUuid: string, scene: THREE.Scene): Promise<void> {

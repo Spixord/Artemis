@@ -98,10 +98,27 @@ export class SceneFacadeService {
     this.keyboardShortcutsService.initializeKeyboardListeners();
     await this.sceneCoreService.initScene(container);
 
-    const renderer = this.sceneCoreService.renderer as any;
-    const device = renderer.backend.device;
-    const canvas = this.sceneCoreService.renderer.domElement;
-    await this.rendererService.initWithDevice(device, canvas);
+    const overlayRenderer = this.sceneCoreService.renderer as any;
+    const device = overlayRenderer.backend.device;
+
+    const wasmCanvas = document.createElement('canvas');
+    wasmCanvas.style.position = 'absolute';
+    wasmCanvas.style.inset = '0';
+    wasmCanvas.style.width = '100%';
+    wasmCanvas.style.height = '100%';
+    wasmCanvas.style.zIndex = '0'; // behind overlay
+    wasmCanvas.style.touchAction = 'none';
+    container.prepend(wasmCanvas);
+
+    const overlayCanvas = overlayRenderer.domElement as HTMLCanvasElement;
+    overlayCanvas.style.position = 'absolute';
+    overlayCanvas.style.inset = '0';
+    overlayCanvas.style.zIndex = '1';
+    overlayCanvas.style.pointerEvents = 'auto';
+    overlayCanvas.style.background = 'transparent';
+
+    // initialize the wasm renderer with the same GPU device but the dedicated canvas
+    await this.rendererService.initWithDevice(device, wasmCanvas);
 
     this.cameraControlsService.initControls();
     await this.sceneHelpersService.updateGrid();
