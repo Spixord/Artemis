@@ -7,7 +7,7 @@ import {
   inject,
   OnDestroy,
   TemplateRef,
-  ViewChild,
+  viewChild,
   ViewContainerRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -32,9 +32,8 @@ export class ModeSwitcherComponent implements OnDestroy {
   modes = Mode;
   currentMode: Mode = Mode.OBJECT;
 
-  @ViewChild('trigger', { static: true })
-  trigger!: ElementRef<HTMLButtonElement>;
-  @ViewChild('menuTpl') menuTpl!: TemplateRef<any>;
+  readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
+  readonly menuTpl = viewChild.required<TemplateRef<any>>('menuTpl');
 
   private modeManagerService = inject(ModeManagerService);
   private overlaySvc = inject(Overlay);
@@ -73,7 +72,7 @@ export class ModeSwitcherComponent implements OnDestroy {
 
     const pos = this.overlaySvc
       .position()
-      .flexibleConnectedTo(this.trigger)
+      .flexibleConnectedTo(this.trigger())
       .withPositions([
         {
           originX: 'start',
@@ -104,7 +103,7 @@ export class ModeSwitcherComponent implements OnDestroy {
       }
     });
 
-    const portal = new TemplatePortal(this.menuTpl, this.vcr);
+    const portal = new TemplatePortal(this.menuTpl(), this.vcr);
     this.overlayRef.attach(portal);
 
     // wait a tick then cache menu items for keyboard nav
@@ -129,7 +128,7 @@ export class ModeSwitcherComponent implements OnDestroy {
       this.menuItems = [];
     }
     // return focus to trigger
-    setTimeout(() => this.trigger?.nativeElement?.focus(), 0);
+    setTimeout(() => this.trigger()?.nativeElement?.focus(), 0);
   }
 
   select(mode: Mode): void {

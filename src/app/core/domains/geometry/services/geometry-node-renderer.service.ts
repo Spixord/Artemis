@@ -3,8 +3,26 @@ import { GraphNode, HeaderAction, INodeRenderer } from '@core/domains/node-graph
 
 @Injectable({ providedIn: 'root' })
 export class GeometryNodeRendererService implements INodeRenderer {
-  renderNodeHeader(node: GraphNode): any {
-    return null;
+  private readonly categoryColors = new Map<string, string[]>([['Primitive', ['bg-blue-600', 'border-r-blue-600']]]);
+
+  private getCategoryBgClass(category: string): string[] {
+    return this.categoryColors.get(category) ?? ['bg-neutral-600'];
+  }
+
+  renderNodeHeader(node: GraphNode): string {
+    const [bgClass, borderClass] = this.getCategoryBgClass(node.category);
+
+    return `
+    <div class="flex grow items-stretch overflow-hidden">
+      <div class="w-0 h-0 
+                  border-b-24 border-b-transparent 
+                  border-r-12 ${borderClass}">
+      </div>
+      <span class="relative z-10 w-full pl-3 pr-2 py-1 text-[10px] text-neutral-100 ${bgClass}">
+        ${node.name}
+      </span>
+    </div>
+  `;
   }
 
   renderNodeBody(node: GraphNode): any {
@@ -12,19 +30,7 @@ export class GeometryNodeRendererService implements INodeRenderer {
   }
 
   getNodeCSSClasses?(node: GraphNode): string {
-    // Add geometry-specific styling
     const classes: string[] = ['geometry-node'];
-
-    // Category-based styling
-    if (node.category === 'Primitive') {
-      classes.push('bg-gradient-to-br from-green-900/40 to-green-800/30');
-    } else if (node.category === 'Modifier') {
-      classes.push('bg-gradient-to-br from-blue-900/40 to-blue-800/30');
-    } else if (node.category === 'Output') {
-      classes.push('bg-gradient-to-br from-purple-900/40 to-purple-800/30');
-    } else {
-      classes.push('bg-neutral-900/60');
-    }
 
     return classes.join(' ');
   }
@@ -36,7 +42,7 @@ export class GeometryNodeRendererService implements INodeRenderer {
     if (node.category !== 'Output') {
       actions.push({
         id: 'execute',
-        icon: 'play',
+        icon: 'lucideEye',
         label: 'Execute',
         title: 'Execute this node',
         handler: (nodeId: string) => {

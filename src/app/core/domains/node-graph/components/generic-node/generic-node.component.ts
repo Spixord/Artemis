@@ -1,4 +1,4 @@
-import { Component, EventEmitter, inject, Input, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, inject, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -12,12 +12,14 @@ import {
 import { DomainRegistryService } from '../../services/domain-registry.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { tablerX } from '@ng-icons/tabler-icons';
+import { lucideEye } from '@ng-icons/lucide';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-generic-node',
   standalone: true,
   imports: [CommonModule, FormsModule, NgIcon],
-  viewProviders: [provideIcons({ tablerX })],
+  viewProviders: [provideIcons({ tablerX, lucideEye })],
   templateUrl: './generic-node.component.html',
 })
 export class GenericNodeComponent {
@@ -62,18 +64,14 @@ export class GenericNodeComponent {
 
   get nodeClasses(): string {
     const base =
-      'ring-1 ring-neutral-500 backdrop-blur-xs rounded-lg shadow-lg min-w-[200px] select-none font-thin';
-    const custom =
-      this.domainConfig?.nodeRenderer?.getNodeCSSClasses?.(this.node) || '';
+      'bg-neutral-800 ring-1 ring-neutral-500 backdrop-blur-xs rounded-lg shadow-lg min-w-[200px] select-none font-thin';
+    const custom = this.domainConfig?.nodeRenderer?.getNodeCSSClasses?.(this.node) || '';
 
     const state = {
-      'ring-2 ring-purple-500': this.isSelected,
-      'ring-2 ring-yellow-500 shadow-yellow-500/50':
-        this.isConnecting && this.canValidateConnection() === 'none',
-      'ring-2 !ring-green-500 shadow-green-500/50':
-        this.isConnecting && this.canValidateConnection() === 'valid',
-      'ring-2 ring-red-500 shadow-red-500/50':
-        this.isConnecting && this.canValidateConnection() === 'invalid',
+      'ring-2 ring-neutral-300': this.isSelected,
+      'ring-2 ring-yellow-500 shadow-yellow-500/50': this.isConnecting && this.canValidateConnection() === 'none',
+      'ring-2 !ring-green-500 shadow-green-500/50': this.isConnecting && this.canValidateConnection() === 'valid',
+      'ring-2 ring-red-500 shadow-red-500/50': this.isConnecting && this.canValidateConnection() === 'invalid',
     };
 
     return [
@@ -93,19 +91,11 @@ export class GenericNodeComponent {
   }
 
   getScalarInputs(): NodeInput[] {
-    return (
-      this.node.inputs?.filter(
-        (input) => !['vector2', 'vector3', 'vector4'].includes(input.type),
-      ) || []
-    );
+    return this.node.inputs?.filter((input) => !['vector2', 'vector3', 'vector4'].includes(input.type)) || [];
   }
 
   getVectorInputs(): NodeInput[] {
-    return (
-      this.node.inputs?.filter((input) =>
-        ['vector2', 'vector3', 'vector4'].includes(input.type),
-      ) || []
-    );
+    return this.node.inputs?.filter((input) => ['vector2', 'vector3', 'vector4'].includes(input.type)) || [];
   }
 
   getSocketColor(type: string): string {
@@ -119,18 +109,19 @@ export class GenericNodeComponent {
   }
 
   canValidateConnection(): 'valid' | 'invalid' | 'none' {
-    if (!this.isConnecting || !this.connectionStart) return 'none';
+    if (!this.isConnecting || !this.connectionStart) {
+      return 'none';
+    }
     const compatibleSocket = this.findCompatibleSocket();
     return compatibleSocket ? 'valid' : 'invalid';
   }
 
   private findCompatibleSocket(): NodeInput | NodeOutput | null {
-    if (!this.connectionStart) return null;
+    if (!this.connectionStart) {
+      return null;
+    }
 
-    const targetSockets =
-      this.connectionStart.type === 'output'
-        ? this.node.inputs
-        : this.node.outputs;
+    const targetSockets = this.connectionStart.type === 'output' ? this.node.inputs : this.node.outputs;
 
     return (
       targetSockets.find((socket) => {
@@ -155,20 +146,12 @@ export class GenericNodeComponent {
     this.customAction.emit({ nodeId: this.node.id, actionId });
   }
 
-  onSocketMouseDown(
-    type: 'input' | 'output',
-    socket: NodeInput | NodeOutput,
-    event: MouseEvent,
-  ): void {
+  onSocketMouseDown(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
     event.stopPropagation();
     event.preventDefault();
 
     // Handle disconnect for connected inputs
-    if (
-      type === 'input' &&
-      (socket as NodeInput).connected &&
-      (socket as NodeInput).connectionId
-    ) {
+    if (type === 'input' && (socket as NodeInput).connected && (socket as NodeInput).connectionId) {
       this.socketMouseDown.emit({
         nodeId: this.node.id,
         socketId: socket.id,
@@ -196,11 +179,7 @@ export class GenericNodeComponent {
     });
   }
 
-  onSocketMouseEnter(
-    type: 'input' | 'output',
-    socket: NodeInput | NodeOutput,
-    event: MouseEvent,
-  ): void {
+  onSocketMouseEnter(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
     const socketRect = (event.target as HTMLElement).getBoundingClientRect();
     this.socketMouseEnter.emit({
       nodeId: this.node.id,
@@ -215,11 +194,7 @@ export class GenericNodeComponent {
     });
   }
 
-  onSocketMouseLeave(
-    type: 'input' | 'output',
-    socket: NodeInput | NodeOutput,
-    event: MouseEvent,
-  ): void {
+  onSocketMouseLeave(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
     this.socketMouseLeave.emit({
       nodeId: this.node.id,
       socketId: socket.id,
@@ -229,11 +204,7 @@ export class GenericNodeComponent {
     });
   }
 
-  onSocketMouseUp(
-    type: 'input' | 'output',
-    socket: NodeInput | NodeOutput,
-    event: MouseEvent,
-  ): void {
+  onSocketMouseUp(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
     event.stopPropagation();
     const socketRect = (event.target as HTMLElement).getBoundingClientRect();
     this.socketMouseUp.emit({

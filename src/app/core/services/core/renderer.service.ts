@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { GraphModelService } from '@core/domains/geometry/services/graph-model.service';
+import { setCanvasSize } from '@core/utils/canvas-utils';
 
 type AllocDesc = {
   op_index: number;
@@ -25,48 +26,95 @@ export class RendererService {
   private readonly graphCoreService = inject(GraphCoreService);
   private readonly graphModelService = inject(GraphModelService);
 
-  async initWithDevice(device: GPUDevice, canvas: HTMLCanvasElement): Promise<void> {
+  async initWithDevice(device: GPUDevice, canvas: HTMLCanvasElement, container?: HTMLElement): Promise<void> {
     this.device = device;
     this.canvas = canvas;
 
-    const ctx = this.canvas.getContext('webgpu');
-
+    const ctx = canvas.getContext('webgpu') as GPUCanvasContext | null;
     if (!ctx) {
-      throw new Error("Can't find canvas context");
+      throw new Error('WebGPU context not available');
     }
 
-    const format = navigator.gpu.getPreferredCanvasFormat?.() || 'bgra8unorm';
-    ctx.configure({ device, format });
+    const format = navigator.gpu.getPreferredCanvasFormat();
 
     await this.wasmLoaderService.init(device, device.queue);
     this.wasm = this.wasmLoaderService.getModule();
 
-    if (this.wasm && typeof this.wasm.set_canvas_context === 'function') {
-      this.wasm.set_canvas_context(ctx, format);
+    this.updateResolutionFromElement(container ?? canvas);
+
+    ctx.configure({
+      device,
+      format,
+      alphaMode: 'premultiplied',
+    });
+
+    if (this.wasm?.set_canvas_context) {
+      this.wasm.set_canvas_context(ctx, format, canvas.width, canvas.height);
     }
   }
 
-  updateResolution(width: number, height: number): void {
+  private updateResolutionFromElement(element: HTMLElement): void {
     if (!this.canvas || !this.device) {
       return;
     }
-    const ratio = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.floor(width * ratio));
-    const h = Math.max(1, Math.floor(height * ratio));
 
-    this.canvas.style.width = `${width}px`;
-    this.canvas.style.height = `${height}px`;
-    this.canvas.width = w;
-    this.canvas.height = h;
+    const rect = element.getBoundingClientRect();
+
+    const pixelWidth = Math.max(1, Math.floor(rect.width));
+    const pixelHeight = Math.max(1, Math.floor(rect.height));
+
+    if (this.canvas.width === pixelWidth && this.canvas.height === pixelHeight) {
+      return; // no change
+    }
+
+    this.canvas.width = pixelWidth;
+    this.canvas.height = pixelHeight;
 
     const ctx = this.canvas.getContext('webgpu') as GPUCanvasContext | null;
     if (!ctx) {
       return;
     }
 
-    const format = navigator.gpu.getPreferredCanvasFormat?.() || 'bgra8unorm';
-    // re-configure with same device and format to make sure presentation size matches backing store
-    ctx.configure({ device: this.device, format, alphaMode: 'premultiplied' });
+    const format = navigator.gpu.getPreferredCanvasFormat();
+
+    ctx.configure({
+      device: this.device,
+      format,
+      alphaMode: 'premultiplied',
+    });
+
+    this.wasm?.on_canvas_resize?.(pixelWidth, pixelHeight);
+  }
+
+  updateResolution(width: number, height: number): void {
+    if (!this.canvas || !this.device) {
+      return;
+    }
+
+    const cssWidth = Math.max(1, Math.floor(width));
+    const cssHeight = Math.max(1, Math.floor(height));
+
+    setCanvasSize(this.canvas, cssWidth, cssHeight);
+
+    const ctx = this.canvas.getContext('webgpu') as unknown as GPUCanvasContext | null;
+    if (!ctx) {
+      return;
+    }
+
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    ctx.configure({
+      device: this.device,
+      format,
+      alphaMode: 'premultiplied',
+    });
+
+    try {
+      if (this.wasm && typeof this.wasm.on_canvas_resize === 'function') {
+        this.wasm.on_canvas_resize(this.canvas.width, this.canvas.height);
+      }
+    } catch (e) {
+      // swallow; optional hook
+    }
   }
 
   async executeGraphForObject(objectUuid: string, scene: THREE.Scene): Promise<void> {
@@ -80,14 +128,10 @@ export class RendererService {
     const graph = this.graphCoreService.getGraphForObject('Geometry', objectUuid) ?? this.graphCoreService.currentGraph;
     const graphJson = this.graphModelService.serializeGraphForWasm(graph);
 
-    console.log(graphJson);
-
     const tapeJson: string = this.wasm.compile_graph(graphJson);
     if (!tapeJson) {
       throw new Error('compile_graph returned empty');
     }
-
-    console.log(tapeJson);
 
     const allocsJson: string = this.wasm.allocate_resources_for_tape(tapeJson);
     const allocs: AllocDesc[] = JSON.parse(allocsJson ?? '[]');
@@ -116,21 +160,31 @@ export class RendererService {
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
       });
 
-      this.wasm.set_mesh_buffers(mesh_handle, posBuf, normBuf, uvBuf, indexBuf, vertex_count, index_count);
+      if (typeof this.wasm.set_mesh_buffers === 'function') {
+        this.wasm.set_mesh_buffers(mesh_handle, posBuf, normBuf, uvBuf, indexBuf, vertex_count, index_count);
+      }
 
       const proxy = new THREE.Object3D();
-      proxy.name = `wasm_mesh_${a.mesh_handle}`;
+      proxy.name = `wasm_mesh_${mesh_handle}`;
       scene.add(proxy);
-      this.meshMap.set(a.mesh_handle, { object3d: proxy, vertex_count });
+      this.meshMap.set(mesh_handle, { object3d: proxy, vertex_count });
     }
 
-    this.wasm.run_tape(tapeJson);
+    if (typeof this.wasm.run_tape === 'function') {
+      this.wasm.run_tape(tapeJson);
+    } else {
+      throw new Error('wasm.run_tape not available');
+    }
   }
 
+  /**
+   * Prepare per-frame uniforms and call wasm render.
+   */
   renderFrame(camera: THREE.PerspectiveCamera): void {
     if (!this.wasm) {
       return;
     }
+
     camera.updateMatrixWorld();
     camera.updateProjectionMatrix();
 
@@ -142,14 +196,14 @@ export class RendererService {
       if (typeof this.wasm.update_model_matrix === 'function') {
         this.wasm.update_model_matrix(handle, mat);
       } else {
-        throw new Error('update_model_matrix does not not exist');
+        throw new Error('update_model_matrix does not exist on wasm module');
       }
     }
 
     if (this.wasm && typeof this.wasm.render_frame === 'function') {
       this.wasm.render_frame(proj, view);
     } else {
-      throw new Error('render_frame does not exist');
+      throw new Error('render_frame does not exist on wasm module');
     }
   }
 
@@ -163,13 +217,45 @@ export class RendererService {
         if (!this.running) {
           return;
         }
-        this.renderFrame(camera);
+        try {
+          this.renderFrame(camera);
+        } catch (err) {
+          // console.error('renderFrame error', err);
+        }
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
   }
+
   stopLoop(): void {
     this.running = false;
+  }
+
+  dispose(): void {
+    this.stopLoop();
+
+    try {
+      if (this.wasm && typeof this.wasm.dispose === 'function') {
+        this.wasm.dispose();
+      }
+    } catch {
+      /* ignore disposal errors */
+    }
+
+    for (const [, meta] of this.meshMap.entries()) {
+      try {
+        if (meta.object3d.parent) {
+          meta.object3d.parent.remove(meta.object3d);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    this.meshMap.clear();
+
+    this.canvas = null;
+    this.wasm = null;
+    this.device = null;
   }
 }

@@ -3,7 +3,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  HostListener,
   inject,
   OnDestroy,
   OnInit,
@@ -21,10 +20,9 @@ import { OverlayType, SelectionResult } from '@core/domains/modeling/types/overl
 import { EditModeControllerService } from '@core/tools/services/edit-mode-controller.service';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
 import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
-import { SceneCoreService } from '@services/scene/scene-core.service';
-import { CameraControlsService } from '@services/core/camera-controls.service';
 import { ContextMenuDirective } from '@directives/context-menu.directive';
 import { RendererService } from '@services/core/renderer.service';
+import { CanvasResizeService } from '@services/core/canvas-resize.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -40,8 +38,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private subs: Subscription[] = [];
   private readonly sceneFacadeService = inject(SceneFacadeService);
-  private readonly sceneCoreService = inject(SceneCoreService);
-  private readonly cameraControlsService = inject(CameraControlsService);
+  private readonly canvasResizeService = inject(CanvasResizeService);
   private readonly rendererService = inject(RendererService);
   private readonly modeManagerService = inject(ModeManagerService);
   private readonly wasmLoaderService = inject(WasmLoaderService);
@@ -118,7 +115,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
   async ngAfterViewInit(): Promise<void> {
     await this.sceneFacadeService.initializeAll(this.canvasContainer.nativeElement);
-
     this.rendererService.startLoop(this.sceneFacadeService.camera);
 
     this.attachPointerHandlers();
@@ -135,32 +131,17 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.layoutSub = null;
   }
 
-  @HostListener('window:resize')
-  onWindowResize(): void {
-    const c = this.canvasContainer.nativeElement;
-    const w = c.clientWidth;
-    const h = c.clientHeight;
-    this.sceneFacadeService.outlineEffect.onWindowResize();
-    this.overlayService.updateResolution(w, h);
-  }
-
   triggerResize(): void {
-    setTimeout(async () => {
-      const c = this.canvasContainer.nativeElement;
-      const w = c.clientWidth;
-      const h = c.clientHeight;
+    const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
+    const width = Math.max(0, Math.floor(rect.width));
+    const height = Math.max(0, Math.floor(rect.height));
 
-      // camera + overlay renderer (existing)
-      this.sceneFacadeService.sceneCore.camera.aspect = w / h;
-      this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
-      this.sceneFacadeService.sceneCore.renderer.setSize(w, h);
-
-      this.rendererService.updateResolution(w, h);
-
-      this.sceneFacadeService.outlineEffect.onWindowResize();
-      this.overlayService.updateResolution(w, h);
-      await this.sceneFacadeService.render();
-    }, 100);
+    this.sceneFacadeService.sceneCore.camera.aspect = width / Math.max(1, height);
+    this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
+    this.rendererService.updateResolution?.(width, height);
+    this.sceneFacadeService.outlineEffect.onWindowResize();
+    this.overlayService.updateResolution(width, height);
+    this.sceneFacadeService.render().catch(() => {});
   }
 
   ngOnDestroy(): void {

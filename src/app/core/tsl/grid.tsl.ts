@@ -21,7 +21,7 @@ import { Color } from 'three';
 
 export const createGridUniforms = () => {
   return {
-    gridSize: uniform(3.0),
+    gridSize: uniform(2.0),
     gridColor: uniform(new Color(0x888888)),
     xAxisColor: uniform(new Color(0xff4444)),
     zAxisColor: uniform(new Color(0x4444ff)),

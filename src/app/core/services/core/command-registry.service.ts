@@ -19,11 +19,11 @@ export class CommandRegistryService {
   getAvailableActions(workspace: string): ContextMenuItem[] {
     const ctx: DomainContext = {
       mode: this.modeManagerService.mode,
-      workspace: workspace,
+      workspace,
     };
 
     if (ctx.workspace === 'viewport') {
-      return this.getViewportMenu(ctx);
+      return this.getViewportMenu();
     }
 
     if (ctx.workspace === 'geometry') {
@@ -57,9 +57,8 @@ export class CommandRegistryService {
     return icons[catName] || 'lucide-layers';
   }
 
-  private getViewportMenu(ctx: DomainContext): ContextMenuItem[] {
+  private getViewportMenu(): ContextMenuItem[] {
     const categories = this.graphModelService.getGeometryCategories();
-
     const primitiveCategory = categories.find((c) => c.category.name === 'Primitive');
     const primitiveSubmenu: ContextMenuItem[] = (primitiveCategory?.nodes ?? []).map((node: any) => ({
       label: node.metadata?.label ?? `node_${node.id}`,
@@ -71,61 +70,38 @@ export class CommandRegistryService {
     return [
       {
         label: 'Add',
-        submenu: [
-          {
-            label: 'Primitives',
-            submenu: primitiveSubmenu,
-          },
-        ],
+        submenu: [{ label: 'Primitives', submenu: primitiveSubmenu }],
       },
     ];
   }
 
-  /**
-   * Viewport path: create a Three.js Object3D to own the geometry, switch the
-   * node-graph to that object, add the node, then execute the WASM graph.
-   */
-  private async addObjectAndNodeToScene(nodeId: number | null, label: string): Promise<void> {
-    // Create a scene object to represent this geometry
+  private async addObjectAndNodeToScene(nodeId: number, label: string): Promise<void> {
     const proxy = new THREE.Object3D();
     proxy.name = label;
     proxy.userData['isWasmGeometry'] = true;
     this.sceneFacadeService.scene.add(proxy);
 
-    // Make it the active object so context menus and the geometry editor target it
-    this.sceneFacadeService.scene.userData['activeObjectUuid'] = proxy.uuid;
-
-    // Switch the node-graph editor to this object's graph
     this.graphCoreService.switchToObjectGraph(proxy.uuid);
 
-    if (nodeId !== null) {
-      await this.addNodeAndExecute(nodeId, { x: 200, y: 200 }, proxy.uuid);
-    }
+    await this.addNodeAndExecute(nodeId, { x: 200, y: 200 });
 
     this.sceneFacadeService.updateSceneTree();
   }
 
   /**
-   * Shared path for both viewport and geometry menus:
+   * Shared path for both viewport and geometry menus
    */
-  private async addNodeAndExecute(
-    nodeId: number,
-    position: { x: number; y: number },
-    forceObjectUuid?: string,
-  ): Promise<void> {
-    const objectUuid =
-      forceObjectUuid ??
-      this.graphCoreService.currentObjectUuid ??
-      (this.sceneFacadeService.scene.userData['activeObjectUuid'] as string | undefined);
+  async addNodeAndExecute(nodeId: number, position: { x: number; y: number }): Promise<void> {
+    let objectUuid = this.graphCoreService.currentObjectUuid;
 
     if (!objectUuid) {
-      console.warn('No active object — create one in the viewport first');
-      return;
-    }
-
-    // Ensure the graph is scoped to this object
-    if (this.graphCoreService.currentObjectUuid !== objectUuid) {
-      this.graphCoreService.switchToObjectGraph(objectUuid);
+      const proxy = new THREE.Object3D();
+      proxy.name = 'Geometry';
+      proxy.userData['isWasmGeometry'] = true;
+      this.sceneFacadeService.scene.add(proxy);
+      this.graphCoreService.switchToObjectGraph(proxy.uuid);
+      this.sceneFacadeService.updateSceneTree();
+      objectUuid = proxy.uuid;
     }
 
     this.graphModelService.createNodeFromSchemaNumericId(objectUuid, nodeId, position);

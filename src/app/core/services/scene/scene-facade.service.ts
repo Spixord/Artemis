@@ -17,6 +17,9 @@ import { MaterialXWasmService } from '@core/domains/materialx/services/materialx
 import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
 import { DomainInitializerService } from '@core/domains/node-graph/services/domain-initializer.service';
 import { RendererService } from '@services/core/renderer.service';
+import { CanvasResizeService } from '@services/core/canvas-resize.service';
+import { setCanvasSize } from '@core/utils/canvas-utils';
+import { ViewportShadingService } from '@services/viewport-shading.service';
 
 @Injectable({
   providedIn: 'root',
@@ -28,6 +31,8 @@ export class SceneFacadeService {
   private readonly sceneHelpersService = inject(SceneHelpersService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
+  private readonly canvasResizeService = inject(CanvasResizeService);
+  private readonly viewportShadingService = inject(ViewportShadingService);
   private readonly outlineEffectService = inject(OutlineEffectService);
   private readonly keyboardShortcutsService = inject(KeyboardShortcutsService);
   private readonly sceneLoaderService = inject(SceneLoaderService);
@@ -96,6 +101,8 @@ export class SceneFacadeService {
 
   public async initializeAll(container: HTMLElement): Promise<void> {
     this.keyboardShortcutsService.initializeKeyboardListeners();
+    this.domainInitializerService.initialize();
+
     await this.sceneCoreService.initScene(container);
 
     const overlayRenderer = this.sceneCoreService.renderer as any;
@@ -104,27 +111,52 @@ export class SceneFacadeService {
     const wasmCanvas = document.createElement('canvas');
     wasmCanvas.style.position = 'absolute';
     wasmCanvas.style.inset = '0';
-    wasmCanvas.style.width = '100%';
-    wasmCanvas.style.height = '100%';
-    wasmCanvas.style.zIndex = '0'; // behind overlay
+    wasmCanvas.style.display = 'block';
+    wasmCanvas.style.zIndex = '0';
+    wasmCanvas.style.background = 'transparent';
+    wasmCanvas.style.pointerEvents = 'none';
     wasmCanvas.style.touchAction = 'none';
+
+    // ensure container positioned
+    if (!container.style.position) {
+      container.style.position = 'relative';
+    }
     container.prepend(wasmCanvas);
 
     const overlayCanvas = overlayRenderer.domElement as HTMLCanvasElement;
     overlayCanvas.style.position = 'absolute';
     overlayCanvas.style.inset = '0';
+    overlayCanvas.style.display = 'block';
     overlayCanvas.style.zIndex = '1';
     overlayCanvas.style.pointerEvents = 'auto';
     overlayCanvas.style.background = 'transparent';
 
-    // initialize the wasm renderer with the same GPU device but the dedicated canvas
-    await this.rendererService.initWithDevice(device, wasmCanvas);
+    this.canvasResizeService.observe(container);
+    this.canvasResizeService.size$.subscribe(({ width, height }) => {
+      if (!width || !height) return;
 
+      try {
+        this.sceneCoreService.renderer.setSize(width, height, false);
+
+        overlayCanvas.style.width = `${width}px`;
+        overlayCanvas.style.height = `${height}px`;
+      } catch (e) {
+        /* ignore */
+      }
+
+      setCanvasSize(wasmCanvas, width, height);
+
+      try {
+        this.rendererService.updateResolution(width, height);
+      } catch (_) {}
+    });
+
+    await this.rendererService.initWithDevice(device, wasmCanvas, container);
+    this.viewportShadingService.initMatcap();
     this.cameraControlsService.initControls();
     await this.sceneHelpersService.updateGrid();
     this.objectSelectionService.initialize();
     await this.initializeOutlineEffects(container);
-    this.domainInitializerService.initialize();
     await this.ensureWasmReady();
     await this.materialXShaderService.initDefaultConfig();
   }

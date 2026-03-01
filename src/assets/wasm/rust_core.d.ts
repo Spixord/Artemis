@@ -65,15 +65,19 @@ export function run_op_preview_json(handle: number, op_name: string, selection_j
 
 export function run_tape(tape_json: string): void;
 
-export function set_canvas_context(ctx: GPUCanvasContext, format: GpuTextureFormat): void;
+export function set_canvas_context(ctx: GPUCanvasContext, format: GpuTextureFormat, width: number, height: number): void;
 
 export function set_mesh_buffers(handle: number, pos: GPUBuffer, norm: GPUBuffer, uv: GPUBuffer, index: GPUBuffer, vertex_count: number, index_count: number): void;
+
+export function set_shading_mode(mode: string): void;
 
 export function triangle_face_ids_len(handle: number): number;
 
 export function triangle_face_ids_ptr(handle: number): number;
 
 export function update_model_matrix(_handle: number, _mat: Float32Array): void;
+
+export function upload_matcap(rgba: Uint8Array, width: number, height: number): void;
 
 export function vertex_face_offsets_len(handle: number): number;
 
@@ -113,11 +117,13 @@ export interface InitOutput {
     readonly run_op_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly run_op_preview_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly run_tape: (a: number, b: number) => [number, number];
-    readonly set_canvas_context: (a: any, b: number) => [number, number];
+    readonly set_canvas_context: (a: any, b: number, c: number, d: number) => [number, number];
     readonly set_mesh_buffers: (a: number, b: any, c: any, d: any, e: any, f: number, g: number) => void;
+    readonly set_shading_mode: (a: number, b: number) => [number, number];
     readonly triangle_face_ids_len: (a: number) => number;
     readonly triangle_face_ids_ptr: (a: number) => number;
     readonly update_model_matrix: (a: number, b: any) => void;
+    readonly upload_matcap: (a: any, b: number, c: number) => [number, number];
     readonly vertex_face_offsets_len: (a: number) => number;
     readonly vertex_face_offsets_ptr: (a: number) => number;
     readonly vertex_faces_len: (a: number) => number;

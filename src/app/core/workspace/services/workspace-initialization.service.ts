@@ -68,6 +68,6 @@ export class WorkspaceInitializationService {
     // Set different workspaces active for different containers
     this.workspaceManager.setActive('viewport', 'main-center');
     this.workspaceManager.setActive('library', 'main-left');
-    this.workspaceManager.setActive('scene-outliner', 'main-right');
+    this.workspaceManager.setActive('node-graph', 'main-right');
   }
 }

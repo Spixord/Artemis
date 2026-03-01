@@ -51,9 +51,9 @@ export class HomeComponent implements OnInit {
   private readonly tweenDuration = 0.15;
 
   async ngOnInit(): Promise<void> {
+    this.layoutService.setConfiguration('editor');
     this.workspaceInitializationService.initializeDefaultWorkspaces();
     this.workspaceInitializationService.setDefaultActiveWorkspaces();
-    this.layoutService.setConfiguration('editor');
     await this.initializeScene();
   }
 

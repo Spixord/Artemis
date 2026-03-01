@@ -40,12 +40,12 @@ export class SceneCoreService extends BaseThreeService {
   };
 
   private readonly defaultCameraConfig: CameraConfig = {
-    fov: 75,
+    fov: 50,
     aspect: 1,
     near: 0.1,
     far: 1000,
-    position: new THREE.Vector3(10, 5, 10),
-    lookAt: new THREE.Vector3(0, 10, 0),
+    position: new THREE.Vector3(6, 4, 8),
+    lookAt: new THREE.Vector3(0, 0, 0),
   };
 
   constructor() {
@@ -103,15 +103,11 @@ export class SceneCoreService extends BaseThreeService {
   }
 
   private async initializeRenderer(container: HTMLElement, config: SceneConfig): Promise<void> {
-    const width = container.clientWidth || 800;
-    const height = container.clientHeight || 600;
-
     this._renderer = new THREE.WebGPURenderer({
       antialias: config.antialias,
       alpha: config.alpha,
     });
 
-    this._renderer.setSize(width, height);
     this._renderer.setPixelRatio(config.pixelRatio || window.devicePixelRatio);
 
     this._renderer.shadowMap.enabled = config.enableShadows;
@@ -225,7 +221,6 @@ export class SceneCoreService extends BaseThreeService {
 
     this._camera.aspect = width / height;
     this._camera.updateProjectionMatrix();
-    this._renderer.setSize(width, height);
 
     this.render();
   }

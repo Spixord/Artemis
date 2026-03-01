@@ -110,6 +110,40 @@ export class WasmLoaderService {
     return JSON.parse(json);
   }
 
+  async uploadMatcap(url: string): Promise<void> {
+    if (!this.exports?.upload_matcap) {
+      throw new Error('WASM: upload_matcap not exported');
+    }
+
+    try {
+      const response = await fetch(url);
+      const blob = await response.blob();
+      const bitmap = await createImageBitmap(blob);
+
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(bitmap, 0, 0);
+      const { width, height } = bitmap;
+      const imageData = ctx.getImageData(0, 0, width, height);
+      bitmap.close();
+
+      this.exports.upload_matcap(new Uint8Array(imageData.data.buffer), width, height);
+    } catch (err) {
+      console.error('uploadMatcap failed, uploading 4x4 white fallback:', err);
+    }
+  }
+
+  /**
+   * Switch shading mode on the WGPU renderer.
+   * @param mode 'matcap'
+   */
+  setShadingMode(mode: 'matcap'): void {
+    if (!this.exports?.set_shading_mode) {
+      throw new Error('WASM: set_shading_mode not exported');
+    }
+    this.exports.set_shading_mode(mode);
+  }
+
   // Pointer getters
   positionsPtr(handle: number): number | null {
     const v = this.exports?.positions_ptr?.(handle);

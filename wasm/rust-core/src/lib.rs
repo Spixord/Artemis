@@ -5,17 +5,18 @@ use crate::core::nodes::gpu::backend::GpuContext;
 use crate::core::nodes::graph::types::{Compiler, Graph};
 use crate::core::nodes::types::{OpCode, ResourceStack, Tape};
 use crate::core::registry::{
-    export_topology_if_dirty, free_mesh, topology_edge_faces_len, topology_edge_faces_ptr, topology_edge_pairs_len,
+    CORE_REGISTRY, Handle, OP_REGISTRY, export_topology_if_dirty, free_mesh,
+    topology_edge_faces_len, topology_edge_faces_ptr, topology_edge_pairs_len,
     topology_edge_pairs_ptr, topology_face_centers_len, topology_face_centers_ptr,
     topology_face_ids_len, topology_face_ids_ptr, topology_face_normals_len,
     topology_face_normals_ptr, topology_face_to_edge_len, topology_face_to_edge_ptr,
-    topology_triangle_face_ids_len, topology_triangle_face_ids_ptr, topology_vertex_face_offsets_len,
-    topology_vertex_face_offsets_ptr, topology_vertex_faces_len,
-    topology_vertex_faces_ptr, Handle, CORE_REGISTRY,
-    OP_REGISTRY,
+    topology_triangle_face_ids_len, topology_triangle_face_ids_ptr,
+    topology_vertex_face_offsets_len, topology_vertex_face_offsets_ptr, topology_vertex_faces_len,
+    topology_vertex_faces_ptr,
 };
 use crate::core::resources::pools::{MeshHandle, MeshPool};
-use js_sys::Float32Array;
+use crate::core::shading::shading::ShadingMode;
+use js_sys::{Float32Array, Uint8Array};
 use serde_json::json;
 use std::any::Any;
 use std::cell::RefCell;
@@ -243,10 +244,48 @@ pub fn set_mesh_buffers(
 }
 
 #[wasm_bindgen]
-pub fn set_canvas_context(ctx: GpuCanvasContext, format: GpuTextureFormat) -> Result<(), JsValue> {
+pub fn upload_matcap(rgba: &Uint8Array, width: u32, height: u32) -> Result<(), JsValue> {
+    let bytes = rgba.to_vec();
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
-            gpu.set_canvas_context(ctx, format)
+            gpu.upload_matcap(&bytes, width, height)
+        } else {
+            Err(JsValue::from_str("GPU context not initialized"))
+        }
+    })
+}
+
+#[wasm_bindgen]
+pub fn set_shading_mode(mode: &str) -> Result<(), JsValue> {
+    let shading_mode = match mode {
+        "matcap" => ShadingMode::Matcap,
+        other => {
+            return Err(JsValue::from_str(&format!(
+                "Unknown shading mode: {}",
+                other
+            )));
+        }
+    };
+    GPU_CONTEXT.with(|g| {
+        if let Some(gpu) = g.borrow_mut().as_mut() {
+            gpu.set_shading_mode(shading_mode);
+            Ok(())
+        } else {
+            Err(JsValue::from_str("GPU context not initialized"))
+        }
+    })
+}
+
+#[wasm_bindgen]
+pub fn set_canvas_context(
+    ctx: GpuCanvasContext,
+    format: GpuTextureFormat,
+    width: u32,
+    height: u32,
+) -> Result<(), JsValue> {
+    GPU_CONTEXT.with(|g| {
+        if let Some(gpu) = g.borrow_mut().as_mut() {
+            gpu.set_canvas_context(ctx, format, width, height)
         } else {
             Err(JsValue::from_str(
                 "GPU context not initialized (call init_engine first)",
@@ -322,14 +361,13 @@ pub fn run_tape(tape_json: &str) -> Result<(), JsValue> {
     let mut mesh_pool = MeshPool::new();
 
     GPU_CONTEXT.with(|ctx| {
-        let mut opt = ctx.borrow_mut().take();
+        let opt = ctx.borrow_mut().take();
         if let Some(mut gpu_ctx) = opt {
             let mut exec_ctx = core::nodes::types::ExecutionContext {
                 mode: core::nodes::types::ExecMode::Final,
                 meshes: &mut mesh_pool,
                 gpu: Some(&mut gpu_ctx),
             };
-            // run the tape using the owned gpu_ctx
             tape.run(&mut resource_stack, &mut exec_ctx, &OP_REGISTRY);
             // put GPU context back
             *ctx.borrow_mut() = Some(gpu_ctx);

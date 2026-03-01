@@ -279,7 +279,9 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
   }
 
   onNodeDragMove(event: any): void {
-    if (!this.draggedNodeId) return;
+    if (!this.draggedNodeId) {
+      return;
+    }
 
     const viewport = this.viewportService.current;
 
@@ -385,7 +387,9 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
     const clickY = (event.clientY - rect.top - this.viewportService.current.panY) / this.viewportService.current.zoom;
 
     const connection = this.connections.find((c) => c.id === connectionId);
-    if (!connection) return;
+    if (!connection) {
+      return;
+    }
 
     const startPos = this.socketPositionService.getSocketWorldPosition(
       connection.fromNodeId,

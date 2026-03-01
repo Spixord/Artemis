@@ -78,6 +78,7 @@ export class GraphModelService {
 
     const id = this.graphCoreService.generateNodeId();
     const label = def.metadata?.label ?? `node_${wasmNodeId}`;
+    const categories = this.getGeometryCategories();
 
     const inputs: NodeInput[] = (def.signature?.inputs || []).map((i: any) => ({
       id: `${id}_in_${i.name}`,
@@ -99,7 +100,7 @@ export class GraphModelService {
     const node: GraphNode = {
       id,
       name: label,
-      category: def.category ?? 'Primitive',
+      category: categories[def.metadata.category]?.category?.name,
       nodeDefId: String(wasmNodeId),
       position,
       inputs,

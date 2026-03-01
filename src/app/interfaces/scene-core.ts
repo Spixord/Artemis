@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export interface SceneConfig {
+export type SceneConfig = {
   enableShadows: boolean;
   shadowMapSize: number;
   shadowType: THREE.ShadowMapType;
@@ -10,13 +10,13 @@ export interface SceneConfig {
   antialias: boolean;
   alpha: boolean;
   pixelRatio?: number;
-}
+};
 
-export interface CameraConfig {
+export type CameraConfig = {
   fov: number;
   aspect: number;
   near: number;
   far: number;
   position: THREE.Vector3;
   lookAt: THREE.Vector3;
-}
+};
