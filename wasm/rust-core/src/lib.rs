@@ -3,16 +3,10 @@ mod core;
 use crate::core::domains::Selection;
 use crate::core::nodes::gpu::backend::GpuContext;
 use crate::core::nodes::graph::types::{Compiler, Graph};
-use crate::core::nodes::types::{OpCode, ResourceStack, Tape};
+use crate::core::nodes::types::{ResourceStack, Tape};
 use crate::core::registry::{
-    CORE_REGISTRY, Handle, OP_REGISTRY, export_topology_if_dirty, free_mesh,
-    topology_edge_faces_len, topology_edge_faces_ptr, topology_edge_pairs_len,
-    topology_edge_pairs_ptr, topology_face_centers_len, topology_face_centers_ptr,
-    topology_face_ids_len, topology_face_ids_ptr, topology_face_normals_len,
-    topology_face_normals_ptr, topology_face_to_edge_len, topology_face_to_edge_ptr,
+    CORE_REGISTRY, Handle, OP_REGISTRY, free_mesh, topology_face_ids_len, topology_face_ids_ptr,
     topology_triangle_face_ids_len, topology_triangle_face_ids_ptr,
-    topology_vertex_face_offsets_len, topology_vertex_face_offsets_ptr, topology_vertex_faces_len,
-    topology_vertex_faces_ptr,
 };
 use crate::core::resources::pools::{MeshHandle, MeshPool};
 use crate::core::shading::shading::ShadingMode;
@@ -22,17 +16,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::panic;
 use wasm_bindgen::prelude::*;
-use web_sys::{GpuBuffer, GpuCanvasContext, GpuDevice, GpuQueue, GpuTextureFormat};
-
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(js_namespace = console)]
-    fn log(s: &str);
-}
-
-macro_rules! console_log {
-    ($($t:tt)*) => (log(&format_args!($($t)*).to_string()))
-}
+use web_sys::{GpuBuffer, GpuCanvasContext, GpuDevice, GpuQueue, GpuTexture, GpuTextureFormat};
 
 thread_local! {
     static GPU_CONTEXT: RefCell<Option<GpuContext>> = RefCell::new(None);
@@ -45,14 +29,13 @@ pub async fn init_engine(device: GpuDevice, queue: GpuQueue) {
     let _ = &*CORE_REGISTRY;
     let _ = &*OP_REGISTRY;
 
-    core::domains::register_builtin_ops();
+    // core::domains::register_builtin_ops();
 
     match GpuContext::new(device, queue) {
         Ok(gpu) => {
             GPU_CONTEXT.with(|ctx| {
                 *ctx.borrow_mut() = Some(gpu);
             });
-            console_log!("Rust engine initialized");
         }
         Err(e) => {
             web_sys::console::error_1(&JsValue::from_str(&format!(
@@ -293,6 +276,51 @@ pub fn set_canvas_context(
         }
     })
 }
+
+#[wasm_bindgen]
+pub fn on_canvas_resize(width: u32, height: u32) -> Result<(), JsValue> {
+    if width == 0 || height == 0 {
+        return Ok(());
+    }
+    GPU_CONTEXT.with(|g| {
+        let mut b = g.borrow_mut();
+        let gpu = b
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("GPU context not initialized"))?;
+        gpu.resize_mask(width, height)
+    })
+}
+
+#[wasm_bindgen]
+pub fn pick_object(ndc_x: f32, ndc_y: f32, proj: &Float32Array, view: &Float32Array) -> u32 {
+    if proj.length() != 16 || view.length() != 16 {
+        return 0;
+    }
+    let mut proj_arr = [0f32; 16];
+    let mut view_arr = [0f32; 16];
+    proj.copy_to(&mut proj_arr);
+    view.copy_to(&mut view_arr);
+    GPU_CONTEXT.with(|g| {
+        g.borrow()
+            .as_ref()
+            .map_or(0, |gpu| gpu.pick_object(ndc_x, ndc_y, &proj_arr, &view_arr))
+    })
+}
+
+#[wasm_bindgen]
+pub fn set_selected_handle(handle: u32) {
+    web_sys::console::log_1(&format!("Handle: {}", handle).into());
+    GPU_CONTEXT.with(|g| {
+        if let Some(gpu) = g.borrow_mut().as_mut() {
+            gpu.set_selected_handle(if handle == 0 {
+                None
+            } else {
+                Some((handle - 1) as usize)
+            });
+        }
+    });
+}
+
 #[wasm_bindgen]
 pub fn compile_graph(graph_json: &str) -> Result<String, JsValue> {
     match serde_json::from_str::<Graph>(graph_json) {
@@ -381,98 +409,29 @@ pub fn run_tape(tape_json: &str) -> Result<(), JsValue> {
 
 #[wasm_bindgen]
 pub fn render_frame(proj: &Float32Array, view: &Float32Array) -> Result<(), JsValue> {
-    let mut proj_vec = vec![0f32; proj.length() as usize];
-    proj.copy_to(proj_vec.as_mut_slice());
-    let mut view_vec = vec![0f32; view.length() as usize];
-    view.copy_to(view_vec.as_mut_slice());
+    let mut proj_arr = [0f32; 16];
+    let mut view_arr = [0f32; 16];
+
+    if proj.length() != 16 || view.length() != 16 {
+        return Err(JsValue::from_str("Invalid matrix length: expected 16"));
+    }
+
+    proj.copy_to(&mut proj_arr);
+    view.copy_to(&mut view_arr);
 
     GPU_CONTEXT.with(|g| {
-        if let Some(gpu) = g.borrow_mut().as_mut() {
-            gpu.render_frame(&proj_vec, &view_vec)
-        } else {
-            Err(JsValue::from_str("GPU context missing"))
-        }
+        let mut g = g.borrow_mut();
+        let gpu = g
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("GPU context missing"))?;
+
+        gpu.render_frame(&proj_arr, &view_arr)
     })
 }
 
 #[wasm_bindgen]
 pub fn update_model_matrix(_handle: Handle, _mat: &Float32Array) {
     // TODO: per-mesh model matrix uniform
-}
-
-#[wasm_bindgen]
-pub fn ensure_topology(handle: Handle) -> u32 {
-    export_topology_if_dirty(handle).unwrap_or(0)
-}
-
-#[wasm_bindgen]
-pub fn edge_pairs_ptr(handle: Handle) -> *const u32 {
-    topology_edge_pairs_ptr(handle).unwrap_or(std::ptr::null())
-}
-
-#[wasm_bindgen]
-pub fn edge_pairs_len(handle: Handle) -> usize {
-    topology_edge_pairs_len(handle).unwrap_or(0)
-}
-
-#[wasm_bindgen]
-pub fn edge_faces_ptr(handle: Handle) -> *const i32 {
-    topology_edge_faces_ptr(handle).unwrap_or(std::ptr::null())
-}
-
-#[wasm_bindgen]
-pub fn edge_faces_len(handle: Handle) -> usize {
-    topology_edge_faces_len(handle).unwrap_or(0)
-}
-
-#[wasm_bindgen]
-pub fn vertex_face_offsets_ptr(handle: Handle) -> *const u32 {
-    topology_vertex_face_offsets_ptr(handle).unwrap_or(std::ptr::null())
-}
-
-#[wasm_bindgen]
-pub fn vertex_face_offsets_len(handle: Handle) -> usize {
-    topology_vertex_face_offsets_len(handle).unwrap_or(0)
-}
-
-#[wasm_bindgen]
-pub fn vertex_faces_ptr(handle: Handle) -> *const u32 {
-    topology_vertex_faces_ptr(handle).unwrap_or(std::ptr::null())
-}
-
-#[wasm_bindgen]
-pub fn vertex_faces_len(handle: Handle) -> usize {
-    topology_vertex_faces_len(handle).unwrap_or(0)
-}
-
-#[wasm_bindgen]
-pub fn face_centers_ptr(handle: Handle) -> *const f32 {
-    topology_face_centers_ptr(handle).unwrap_or(std::ptr::null())
-}
-
-#[wasm_bindgen]
-pub fn face_centers_len(handle: Handle) -> usize {
-    topology_face_centers_len(handle).unwrap_or(0)
-}
-
-#[wasm_bindgen]
-pub fn face_normals_ptr(handle: Handle) -> *const f32 {
-    topology_face_normals_ptr(handle).unwrap_or(std::ptr::null())
-}
-
-#[wasm_bindgen]
-pub fn face_normals_len(handle: Handle) -> usize {
-    topology_face_normals_len(handle).unwrap_or(0)
-}
-
-#[wasm_bindgen]
-pub fn face_to_edge_ptr(handle: Handle) -> *const u32 {
-    topology_face_to_edge_ptr(handle).unwrap_or(std::ptr::null())
-}
-
-#[wasm_bindgen]
-pub fn face_to_edge_len(handle: Handle) -> usize {
-    topology_face_to_edge_len(handle).unwrap_or(0)
 }
 
 #[wasm_bindgen]
@@ -552,34 +511,34 @@ pub fn run_op_preview_json(
     }
 }
 
-#[wasm_bindgen]
-pub fn run_op_json(
-    handle: Handle,
-    op_name: &str,
-    selection_json: &str,
-    params_json: &str,
-) -> String {
-    let res = panic::catch_unwind(|| {
-        // parse selection
-        let selection: Selection = match serde_json::from_str(selection_json) {
-            Ok(s) => s,
-            Err(e) => {
-                return serde_json::to_string(
-                    &json!({"error": format!("selection parse error: {}", e)}),
-                )
-                .unwrap();
-            }
-        };
-
-        core::registry::run_op_on_handle(handle, op_name, selection, params_json)
-            .unwrap_or_else(|e| format!("{{\"error\":\"{}\"}}", e))
-    });
-
-    res.unwrap_or_else(|panic_payload| {
-        let msg = panic_to_string(panic_payload);
-        serde_json::to_string(&json!({
-            "error": format!("panic during run_op_json: {}", msg)
-        }))
-        .unwrap_or_else(|_| "{\"error\":\"panic and serialization failed\"}".to_string())
-    })
-}
+// #[wasm_bindgen]
+// pub fn run_op_json(
+//     handle: Handle,
+//     op_name: &str,
+//     selection_json: &str,
+//     params_json: &str,
+// ) -> String {
+//     let res = panic::catch_unwind(|| {
+//         // parse selection
+//         let selection: Selection = match serde_json::from_str(selection_json) {
+//             Ok(s) => s,
+//             Err(e) => {
+//                 return serde_json::to_string(
+//                     &json!({"error": format!("selection parse error: {}", e)}),
+//                 )
+//                 .unwrap();
+//             }
+//         };
+//
+//         core::registry::run_op_on_handle(handle, op_name, selection, params_json)
+//             .unwrap_or_else(|e| format!("{{\"error\":\"{}\"}}", e))
+//     });
+//
+//     res.unwrap_or_else(|panic_payload| {
+//         let msg = panic_to_string(panic_payload);
+//         serde_json::to_string(&json!({
+//             "error": format!("panic during run_op_json: {}", msg)
+//         }))
+//         .unwrap_or_else(|_| "{\"error\":\"panic and serialization failed\"}".to_string())
+//     })
+// }
