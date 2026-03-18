@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, Injector, input, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, OnDestroy, OnInit } from '@angular/core';
 import { WorkspaceManagerService } from '../../services/workspace-manager.service';
 import { CommonModule } from '@angular/common';
 import { Subscription } from 'rxjs';
@@ -21,7 +21,6 @@ import { WorkspaceTabSelectorComponent } from '../workspace-tab-selector/workspa
 })
 export class WorkspaceContainerComponent implements OnInit, OnDestroy {
   private readonly workspaceManagerService = inject(WorkspaceManagerService);
-  private readonly injector = inject(Injector);
 
   readonly container = input.required<WorkspaceContainer>();
 

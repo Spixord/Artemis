@@ -2,7 +2,7 @@ mod common;
 mod modes;
 
 use crate::core::shading::shading::ShadingMode;
-use crate::core::shading::wgsl::common::{WGSL_COMMON, WGSL_FRAGMENT_MAIN, WGSL_VERTEX};
+pub(crate) use crate::core::shading::wgsl::common::{WGSL_COMMON, WGSL_FRAGMENT_MAIN, WGSL_VERTEX};
 use crate::core::shading::wgsl::modes::WGSL_MODE_MATCAP;
 
 /// Assembles a complete WGSL shader source for the given ShadingMode.

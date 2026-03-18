@@ -13,28 +13,3 @@ pub struct ShaderDefinition {
     pub layout: ShaderLayoutType,
     pub entry_point: Option<&'static str>,
 }
-
-impl ShaderDefinition {
-    pub fn new(opcode: OpCode, source: &'static str, layout: ShaderLayoutType) -> Self {
-        Self {
-            opcode,
-            source,
-            layout,
-            entry_point: Some("main"),
-        }
-    }
-
-    pub fn with_entry_point(
-        opcode: OpCode,
-        source: &'static str,
-        layout: ShaderLayoutType,
-        entry_point: &'static str,
-    ) -> Self {
-        Self {
-            opcode,
-            source,
-            layout,
-            entry_point: Some(entry_point),
-        }
-    }
-}

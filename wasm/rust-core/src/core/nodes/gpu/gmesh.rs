@@ -1,4 +1,11 @@
+use glam::Vec3A;
 use web_sys::{GpuBindGroup, GpuBuffer};
+
+#[derive(Clone)]
+pub struct Aabb {
+    pub min: Vec3A,
+    pub max: Vec3A,
+}
 
 pub struct GMesh {
     pub position_buffer: Option<GpuBuffer>,
@@ -8,6 +15,7 @@ pub struct GMesh {
     pub index_count: u32,
     pub bind_group: Option<GpuBindGroup>,
     pub vertex_count: u32,
+    pub aabb: Option<Aabb>,
 }
 
 impl GMesh {
@@ -20,6 +28,7 @@ impl GMesh {
             index_count: 0,
             bind_group: None,
             vertex_count: 0,
+            aabb: None,
         }
     }
 

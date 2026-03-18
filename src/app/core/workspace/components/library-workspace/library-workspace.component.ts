@@ -21,4 +21,5 @@ import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace
 })
 export class LibraryWorkspaceComponent {
   readonly container = input.required<WorkspaceContainer>();
+  readonly active = input<boolean>(false);
 }

@@ -1,18 +1,12 @@
 import { Injectable } from '@angular/core';
-
-export type WasmMeshData = {
-  positions: Float32Array;
-  indices: Uint32Array;
-  normals?: Float32Array;
-  uvs?: Float32Array;
-};
+import { OverlayType } from '@core/domains/modeling/types/overlay.types';
+import { OVERLAY_MODE_U8 } from '@core/domains/modeling/types/overlay-mode.types';
 
 @Injectable({
   providedIn: 'root',
 })
 export class WasmLoaderService {
   private static instance: WasmLoaderService;
-  private wasmModule: any = null;
   private exports: any = null;
   private initialized = false;
   private initPromise: Promise<void> | null = null;
@@ -134,7 +128,7 @@ export class WasmLoaderService {
   }
 
   /**
-   * Switch shading mode on the WGPU renderer.
+   * Switch shading mode on the renderer.
    * @param mode 'matcap'
    */
   setShadingMode(mode: 'matcap'): void {
@@ -144,320 +138,113 @@ export class WasmLoaderService {
     this.exports.set_shading_mode(mode);
   }
 
-  // Pointer getters
-  positionsPtr(handle: number): number | null {
-    const v = this.exports?.positions_ptr?.(handle);
-    return v === 0 ? null : v;
+  setEditMode(active: boolean): void {
+    if (!this.exports?.set_edit_mode) {
+      throw new Error('WASM: set_edit_mode not exported');
+    }
+    this.exports.set_edit_mode(active);
   }
 
-  positionsLen(handle: number): number {
-    return this.exports?.positions_len?.(handle) || 0;
+  pickObject(ndcX: number, ndcY: number, proj: Float32Array, view: Float32Array): number {
+    if (!this.exports?.pick_object) {
+      throw new Error('WASM: pick_object not exported');
+    }
+    return this.exports.pick_object(ndcX, ndcY, proj, view) as number;
   }
 
-  indicesPtr(handle: number): number | null {
-    const v = this.exports?.indices_ptr?.(handle);
-    return v === 0 ? null : v;
+  setSelectedHandle(handle: number): void {
+    if (!this.exports?.set_selected_handle) {
+      throw new Error('WASM: set_selected_handle not exported');
+    }
+    this.exports.set_selected_handle(handle);
   }
 
-  indicesLen(handle: number): number {
-    return this.exports?.indices_len?.(handle) || 0;
-  }
-
-  normalsPtr(handle: number): number | null {
-    const v = this.exports?.normals_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  normalsLen(handle: number): number {
-    return this.exports?.normals_len?.(handle) || 0;
-  }
-
-  uvsPtr(handle: number): number | null {
-    const v = this.exports?.uvs_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  uvsLen(handle: number): number {
-    return this.exports?.uvs_len?.(handle) || 0;
-  }
-
-  // Topology version tracking
-  topologyVersion(handle: number): number {
-    return this.exports?.topology_version?.(handle) || 0;
-  }
-
-  ensureTopology(handle: number): number {
-    return this.exports?.ensure_topology?.(handle) || 0;
-  }
-
-  edgePairsPtr(handle: number): number | null {
-    const v = this.exports?.edge_pairs_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  edgePairsLen(handle: number): number {
-    return this.exports?.edge_pairs_len?.(handle) || 0;
-  }
-
-  // Topology data pointers
-  edgeFacesPtr(handle: number): number | null {
-    const v = this.exports?.edge_faces_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  edgeFacesLen(handle: number): number {
-    return this.exports?.edge_faces_len?.(handle) || 0;
-  }
-
-  vertexFaceOffsetsPtr(handle: number): number | null {
-    const v = this.exports?.vertex_face_offsets_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  vertexFaceOffsetsLen(handle: number): number {
-    return this.exports?.vertex_face_offsets_len?.(handle) || 0;
-  }
-
-  vertexFacesPtr(handle: number): number | null {
-    const v = this.exports?.vertex_faces_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  vertexFacesLen(handle: number): number {
-    return this.exports?.vertex_faces_len?.(handle) || 0;
-  }
-
-  faceCentersPtr(handle: number): number | null {
-    const v = this.exports?.face_centers_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  faceCentersLen(handle: number): number {
-    return this.exports?.face_centers_len?.(handle) || 0;
-  }
-
-  faceNormalsPtr(handle: number): number | null {
-    const v = this.exports?.face_normals_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  faceNormalsLen(handle: number): number {
-    return this.exports?.face_normals_len?.(handle) || 0;
-  }
-
-  faceToEdgePtr(handle: number): number | null {
-    const v = this.exports?.face_to_edge_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  faceToEdgeLen(handle: number): number {
-    return this.exports?.face_to_edge_len?.(handle) || 0;
-  }
-
-  triangleFaceIdsPtr(handle: number): number | null {
-    const v = this.exports?.triangle_face_ids_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  triangleFaceIdsLen(handle: number): number {
-    return this.exports?.triangle_face_ids_len?.(handle) || 0;
-  }
-
-  faceIdsPtr(handle: number): number | null {
-    const v = this.exports?.face_ids_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  faceIdsLen(handle: number): number {
-    return this.exports?.face_ids_len?.(handle) || 0;
-  }
-
-  loopsPtr(handle: number) {
-    const v = this.exports?.loops_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  loopsLen(handle: number) {
-    return this.exports?.loops_len?.(handle) || 0;
-  }
-
-  faceCountsPtr(handle: number) {
-    const v = this.exports?.face_counts_ptr?.(handle);
-    return v === 0 ? null : v;
-  }
-
-  faceCountsLen(handle: number) {
-    return this.exports?.face_counts_len?.(handle) || 0;
-  }
-
-  // Cleanup
-  async freeMesh(handle: number): Promise<void> {
-    this.exports?.free_mesh_handle?.(handle);
-  }
-
-  async readMeshDataFromHandle(handle: number): Promise<WasmMeshData> {
-    const mem = this.getMemoryBuffer();
-    if (!mem) {
-      throw new Error('WASM memory not available');
+  setOutlineParams(outlinePx: number, r: number, g: number, b: number, a: number): void {
+    if (!this.exports?.set_outline_params) {
+      throw new Error('WASM: set_outline_params not exported');
     }
 
-    const posPtr = this.positionsPtr(handle);
-    const posLen = this.positionsLen(handle);
-    if (!posPtr || !posLen) {
-      throw new Error('WASM positions not present');
-    }
-
-    const idxPtr = this.indicesPtr(handle);
-    const idxLen = this.indicesLen(handle);
-    if (!idxPtr || !idxLen) {
-      throw new Error('WASM indices not present');
-    }
-
-    const positions = new Float32Array(posLen);
-    positions.set(new Float32Array(mem, posPtr, posLen));
-
-    const indices = new Uint32Array(idxLen);
-    indices.set(new Uint32Array(mem, idxPtr, idxLen));
-
-    let normals: Float32Array | undefined;
-    const nPtr = this.normalsPtr(handle);
-    const nLen = this.normalsLen(handle);
-    if (nPtr && nLen) {
-      normals = new Float32Array(nLen);
-      normals.set(new Float32Array(mem, nPtr, nLen));
-    }
-
-    let uvs: Float32Array | undefined;
-    const uvPtr = this.uvsPtr(handle);
-    const uvLen = this.uvsLen(handle);
-    if (uvPtr && uvLen) {
-      uvs = new Float32Array(uvLen);
-      uvs.set(new Float32Array(mem, uvPtr, uvLen));
-    }
-
-    return { positions, indices, normals, uvs };
+    this.exports.set_outline_params(outlinePx, r, g, b, a);
   }
 
-  async readTopologyData(handle: number): Promise<{
-    edgePairs: Uint32Array;
-    edgeFaces: Int32Array;
-    faceToEdge: Uint32Array;
-    vertexFaceOffsets: Uint32Array;
-    vertexFaces: Uint32Array;
-    faceCenters: Float32Array;
-    faceNormals: Float32Array;
-    triangleFaceIds: Uint32Array;
-    faceIds: Uint32Array;
-    loops: Uint32Array;
-    faceCounts: Uint32Array;
-  }> {
-    const mem = this.getMemoryBuffer();
-    if (!mem) {
-      throw new Error('WASM memory not available');
+  setOverlayMode(meshHandle: number, type: OverlayType): void {
+    if (!this.exports?.set_overlay_mode) {
+      throw new Error('WASM: set_overlay_mode not exported');
     }
+    this.exports.set_overlay_mode(meshHandle, OVERLAY_MODE_U8[type]);
+  }
 
-    // Ensure topology is built
-    this.ensureTopology(handle);
-
-    const result = {
-      edgePairs: new Uint32Array(0),
-      edgeFaces: new Int32Array(0),
-      faceToEdge: new Uint32Array(0),
-      vertexFaceOffsets: new Uint32Array(0),
-      vertexFaces: new Uint32Array(0),
-      faceCenters: new Float32Array(0),
-      faceNormals: new Float32Array(0),
-      triangleFaceIds: new Uint32Array(0),
-      faceIds: new Uint32Array(0),
-      loops: new Uint32Array(0),
-      faceCounts: new Uint32Array(0),
+  getOverlayMode(meshHandle: number): OverlayType {
+    if (!this.exports?.get_overlay_mode) {
+      throw new Error('WASM: get_overlay_mode not exported');
+    }
+    const u8: number = this.exports.get_overlay_mode(meshHandle);
+    const map: Record<number, OverlayType> = {
+      0: OverlayType.VERTEX,
+      1: OverlayType.EDGE,
+      2: OverlayType.FACE,
     };
+    return map[u8] ?? OverlayType.FACE;
+  }
 
-    // Read edge pairs
-    const epPtr = this.edgePairsPtr(handle);
-    const epLen = this.edgePairsLen(handle);
-    if (epPtr && epLen) {
-      result.edgePairs = new Uint32Array(epLen);
-      result.edgePairs.set(new Uint32Array(mem, epPtr, epLen));
+  removeOverlay(meshHandle: number): void {
+    if (!this.exports?.remove_overlay) {
+      return;
     }
+    this.exports.remove_overlay(meshHandle);
+  }
 
-    // Read edge_faces
-    const efPtr = this.edgeFacesPtr(handle);
-    const efLen = this.edgeFacesLen(handle);
-    if (efPtr && efLen) {
-      result.edgeFaces = new Int32Array(efLen);
-      result.edgeFaces.set(new Int32Array(mem, efPtr, efLen));
+  /**
+   * Enqueue the GPU picking compute pass. Returns immediately — GPU work is async.
+   * @param meshHandle  Integer handle for the target mesh.
+   * @param ndcX        Normalised device X in [-1, 1] (from Three.js pointer event).
+   * @param ndcY        Normalised device Y in [-1, 1] (from Three.js pointer event).
+   * @param proj        Column-major 4×4 projection matrix (Float32Array[16]).
+   * @param view        Column-major 4×4 view matrix (Float32Array[16]).
+   * @param threshold   World-space snap radius for vertex / edge modes.
+   */
+  dispatchPickOverlay(
+    meshHandle: number,
+    ndcX: number,
+    ndcY: number,
+    proj: Float32Array,
+    view: Float32Array,
+    threshold: number,
+  ): void {
+    if (!this.exports?.dispatch_pick_overlay) {
+      throw new Error('WASM: dispatch_pick_overlay not exported');
     }
-
-    // Read face_to_edge
-    const ftePtr = this.faceToEdgePtr(handle);
-    const fteLen = this.faceToEdgeLen(handle);
-    if (ftePtr && fteLen) {
-      result.faceToEdge = new Uint32Array(fteLen);
-      result.faceToEdge.set(new Uint32Array(mem, ftePtr, fteLen));
+    if (proj.length !== 16 || view.length !== 16) {
+      throw new Error('dispatchPickOverlay: proj and view must be Float32Array[16]');
     }
+    this.exports.dispatch_pick_overlay(meshHandle, ndcX, ndcY, proj, view, threshold);
+  }
 
-    // Read vertex_face_offsets
-    const vfoPtr = this.vertexFaceOffsetsPtr(handle);
-    const vfoLen = this.vertexFaceOffsetsLen(handle);
-    if (vfoPtr && vfoLen) {
-      result.vertexFaceOffsets = new Uint32Array(vfoLen);
-      result.vertexFaceOffsets.set(new Uint32Array(mem, vfoPtr, vfoLen));
+  /**
+   * Returns a Promise that resolves when the GPU readback buffer has been mapped.
+   * Await this after dispatchPickOverlay before calling finishPickOverlay.
+   */
+  mapPickReadback(meshHandle: number): Promise<void> {
+    if (!this.exports?.map_pick_readback) {
+      throw new Error('WASM: map_pick_readback not exported');
     }
+    // The WASM export returns a JS Promise directly (wasm-bindgen maps it).
+    return this.exports.map_pick_readback(meshHandle) as Promise<void>;
+  }
 
-    // Read vertex_faces
-    const vfPtr = this.vertexFacesPtr(handle);
-    const vfLen = this.vertexFacesLen(handle);
-    if (vfPtr && vfLen) {
-      result.vertexFaces = new Uint32Array(vfLen);
-      result.vertexFaces.set(new Uint32Array(mem, vfPtr, vfLen));
+  finishPickOverlay(meshHandle: number, additive: boolean): number | undefined {
+    if (!this.exports?.finish_pick_overlay) {
+      throw new Error('WASM: finish_pick_overlay not exported');
     }
+    const result: number = this.exports.finish_pick_overlay(meshHandle, additive);
+    return result === 0xffffffff ? undefined : result;
+  }
 
-    // Read face_centers
-    const fcPtr = this.faceCentersPtr(handle);
-    const fcLen = this.faceCentersLen(handle);
-    if (fcPtr && fcLen) {
-      result.faceCenters = new Float32Array(fcLen);
-      result.faceCenters.set(new Float32Array(mem, fcPtr, fcLen));
+  getOverlaySelection(meshHandle: number): Uint32Array {
+    if (!this.exports?.get_overlay_selection) {
+      throw new Error('WASM: get_overlay_selection not exported');
     }
-
-    // Read face_normals
-    const fnPtr = this.faceNormalsPtr(handle);
-    const fnLen = this.faceNormalsLen(handle);
-    if (fnPtr && fnLen) {
-      result.faceNormals = new Float32Array(fnLen);
-      result.faceNormals.set(new Float32Array(mem, fnPtr, fnLen));
-    }
-
-    const tfPtr = this.triangleFaceIdsPtr(handle);
-    const tfLen = this.triangleFaceIdsLen(handle);
-    if (tfPtr && tfLen) {
-      result.triangleFaceIds = new Uint32Array(tfLen);
-      result.triangleFaceIds.set(new Uint32Array(mem, tfPtr, tfLen));
-    }
-
-    const fidPtr = this.faceIdsPtr(handle);
-    const fidLen = this.faceIdsLen(handle);
-    if (fidPtr && fidLen) {
-      result.faceIds = new Uint32Array(fidLen);
-      result.faceIds.set(new Uint32Array(mem, fidPtr, fidLen));
-    }
-
-    const loopsPtr = this.loopsPtr(handle);
-    const loopsLen = this.loopsLen(handle);
-    if (loopsPtr && loopsLen) {
-      result.loops = new Uint32Array(loopsLen);
-      result.loops.set(new Uint32Array(mem, loopsPtr, loopsLen));
-    }
-
-    const fcntPtr = this.faceCountsPtr(handle);
-    const fcntLen = this.faceCountsLen(handle);
-    if (fcntPtr && fcntLen) {
-      result.faceCounts = new Uint32Array(fcntLen);
-      result.faceCounts.set(new Uint32Array(mem, fcntPtr, fcntLen));
-    }
-
-    return result;
+    return this.exports.get_overlay_selection(meshHandle) as Uint32Array;
   }
 
   async runOpJson(handle: number, opName: string, params: any): Promise<any> {
@@ -565,28 +352,6 @@ export class WasmLoaderService {
     return rawRes;
   }
 
-  /**
-   * Cancel preview operation
-   */
-  cancelPreview(handle: number, seq: number): void {
-    if (this.exports?.cancel_preview) {
-      this.exports.cancel_preview(handle, seq);
-    }
-  }
-
-  async getVertexAdjacentFaces(handle: number, vertexIndex: number): Promise<number[]> {
-    const topology = await this.readTopologyData(handle);
-
-    if (vertexIndex >= topology.vertexFaceOffsets.length - 1) {
-      return [];
-    }
-
-    const start = topology.vertexFaceOffsets[vertexIndex];
-    const end = topology.vertexFaceOffsets[vertexIndex + 1];
-
-    return Array.from(topology.vertexFaces.slice(start, end));
-  }
-
   private async doInit(device?: GPUDevice, queue?: GPUQueue): Promise<void> {
     try {
       const wasmPath = '/editor/assets/wasm/rust_core.js';
@@ -596,7 +361,6 @@ export class WasmLoaderService {
         await mod.default();
       }
 
-      this.wasmModule = mod;
       this.exports = mod;
 
       if (typeof mod.init_engine === 'function') {
@@ -610,40 +374,6 @@ export class WasmLoaderService {
       console.error('WASM init failed', err);
       throw err;
     }
-  }
-
-  private getMemoryBuffer(): ArrayBuffer | null {
-    if (!this.wasmModule) {
-      return null;
-    }
-
-    const mod = this.wasmModule;
-
-    // Try accessor function first
-    if (typeof mod.wasm_memory === 'function') {
-      try {
-        const memObj = mod.wasm_memory();
-        if (memObj?.buffer instanceof ArrayBuffer) {
-          return memObj.buffer;
-        }
-      } catch (e) {
-        /* empty */
-      }
-    }
-
-    // Try common exports
-    const candidates = [mod.memory, mod.wasm?.memory, mod.__wbg_memory, (window as any).wasm_bindgen?.memory];
-
-    for (const c of candidates) {
-      if (c instanceof WebAssembly.Memory) {
-        return c.buffer;
-      }
-      if (c?.buffer instanceof ArrayBuffer) {
-        return c.buffer;
-      }
-    }
-
-    return null;
   }
 
   /**

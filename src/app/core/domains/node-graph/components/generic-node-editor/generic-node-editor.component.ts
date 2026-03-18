@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   ElementRef,
   EventEmitter,
@@ -90,6 +91,7 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
   private animationFrameId?: number;
   private draggedNodeId: string | null = null;
   private dragStartPosition: { x: number; y: number } | null = null;
+  private readonly cdr = inject(ChangeDetectorRef);
 
   private readonly viewportService = inject(ViewportService);
   private readonly graphCoreService = inject(GraphCoreService);
@@ -316,7 +318,9 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
   }
 
   onNodeDragEnd(event: any): void {
-    if (!this.draggedNodeId) return;
+    if (!this.draggedNodeId) {
+      return;
+    }
 
     // Reset the CDK drag position to prevent offset accumulation
     event.source._dragRef.reset();
@@ -345,7 +349,9 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (!event.socketPos) return;
+    if (!event.socketPos) {
+      return;
+    }
 
     this.interactionService.startConnection({
       nodeId: event.nodeId,
@@ -446,7 +452,7 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
     }
   }
 
-  public resetViewport(): void {
+  resetViewport(): void {
     this.viewportService.reset();
     this.updatePathsSubject.next();
   }
@@ -463,11 +469,19 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
     }
   }
 
+  markForCheck(): void {
+    this.cdr.markForCheck();
+  }
+
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
-    if (this.resizeObserver) this.resizeObserver.disconnect();
-    if (this.animationFrameId) cancelAnimationFrame(this.animationFrameId);
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+    }
+    if (this.animationFrameId) {
+      cancelAnimationFrame(this.animationFrameId);
+    }
     this.interactionService.reset();
   }
 
@@ -481,7 +495,9 @@ export class GenericNodeEditorComponent implements OnInit, OnDestroy {
   }
 
   private setupResizeObserver(): void {
-    if (typeof ResizeObserver === 'undefined') return;
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
 
     this.resizeObserver = new ResizeObserver(() => {
       this.updateContainerSize();

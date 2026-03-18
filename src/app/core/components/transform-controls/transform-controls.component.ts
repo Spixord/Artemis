@@ -68,18 +68,18 @@ export class TransformControlsComponent implements OnInit, OnDestroy {
   rotationMode = 'euler';
   uniformScale = false;
 
-  ngOnInit() {
+  ngOnInit(): void {
     // Subscribe to selected objects changes
-    const selectionSub = this.objectSelectionService
-      .getSelectedObjects$()
-      .pipe(observeOn(animationFrameScheduler))
-      .subscribe((objects) => {
-        this.selectedObjects = objects;
-        this.updateTransformData();
-        this.storeOriginalTransform();
-      });
-
-    this.subscriptions.push(selectionSub);
+    // const selectionSub = this.objectSelectionService
+    //   .getSelectedObjects$()
+    //   .pipe(observeOn(animationFrameScheduler))
+    //   .subscribe((objects) => {
+    //     this.selectedObjects = objects;
+    //     this.updateTransformData();
+    //     this.storeOriginalTransform();
+    //   });
+    //
+    // this.subscriptions.push(selectionSub);
 
     // Start real-time updates
     this.startRealTimeUpdates();

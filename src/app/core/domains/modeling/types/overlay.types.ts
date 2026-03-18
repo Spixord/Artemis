@@ -1,13 +1,8 @@
-import * as THREE from 'three';
+import { OverlayType } from './overlay-mode.types';
+export { OverlayType };
 
-export enum OverlayType {
-  VERTEX = 'vertex',
-  EDGE = 'edge',
-  FACE = 'face',
-}
-
-export interface MeshTopologyData {
-  // Base mesh data
+export type MeshTopologyData = {
+  // Raw geometry (mirrors what is already in the GMesh position / index buffers)
   positions: Float32Array;
   indices: Uint32Array;
   normals?: Float32Array;
@@ -26,40 +21,20 @@ export interface MeshTopologyData {
   loops: Uint32Array;
   faceCounts: Uint32Array;
 
-  // Version tracking
   topologyVersion: number;
-}
+};
 
-export interface OverlayLayer {
-  type: OverlayType;
-  object: THREE.Object3D;
-  material: THREE.Material;
-  geometry: THREE.BufferGeometry;
-  visible: boolean;
-
-  dispose(): void;
-
-  updateSelection(indices: number[]): void;
-
-  setVisibility(visible: boolean): void;
-}
-
-export interface OverlayColors {
-  default: THREE.Color;
-  selected: THREE.Color;
-}
-
-export interface SelectionResult {
-  type: OverlayType;
-  index: number;
-  worldPosition: THREE.Vector3;
-  object: THREE.Object3D;
-}
-
-export interface OverlayHandle {
-  mesh: THREE.Mesh;
-  topologyData: MeshTopologyData;
-  layers: Map<OverlayType, OverlayLayer>;
+export type OverlayHandle = {
+  /** Three.js mesh UUID – used as the map key. */
+  meshUuid: string;
+  /** Integer handle passed to every WASM overlay call. */
+  wasmHandle: number;
   activeType: OverlayType;
   selectedIndices: Set<number>;
-}
+};
+
+export type SelectionResult = {
+  type: OverlayType;
+  /** Element index (vertex / edge / face) as returned by finish_pick_overlay. */
+  index: number;
+};

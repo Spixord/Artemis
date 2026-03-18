@@ -32,7 +32,7 @@ export const OBJECT_MODE_TOOLS: ModeToolsConfig = {
       id: 'scale',
       mode: 'scale',
       title: 'Scale (S)',
-      iconName: 'lucideScale',
+      iconName: 'lucideScale3d',
       shortcut: 'S',
       order: 40,
     },

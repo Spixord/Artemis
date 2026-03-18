@@ -1,6 +1,8 @@
-use crate::core::mesh::Mesh;
+use crate::core::nodes::gpu::gmesh::Aabb;
 use crate::core::nodes::types::{ExecutionContext, OpCode, ResourceStack, Tape};
+use crate::request_mesh_buffers;
 use bytemuck::{Pod, Zeroable};
+use glam::Vec3A;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -29,6 +31,11 @@ pub fn generate_cube_handler(
 
     let mesh_handle = resource_stack.get_or_create_mesh(out_reg, &mut ctx.meshes);
 
+    let vertex_count: u32 = 24;
+    let index_count: u32 = 36;
+
+    request_mesh_buffers(mesh_handle.0, vertex_count, index_count);
+
     if let Some(gpu_ctx) = ctx.gpu.as_mut() {
         let params = CubeParams { size };
         gpu_ctx.dispatch_geometry(
@@ -36,40 +43,26 @@ pub fn generate_cube_handler(
             bytemuck::bytes_of(&params),
             mesh_handle,
         );
+
+        let half = size * 0.5;
+        let extent = Vec3A::splat(half);
+        gpu_ctx.set_mesh_aabb(
+            mesh_handle,
+            Aabb {
+                min: -extent,
+                max: extent,
+            },
+        );
     }
 
     if let Some(mesh) = ctx.meshes.get_mut(mesh_handle) {
-        ensure_cube_topology(mesh);
+        *mesh.face_counts_mut() = vec![4; 6];
+        *mesh.loops_mut() = vec![
+            0, 1, 2, 3, 4, 5, 6, 7, // Front & Back
+            0, 3, 6, 5, 1, 4, 7, 2, // Left & Right
+            3, 2, 7, 6, 0, 5, 4, 1, // Top & Bottom
+        ];
+
+        mesh.mark_dirty();
     }
-}
-
-fn ensure_cube_topology(mesh: &mut Mesh) {
-    const VERTEX_COUNT: usize = 24;
-    const FACE_COUNT: usize = 6;
-    const TRIANGLE_COUNT: usize = 12;
-
-    mesh.positions_mut().resize(VERTEX_COUNT * 3, 0.0);
-    mesh.normals_mut().resize(VERTEX_COUNT * 3, 0.0);
-    mesh.uvs_mut().resize(VERTEX_COUNT * 2, 0.0);
-
-    mesh.face_counts_mut().clear();
-    mesh.loops_mut().clear();
-
-    for face_idx in 0..FACE_COUNT {
-        let base_vertex = face_idx * 4;
-
-        // For each quad face
-        mesh.face_counts_mut().push(4);
-        mesh.loops_mut().extend_from_slice(&[
-            base_vertex as u32,
-            (base_vertex + 1) as u32,
-            (base_vertex + 2) as u32,
-            (base_vertex + 3) as u32,
-        ]);
-    }
-
-    // Will be filled by rebuild_triangles_from_loops
-    mesh.triangles_mut().resize(TRIANGLE_COUNT * 3, 0);
-
-    mesh.mark_dirty();
 }

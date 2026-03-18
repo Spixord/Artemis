@@ -1,69 +1,70 @@
-import { inject, Injectable } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { inject, Injectable, signal } from '@angular/core';
 import { OverlayService } from './overlay.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
-import { OverlayType } from '@core/domains/modeling/types/overlay.types';
+import { OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
+import { SelectionResult } from '@core/domains/modeling/types/overlay.types';
 
-/**
- * Controller for managing overlay type switching and state
- */
 @Injectable({ providedIn: 'root' })
 export class OverlayControllerService {
   private readonly overlayService = inject(OverlayService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
 
-  private currentType = new BehaviorSubject<OverlayType>(OverlayType.FACE);
-  private persistedType: OverlayType = OverlayType.FACE; // Store persisted type
+  readonly currentType = signal<OverlayType>(OverlayType.FACE);
+  private persistedType: OverlayType = OverlayType.FACE;
 
-  getCurrentType$(): Observable<OverlayType> {
-    return this.currentType.asObservable();
-  }
-
-  getCurrentType(): OverlayType {
-    return this.currentType.value;
-  }
+  /** World-space snap threshold for vertex/edge picking. */
+  pickThreshold = 0.05;
 
   setOverlayType(type: OverlayType): void {
-    const selectedObject = this.objectSelectionService.getSelectedObject();
-
-    // Always update persisted type
     this.persistedType = type;
-    this.currentType.next(type);
+    this.currentType.set(type);
 
-    if (!selectedObject) return;
+    const h = this.objectSelectionService.getSelectedWasmMesh();
+    if (h === undefined) {
+      return;
+    }
 
-    this.overlayService.setActiveOverlayType(selectedObject.uuid, type);
-
-    // Clear sub-element selection when switching overlay type
-    this.objectSelectionService.clearSelection();
+    this.overlayService.setActiveType(h, type);
   }
 
   /**
-   * Restore the last persisted overlay type for an object
+   * Re-apply the last persisted overlay mode after a topology op completes.
+   * Call with the mesh's wasmHandle
    */
-  restorePersistedType(objectUuid: string): void {
-    this.currentType.next(this.persistedType);
-    this.overlayService.setActiveOverlayType(objectUuid, this.persistedType);
+  restorePersistedType(wasmHandle: number): void {
+    this.currentType.set(this.persistedType);
+    this.overlayService.reregister(wasmHandle, this.persistedType);
   }
 
   cycleOverlayType(): void {
-    const currentType = this.currentType.value;
-    let nextType: OverlayType;
+    const order = [OverlayType.VERTEX, OverlayType.EDGE, OverlayType.FACE];
+    const next = order[(order.indexOf(this.currentType()) + 1) % order.length];
+    this.setOverlayType(next);
+  }
 
-    switch (currentType) {
-      case OverlayType.VERTEX:
-        nextType = OverlayType.EDGE;
-        break;
-      case OverlayType.EDGE:
-        nextType = OverlayType.FACE;
-        break;
-      case OverlayType.FACE:
-        nextType = OverlayType.VERTEX;
-        break;
-      default:
-        nextType = OverlayType.VERTEX;
+  async pickElement(
+    ndcX: number,
+    ndcY: number,
+    proj: Float32Array,
+    view: Float32Array,
+    additive: boolean,
+  ): Promise<SelectionResult | null> {
+    const h = this.objectSelectionService.getSelectedWasmMesh();
+    if (h === undefined) {
+      return null;
     }
 
-    this.setOverlayType(nextType);
+    return this.overlayService.pick(h, ndcX, ndcY, proj, view, this.pickThreshold, additive);
+  }
+
+  getSelection(wasmHandle: number): ReadonlySet<number> {
+    return this.overlayService.getSelection(wasmHandle);
+  }
+
+  clearSelection(): void {
+    const h = this.objectSelectionService.getSelectedWasmMesh();
+    if (h !== undefined) {
+      this.overlayService.clearSelection(h);
+    }
   }
 }

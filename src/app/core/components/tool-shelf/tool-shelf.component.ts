@@ -1,11 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -15,7 +8,7 @@ import {
   lucideMousePointer2,
   lucideMove,
   lucideRotateCw,
-  lucideScale,
+  lucideScale3d,
   lucideScissors,
   lucideSlice,
   lucideSquareDashedBottom,
@@ -24,10 +17,7 @@ import {
 import { ToolRegistryService } from '@core/tools/services/tool-registry.service';
 import { Tool } from '@core/tools/models/tool.model';
 import { ALL_MODE_TOOLS } from '@core/tools/configs';
-import {
-  ObjectSelectionService,
-  TransformMode,
-} from '@services/selection/object-selection.service';
+import { ObjectSelectionService, TransformMode } from '@services/selection/object-selection.service';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
@@ -43,7 +33,7 @@ import { EditOperation } from '@core/domains/modeling/types/edit-mode-operation.
       lucideMousePointer2,
       lucideMove,
       lucideRotateCw,
-      lucideScale,
+      lucideScale3d,
       lucideBox,
       lucideSquareDashedBottom,
       lucideCornerDownRight,
@@ -59,9 +49,7 @@ export class ToolShelfComponent implements OnInit {
   private readonly toolRegistryService = inject(ToolRegistryService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly sceneFacadeService = inject(SceneFacadeService);
-  private readonly editModeControllerService = inject(
-    EditModeControllerService,
-  );
+  private readonly editModeControllerService = inject(EditModeControllerService);
   private readonly modeManagerService = inject(ModeManagerService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -74,11 +62,9 @@ export class ToolShelfComponent implements OnInit {
     this.registerToolActions();
 
     // Subscribe to active tools based on current mode
-    this.toolRegistryService.activeTools$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((tools) => {
-        this.tools.set(tools);
-      });
+    this.toolRegistryService.activeTools$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((tools) => {
+      this.tools.set(tools);
+    });
   }
 
   /**
@@ -113,25 +99,11 @@ export class ToolShelfComponent implements OnInit {
     // Deactivate any active transform gizmos
     this.objectSelectionService.setTransformMode('cursor');
 
-    const selectedObject = this.objectSelectionService.getSelectedObject();
-    if (!selectedObject) {
-      console.warn(`No object selected for ${operation}`);
-      return;
-    }
-
-    const selectedIndices =
-      this.objectSelectionService.getSelectedSubElements();
+    const selectedIndices = this.objectSelectionService.getSelectedSubElements();
     if (selectedIndices.length === 0) {
       console.warn(`No sub-elements selected for ${operation}`);
       return;
     }
-
-    // START OPERATION with operation type parameter
-    this.editModeControllerService.startOperation(
-      operation,
-      selectedObject as any,
-      selectedIndices,
-    );
 
     this.activeMode.set(operation);
   }
@@ -148,10 +120,7 @@ export class ToolShelfComponent implements OnInit {
    */
   private setTransformMode(mode: TransformMode): void {
     // If in edit mode with active gizmo, cancel it first
-    if (
-      this.modeManagerService.isMode(Mode.EDIT) &&
-      this.editModeControllerService.isOperationActive()
-    ) {
+    if (this.modeManagerService.isMode(Mode.EDIT) && this.editModeControllerService.isOperationActive()) {
       this.editModeControllerService.cancelOperation();
     }
 

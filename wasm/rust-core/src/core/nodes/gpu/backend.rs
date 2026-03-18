@@ -1,36 +1,44 @@
+use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::gmesh::{Aabb, GMesh};
 use crate::core::nodes::gpu::shader::ShaderLayoutType;
+use crate::core::nodes::gpu::shaders::outline::{
+    COMPOSITE_WGSL, JFA_INIT_WGSL, JFA_STEP_WGSL, MASK_WGSL,
+};
 use crate::core::nodes::types::OpCode;
+use crate::core::overlay::pick_state::{GpuPickPipelines, GpuPickState, RayParams};
+use crate::core::overlay::render::{
+    OverlayPipelines, ensure_gpu_buffers, render_overlay, write_selection,
+};
+use crate::core::overlay::state::{OverlayCpuData, OverlayHandle, OverlayMode};
 use crate::core::registry::CORE_REGISTRY;
 use crate::core::resources::pools::MeshHandle;
 use crate::core::shading::shading::ShadingMode;
-use crate::core::shading::wgsl::{WGSL_COMMON, assemble_shader, mode_needs_group1};
+use crate::core::shading::wgsl::{assemble_shader, mode_needs_group1};
 use glam::{Mat4, Vec3A, Vec4Swizzles};
-use js_sys::{Array, Uint8Array};
+use js_sys::{Array, Promise, Uint8Array};
 use std::collections::HashMap;
+use std::fmt::format;
 use wasm_bindgen::JsValue;
 use web_sys::{
     GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
-    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBinding,
-    GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor, GpuCanvasContext,
-    GpuColorDict, GpuColorTargetState, GpuCommandBufferDescriptor, GpuCommandEncoderDescriptor,
-    GpuCompareFunction, GpuComputePassDescriptor, GpuComputePipeline, GpuComputePipelineDescriptor,
+    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBlendComponent, GpuBlendFactor,
+    GpuBlendOperation, GpuBlendState, GpuBuffer, GpuBufferBinding, GpuBufferBindingLayout,
+    GpuBufferBindingType, GpuBufferDescriptor, GpuCanvasContext, GpuColorDict, GpuColorTargetState,
+    GpuCommandBufferDescriptor, GpuCommandEncoderDescriptor, GpuCompareFunction,
+    GpuComputePassDescriptor, GpuComputePipeline, GpuComputePipelineDescriptor,
     GpuDepthStencilState, GpuDevice, GpuExtent3dDict, GpuFilterMode, GpuFragmentState,
     GpuIndexFormat, GpuLoadOp, GpuMipmapFilterMode, GpuMultisampleState,
     GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuProgrammableStage, GpuQueue,
     GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor,
     GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuSampler, GpuSamplerBindingLayout,
-    GpuSamplerBindingType, GpuSamplerDescriptor, GpuShaderModuleDescriptor, GpuStoreOp,
-    GpuTexelCopyBufferLayout, GpuTexelCopyTextureInfo, GpuTexture, GpuTextureAspect,
-    GpuTextureBindingLayout, GpuTextureDescriptor, GpuTextureFormat, GpuTextureSampleType,
-    GpuTextureView, GpuTextureViewDescriptor, GpuTextureViewDimension, GpuVertexAttribute,
-    GpuVertexBufferLayout, GpuVertexFormat, GpuVertexState, GpuVertexStepMode, gpu_buffer_usage,
-    gpu_shader_stage, gpu_texture_usage,
+    GpuSamplerBindingType, GpuSamplerDescriptor, GpuShaderModuleDescriptor,
+    GpuStorageTextureAccess, GpuStorageTextureBindingLayout, GpuStoreOp, GpuTexelCopyBufferLayout,
+    GpuTexelCopyTextureInfo, GpuTexture, GpuTextureAspect, GpuTextureBindingLayout,
+    GpuTextureDescriptor, GpuTextureFormat, GpuTextureSampleType, GpuTextureView,
+    GpuTextureViewDescriptor, GpuTextureViewDimension, GpuVertexAttribute, GpuVertexBufferLayout,
+    GpuVertexFormat, GpuVertexState, GpuVertexStepMode, gpu_buffer_usage, gpu_shader_stage,
+    gpu_texture_usage,
 };
-
-fn align256(x: u32) -> u32 {
-    (x + 255) & !255
-}
 
 fn unproject_ray(ndc_x: f32, ndc_y: f32, inv_view_proj: &Mat4) -> (Vec3A, Vec3A) {
     let get_world_point = |ndc_z: f32| -> Vec3A {
@@ -121,6 +129,7 @@ pub struct GpuContext {
 
     depth_texture: Option<GpuTexture>,
     depth_view: Option<GpuTextureView>,
+
     swapchain_format: Option<GpuTextureFormat>,
     canvas_context: Option<GpuCanvasContext>,
 
@@ -135,11 +144,39 @@ pub struct GpuContext {
 
     selected_handle: Option<usize>,
 
+    outline_params_buffer: Option<GpuBuffer>,
+    outline_color: [f32; 4],
+    outline_px: f32,
+
     mask_texture: Option<GpuTexture>,
     mask_view: Option<GpuTextureView>,
     mask_pipeline: Option<GpuRenderPipeline>,
-    mask_width: u32,
-    mask_height: u32,
+
+    jfa_textures: [Option<GpuTexture>; 2],
+    jfa_views: [Option<GpuTextureView>; 2],
+    jfa_init_pipeline: Option<GpuComputePipeline>,
+    jfa_step_pipeline: Option<GpuComputePipeline>,
+    jfa_step_buffer: Option<GpuBuffer>,
+
+    composite_pipeline: Option<GpuRenderPipeline>,
+    composite_sampler: Option<GpuSampler>,
+
+    jfa_init_layout: Option<GpuBindGroupLayout>,
+    jfa_init_bind_group: Option<GpuBindGroup>,
+
+    jfa_step_layout: Option<GpuBindGroupLayout>,
+    jfa_step_bind_groups: [Option<GpuBindGroup>; 2],
+
+    composite_layout: Option<GpuBindGroupLayout>,
+    composite_bind_group: Option<GpuBindGroup>,
+
+    _jfa_result_slot: usize,
+
+    overlay_pipelines: Option<OverlayPipelines>,
+    overlay_handles: Vec<Option<OverlayHandle>>,
+    gpu_pick_pipelines: Option<GpuPickPipelines>,
+
+    edit_mode: bool,
 }
 
 impl GpuContext {
@@ -186,11 +223,30 @@ impl GpuContext {
             msaa_depth_texture: None,
             msaa_depth_view: None,
             selected_handle: None,
+            outline_params_buffer: None,
+            outline_color: [0.4, 0.631, 1.0, 1.0],
+            outline_px: 0.0,
             mask_texture: None,
             mask_view: None,
             mask_pipeline: None,
-            mask_width: 0,
-            mask_height: 0,
+            jfa_textures: [None, None],
+            jfa_views: [None, None],
+            jfa_init_pipeline: None,
+            jfa_step_pipeline: None,
+            jfa_step_buffer: None,
+            composite_pipeline: None,
+            composite_sampler: None,
+            jfa_init_layout: None,
+            jfa_init_bind_group: None,
+            jfa_step_layout: None,
+            jfa_step_bind_groups: [None, None],
+            composite_layout: None,
+            composite_bind_group: None,
+            _jfa_result_slot: 0,
+            overlay_pipelines: None,
+            overlay_handles: Vec::new(),
+            gpu_pick_pipelines: None,
+            edit_mode: false,
         })
     }
 
@@ -256,8 +312,6 @@ impl GpuContext {
             web_sys::console::log_1(&format!("Mesh index: {}", idx).into());
             let Some(gm) = slot else { continue };
             let Some(aabb) = &gm.aabb else { continue };
-
-            web_sys::console::log_1(&"aabb exists".to_string().into());
 
             if let Some(t) = ray_aabb(origin, dir, aabb) {
                 if t < closest_t {
@@ -395,136 +449,8 @@ impl GpuContext {
         self.active_mode = mode;
     }
 
-    pub fn get_mask_texture(&self) -> Option<GpuTexture> {
-        self.mask_texture.clone()
-    }
-
-    pub fn resize_mask(&mut self, width: u32, height: u32) -> Result<(), JsValue> {
-        if self.mask_width == width && self.mask_height == height && self.mask_texture.is_some() {
-            return Ok(());
-        }
-        self.mask_width = width;
-        self.mask_height = height;
-
-        let td = GpuTextureDescriptor::new(
-            GpuTextureFormat::R8unorm,
-            &JsValue::from(extent2d(width, height)),
-            gpu_texture_usage::RENDER_ATTACHMENT | gpu_texture_usage::TEXTURE_BINDING,
-        );
-        td.set_label("selection_mask");
-        let tex = self.device.create_texture(&td)?;
-        self.mask_view = Some(tex.create_view()?);
-        self.mask_texture = Some(tex);
-
-        let row_pitch = align256(width);
-        let sb = GpuBufferDescriptor::new(
-            (row_pitch * height) as f64,
-            gpu_buffer_usage::COPY_DST | gpu_buffer_usage::MAP_READ,
-        );
-        sb.set_label("mask_staging");
-
-        self.ensure_mask_pipeline()
-    }
-
-    fn ensure_mask_pipeline(&mut self) -> Result<(), JsValue> {
-        if self.mask_pipeline.is_some() {
-            return Ok(());
-        }
-
-        let wgsl = format!(
-            "{}\nstruct VSIn {{ @location(0) pos: vec3<f32>, @location(1) norm: vec3<f32>, @location(2) uv: vec2<f32> }}\n\
-             @vertex fn vs(in: VSIn) -> @builtin(position) vec4<f32> {{\n\
-                 return camera.proj * camera.view * vec4<f32>(in.pos, 1.0);\n}}\n\
-             @fragment fn fs() -> @location(0) f32 {{ return 1.0; }}",
-            WGSL_COMMON
-        );
-
-        let sm = GpuShaderModuleDescriptor::new(&wgsl);
-        sm.set_label("mask_shader");
-        let module = self.device.create_shader_module(&sm);
-
-        let vs = GpuVertexState::new(&module);
-        vs.set_entry_point("vs");
-        vs.set_buffers(&make_vertex_buffer_layouts());
-
-        let targets = Array::new();
-        targets.push(&GpuColorTargetState::new(GpuTextureFormat::R8unorm));
-        let fs = GpuFragmentState::new(&module, &targets);
-        fs.set_entry_point("fs");
-
-        let bgls = Array::new();
-        bgls.push(&self.camera_layout);
-        let pl = self
-            .device
-            .create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
-
-        let desc = GpuRenderPipelineDescriptor::new(&pl, &vs);
-        desc.set_fragment(&fs);
-        desc.set_primitive(&GpuPrimitiveState::new());
-        desc.set_label("mask_pipeline");
-        self.mask_pipeline = Some(self.device.create_render_pipeline(&desc)?);
-        Ok(())
-    }
-
-    pub fn encode_mask_pass(&self, encoder: &web_sys::GpuCommandEncoder) -> Result<(), JsValue> {
-        let handle = match self.selected_handle {
-            Some(h) => h,
-            None => return Ok(()),
-        };
-        let mask_view = match &self.mask_view {
-            Some(v) => v,
-            None => return Ok(()),
-        };
-        let pipeline = match &self.mask_pipeline {
-            Some(p) => p,
-            None => return Ok(()),
-        };
-        let camera_bg = match &self.camera_bind_group {
-            Some(b) => b,
-            None => return Ok(()),
-        };
-        let gm = match self.gpu_meshes.get(handle).and_then(|o| o.as_ref()) {
-            Some(m) => m,
-            None => return Ok(()),
-        };
-        let (pos, norm, uv, idx_buf) = match (
-            &gm.position_buffer,
-            &gm.normal_buffer,
-            &gm.uv_buffer,
-            &gm.index_buffer,
-        ) {
-            (Some(p), Some(n), Some(u), Some(i)) => (p, n, u, i),
-            _ => return Ok(()),
-        };
-
-        let color_att =
-            GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, mask_view);
-        color_att.set_clear_value(&GpuColorDict::new(0.0, 0.0, 0.0, 1.0));
-        let color_atts = Array::new();
-        color_atts.push(&color_att);
-
-        let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
-        pass_desc.set_label("mask_pass");
-        let pass = encoder.begin_render_pass(&pass_desc)?;
-        pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, Some(camera_bg));
-        pass.set_vertex_buffer(0, Some(pos));
-        pass.set_vertex_buffer(1, Some(norm));
-        pass.set_vertex_buffer(2, Some(uv));
-        pass.set_index_buffer_with_f64_and_f64(
-            idx_buf,
-            GpuIndexFormat::Uint32,
-            0.0,
-            (gm.index_count * 4) as f64,
-        );
-        pass.draw_indexed(gm.index_count);
-        pass.end();
-
-        Ok(())
-    }
-
-    pub fn get_mask_size(&self) -> (u32, u32) {
-        (self.mask_width, self.mask_height)
+    pub fn set_edit_mode(&mut self, active: bool) {
+        self.edit_mode = active;
     }
 
     pub fn render_frame(&mut self, proj: &[f32; 16], view: &[f32; 16]) -> Result<(), JsValue> {
@@ -550,138 +476,170 @@ impl GpuContext {
             &Uint8Array::from(cam.as_slice()),
         )?;
 
-        let swap_view = canvas_ctx.get_current_texture()?.create_view()?;
+        // Acquire swap-chain texture once for the entire frame.
+        let swap_tex = canvas_ctx.get_current_texture()?;
+        let swap_view = swap_tex.create_view()?;
 
-        let encoder = self
-            .device
-            .create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
+        {
+            let encoder = self
+                .device
+                .create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
 
-        let color_att = if self.sample_count > 1 {
-            let msaa_view = self
-                .msaa_color_view
-                .as_ref()
-                .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?;
+            let color_att = if self.sample_count > 1 {
+                let msaa_view = self
+                    .msaa_color_view
+                    .as_ref()
+                    .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?;
+                let att = GpuRenderPassColorAttachment::new(
+                    GpuLoadOp::Clear,
+                    GpuStoreOp::Store,
+                    msaa_view,
+                );
+                att.set_resolve_target(&swap_view);
+                att
+            } else {
+                GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, &swap_view)
+            };
+            color_att.set_clear_value(&GpuColorDict::new(0.0, 0.0, 0.0, 0.0));
 
-            let att =
-                GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, msaa_view);
-            att.set_resolve_target(&swap_view);
-            att
-        } else {
-            GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, &swap_view)
-        };
+            let color_atts = Array::new();
+            color_atts.push(&color_att);
 
-        color_att.set_clear_value(&GpuColorDict::new(0.0, 0.0, 0.0, 0.0));
-
-        let color_atts = Array::new();
-        color_atts.push(&color_att);
-
-        let depth_view = if self.sample_count > 1 {
-            self.msaa_depth_view
-                .as_ref()
-                .ok_or_else(|| JsValue::from_str("MSAA depth view missing"))?
-        } else {
-            self.depth_view
-                .as_ref()
-                .ok_or_else(|| JsValue::from_str("depth view missing"))?
-        };
-
-        let depth_att = GpuRenderPassDepthStencilAttachment::new(depth_view);
-        depth_att.set_depth_load_op(GpuLoadOp::Clear);
-        depth_att.set_depth_store_op(GpuStoreOp::Store);
-        depth_att.set_depth_clear_value(1.0);
-
-        let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
-        pass_desc.set_depth_stencil_attachment(&depth_att);
-
-        let pass = encoder.begin_render_pass(&pass_desc)?;
-        pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, Some(camera_bg));
-
-        if mode_needs_group1(self.active_mode) {
-            if let Some(bg1) = &self.matcap_bind_group {
-                pass.set_bind_group(1, Some(bg1));
-            }
-        }
-
-        for slot in &self.gpu_meshes {
-            let Some(gm) = slot else { continue };
-            let (Some(pos), Some(norm), Some(uv)) =
-                (&gm.position_buffer, &gm.normal_buffer, &gm.uv_buffer)
-            else {
-                continue;
+            let geom_depth_view = if self.sample_count > 1 {
+                self.msaa_depth_view
+                    .as_ref()
+                    .ok_or_else(|| JsValue::from_str("MSAA depth view missing"))?
+            } else {
+                self.depth_view
+                    .as_ref()
+                    .ok_or_else(|| JsValue::from_str("depth view missing"))?
             };
 
-            pass.set_vertex_buffer(0, Some(pos));
-            pass.set_vertex_buffer(1, Some(norm));
-            pass.set_vertex_buffer(2, Some(uv));
+            let depth_att = GpuRenderPassDepthStencilAttachment::new(geom_depth_view);
+            depth_att.set_depth_load_op(GpuLoadOp::Clear);
+            depth_att.set_depth_store_op(GpuStoreOp::Store);
+            depth_att.set_depth_clear_value(1.0);
 
-            if let Some(idx_buf) = &gm.index_buffer {
-                pass.set_index_buffer_with_f64_and_f64(
-                    idx_buf,
-                    GpuIndexFormat::Uint32,
-                    0.0,
-                    (gm.index_count * 4) as f64,
-                );
-                pass.draw_indexed(gm.index_count);
-            } else {
-                pass.draw(gm.vertex_count);
+            let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+            pass_desc.set_depth_stencil_attachment(&depth_att);
+
+            let pass = encoder.begin_render_pass(&pass_desc)?;
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, Some(camera_bg));
+
+            if mode_needs_group1(self.active_mode) {
+                if let Some(bg1) = &self.matcap_bind_group {
+                    pass.set_bind_group(1, Some(bg1));
+                }
+            }
+
+            for slot in &self.gpu_meshes {
+                let Some(gm) = slot else { continue };
+                let (Some(pos), Some(norm), Some(uv)) =
+                    (&gm.position_buffer, &gm.normal_buffer, &gm.uv_buffer)
+                else {
+                    continue;
+                };
+
+                pass.set_vertex_buffer(0, Some(pos));
+                pass.set_vertex_buffer(1, Some(norm));
+                pass.set_vertex_buffer(2, Some(uv));
+
+                if let Some(idx_buf) = &gm.index_buffer {
+                    pass.set_index_buffer_with_f64_and_f64(
+                        idx_buf,
+                        GpuIndexFormat::Uint32,
+                        0.0,
+                        (gm.index_count * 4) as f64,
+                    );
+                    pass.draw_indexed(gm.index_count);
+                } else {
+                    pass.draw(gm.vertex_count);
+                }
+            }
+
+            pass.end();
+
+            let cmds = Array::new();
+            cmds.push(&encoder.finish());
+            self.queue.submit(&cmds);
+        }
+
+        if self.edit_mode {
+            if let Some(pipelines) = self.overlay_pipelines.as_ref() {
+                let handle_indices: Vec<usize> = self
+                    .overlay_handles
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, s)| s.as_ref().map(|_| i))
+                    .collect();
+
+                let camera_bg = self
+                    .camera_bind_group
+                    .as_ref()
+                    .ok_or_else(|| JsValue::from_str("camera bind group missing"))?;
+
+                let (overlay_color_view, overlay_depth_view) = if self.sample_count > 1 {
+                    (
+                        self.msaa_color_view
+                            .as_ref()
+                            .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?,
+                        self.msaa_depth_view
+                            .as_ref()
+                            .ok_or_else(|| JsValue::from_str("MSAA depth view missing"))?,
+                    )
+                } else {
+                    (
+                        &swap_view, // non-MSAA path
+                        self.depth_view
+                            .as_ref()
+                            .ok_or_else(|| JsValue::from_str("depth view missing"))?,
+                    )
+                };
+
+                for idx in handle_indices {
+                    let handle = match self.overlay_handles.get(idx).and_then(|o| o.as_ref()) {
+                        Some(h) => h,
+                        None => continue,
+                    };
+
+                    let gm_idx = idx.saturating_sub(1);
+                    let gm = match self.gpu_meshes.get(gm_idx).and_then(|o| o.as_ref()) {
+                        Some(g) => g,
+                        None => continue,
+                    };
+
+                    let pos_buf = match gm.position_buffer.as_ref() {
+                        Some(b) => b,
+                        None => continue,
+                    };
+
+                    let vert_count = gm.vertex_count;
+
+                    let resolve = if self.sample_count > 1 {
+                        Some(&swap_view)
+                    } else {
+                        None
+                    };
+
+                    let _ = render_overlay(
+                        handle,
+                        pipelines,
+                        &self.queue,
+                        &self.device,
+                        overlay_color_view,
+                        overlay_depth_view,
+                        camera_bg,
+                        pos_buf,
+                        vert_count,
+                        resolve,
+                    );
+                }
             }
         }
 
-        pass.end();
-
-        self.encode_mask_pass(&encoder)?;
-
-        let cmds = Array::new();
-        cmds.push(&encoder.finish());
-        self.queue.submit(&cmds);
-
-        Ok(())
-    }
-
-    pub fn on_resize(&mut self, width: u32, height: u32) -> Result<(), JsValue> {
-        if width == self.canvas_width && height == self.canvas_height {
-            return Ok(());
-        }
-        self.canvas_width = width;
-        self.canvas_height = height;
-
-        // Rebuild depth texture
-        let depth_tex = self.device.create_texture(&{
-            let d = GpuTextureDescriptor::new(
-                GpuTextureFormat::Depth24plus,
-                &JsValue::from(extent2d(width, height)),
-                gpu_texture_usage::RENDER_ATTACHMENT,
-            );
-            d.set_label("depth_texture");
-            d
-        })?;
-        self.depth_view = Some(depth_tex.create_view()?);
-        self.depth_texture = Some(depth_tex);
-
-        if self.sample_count > 1 {
-            let mcd = GpuTextureDescriptor::new(
-                self.swapchain_format
-                    .unwrap_or(GpuTextureFormat::Bgra8unorm),
-                &JsValue::from(extent2d(width, height)),
-                gpu_texture_usage::RENDER_ATTACHMENT,
-            );
-            mcd.set_sample_count(self.sample_count);
-            mcd.set_label("msaa_color");
-            let mc = self.device.create_texture(&mcd)?;
-            self.msaa_color_view = Some(mc.create_view()?);
-            self.msaa_color_texture = Some(mc);
-
-            let mdd = GpuTextureDescriptor::new(
-                GpuTextureFormat::Depth24plus,
-                &JsValue::from(extent2d(width, height)),
-                gpu_texture_usage::RENDER_ATTACHMENT,
-            );
-            mdd.set_sample_count(self.sample_count);
-            mdd.set_label("msaa_depth");
-            let md = self.device.create_texture(&mdd)?;
-            self.msaa_depth_view = Some(md.create_view()?);
-            self.msaa_depth_texture = Some(md);
+        if self.selected_handle.is_some() {
+            let _ = self.render_jfa_outline(&swap_view);
         }
 
         Ok(())
@@ -743,6 +701,850 @@ impl GpuContext {
         desc.set_depth_stencil(&depth);
         desc.set_label(&format!("render_pipeline_{:?}", mode));
         self.device.create_render_pipeline(&desc)
+    }
+
+    fn ensure_overlay_pipelines(&mut self) -> Result<(), JsValue> {
+        if self.overlay_pipelines.is_some() {
+            return Ok(());
+        }
+        let format = self
+            .swapchain_format
+            .ok_or_else(|| JsValue::from_str("set_canvas_context not called"))?;
+
+        self.overlay_pipelines = Some(OverlayPipelines::new(
+            &self.device,
+            &self.camera_layout,
+            format,
+            self.sample_count,
+        )?);
+        Ok(())
+    }
+
+    pub fn rebuild_overlay(&mut self, mesh_handle: u32, mesh: &mut Mesh) {
+        mesh.ensure_topology_and_caches();
+
+        let topo_version = mesh.topology_version();
+
+        let (edge_pairs, edge_count, face_count, vertex_count) = mesh.with_topology(|t| {
+            (
+                t.edge_pairs().to_vec(),
+                (t.edge_pairs().len() / 2) as u32,
+                t.face_count() as u32,
+                t.vertex_count() as u32,
+            )
+        });
+
+        let indices = mesh.triangulate_loops();
+        let tri_face_ids = mesh.triangle_face_id().to_vec();
+
+        let cpu = OverlayCpuData {
+            indices,
+            tri_face_ids,
+            edge_pairs,
+            vertex_count,
+            edge_count,
+            face_count,
+            topology_version: topo_version,
+        };
+
+        let idx = mesh_handle as usize;
+
+        if idx >= self.overlay_handles.len() {
+            self.overlay_handles.resize_with(idx + 1, || None);
+        }
+
+        let prev_pick = self
+            .overlay_handles
+            .get_mut(idx)
+            .and_then(|o| o.as_mut())
+            .and_then(|h| {
+                web_sys::console::log_1(&JsValue::from_str(&format!(
+                    "{:?}",
+                    h.cpu.topology_version
+                )));
+                if h.cpu.topology_version == topo_version {
+                    h.pick_state.take()
+                } else {
+                    None
+                }
+            });
+
+        let (prev_mode, prev_selected) = self
+            .overlay_handles
+            .get(idx)
+            .and_then(|o| o.as_ref())
+            .filter(|h| h.cpu.topology_version == topo_version)
+            .map(|h| (h.mode, h.selected.clone()))
+            .unwrap_or((OverlayMode::Face, Vec::new()));
+
+        let mut new_handle = OverlayHandle::new(mesh_handle, cpu);
+        new_handle.mode = prev_mode;
+        new_handle.selected = prev_selected;
+        new_handle.pick_state = prev_pick;
+        self.overlay_handles[idx] = Some(new_handle);
+
+        let _ = self.ensure_overlay_pipelines();
+        if let Some(pipelines) = &self.overlay_pipelines {
+            let sel_layout = &pipelines.selection_layout;
+            if let Some(Some(h)) = self.overlay_handles.get_mut(idx) {
+                ensure_gpu_buffers(h, &self.device, &self.queue, sel_layout);
+
+                if !h.selected.is_empty() {
+                    if let Some(sel_buf) = &h.gpu.selection_buf {
+                        write_selection(&self.queue, sel_buf, h.gpu.element_count, &h.selected);
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn set_overlay_mode(&mut self, mesh_handle: u32, mode: u8) {
+        if let Some(Some(h)) = self.overlay_handles.get_mut(mesh_handle as usize) {
+            let new_mode = OverlayMode::from_u8(mode);
+            if h.mode != new_mode {
+                h.mode = new_mode;
+                h.selected.clear();
+                if let Some(sel_buf) = &h.gpu.selection_buf {
+                    write_selection(&self.queue, sel_buf, h.gpu.element_count, &[]);
+                }
+            }
+        }
+    }
+
+    pub fn get_overlay_selection(&self, mesh_handle: u32) -> Vec<u32> {
+        self.overlay_handles
+            .get(mesh_handle as usize)
+            .and_then(|o| o.as_ref())
+            .map(|h| h.selected.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn get_overlay_mode(&self, mesh_handle: u32) -> u8 {
+        self.overlay_handles
+            .get(mesh_handle as usize)
+            .and_then(|o| o.as_ref())
+            .map(|h| h.mode as u8)
+            .unwrap_or(2)
+    }
+
+    pub fn remove_overlay(&mut self, mesh_handle: u32) {
+        let idx = mesh_handle as usize;
+        if let Some(slot) = self.overlay_handles.get_mut(idx) {
+            *slot = None;
+        }
+    }
+
+    pub fn dispatch_pick_overlay(
+        &mut self,
+        mesh_handle: u32,
+        ndc_x: f32,
+        ndc_y: f32,
+        proj: &[f32; 16],
+        view: &[f32; 16],
+        threshold: f32,
+    ) -> Result<(), JsValue> {
+        // Lazy-compile pick pipelines.
+        if self.gpu_pick_pipelines.is_none() {
+            self.gpu_pick_pipelines = Some(GpuPickPipelines::new(&self.device)?);
+        }
+
+        // Unproject ray.
+        let view_m = Mat4::from_cols_array(view);
+        let proj_m = Mat4::from_cols_array(proj);
+        let inv_vp = (proj_m * view_m).inverse();
+        let origin: Vec3A = view_m.inverse().w_axis.truncate().into();
+        let far_h = inv_vp * glam::Vec4::new(ndc_x, ndc_y, 1.0, 1.0);
+        let far_w: Vec3A = (far_h.truncate() / far_h.w).into();
+        let dir = (far_w - origin).normalize();
+        let inv_dir = dir.recip();
+
+        let idx = mesh_handle as usize;
+
+        // Ensure pick state exists.
+        {
+            let h = self
+                .overlay_handles
+                .get_mut(idx)
+                .and_then(|o| o.as_mut())
+                .ok_or_else(|| JsValue::from_str("dispatch_pick: overlay handle not found"))?;
+            if h.pick_state.is_none() {
+                h.pick_state = Some(GpuPickState::new(&self.device)?);
+            }
+        }
+
+        // Ensure topology buffers are current.
+        let mode = self.overlay_handles[idx].as_ref().unwrap().mode;
+        let topo_version = self.overlay_handles[idx]
+            .as_ref()
+            .unwrap()
+            .cpu
+            .topology_version;
+        {
+            let h = self.overlay_handles[idx].as_mut().unwrap();
+            let pick = h.pick_state.as_mut().unwrap();
+            let cpu = &h.cpu;
+
+            match mode {
+                OverlayMode::Face => {
+                    pick.ensure_face_buffers(
+                        &self.device,
+                        &self.queue,
+                        topo_version,
+                        &cpu.indices,
+                        &cpu.tri_face_ids,
+                    )?;
+                }
+                OverlayMode::Edge => {
+                    pick.ensure_edge_buffers(
+                        &self.device,
+                        &self.queue,
+                        topo_version,
+                        &cpu.edge_pairs,
+                        threshold,
+                    )?;
+                }
+                OverlayMode::Vertex => {
+                    pick.notify_vertex_version(topo_version);
+                }
+            }
+        }
+
+        // Grab position buffer from GMesh — zero CPU copy.
+        let pos_buf = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|o| o.as_ref())
+            .and_then(|gm| gm.position_buffer.as_ref())
+            .ok_or_else(|| JsValue::from_str("dispatch_pick: no GPU position buffer"))?
+            .clone();
+
+        // prim_count depends on mode.
+        let h = self.overlay_handles[idx].as_ref().unwrap();
+        let prim_count = match mode {
+            OverlayMode::Face => (h.cpu.indices.len() / 3) as u32,
+            OverlayMode::Edge => h.cpu.edge_count,
+            OverlayMode::Vertex => h.cpu.vertex_count,
+        };
+
+        let ray = RayParams {
+            origin: origin.to_array(),
+            threshold,
+            direction: dir.to_array(),
+            prim_count,
+            inv_dir: inv_dir.to_array(),
+            _pad: 0,
+        };
+
+        let pick = h.pick_state.as_ref().unwrap();
+        let pipelines = self.gpu_pick_pipelines.as_ref().unwrap();
+        pick.dispatch(mode, pipelines, &self.device, &self.queue, &pos_buf, &ray)
+    }
+
+    /// Returns a JS Promise that resolves once the readback buffer is mapped.
+    /// Await this before calling `finish_pick_overlay`.
+    pub fn map_pick_readback(&self, mesh_handle: u32) -> Result<Promise, JsValue> {
+        Ok(self
+            .overlay_handles
+            .get(mesh_handle as usize)
+            .and_then(|o| o.as_ref())
+            .and_then(|h| h.pick_state.as_ref())
+            .ok_or_else(|| JsValue::from_str("map_pick_readback: no pick state"))?
+            .map_readback_async())
+    }
+
+    /// Call after the Promise resolves. Reads hit ID, updates selection buffer.
+    /// Returns `Some((element_id, mode))` on hit, `None` on miss.
+    pub fn finish_pick_overlay(
+        &mut self,
+        mesh_handle: u32,
+        additive: bool,
+    ) -> Option<(u32, OverlayMode)> {
+        let idx = mesh_handle as usize;
+        let handle = self.overlay_handles.get_mut(idx)?.as_mut()?;
+        let hit_id = handle.pick_state.as_ref()?.finish_map_read()?;
+        let mode = handle.mode;
+
+        if additive {
+            if let Some(pos) = handle.selected.iter().position(|&x| x == hit_id) {
+                handle.selected.remove(pos);
+            } else {
+                handle.selected.push(hit_id);
+            }
+        } else {
+            handle.selected = vec![hit_id];
+        }
+
+        if let Some(sel_buf) = &handle.gpu.selection_buf {
+            write_selection(
+                &self.queue,
+                sel_buf,
+                handle.gpu.element_count,
+                &handle.selected,
+            );
+        }
+
+        Some((hit_id, mode))
+    }
+
+    pub fn apply_overlay_selection(
+        &mut self,
+        mesh_handle: usize,
+        mode: OverlayMode,
+        indices: &[u32],
+    ) {
+        let Some(Some(h)) = self.overlay_handles.get_mut(mesh_handle) else {
+            return;
+        };
+        h.mode = mode;
+        h.selected = indices.to_vec();
+        if let Some(sel_buf) = &h.gpu.selection_buf {
+            write_selection(&self.queue, sel_buf, h.gpu.element_count, indices);
+        }
+    }
+
+    fn update_jfa_bind_groups(&mut self) -> Result<(), JsValue> {
+        // must have views and layouts available
+        let mask_view = match &self.mask_view {
+            Some(v) => v,
+            None => return Ok(()),
+        };
+        let jfa_view0 = match &self.jfa_views[0] {
+            Some(v) => v,
+            None => return Ok(()),
+        };
+        let jfa_view1 = match &self.jfa_views[1] {
+            Some(v) => v,
+            None => return Ok(()),
+        };
+
+        if let Some(layout) = &self.jfa_init_layout {
+            let entries = Array::new();
+            entries.push(&GpuBindGroupEntry::new(0, mask_view));
+            entries.push(&GpuBindGroupEntry::new(1, jfa_view0));
+            let desc = GpuBindGroupDescriptor::new(&entries, layout);
+            desc.set_label("jfa_init_bg");
+            self.jfa_init_bind_group = Some(self.device.create_bind_group(&desc));
+        }
+
+        if let Some(layout) = &self.jfa_step_layout {
+            let step_buf = match &self.jfa_step_buffer {
+                Some(b) => b,
+                None => return Ok(()),
+            };
+
+            {
+                let entries = Array::new();
+                entries.push(&GpuBindGroupEntry::new(0, &GpuBufferBinding::new(step_buf)));
+                entries.push(&GpuBindGroupEntry::new(1, jfa_view0)); // src
+                entries.push(&GpuBindGroupEntry::new(2, jfa_view1)); // dst
+                let desc = GpuBindGroupDescriptor::new(&entries, layout);
+                desc.set_label("jfa_step_bg_0_to_1");
+                self.jfa_step_bind_groups[0] = Some(self.device.create_bind_group(&desc));
+            }
+
+            {
+                let entries = Array::new();
+                entries.push(&GpuBindGroupEntry::new(0, &GpuBufferBinding::new(step_buf)));
+                entries.push(&GpuBindGroupEntry::new(1, jfa_view1)); // src
+                entries.push(&GpuBindGroupEntry::new(2, jfa_view0)); // dst
+                let desc = GpuBindGroupDescriptor::new(&entries, layout);
+                desc.set_label("jfa_step_bg_1_to_0");
+                self.jfa_step_bind_groups[1] = Some(self.device.create_bind_group(&desc));
+            }
+        }
+
+        // params + jfa_result + mask + sampler
+        if let (Some(layout), Some(sampler), Some(params_buf)) = (
+            &self.composite_layout,
+            &self.composite_sampler,
+            &self.outline_params_buffer,
+        ) {
+            let jfa_view = match &self.jfa_views[self._jfa_result_slot] {
+                Some(v) => v,
+                None => &jfa_view0,
+            };
+
+            let entries = Array::new();
+            entries.push(&GpuBindGroupEntry::new(
+                0,
+                &GpuBufferBinding::new(params_buf),
+            ));
+            entries.push(&GpuBindGroupEntry::new(1, jfa_view));
+            entries.push(&GpuBindGroupEntry::new(2, mask_view));
+            entries.push(&GpuBindGroupEntry::new(3, sampler));
+            let desc = GpuBindGroupDescriptor::new(&entries, layout);
+            desc.set_label("composite_bg");
+            self.composite_bind_group = Some(self.device.create_bind_group(&desc));
+        }
+
+        Ok(())
+    }
+
+    pub fn ensure_jfa_textures(&mut self) -> Result<(), JsValue> {
+        let w = self.canvas_width;
+        let h = self.canvas_height;
+        if w == 0 || h == 0 {
+            return Ok(());
+        }
+
+        if let Some(t) = &self.mask_texture {
+            let sz = t.width();
+            if sz == w {
+                return Ok(());
+            }
+        }
+
+        // mask rgba8unorm — render target + texture binding
+        let mask_desc = GpuTextureDescriptor::new(
+            GpuTextureFormat::Rgba8unorm,
+            &JsValue::from(extent2d(w, h)),
+            gpu_texture_usage::RENDER_ATTACHMENT | gpu_texture_usage::TEXTURE_BINDING,
+        );
+        mask_desc.set_label("jfa_mask");
+        let mask_tex = self.device.create_texture(&mask_desc)?;
+        self.mask_view = Some(mask_tex.create_view()?);
+        self.mask_texture = Some(mask_tex);
+
+        // two rg32float textures for JFA ping-pong
+        for i in 0..2usize {
+            let jfa_desc = GpuTextureDescriptor::new(
+                GpuTextureFormat::Rg32float,
+                &JsValue::from(extent2d(w, h)),
+                gpu_texture_usage::STORAGE_BINDING | gpu_texture_usage::TEXTURE_BINDING,
+            );
+            jfa_desc.set_label(&format!("jfa_tex_{}", i));
+            let jfa_tex = self.device.create_texture(&jfa_desc)?;
+            self.jfa_views[i] = Some(jfa_tex.create_view()?);
+            self.jfa_textures[i] = Some(jfa_tex);
+        }
+
+        // Invalidate cached bind-groups
+        self.jfa_init_bind_group = None;
+        self.jfa_step_bind_groups = [None, None];
+        self.composite_bind_group = None;
+
+        Ok(())
+    }
+
+    fn ensure_jfa_pipelines(&mut self) -> Result<(), JsValue> {
+        if self.mask_pipeline.is_some() {
+            return Ok(());
+        }
+
+        {
+            let sm = self
+                .device
+                .create_shader_module(&GpuShaderModuleDescriptor::new(MASK_WGSL));
+            let vs = GpuVertexState::new(&sm);
+            vs.set_entry_point("vs");
+            vs.set_buffers(&make_vertex_buffer_layouts());
+
+            let targets = Array::new();
+            targets.push(&GpuColorTargetState::new(GpuTextureFormat::Rgba8unorm));
+            let fs = GpuFragmentState::new(&sm, &targets);
+            fs.set_entry_point("fs");
+
+            let bgls = Array::new();
+            bgls.push(&self.camera_layout);
+            let pl = self
+                .device
+                .create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
+
+            let desc = GpuRenderPipelineDescriptor::new(&pl, &vs);
+            desc.set_fragment(&fs);
+            desc.set_label("mask_pipeline");
+            self.mask_pipeline = Some(self.device.create_render_pipeline(&desc)?);
+        }
+
+        {
+            // jfa_init layout (mask -> rg32float)
+            let entries = Array::new();
+            let e0 = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::COMPUTE);
+            let tl = GpuTextureBindingLayout::new();
+            tl.set_sample_type(GpuTextureSampleType::Float);
+            e0.set_texture(&tl);
+            entries.push(&e0);
+
+            let e1 = GpuBindGroupLayoutEntry::new(1, gpu_shader_stage::COMPUTE);
+            let sl = GpuStorageTextureBindingLayout::new(GpuTextureFormat::Rg32float);
+            sl.set_access(GpuStorageTextureAccess::WriteOnly);
+            e1.set_storage_texture(&sl);
+            entries.push(&e1);
+
+            let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+            desc.set_label("jfa_init_layout");
+            self.jfa_init_layout = Some(self.device.create_bind_group_layout(&desc)?);
+        }
+
+        {
+            let layout = self.jfa_init_layout.as_ref().unwrap();
+            let bgls = Array::new();
+            bgls.push(layout);
+            let pl = self
+                .device
+                .create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
+
+            let sm = self
+                .device
+                .create_shader_module(&GpuShaderModuleDescriptor::new(JFA_INIT_WGSL));
+            let stage = GpuProgrammableStage::new(&sm);
+            stage.set_entry_point("main");
+            self.jfa_init_pipeline = Some(
+                self.device
+                    .create_compute_pipeline(&GpuComputePipelineDescriptor::new(&pl, &stage)),
+            );
+        }
+
+        {
+            // jfa_step layout (uniform + src texture + dst storage texture)
+            let entries = Array::new();
+            let e0 = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::COMPUTE);
+            let bl = GpuBufferBindingLayout::new();
+            bl.set_type(GpuBufferBindingType::Uniform);
+            e0.set_buffer(&bl);
+            entries.push(&e0);
+
+            let e1 = GpuBindGroupLayoutEntry::new(1, gpu_shader_stage::COMPUTE);
+            let tl = GpuTextureBindingLayout::new();
+            tl.set_sample_type(GpuTextureSampleType::Float);
+            e1.set_texture(&tl);
+            entries.push(&e1);
+
+            let e2 = GpuBindGroupLayoutEntry::new(2, gpu_shader_stage::COMPUTE);
+            let sl = GpuStorageTextureBindingLayout::new(GpuTextureFormat::Rg32float);
+            sl.set_access(GpuStorageTextureAccess::WriteOnly);
+            e2.set_storage_texture(&sl);
+            entries.push(&e2);
+
+            let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+            desc.set_label("jfa_step_layout");
+            self.jfa_step_layout = Some(self.device.create_bind_group_layout(&desc)?);
+        }
+
+        {
+            let layout = self.jfa_step_layout.as_ref().unwrap();
+            let bgls = Array::new();
+            bgls.push(layout);
+            let pl = self
+                .device
+                .create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
+
+            let sm = self
+                .device
+                .create_shader_module(&GpuShaderModuleDescriptor::new(JFA_STEP_WGSL));
+            let stage = GpuProgrammableStage::new(&sm);
+            stage.set_entry_point("main");
+            self.jfa_step_pipeline = Some(
+                self.device
+                    .create_compute_pipeline(&GpuComputePipelineDescriptor::new(&pl, &stage)),
+            );
+        }
+
+        {
+            let buf = self.device.create_buffer(&GpuBufferDescriptor::new(
+                16.0,
+                gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
+            ))?;
+            self.jfa_step_buffer = Some(buf);
+        }
+
+        // Composite layout: uniform + jfa_tex + mask_tex + sampler
+        {
+            let entries = Array::new();
+
+            let e0 = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::FRAGMENT);
+            let bl = GpuBufferBindingLayout::new();
+            bl.set_type(GpuBufferBindingType::Uniform);
+            e0.set_buffer(&bl);
+            entries.push(&e0);
+
+            let e1 = GpuBindGroupLayoutEntry::new(1, gpu_shader_stage::FRAGMENT);
+            let tl1 = GpuTextureBindingLayout::new();
+            tl1.set_sample_type(GpuTextureSampleType::UnfilterableFloat);
+            e1.set_texture(&tl1);
+            entries.push(&e1);
+
+            let e2 = GpuBindGroupLayoutEntry::new(2, gpu_shader_stage::FRAGMENT);
+            let tl2 = GpuTextureBindingLayout::new();
+            tl2.set_sample_type(GpuTextureSampleType::Float);
+            e2.set_texture(&tl2);
+            entries.push(&e2);
+
+            let e3 = GpuBindGroupLayoutEntry::new(3, gpu_shader_stage::FRAGMENT);
+            let sl = GpuSamplerBindingLayout::new();
+            sl.set_type(GpuSamplerBindingType::Filtering);
+            e3.set_sampler(&sl);
+            entries.push(&e3);
+
+            let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+            desc.set_label("composite_layout");
+            self.composite_layout = Some(self.device.create_bind_group_layout(&desc)?);
+        }
+
+        {
+            let format = self
+                .swapchain_format
+                .ok_or_else(|| JsValue::from_str("swapchain format not set"))?;
+            let layout = self.composite_layout.as_ref().unwrap();
+            let bgls = Array::new();
+            bgls.push(layout);
+            let pl = self
+                .device
+                .create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
+
+            let sm = self
+                .device
+                .create_shader_module(&GpuShaderModuleDescriptor::new(COMPOSITE_WGSL));
+            let vs = GpuVertexState::new(&sm);
+            vs.set_entry_point("vs");
+
+            let targets = Array::new();
+            // premultiplied alpha blend over existing swapchain
+            let ct = GpuColorTargetState::new(format);
+            let color_comp = GpuBlendComponent::new();
+            color_comp.set_src_factor(GpuBlendFactor::One);
+            color_comp.set_dst_factor(GpuBlendFactor::OneMinusSrcAlpha);
+            color_comp.set_operation(GpuBlendOperation::Add);
+            let alpha_comp = GpuBlendComponent::new();
+            alpha_comp.set_src_factor(GpuBlendFactor::One);
+            alpha_comp.set_dst_factor(GpuBlendFactor::OneMinusSrcAlpha);
+            alpha_comp.set_operation(GpuBlendOperation::Add);
+            let blend = GpuBlendState::new(&alpha_comp, &color_comp);
+            ct.set_blend(&blend);
+            targets.push(&ct);
+
+            let fs = GpuFragmentState::new(&sm, &targets);
+            fs.set_entry_point("fs");
+
+            let desc = GpuRenderPipelineDescriptor::new(&pl, &vs);
+            desc.set_fragment(&fs);
+            desc.set_label("composite_pipeline");
+            self.composite_pipeline = Some(self.device.create_render_pipeline(&desc)?);
+        }
+
+        // Sampler for composite
+        {
+            let sd = GpuSamplerDescriptor::new();
+            sd.set_mag_filter(GpuFilterMode::Linear);
+            sd.set_min_filter(GpuFilterMode::Linear);
+            self.composite_sampler = Some(self.device.create_sampler_with_descriptor(&sd));
+        }
+
+        if self.outline_params_buffer.is_none() {
+            let buf = self.device.create_buffer(&GpuBufferDescriptor::new(
+                32.0,
+                gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
+            ))?;
+            self.outline_params_buffer = Some(buf);
+        }
+
+        let _ = self.update_jfa_bind_groups();
+
+        Ok(())
+    }
+
+    fn render_jfa_outline(&mut self, swap_view: &GpuTextureView) -> Result<(), JsValue> {
+        let selected_idx = match self.selected_handle {
+            Some(i) => i,
+            None => return Ok(()),
+        };
+
+        self.ensure_jfa_textures()?;
+        self.ensure_jfa_pipelines()?;
+        self.update_jfa_bind_groups()?;
+
+        let w = self.canvas_width;
+        let h = self.canvas_height;
+        if w == 0 || h == 0 {
+            return Ok(());
+        }
+
+        let mask_view = self
+            .mask_view
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("mask view missing"))?;
+        let camera_bg = self
+            .camera_bind_group
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("camera bg missing"))?;
+        let mask_pipeline = self
+            .mask_pipeline
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("mask pipeline missing"))?;
+
+        let encoder = self
+            .device
+            .create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
+
+        // Pass 1: render selected mesh into mask texture
+        {
+            let color_att =
+                GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, mask_view);
+            color_att.set_clear_value(&GpuColorDict::new(0.0, 0.0, 0.0, 0.0));
+            let color_atts = Array::new();
+            color_atts.push(&color_att);
+
+            let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+            let pass = encoder.begin_render_pass(&pass_desc)?;
+            pass.set_pipeline(mask_pipeline);
+            pass.set_bind_group(0, Some(camera_bg));
+
+            if let Some(Some(gm)) = self.gpu_meshes.get(selected_idx) {
+                if let (Some(pos), Some(norm), Some(uv)) =
+                    (&gm.position_buffer, &gm.normal_buffer, &gm.uv_buffer)
+                {
+                    pass.set_vertex_buffer(0, Some(pos));
+                    pass.set_vertex_buffer(1, Some(norm));
+                    pass.set_vertex_buffer(2, Some(uv));
+                    if let Some(idx_buf) = &gm.index_buffer {
+                        pass.set_index_buffer_with_f64_and_f64(
+                            idx_buf,
+                            GpuIndexFormat::Uint32,
+                            0.0,
+                            (gm.index_count * 4) as f64,
+                        );
+                        pass.draw_indexed(gm.index_count);
+                    } else {
+                        pass.draw(gm.vertex_count);
+                    }
+                }
+            }
+            pass.end();
+        }
+
+        // Pass 2: JFA init
+        {
+            let init_pipeline = self
+                .jfa_init_pipeline
+                .as_ref()
+                .ok_or_else(|| JsValue::from_str("jfa init pipeline missing"))?;
+            let init_bg = self
+                .jfa_init_bind_group
+                .as_ref()
+                .ok_or_else(|| JsValue::from_str("jfa init bind group missing"))?;
+
+            let pass = encoder.begin_compute_pass_with_descriptor(&GpuComputePassDescriptor::new());
+            pass.set_pipeline(init_pipeline);
+            pass.set_bind_group(0, Some(init_bg));
+            pass.dispatch_workgroups_with_workgroup_count_y_and_workgroup_count_z(
+                (w + 7) / 8,
+                (h + 7) / 8,
+                1,
+            );
+            pass.end();
+        }
+
+        // Pass 3: JFA steps
+        {
+            let step_pipeline = self
+                .jfa_step_pipeline
+                .as_ref()
+                .ok_or_else(|| JsValue::from_str("jfa step pipeline missing"))?
+                .clone();
+            let step_buf = self
+                .jfa_step_buffer
+                .as_ref()
+                .ok_or_else(|| JsValue::from_str("jfa step buffer missing"))?
+                .clone();
+
+            let max_dim = w.max(h);
+            let mut step = {
+                let mut s = 1u32;
+                while s < max_dim {
+                    s <<= 1;
+                }
+                s >> 1
+            };
+
+            let mut src = 0usize;
+            while step >= 1 {
+                let step_data = [step, 0u32, 0u32, 0u32];
+                let step_bytes = bytemuck::bytes_of(&step_data);
+                self.queue.write_buffer_with_f64_and_u8_array(
+                    &step_buf,
+                    0.0,
+                    &Uint8Array::from(step_bytes),
+                )?;
+
+                let bg_idx = if src == 0 { 0 } else { 1 };
+                let bg = self.jfa_step_bind_groups[bg_idx]
+                    .as_ref()
+                    .ok_or_else(|| JsValue::from_str("jfa step bind group missing"))?;
+
+                let pass =
+                    encoder.begin_compute_pass_with_descriptor(&GpuComputePassDescriptor::new());
+                pass.set_pipeline(&step_pipeline);
+                pass.set_bind_group(0, Some(bg));
+                pass.dispatch_workgroups_with_workgroup_count_y_and_workgroup_count_z(
+                    (w + 7) / 8,
+                    (h + 7) / 8,
+                    1,
+                );
+                pass.end();
+
+                src = 1 - src;
+                step >>= 1;
+            }
+
+            self._jfa_result_slot = src;
+        }
+
+        // Update composite bind-group to point at the correct JFA result slot.
+        self.update_jfa_bind_groups()?;
+
+        {
+            let composite_pipeline = self
+                .composite_pipeline
+                .as_ref()
+                .ok_or_else(|| JsValue::from_str("composite pipeline missing"))?;
+            let bg = self
+                .composite_bind_group
+                .as_ref()
+                .ok_or_else(|| JsValue::from_str("composite bind group missing"))?;
+
+            let [r, g, b, a] = self.outline_color;
+            let farr = [self.outline_px, w as f32, h as f32, 0.0f32, r, g, b, a];
+            let params_buf = self
+                .outline_params_buffer
+                .as_ref()
+                .ok_or_else(|| JsValue::from_str("outline params buf missing"))?;
+            self.queue.write_buffer_with_f64_and_u8_array(
+                params_buf,
+                0.0,
+                &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&farr)),
+            )?;
+
+            let color_att =
+                GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, swap_view);
+            let color_atts = Array::new();
+            color_atts.push(&color_att);
+            let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+
+            let pass = encoder.begin_render_pass(&pass_desc)?;
+            pass.set_pipeline(composite_pipeline);
+            pass.set_bind_group(0, Some(bg));
+            pass.draw(3);
+            pass.end();
+        }
+
+        let cmds = Array::new();
+        cmds.push(&encoder.finish());
+        self.queue.submit(&cmds);
+
+        Ok(())
+    }
+
+    pub fn set_outline_params(
+        &mut self,
+        outline_px: f32,
+        r: f32,
+        g: f32,
+        b: f32,
+        a: f32,
+    ) -> Result<(), JsValue> {
+        self.outline_px = outline_px;
+        self.outline_color = [r, g, b, a];
+        Ok(())
     }
 
     fn make_camera_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {

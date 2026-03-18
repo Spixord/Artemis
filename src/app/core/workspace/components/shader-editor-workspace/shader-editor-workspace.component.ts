@@ -26,6 +26,7 @@ export class ShaderEditorWorkspaceComponent implements OnInit, OnDestroy {
   private readonly nodeEditorStateService = inject(NodeEditorStateService);
   private readonly visibilityService = inject(VisibilityService);
   readonly container = input.required<WorkspaceContainer>();
+  readonly active = input<boolean>(false);
 
   async ngOnInit(): Promise<void> {
     if (!this.materialXWasmService.module) {

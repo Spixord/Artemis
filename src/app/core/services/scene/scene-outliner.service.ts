@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BehaviorSubject } from 'rxjs';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 
-export interface SceneNode {
+export type SceneNode = {
   id: string;
   name: string;
   type: string;
@@ -20,18 +20,18 @@ export interface SceneNode {
     type: string;
   };
   parentId?: string;
-}
+};
 
 @Injectable({
   providedIn: 'root',
 })
 export class SceneOutlinerService {
   private _sceneNodes = new BehaviorSubject<SceneNode[]>([]);
-  public sceneNodes$ = this._sceneNodes.asObservable();
+  sceneNodes$ = this._sceneNodes.asObservable();
   private _flattenedNodes = new BehaviorSubject<SceneNode[]>([]);
-  public flattenedNodes$ = this._flattenedNodes.asObservable();
+  flattenedNodes$ = this._flattenedNodes.asObservable();
   private _globalExpandState = new BehaviorSubject<boolean>(true);
-  public globalExpandState$ = this._globalExpandState.asObservable();
+  globalExpandState$ = this._globalExpandState.asObservable();
   private _shouldRespectGlobalState = true;
   private objectSelectionService = inject(ObjectSelectionService);
 
@@ -39,18 +39,13 @@ export class SceneOutlinerService {
    * Build a hierarchical representation of scene objects
    * @param scene The Three.js scene to parse
    */
-  public buildSceneTree(scene: THREE.Scene): void {
+  buildSceneTree(scene: THREE.Scene): void {
     const rootNodes: SceneNode[] = [];
     const currentGlobalState = this._globalExpandState.value;
 
-    const processObject = (
-      obj: THREE.Object3D,
-      depth: number = 0,
-      parentId?: string,
-    ): SceneNode | null => {
+    const processObject = (obj: THREE.Object3D, depth = 0, parentId?: string): SceneNode | null => {
       // Skip objects that are not user models at the root level
-      if (depth === 0 && !obj.userData['isUserAsset'] &&
-        !(obj instanceof THREE.DirectionalLightHelper)) {
+      if (depth === 0 && !obj.userData['isUserAsset'] && !(obj instanceof THREE.DirectionalLightHelper)) {
         return null;
       }
 
@@ -74,9 +69,7 @@ export class SceneOutlinerService {
       }
 
       // Respect global expand state for new nodes
-      const shouldExpand = this._shouldRespectGlobalState
-        ? currentGlobalState
-        : true;
+      const shouldExpand = this._shouldRespectGlobalState ? currentGlobalState : true;
 
       const node: SceneNode = {
         id: obj.uuid,
@@ -101,10 +94,7 @@ export class SceneOutlinerService {
 
     // Process only user models and important system objects at root level
     scene.children.forEach((child) => {
-      if (
-        child.userData['isUserAsset'] ||
-        this.isImportantSystemObject(child)
-      ) {
+      if (child.userData['isUserAsset'] || this.isImportantSystemObject(child)) {
         const node = processObject(child);
         if (node) {
           rootNodes.push(node);
@@ -119,7 +109,7 @@ export class SceneOutlinerService {
   /**
    * Expand all nodes and update global state
    */
-  public expandAllNodes(): void {
+  expandAllNodes(): void {
     this._globalExpandState.next(true);
     this._shouldRespectGlobalState = true;
 
@@ -128,8 +118,7 @@ export class SceneOutlinerService {
         return {
           ...node,
           expanded: true,
-          children:
-            node.children.length > 0 ? expandAll(node.children) : node.children,
+          children: node.children.length > 0 ? expandAll(node.children) : node.children,
         };
       });
     };
@@ -141,7 +130,7 @@ export class SceneOutlinerService {
   /**
    * Collapse all nodes and update global state
    */
-  public collapseAllNodes(): void {
+  collapseAllNodes(): void {
     this._globalExpandState.next(false);
     this._shouldRespectGlobalState = true;
 
@@ -150,10 +139,7 @@ export class SceneOutlinerService {
         return {
           ...node,
           expanded: false,
-          children:
-            node.children.length > 0
-              ? collapseAll(node.children)
-              : node.children,
+          children: node.children.length > 0 ? collapseAll(node.children) : node.children,
         };
       });
     };
@@ -165,7 +151,7 @@ export class SceneOutlinerService {
   /**
    * Toggle node expansion state (individual node toggle)
    */
-  public toggleNodeExpanded(nodeId: string): void {
+  toggleNodeExpanded(nodeId: string): void {
     // **MODIFIED: When user manually toggles a node, stop respecting global state**
     this._shouldRespectGlobalState = false;
 
@@ -193,14 +179,14 @@ export class SceneOutlinerService {
   /**
    * Get current global expand state
    */
-  public getGlobalExpandState(): boolean {
+  getGlobalExpandState(): boolean {
     return this._globalExpandState.value;
   }
 
   /**
    * Reset global state tracking (call this when rebuilding scene)
    */
-  public resetGlobalStateTracking(): void {
+  resetGlobalStateTracking(): void {
     this._shouldRespectGlobalState = true;
   }
 
@@ -223,8 +209,7 @@ export class SceneOutlinerService {
       obj.userData['isUserAsset'] === true ||
       obj instanceof THREE.Light ||
       obj instanceof THREE.Camera ||
-      (obj instanceof THREE.Mesh &&
-        obj.parent?.userData['isUserAsset'] === true)
+      (obj instanceof THREE.Mesh && obj.parent?.userData['isUserAsset'] === true)
     );
   }
 
@@ -252,7 +237,9 @@ export class SceneOutlinerService {
    * Get a more descriptive object type
    */
   private getObjectType(obj: THREE.Object3D): string {
-    if (obj instanceof THREE.Mesh) return 'Mesh';
+    if (obj instanceof THREE.Mesh) {
+      return 'Mesh';
+    }
     if (obj instanceof THREE.Group) {
       // Distinguish between user model groups and regular groups
       if (obj.userData['isUserAsset']) {
@@ -260,13 +247,27 @@ export class SceneOutlinerService {
       }
       return 'Group';
     }
-    if (obj instanceof THREE.PerspectiveCamera) return 'PerspectiveCamera';
-    if (obj instanceof THREE.OrthographicCamera) return 'OrthographicCamera';
-    if (obj instanceof THREE.DirectionalLight) return 'DirectionalLight';
-    if (obj instanceof THREE.AmbientLight) return 'AmbientLight';
-    if (obj instanceof THREE.PointLight) return 'PointLight';
-    if (obj instanceof THREE.SpotLight) return 'SpotLight';
-    if (obj instanceof THREE.HemisphereLight) return 'HemisphereLight';
+    if (obj instanceof THREE.PerspectiveCamera) {
+      return 'PerspectiveCamera';
+    }
+    if (obj instanceof THREE.OrthographicCamera) {
+      return 'OrthographicCamera';
+    }
+    if (obj instanceof THREE.DirectionalLight) {
+      return 'DirectionalLight';
+    }
+    if (obj instanceof THREE.AmbientLight) {
+      return 'AmbientLight';
+    }
+    if (obj instanceof THREE.PointLight) {
+      return 'PointLight';
+    }
+    if (obj instanceof THREE.SpotLight) {
+      return 'SpotLight';
+    }
+    if (obj instanceof THREE.HemisphereLight) {
+      return 'HemisphereLight';
+    }
     return obj.type;
   }
 
@@ -274,12 +275,12 @@ export class SceneOutlinerService {
    * Add material nodes as children
    */
   private addMaterialNodes(node: SceneNode, mesh: THREE.Mesh): void {
-    const materials = Array.isArray(mesh.material)
-      ? mesh.material
-      : [mesh.material];
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
 
     materials.forEach((material: THREE.Material, index) => {
-      if (!material) return;
+      if (!material) {
+        return;
+      }
 
       const materialColor = this.getMaterialColor(material);
 
@@ -319,9 +320,7 @@ export class SceneOutlinerService {
   /**
    * Update outliner selection based on object selection service
    */
-  public updateSelectionFromObjectService(
-    selectedObjects: THREE.Object3D[],
-  ): void {
+  updateSelectionFromObjectService(selectedObjects: THREE.Object3D[]): void {
     const selectedIds = selectedObjects.map((obj) => obj.uuid);
 
     const updateSelection = (nodes: SceneNode[]): SceneNode[] => {
@@ -339,39 +338,30 @@ export class SceneOutlinerService {
   /**
    * Handle multi-select from outliner (with Shift+click)
    */
-  public toggleNodeSelectionFromOutliner(
-    nodeId: string,
-    scene: THREE.Scene,
-    isShiftHeld: boolean,
-  ): void {
+  toggleNodeSelectionFromOutliner(nodeId: string, scene: THREE.Scene, isShiftHeld: boolean): void {
     const targetObject = scene.getObjectByProperty('uuid', nodeId);
-    if (!targetObject) return;
+    if (!targetObject) {
+      return;
+    }
 
     if (!targetObject.visible) {
       return;
     }
 
-    let selectableObject = this.getSelectableObject(targetObject, scene);
-    if (!selectableObject) return;
-
-    if (!selectableObject.visible) {
+    const selectableObject = this.getSelectableObject(targetObject, scene);
+    if (!selectableObject) {
       return;
     }
 
-    if (isShiftHeld) {
-      this.objectSelectionService.toggleObjectSelection(selectableObject);
-    } else {
-      this.objectSelectionService.selectObject(selectableObject);
+    if (!selectableObject.visible) {
+      return;
     }
   }
 
   /**
    * Get the appropriate selectable object
    */
-  private getSelectableObject(
-    targetObject: THREE.Object3D,
-    scene: THREE.Scene,
-  ): THREE.Object3D | null {
+  private getSelectableObject(targetObject: THREE.Object3D, scene: THREE.Scene): THREE.Object3D | null {
     let selectableObject = targetObject;
 
     // If it's not a user model itself, find the parent user model
@@ -387,10 +377,7 @@ export class SceneOutlinerService {
     }
 
     // For individual mesh selection within a model
-    if (
-      targetObject instanceof THREE.Mesh &&
-      targetObject.parent?.userData['isUserAsset']
-    ) {
+    if (targetObject instanceof THREE.Mesh && targetObject.parent?.userData['isUserAsset']) {
       selectableObject = targetObject;
     }
 
@@ -403,7 +390,7 @@ export class SceneOutlinerService {
   private updateFlattenedNodes(): void {
     const flatNodes: SceneNode[] = [];
 
-    const flattenNodes = (nodes: SceneNode[]) => {
+    const flattenNodes = (nodes: SceneNode[]): void => {
       nodes.forEach((node) => {
         flatNodes.push(node);
         if (node.expanded && node.children.length > 0) {
@@ -421,7 +408,7 @@ export class SceneOutlinerService {
    * @param nodeId UUID of the object
    * @param scene The scene to modify
    */
-  public toggleVisibility(nodeId: string, scene: THREE.Scene): void {
+  toggleVisibility(nodeId: string, scene: THREE.Scene): void {
     const updateVisibility = (nodes: SceneNode[]): SceneNode[] => {
       return nodes.map((node) => {
         if (node.id === nodeId) {
@@ -431,10 +418,7 @@ export class SceneOutlinerService {
             node.visible = targetObject.visible;
 
             // Apply visibility to children recursively
-            node.children = this.applyVisibilityToChildren(
-              node.children,
-              node.visible,
-            );
+            node.children = this.applyVisibilityToChildren(node.children, node.visible);
           }
         } else if (node.children && node.children.length > 0) {
           node.children = updateVisibility(node.children);
@@ -450,10 +434,7 @@ export class SceneOutlinerService {
   /**
    * Apply visibility to all child nodes
    */
-  private applyVisibilityToChildren(
-    nodes: SceneNode[],
-    visible: boolean,
-  ): SceneNode[] {
+  private applyVisibilityToChildren(nodes: SceneNode[], visible: boolean): SceneNode[] {
     return nodes.map((node) => {
       // Update visibility in Three.js object
       if (node.object) {
@@ -472,17 +453,14 @@ export class SceneOutlinerService {
   /**
    * Select a node from the outliner (replace existing method)
    */
-  public selectNodeFromOutliner(nodeId: string, scene: THREE.Scene): void {
+  selectNodeFromOutliner(nodeId: string, scene: THREE.Scene): void {
     this.toggleNodeSelectionFromOutliner(nodeId, scene, false);
   }
 
   /**
    * Update selection state in nodes
    */
-  private updateSelectionState(
-    nodes: SceneNode[],
-    selectedId: string,
-  ): SceneNode[] {
+  private updateSelectionState(nodes: SceneNode[], selectedId: string): SceneNode[] {
     return nodes.map((node) => ({
       ...node,
       selected: node.id === selectedId,
@@ -496,24 +474,26 @@ export class SceneOutlinerService {
    * @param newParentId ID of the new parent node
    * @param scene The scene to modify
    */
-  public rearrangeNodes(
-    nodeId: string,
-    newParentId: string | null,
-    scene: THREE.Scene,
-  ): void {
+  rearrangeNodes(nodeId: string, newParentId: string | null, scene: THREE.Scene): void {
     const findNodeById = (nodes: SceneNode[], id: string): SceneNode | null => {
       for (const node of nodes) {
-        if (node.id === id) return node;
+        if (node.id === id) {
+          return node;
+        }
 
         const found = findNodeById(node.children, id);
-        if (found) return found;
+        if (found) {
+          return found;
+        }
       }
       return null;
     };
 
     const removeNodeById = (nodes: SceneNode[], id: string): SceneNode[] => {
       return nodes.filter((node) => {
-        if (node.id === id) return false;
+        if (node.id === id) {
+          return false;
+        }
         node.children = removeNodeById(node.children, id);
         return true;
       });
@@ -521,7 +501,9 @@ export class SceneOutlinerService {
 
     // Find the node to move
     const nodeToMove = findNodeById(this._sceneNodes.value, nodeId);
-    if (!nodeToMove) return;
+    if (!nodeToMove) {
+      return;
+    }
 
     // Remove node from current position
     const updatedNodes = removeNodeById(this._sceneNodes.value, nodeId);
@@ -550,10 +532,7 @@ export class SceneOutlinerService {
             // Update node hierarchy
             return {
               ...node,
-              children: [
-                ...node.children,
-                { ...nodeToMove, parentId: newParentId, depth: node.depth + 1 },
-              ],
+              children: [...node.children, { ...nodeToMove, parentId: newParentId, depth: node.depth + 1 }],
             };
           } else if (node.children && node.children.length > 0) {
             return {
@@ -575,14 +554,18 @@ export class SceneOutlinerService {
   /**
    * Find node by ID
    */
-  public findNodeById(nodeId: string): SceneNode | null {
+  findNodeById(nodeId: string): SceneNode | null {
     const findNode = (nodes: SceneNode[]): SceneNode | null => {
       for (const node of nodes) {
-        if (node.id === nodeId) return node;
+        if (node.id === nodeId) {
+          return node;
+        }
 
         if (node.children.length > 0) {
           const found = findNode(node.children);
-          if (found) return found;
+          if (found) {
+            return found;
+          }
         }
       }
       return null;

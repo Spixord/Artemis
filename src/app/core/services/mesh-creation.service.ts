@@ -66,11 +66,4 @@ export class MeshCreationService extends BaseThreeService {
     this.sceneOutlinerService.resetGlobalStateTracking();
     this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
   }
-
-  private selectObjectAfterCreation(mesh: THREE.Mesh): void {
-    this.objectSelectionService.clearSelection();
-    requestAnimationFrame(() => {
-      this.objectSelectionService.selectObject(mesh);
-    });
-  }
 }

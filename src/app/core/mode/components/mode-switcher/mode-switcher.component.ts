@@ -134,8 +134,8 @@ export class ModeSwitcherComponent implements OnDestroy {
   select(mode: Mode): void {
     this.currentMode = mode;
     this.cdr.markForCheck();
-    this.modeManagerService.setMode(mode).catch(() => {
-      /* empty */
+    this.modeManagerService.setMode(mode).catch((e) => {
+      console.error(e);
     });
     this.close();
   }

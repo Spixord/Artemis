@@ -43,12 +43,22 @@
 
     <!-- Workspace Content -->
     <div class="flex-1 overflow-hidden">
-        @if (activeWorkspace) {
-            <ng-container
-                    *ngComponentOutlet="activeWorkspace.component;
-                          inputs: { container: container() }"
-            ></ng-container>
-        } @else {
+        @for (tab of containerTabs.tabs; track tab.id) {
+            <div [class.hidden]="tab.id !== containerTabs.activeTabId" class="h-full w-full">
+                @let workspace = getWorkspaceForTab(tab);
+                @if (workspace) {
+                    <ng-container
+                            *ngComponentOutlet="workspace.component;
+                          inputs: {
+                            container: container(),
+                            active: tab.id === containerTabs.activeTabId
+                          }"
+                    ></ng-container>
+                }
+            </div>
+        }
+
+        @if (containerTabs.tabs.length === 0) {
             <div class="h-full flex items-center justify-center text-neutral-500">
                 <div class="text-center">
                     <div class="text-lg font-medium mb-2">No workspace active</div>

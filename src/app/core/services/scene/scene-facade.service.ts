@@ -91,10 +91,6 @@ export class SceneFacadeService {
     return this.sceneCoreService.sceneReady$;
   }
 
-  public get getSelectedObject$() {
-    return this.objectSelectionService.getSelectedObject$();
-  }
-
   public get objectsDeleted(): EventEmitter<string[]> {
     return this.objectSelectionService.objectsDeleted;
   }
@@ -178,7 +174,6 @@ export class SceneFacadeService {
   public async initializeOutlineEffects(container: HTMLElement): Promise<void> {
     this.sceneReady$.subscribe(async (ready) => {
       if (ready) {
-        await this.outlineEffectService.init();
         this.updateSceneTree();
       }
     });
@@ -191,12 +186,7 @@ export class SceneFacadeService {
 
   public async render(): Promise<void> {
     this.cameraControlsService.update();
-    this.outlineEffectService.setSelectedObjects(this.objectSelectionService.getSelectedObjects());
-    if (this.outlineEffectService.isActive()) {
-      await this.outlineEffectService.render();
-    } else {
-      this.sceneCoreService.render();
-    }
+    await this.sceneCoreService.render();
   }
 
   public dispose(): void {

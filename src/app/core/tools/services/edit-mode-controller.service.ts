@@ -17,40 +17,28 @@ export class EditModeControllerService {
   private readonly overlayService = inject(OverlayService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
 
-  private selectedMesh: THREE.Mesh | null = null;
+  private activeWasmHandle: number | null = null;
   private selectedIndices: number[] = [];
   private currentOperation: EditOperation | null = null;
   private lastPointerPos: THREE.Vector2 | null = null;
   private accumulatedDelta = 0;
 
-  async startOperation(
-    operation: EditOperation,
-    mesh: THREE.Mesh,
-    selectionIndices: number[],
-  ): Promise<void> {
-    if (!mesh || selectionIndices.length === 0) {
-      console.warn('Cannot start operation: invalid selection');
+  async startOperation(operation: EditOperation, wasmHandle: number, selectionIndices: number[]): Promise<void> {
+    if (selectionIndices.length === 0) {
+      console.warn('Cannot start operation: empty selection');
       return;
     }
 
-    this.selectedMesh = mesh;
+    this.activeWasmHandle = wasmHandle;
     this.selectedIndices = selectionIndices.slice();
     this.currentOperation = operation;
     this.accumulatedDelta = 0;
 
-    const currentOverlayType = this.overlayControllerService.getCurrentType();
+    const overlayType = this.overlayControllerService.currentType();
 
-    await this.gizmoManagerService.initializeOperation(
-      operation,
-      mesh,
-      this.selectedIndices,
-      currentOverlayType,
-    );
+    await this.gizmoManagerService.initializeOperation(operation, wasmHandle, this.selectedIndices, overlayType);
 
-    this.gizmoManagerService.addGizmoToScene(
-      this.sceneFacadeService.sceneCore.scene,
-    );
-
+    this.gizmoManagerService.addGizmoToScene(this.sceneFacadeService.sceneCore.scene);
     await this.sceneFacadeService.render();
   }
 
@@ -60,29 +48,16 @@ export class EditModeControllerService {
     this.cameraControlsService.controls.enabled = false;
   }
 
-  async handleGizmoDrag(
-    screenPos: THREE.Vector2,
-    camera: THREE.Camera,
-  ): Promise<void> {
+  async handleGizmoDrag(screenPos: THREE.Vector2, camera: THREE.Camera): Promise<void> {
     if (!this.gizmoManagerService.isGizmoActive || !this.lastPointerPos) {
       return;
     }
 
-    const screenDelta = new THREE.Vector2(
-      screenPos.x - this.lastPointerPos.x,
-      screenPos.y - this.lastPointerPos.y,
-    );
+    const delta = new THREE.Vector2(screenPos.x - this.lastPointerPos.x, screenPos.y - this.lastPointerPos.y);
 
-    const worldDelta = this.screenToWorldDelta(screenDelta, camera);
-    this.accumulatedDelta += worldDelta;
-
-    if (!this.selectedMesh) {
-      console.warn('handleGizmoDrag: no selected mesh');
-      return;
-    }
+    this.accumulatedDelta += this.screenToWorldDelta(delta, camera);
 
     try {
-      // This now triggers preview updates automatically
       await this.gizmoManagerService.updatePreview(this.accumulatedDelta);
     } catch (err) {
       console.error('Error during gizmo preview update', err);
@@ -93,28 +68,13 @@ export class EditModeControllerService {
   }
 
   async finishOperation(): Promise<void> {
-    if (this.gizmoManagerService.isGizmoActive && this.currentOperation) {
+    if (this.gizmoManagerService.isGizmoActive && this.currentOperation && this.activeWasmHandle !== null) {
       try {
-        // Commit the operation
         await this.gizmoManagerService.commitOperation();
 
-        // After commit, sync the overlay with new geometry
-        if (this.selectedMesh) {
-          this.overlayService.dispose(this.selectedMesh.uuid);
-          await this.overlayService.createOverlay(this.selectedMesh);
-          this.overlayService.addToScene(
-            this.selectedMesh.uuid,
-            this.sceneFacadeService.sceneCore.scene,
-          );
-
-          // Restore persisted overlay type
-          this.overlayControllerService.restorePersistedType(
-            this.selectedMesh.uuid,
-          );
-
-          // Clear selection after operation
-          this.objectSelectionService.clearSelection();
-        }
+        // WASM has rebuilt the overlay after the commit; restore the mode.
+        this.overlayControllerService.restorePersistedType(this.activeWasmHandle);
+        this.objectSelectionService.clearSubElementSelection();
       } catch (err) {
         console.error('Error committing operation', err);
       }
@@ -125,9 +85,8 @@ export class EditModeControllerService {
   }
 
   async cancelOperation(): Promise<void> {
-    if (this.gizmoManagerService.isGizmoActive && this.currentOperation) {
+    if (this.gizmoManagerService.isGizmoActive) {
       try {
-        // Cancel reverts to original geometry
         await this.gizmoManagerService.cancelOperation();
       } catch (err) {
         console.error('Error cancelling operation', err);
@@ -138,51 +97,34 @@ export class EditModeControllerService {
     await this.sceneFacadeService.render();
   }
 
-  /**
-   * Clear gizmo when switching tools or exiting edit mode
-   */
   clearGizmo(): void {
     this.gizmoManagerService.clearGizmo();
     this.cleanup();
   }
 
+  getCurrentOperation(): EditOperation | null {
+    return this.currentOperation;
+  }
+  isOperationActive(): boolean {
+    return this.gizmoManagerService.isGizmoActive;
+  }
+  getGizmoObject(): THREE.Object3D | null {
+    return this.gizmoManagerService.getGizmoObject();
+  }
+
   private cleanup(): void {
     this.currentOperation = null;
-    this.selectedMesh = null;
+    this.activeWasmHandle = null;
     this.selectedIndices = [];
     this.lastPointerPos = null;
     this.accumulatedDelta = 0;
     this.cameraControlsService.controls.enabled = true;
   }
 
-  private screenToWorldDelta(
-    screenDelta: THREE.Vector2,
-    camera: THREE.Camera,
-  ): number {
-    let distance = 5;
-    if (this.selectedMesh) {
-      const centerPos = new THREE.Vector3();
-      this.selectedMesh.updateMatrixWorld(true);
-      this.selectedMesh.getWorldPosition(centerPos);
-      distance = camera.position.distanceTo(centerPos);
-    }
-
+  private screenToWorldDelta(screenDelta: THREE.Vector2, camera: THREE.Camera): number {
+    const distance = 5;
     const vFOV = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
     const height = 2 * Math.tan(vFOV / 2) * distance;
-    const worldDeltaY = (screenDelta.y / window.innerHeight) * height;
-
-    return -worldDeltaY;
-  }
-
-  getCurrentOperation(): EditOperation | null {
-    return this.currentOperation;
-  }
-
-  isOperationActive(): boolean {
-    return this.gizmoManagerService.isGizmoActive;
-  }
-
-  getGizmoObject(): THREE.Object3D | null {
-    return this.gizmoManagerService.getGizmoObject();
+    return -(screenDelta.y / window.innerHeight) * height;
   }
 }

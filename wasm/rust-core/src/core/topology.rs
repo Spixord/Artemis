@@ -1,4 +1,5 @@
 use crate::core::mesh::Mesh;
+use glam::Vec3A;
 use std::collections::HashMap;
 
 pub type Id = u32;
@@ -7,38 +8,39 @@ pub const NONE: Id = u32::MAX;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Vertex {
-    pub halfedge: Id,
+    halfedge: Id,
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct HalfEdge {
-    pub vert: Id,
-    pub twin: Id,
-    pub next: Id,
-    pub face: Id,
+    vert: Id,
+    twin: Id,
+    next: Id,
+    face: Id,
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Face {
-    pub halfedge: Id,
+    halfedge: Id,
 }
 
 #[derive(Debug, Clone)]
 pub struct Topology {
-    pub vertices: Vec<Vertex>,
-    pub halfedges: Vec<HalfEdge>,
-    pub faces: Vec<Face>,
-    pub version: u64,
-    pub non_manifold_edges: HashMap<u64, usize>,
+    vertices: Vec<Vertex>,
+    halfedges: Vec<HalfEdge>,
+    faces: Vec<Face>,
+    non_manifold_edges: HashMap<u64, usize>,
 
-    pub edge_boundary_flags: Option<Vec<u8>>,
-    pub face_centers: Option<Vec<f32>>,
-    pub face_normals: Option<Vec<f32>>,
-    pub face_to_edge: Option<Vec<Id>>,
-    pub vertex_face_offsets: Option<Vec<u32>>,
-    pub vertex_faces: Option<Vec<u32>>,
+    edge_boundary_flags: Option<Vec<u8>>,
+    face_centers: Option<Vec<Vec3A>>,
+    face_normals: Option<Vec<Vec3A>>,
+    vertex_face_offsets: Option<Vec<u32>>,
+    vertex_faces: Option<Vec<u32>>,
+
+    edge_pairs: Vec<u32>,
+    edge_faces: Vec<i32>,
 }
 
 impl Topology {
@@ -48,59 +50,242 @@ impl Topology {
         ((mn as u64) << 32) | (mx as u64)
     }
 
-    pub fn create_vertex(&mut self, outgoing_halfedge: Id) -> Id {
-        let id = self.vertices.len() as Id;
-        self.vertices.push(Vertex {
-            halfedge: outgoing_halfedge,
-        });
-        id
-    }
+    pub fn from_mesh(mesh: &Mesh) -> Self {
+        let loops = mesh.loops();
+        let face_counts = mesh.face_counts();
 
-    pub fn create_face(&mut self, he: Id) -> Id {
-        let id = self.faces.len() as Id;
-        self.faces.push(Face { halfedge: he });
-        id
-    }
+        let vertex_count = loops_vertex_count(loops);
+        let he_count_est: usize = face_counts.iter().map(|&c| c as usize).sum();
 
-    pub fn create_halfedge(&mut self, vert: Id, twin: Id, next: Id, face: Id) -> Id {
-        let id = self.halfedges.len() as Id;
-        self.halfedges.push(HalfEdge {
-            vert,
-            twin,
-            next,
-            face,
-        });
-        id
-    }
+        let mut vertices = vec![Vertex { halfedge: NONE }; vertex_count];
+        let mut halfedges: Vec<HalfEdge> = Vec::with_capacity(he_count_est);
+        let mut faces: Vec<Face> = Vec::with_capacity(face_counts.len());
+        let mut edge_map: HashMap<u64, Id> = HashMap::with_capacity(he_count_est);
+        let mut non_manifold_edges: HashMap<u64, usize> = HashMap::new();
 
-    pub fn face_vertices(&self, face_id: Id) -> Option<[Id; 3]> {
-        let face = self.faces.get(face_id as usize)?;
-        if face.halfedge == NONE {
-            return None;
+        let mut loop_offset = 0usize;
+
+        for (fi, &count) in face_counts.iter().enumerate() {
+            let n = count as usize;
+
+            if n < 2 {
+                // skip but keep face count aligned
+                faces.push(Face { halfedge: NONE });
+                loop_offset += n;
+                continue;
+            }
+
+            let base_he = halfedges.len() as Id;
+
+            // Validate all vertex indices before touching halfedges
+            let verts = &loops[loop_offset..loop_offset + n];
+            if verts.iter().any(|&v| v as usize >= vertex_count) {
+                faces.push(Face { halfedge: NONE });
+                loop_offset += n;
+                continue;
+            }
+
+            // Emit one half-edge per loop vertex.
+            for i in 0..n {
+                let next_he = base_he + ((i + 1) % n) as Id;
+                let dst = verts[(i + 1) % n];
+                halfedges.push(HalfEdge {
+                    vert: dst,
+                    twin: NONE,
+                    next: next_he,
+                    face: fi as Id,
+                });
+            }
+
+            faces.push(Face { halfedge: base_he });
+
+            // Twin linking — key on the undirected edge {src, dst}
+            for i in 0..n {
+                let src = verts[i];
+                let dst = verts[(i + 1) % n];
+                let he_id = base_he + i as Id;
+                let key = Self::pack_key(src, dst);
+
+                match edge_map.get(&key) {
+                    None => {
+                        edge_map.insert(key, he_id);
+                    }
+                    Some(&other_he) => {
+                        if halfedges[other_he as usize].twin == NONE {
+                            halfedges[other_he as usize].twin = he_id;
+                            halfedges[he_id as usize].twin = other_he;
+                        } else {
+                            *non_manifold_edges.entry(key).or_insert(2) += 1;
+                        }
+                    }
+                }
+            }
+
+            loop_offset += n;
         }
 
-        let he0 = face.halfedge as usize;
-        let he1 = self.halfedges.get(he0)?.next as usize;
-        let he2 = self.halfedges.get(he1)?.next as usize;
-
-        Some([
-            self.halfedges[he0].vert,
-            self.halfedges[he1].vert,
-            self.halfedges[he2].vert,
-        ])
-    }
-
-    pub fn face_halfedges(&self, face_id: Id) -> Option<[Id; 3]> {
-        let face = self.faces.get(face_id as usize)?;
-        if face.halfedge == NONE {
-            return None;
+        // Assign outgoing half-edge to each vertex. Prefer a boundary half-edge so
+        // boundary verts point to their boundary edge, which simplifies boundary traversal.
+        for (he_index, _he) in halfedges.iter().enumerate() {
+            let _ = he_index;
         }
 
-        let he0 = face.halfedge;
-        let he1 = self.halfedges.get(he0 as usize)?.next;
-        let he2 = self.halfedges.get(he1 as usize)?.next;
+        for (fi, face) in faces.iter().enumerate() {
+            if face.halfedge == NONE {
+                continue;
+            }
+            let n = face_counts[fi] as usize;
+            let base = face.halfedge as usize;
+            for i in 0..n {
+                let he_id = (base + i) as Id;
+                let he = &halfedges[base + i];
+                let prev_he = &halfedges[base + (i + n - 1) % n];
+                let src_vert = prev_he.vert as usize;
+                if vertices[src_vert].halfedge == NONE {
+                    vertices[src_vert].halfedge = he_id;
+                } else if he.twin == NONE {
+                    // Boundary half-edge — prefer it so boundary verts are easily detectable.
+                    vertices[src_vert].halfedge = he_id;
+                }
+            }
+        }
 
-        Some([he0, he1, he2])
+        Topology {
+            vertices,
+            halfedges,
+            faces,
+            non_manifold_edges,
+            edge_boundary_flags: None,
+            face_centers: None,
+            face_normals: None,
+            vertex_face_offsets: None,
+            vertex_faces: None,
+            edge_pairs: Vec::new(),
+            edge_faces: Vec::new(),
+        }
+    }
+
+    pub fn vertex_count(&self) -> usize {
+        self.vertices.len()
+    }
+    pub fn halfedge_count(&self) -> usize {
+        self.halfedges.len()
+    }
+    pub fn face_count(&self) -> usize {
+        self.faces.len()
+    }
+
+    pub fn non_manifold_edge_count(&self) -> usize {
+        self.non_manifold_edges.len()
+    }
+
+    pub fn vertex(&self, id: Id) -> Option<&Vertex> {
+        self.vertices.get(id as usize)
+    }
+
+    pub fn halfedge(&self, id: Id) -> Option<&HalfEdge> {
+        self.halfedges.get(id as usize)
+    }
+
+    pub fn face(&self, id: Id) -> Option<&Face> {
+        self.faces.get(id as usize)
+    }
+
+    pub fn vertices(&self) -> &[Vertex] {
+        &self.vertices
+    }
+
+    pub fn halfedges(&self) -> &[HalfEdge] {
+        &self.halfedges
+    }
+
+    pub fn faces(&self) -> &[Face] {
+        &self.faces
+    }
+
+    pub fn face_normal(&self, id: Id) -> Option<Vec3A> {
+        self.face_normals.as_ref()?.get(id as usize).copied()
+    }
+
+    pub fn face_center(&self, id: Id) -> Option<Vec3A> {
+        self.face_centers.as_ref()?.get(id as usize).copied()
+    }
+
+    pub fn face_normals(&self) -> Option<&[Vec3A]> {
+        self.face_normals.as_deref()
+    }
+
+    pub fn face_centers(&self) -> Option<&[Vec3A]> {
+        self.face_centers.as_deref()
+    }
+
+    pub fn vertex_face_offset(&self, face_id: Id) -> Option<u32> {
+        self.vertex_face_offsets
+            .as_ref()?
+            .get(face_id as usize)
+            .copied()
+    }
+
+    pub fn vertex_face(&self, face_id: Id) -> Option<u32> {
+        self.vertex_faces.as_ref()?.get(face_id as usize).copied()
+    }
+
+    pub fn vertex_face_offsets(&self) -> Option<&[u32]> {
+        self.vertex_face_offsets.as_deref()
+    }
+
+    pub fn vertex_faces(&self) -> Option<&[u32]> {
+        self.vertex_faces.as_deref()
+    }
+
+    pub fn edge_pairs(&self) -> &[u32] {
+        &self.edge_pairs
+    }
+
+    pub fn edge_faces(&self) -> &[i32] {
+        &self.edge_faces
+    }
+
+    pub fn face_vertices(&self, face_id: Id) -> Vec<Id> {
+        let mut v_ids = Vec::new();
+        let Some(face) = self.faces.get(face_id as usize) else {
+            return v_ids;
+        };
+        if face.halfedge == NONE {
+            return v_ids;
+        }
+
+        let mut curr = face.halfedge;
+        loop {
+            let he = &self.halfedges[curr as usize];
+            v_ids.push(he.vert);
+            curr = he.next;
+            if curr == face.halfedge {
+                break;
+            }
+        }
+        v_ids
+    }
+
+    pub fn face_halfedges(&self, face_id: Id) -> Vec<Id> {
+        let mut he_ids = Vec::new();
+        let Some(face) = self.faces.get(face_id as usize) else {
+            return he_ids;
+        };
+        if face.halfedge == NONE {
+            return he_ids;
+        }
+
+        let start = face.halfedge;
+        let mut curr = start;
+        loop {
+            he_ids.push(curr);
+            curr = self.halfedges[curr as usize].next;
+            if curr == start {
+                break;
+            }
+        }
+        he_ids
     }
 
     pub fn vertex_outgoing_halfedge(&self, v: Id) -> Option<Id> {
@@ -118,120 +303,192 @@ impl Topology {
             .map_or(false, |h| h.twin == NONE)
     }
 
-    pub fn from_mesh(mesh: &Mesh) -> Self {
-        let vertex_count = mesh.positions().len() / 3;
-        let tri_count = mesh.triangles().len() / 3;
+    pub fn recompute_face_centers_normals(&mut self, positions: &[Vec3A]) {
+        let mut centers = Vec::with_capacity(self.faces.len());
+        let mut normals = Vec::with_capacity(self.faces.len());
 
-        let mut vertices = vec![Vertex { halfedge: NONE }; vertex_count];
-        let mut halfedges = Vec::with_capacity(tri_count * 3);
-        let mut faces = Vec::with_capacity(tri_count);
-        let mut edge_map: HashMap<u64, Id> = HashMap::with_capacity(tri_count * 3);
-        let mut non_manifold_edges: HashMap<u64, usize> = HashMap::new();
-
-        for fi in 0..tri_count {
-            let ti = fi * 3;
-            let [a, b, c] = [
-                mesh.triangles()[ti],
-                mesh.triangles()[ti + 1],
-                mesh.triangles()[ti + 2],
-            ];
-
-            if a as usize >= vertex_count
-                || b as usize >= vertex_count
-                || c as usize >= vertex_count
-                || a == b
-                || b == c
-                || c == a
-            {
-                faces.push(Face { halfedge: NONE });
+        for fi in 0..self.faces.len() {
+            let verts = self.face_vertices(fi as Id);
+            if verts.is_empty() {
+                centers.push(Vec3A::ZERO);
+                normals.push(Vec3A::ZERO);
                 continue;
             }
 
-            let base_he = halfedges.len() as Id;
+            let ps: Vec<Vec3A> = verts
+                .iter()
+                .filter_map(|&v| positions.get(v as usize).copied())
+                .collect();
 
-            halfedges.push(HalfEdge {
-                vert: b,
-                twin: NONE,
-                face: fi as Id,
-                next: base_he + 1,
+            if ps.len() < 3 {
+                centers.push(Vec3A::ZERO);
+                normals.push(Vec3A::ZERO);
+                continue;
+            }
+
+            // Mean position for face centers
+            let center = ps.iter().fold(Vec3A::ZERO, |acc, &p| acc + p) / ps.len() as f32;
+            centers.push(center);
+
+            // Newell's method for face normals
+            let n = ps.len();
+            let mut normal = Vec3A::ZERO;
+            for i in 0..n {
+                let cur = ps[i];
+                let next = ps[(i + 1) % n];
+                normal.x += (cur.y - next.y) * (cur.z + next.z);
+                normal.y += (cur.z - next.z) * (cur.x + next.x);
+                normal.z += (cur.x - next.x) * (cur.y + next.y);
+            }
+            let len = normal.length();
+            normals.push(if len > 1e-8 {
+                normal / len
+            } else {
+                Vec3A::ZERO
             });
-            halfedges.push(HalfEdge {
-                vert: c,
-                twin: NONE,
-                face: fi as Id,
-                next: base_he + 2,
-            });
-            halfedges.push(HalfEdge {
-                vert: a,
-                twin: NONE,
-                face: fi as Id,
-                next: base_he,
-            });
+        }
 
-            faces.push(Face { halfedge: base_he });
+        self.face_centers = Some(centers);
+        self.face_normals = Some(normals);
+    }
 
-            for (i, &(u, v)) in [(a, b), (b, c), (c, a)].iter().enumerate() {
-                let key = Self::pack_key(u, v);
-                let he_id = base_he + i as Id;
-
-                match edge_map.get(&key) {
-                    None => {
-                        edge_map.insert(key, he_id);
-                    }
-                    Some(&other_he) => {
-                        if halfedges[other_he as usize].twin == NONE {
-                            halfedges[other_he as usize].twin = he_id;
-                            halfedges[he_id as usize].twin = other_he;
-                        } else {
-                            *non_manifold_edges.entry(key).or_insert(2) += 1;
-                        }
-                    }
-                }
+    pub fn build_edge_pairs_and_faces(&mut self) {
+        let mut he_src: Vec<Id> = vec![NONE; self.halfedges.len()];
+        for (fi, face) in self.faces.iter().enumerate() {
+            if face.halfedge == NONE {
+                continue;
+            }
+            let loop_hes = self.face_halfedges(fi as Id);
+            let n = loop_hes.len();
+            for i in 0..n {
+                he_src[loop_hes[i] as usize] =
+                    self.halfedges[loop_hes[(i + n - 1) % n] as usize].vert;
             }
         }
 
-        for (he_index, he) in halfedges.iter().enumerate() {
-            let target = he.vert as usize;
-            if vertices[target].halfedge == NONE {
-                vertices[target].halfedge = if he.twin != NONE {
-                    he.twin
-                } else {
-                    he_index as Id
-                };
+        let mut edge_map: HashMap<u64, usize> = HashMap::new();
+        let mut pairs: Vec<u32> = Vec::new();
+        let mut faces: Vec<i32> = Vec::new();
+
+        for (hi, he) in self.halfedges.iter().enumerate() {
+            let origin = he_src[hi];
+            if origin == NONE {
+                continue;
+            }
+
+            let key = Self::pack_key(origin, he.vert);
+            let idx = *edge_map.entry(key).or_insert_with(|| {
+                pairs.extend_from_slice(&[origin, he.vert]);
+                faces.extend_from_slice(&[-1i32; 2]);
+                (pairs.len() / 2) - 1
+            });
+
+            let fval = if he.face == NONE { -1 } else { he.face as i32 };
+            let slot = idx * 2;
+            if faces[slot] == -1 {
+                faces[slot] = fval;
+            } else if faces[slot + 1] == -1 {
+                faces[slot + 1] = fval;
             }
         }
 
-        Topology {
-            vertices,
-            halfedges,
-            faces,
-            version: 0,
-            non_manifold_edges,
-            edge_boundary_flags: None,
-            face_centers: None,
-            face_normals: None,
-            face_to_edge: None,
-            vertex_face_offsets: None,
-            vertex_faces: None,
-        }
+        self.edge_pairs = pairs;
+        self.edge_faces = faces;
     }
 
-    pub fn invalidate_caches(&mut self) {
-        self.edge_boundary_flags = None;
-        self.face_centers = None;
-        self.face_normals = None;
-        self.face_to_edge = None;
-        self.vertex_face_offsets = None;
-        self.vertex_faces = None;
-        self.version = self.version.wrapping_add(1);
+    fn build_vertex_face_csr(&mut self) {
+        let v_count = self.vertices.len();
+
+        // Count faces per vertex
+        let mut offsets = vec![0u32; v_count + 1];
+        for fi in 0..self.faces.len() {
+            for v in self.face_vertices(fi as Id) {
+                offsets[v as usize + 1] += 1;
+            }
+        }
+        // Prefix sum
+        for i in 0..v_count {
+            offsets[i + 1] += offsets[i];
+        }
+
+        let total = offsets[v_count] as usize;
+        let mut faces_flat = vec![0u32; total];
+        let mut current_pos = offsets[..v_count].to_vec();
+
+        for fi in 0..self.faces.len() {
+            for v in self.face_vertices(fi as Id) {
+                let dest = current_pos[v as usize] as usize;
+                faces_flat[dest] = fi as u32;
+                current_pos[v as usize] += 1;
+            }
+        }
+
+        self.vertex_face_offsets = Some(offsets);
+        self.vertex_faces = Some(faces_flat);
     }
 
-    pub fn ensure_caches(&mut self, positions: &[f32]) {
-        if self.face_centers.is_none() || self.face_normals.is_none() {
-            self.recompute_face_centers_normals(positions);
+    fn build_edge_boundary_flags(&mut self) {
+        // Build a he_id to source_vertex map first, then iterate.
+        // Source of he[i] in face fi is the vert of the previous he in the loop.
+        let mut he_src: Vec<Id> = vec![NONE; self.halfedges.len()];
+        for (fi, face) in self.faces.iter().enumerate() {
+            if face.halfedge == NONE {
+                continue;
+            }
+            let loop_hes = self.face_halfedges(fi as Id);
+            let n = loop_hes.len();
+            for i in 0..n {
+                let he_id = loop_hes[i] as usize;
+                let prev = loop_hes[(i + n - 1) % n];
+                he_src[he_id] = self.halfedges[prev as usize].vert;
+            }
         }
-        if self.face_to_edge.is_none() {
-            self.build_face_to_edge();
+
+        let mut edge_map: HashMap<u64, usize> = HashMap::new();
+        let mut flags = Vec::new();
+        for (hi, he) in self.halfedges.iter().enumerate() {
+            let origin = he_src[hi];
+            if origin == NONE {
+                continue;
+            }
+            let key = Self::pack_key(origin, he.vert);
+            let idx = *edge_map.entry(key).or_insert_with(|| {
+                flags.push(0u8);
+                flags.len() - 1
+            });
+            if he.twin == NONE {
+                flags[idx] = 1;
+            }
+        }
+        self.edge_boundary_flags = Some(flags);
+    }
+
+    pub fn validate_partial(&self) -> Result<(), String> {
+        let (vlen, hlen, flen) = (
+            self.vertices.len() as u32,
+            self.halfedges.len() as u32,
+            self.faces.len() as u32,
+        );
+        for (hi, he) in self.halfedges.iter().enumerate() {
+            if he.vert >= vlen {
+                return Err(format!("he[{}].vert oob", hi));
+            }
+            if he.twin != NONE && he.twin >= hlen {
+                return Err(format!("he[{}].twin oob", hi));
+            }
+            if he.next >= hlen {
+                return Err(format!("he[{}].next oob", hi));
+            }
+            if he.face != NONE && he.face >= flen {
+                return Err(format!("he[{}].face oob", hi));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn ensure_topology_caches(&mut self) {
+        if self.edge_pairs.is_empty() {
+            self.build_edge_pairs_and_faces();
         }
         if self.edge_boundary_flags.is_none() {
             self.build_edge_boundary_flags();
@@ -241,190 +498,27 @@ impl Topology {
         }
     }
 
-    pub fn recompute_face_centers_normals(&mut self, positions: &[f32]) {
-        let mut centers = Vec::with_capacity(self.faces.len() * 3);
-        let mut normals = Vec::with_capacity(self.faces.len() * 3);
-
-        for face in &self.faces {
-            if face.halfedge == NONE {
-                centers.extend_from_slice(&[0.0; 3]);
-                normals.extend_from_slice(&[0.0; 3]);
-                continue;
-            }
-
-            let Some([v0, v1, v2]) = self.face_vertices(face.halfedge as Id) else {
-                centers.extend_from_slice(&[0.0; 3]);
-                normals.extend_from_slice(&[0.0; 3]);
-                continue;
-            };
-
-            let get_pos = |v: Id| -> [f32; 3] {
-                let i = v as usize * 3;
-                [positions[i], positions[i + 1], positions[i + 2]]
-            };
-
-            let [p0, p1, p2] = [get_pos(v0), get_pos(v1), get_pos(v2)];
-
-            centers.push((p0[0] + p1[0] + p2[0]) / 3.0);
-            centers.push((p0[1] + p1[1] + p2[1]) / 3.0);
-            centers.push((p0[2] + p1[2] + p2[2]) / 3.0);
-
-            let u = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
-            let v = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
-            let n = [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ];
-            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-
-            if len > 1e-8 {
-                normals.extend_from_slice(&[n[0] / len, n[1] / len, n[2] / len]);
-            } else {
-                normals.extend_from_slice(&[0.0; 3]);
-            }
-        }
-
-        self.face_centers = Some(centers);
-        self.face_normals = Some(normals);
-    }
-
-    pub fn get_face_normal(&self, face_id: Id) -> Option<[f32; 3]> {
-        let normals = self.face_normals.as_ref()?;
-        let base = face_id as usize * 3;
-        if base + 2 < normals.len() {
-            Some([normals[base], normals[base + 1], normals[base + 2]])
-        } else {
-            None
+    // build caches that require vertex positions
+    pub fn ensure_geom_caches(&mut self, positions: &[Vec3A]) {
+        if self.face_centers.is_none() || self.face_normals.is_none() {
+            self.recompute_face_centers_normals(positions);
         }
     }
 
-    pub fn get_face_center(&self, face_id: Id) -> Option<[f32; 3]> {
-        let centers = self.face_centers.as_ref()?;
-        let base = face_id as usize * 3;
-        if base + 2 < centers.len() {
-            Some([centers[base], centers[base + 1], centers[base + 2]])
-        } else {
-            None
-        }
+    pub fn invalidate_caches(&mut self) {
+        self.edge_boundary_flags = None;
+        self.face_centers = None;
+        self.face_normals = None;
+        self.vertex_face_offsets = None;
+        self.vertex_faces = None;
     }
+}
 
-    pub fn face_normals_slice(&self) -> Option<&[f32]> {
-        self.face_normals.as_deref()
-    }
-
-    pub fn face_centers_slice(&self) -> Option<&[f32]> {
-        self.face_centers.as_deref()
-    }
-
-    fn build_face_to_edge(&mut self) {
-        let mut f2e = Vec::with_capacity(self.faces.len() * 3);
-        for face in &self.faces {
-            if let Some(hes) = self.face_halfedges(face.halfedge) {
-                f2e.extend_from_slice(&hes);
-            } else {
-                f2e.extend_from_slice(&[NONE; 3]);
-            }
-        }
-        self.face_to_edge = Some(f2e);
-    }
-
-    fn build_vertex_face_csr(&mut self) {
-        let mut lists: Vec<Vec<u32>> = vec![Vec::new(); self.vertices.len()];
-
-        for (fi, face) in self.faces.iter().enumerate() {
-            if let Some([v0, v1, v2]) = self.face_vertices(fi as Id) {
-                lists[v0 as usize].push(fi as u32);
-                lists[v1 as usize].push(fi as u32);
-                lists[v2 as usize].push(fi as u32);
-            }
-        }
-
-        let mut offsets = vec![0u32];
-        let mut faces_flat = Vec::new();
-
-        for l in lists {
-            faces_flat.extend_from_slice(&l);
-            offsets.push(offsets.last().unwrap() + l.len() as u32);
-        }
-
-        self.vertex_face_offsets = Some(offsets);
-        self.vertex_faces = Some(faces_flat);
-    }
-
-    fn build_edge_boundary_flags(&mut self) {
-        let mut edge_map: HashMap<u64, (usize, bool)> = HashMap::new();
-        let mut flags = Vec::new();
-
-        for (he_i, he) in self.halfedges.iter().enumerate() {
-            let next = self.halfedges[he.next as usize].next as usize;
-            let origin = self.halfedges[next].vert;
-            let key = Self::pack_key(origin, he.vert);
-
-            let (idx, is_boundary) = edge_map.entry(key).or_insert_with(|| {
-                flags.push(0u8);
-                (flags.len() - 1, false)
-            });
-
-            if he.twin == NONE {
-                flags[*idx] = 1;
-            }
-        }
-
-        self.edge_boundary_flags = Some(flags);
-    }
-
-    pub fn compute_edge_pairs_and_faces(&self) -> (Vec<Id>, Vec<i32>) {
-        let mut edge_map: HashMap<u64, usize> = HashMap::new();
-        let mut pairs = Vec::new();
-        let mut faces = Vec::new();
-
-        for he in &self.halfedges {
-            let next = self.halfedges[he.next as usize].next as usize;
-            let origin = self.halfedges[next].vert;
-            let key = Self::pack_key(origin, he.vert);
-
-            let idx = *edge_map.entry(key).or_insert_with(|| {
-                pairs.extend_from_slice(&[origin, he.vert]);
-                faces.extend_from_slice(&[-1i32; 2]);
-                (pairs.len() / 2) - 1
-            });
-
-            let fval = if he.face == NONE { -1 } else { he.face as i32 };
-            let slot = idx * 2;
-
-            if faces[slot] == -1 {
-                faces[slot] = fval;
-            } else if faces[slot + 1] == -1 {
-                faces[slot + 1] = fval;
-            }
-        }
-
-        (pairs, faces)
-    }
-
-    pub fn validate_partial(&self) -> Result<(), String> {
-        let (vlen, hlen, flen) = (
-            self.vertices.len() as u32,
-            self.halfedges.len() as u32,
-            self.faces.len() as u32,
-        );
-
-        for (hi, he) in self.halfedges.iter().enumerate() {
-            if he.vert >= vlen {
-                return Err(format!("halfedge[{}].vert={} >= {}", hi, he.vert, vlen));
-            }
-            if he.twin != NONE && he.twin >= hlen {
-                return Err(format!("halfedge[{}].twin out of range", hi));
-            }
-            if he.next >= hlen {
-                return Err(format!("halfedge[{}].next out of range", hi));
-            }
-            if he.face != NONE && he.face >= flen {
-                return Err(format!("halfedge[{}].face out of range", hi));
-            }
-        }
-
-        Ok(())
-    }
+fn loops_vertex_count(loops: &[u32]) -> usize {
+    loops
+        .iter()
+        .copied()
+        .map(|v| v as usize + 1)
+        .max()
+        .unwrap_or(0)
 }

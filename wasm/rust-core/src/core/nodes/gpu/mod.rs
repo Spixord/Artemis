@@ -1,3 +1,4 @@
-pub(crate) mod backend;
-mod gmesh;
+pub mod backend;
+pub mod gmesh;
 pub mod shader;
+mod shaders;

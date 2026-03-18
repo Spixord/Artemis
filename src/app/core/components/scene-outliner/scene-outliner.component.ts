@@ -1,28 +1,19 @@
 import { Component, inject, OnDestroy, OnInit } from '@angular/core';
-import {
-  SceneNode,
-  SceneOutlinerService,
-} from '@services/scene/scene-outliner.service';
+import { SceneNode, SceneOutlinerService } from '@services/scene/scene-outliner.service';
 import { Subscription } from 'rxjs';
 import { NgClass, NgStyle } from '@angular/common';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import {
-  lucideChevronDown,
-  lucideChevronRight,
-  lucideGroup,
-} from '@ng-icons/lucide';
+import { lucideChevronDown, lucideChevronRight, lucideGroup } from '@ng-icons/lucide';
 
 @Component({
   selector: 'app-scene-outliner',
   templateUrl: './scene-outliner.component.html',
   standalone: true,
   imports: [NgClass, NgStyle, DragDropModule, NgIcon],
-  providers: [
-    provideIcons({ lucideChevronDown, lucideChevronRight, lucideGroup }),
-  ],
+  providers: [provideIcons({ lucideChevronDown, lucideChevronRight, lucideGroup })],
 })
 export class SceneOutlinerComponent implements OnInit, OnDestroy {
   toggleAll: boolean = true;
@@ -47,16 +38,6 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
     );
 
     this.subscriptions.push(
-      this.objectSelectionService
-        .getSelectedObjects$()
-        .subscribe((selectedObjects) => {
-          this.sceneOutlinerService.updateSelectionFromObjectService(
-            selectedObjects,
-          );
-        }),
-    );
-
-    this.subscriptions.push(
       this.sceneOutlinerService.globalExpandState$.subscribe((isExpanded) => {
         this.toggleAll = isExpanded;
       }),
@@ -66,20 +47,13 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
   onNodeSelect(nodeId: string, event?: MouseEvent): void {
     const isShiftHeld = event?.shiftKey || false;
 
-    this.sceneOutlinerService.toggleNodeSelectionFromOutliner(
-      nodeId,
-      this.sceneFacadeService.scene,
-      isShiftHeld,
-    );
+    this.sceneOutlinerService.toggleNodeSelectionFromOutliner(nodeId, this.sceneFacadeService.scene, isShiftHeld);
   }
 
   toggleVisibility(nodeId: string, event: MouseEvent): void {
     event.stopPropagation();
 
-    this.sceneOutlinerService.toggleVisibility(
-      nodeId,
-      this.sceneFacadeService.scene,
-    );
+    this.sceneOutlinerService.toggleVisibility(nodeId, this.sceneFacadeService.scene);
   }
 
   toggleExpand(nodeId: string, event: MouseEvent): void {
@@ -102,10 +76,7 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
     if (event.previousIndex === event.currentIndex) return;
 
     const movedNode = this.flattenedNodes[event.previousIndex];
-    const targetNode =
-      event.currentIndex < this.flattenedNodes.length
-        ? this.flattenedNodes[event.currentIndex]
-        : null;
+    const targetNode = event.currentIndex < this.flattenedNodes.length ? this.flattenedNodes[event.currentIndex] : null;
 
     if (targetNode && movedNode.id === targetNode.id) return;
 
@@ -119,11 +90,7 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
       }
     }
 
-    this.sceneOutlinerService.rearrangeNodes(
-      movedNode.id,
-      newParentId,
-      this.sceneFacadeService.scene,
-    );
+    this.sceneOutlinerService.rearrangeNodes(movedNode.id, newParentId, this.sceneFacadeService.scene);
   }
 
   getNodeIcon(node: SceneNode): string {

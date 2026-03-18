@@ -1,25 +1,19 @@
-import { inject, Injectable, NgZone } from '@angular/core';
+import { inject, Injectable, NgZone, signal } from '@angular/core';
 import * as THREE from 'three';
 import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { GraphModelService } from '@core/domains/geometry/services/graph-model.service';
 import { setCanvasSize } from '@core/utils/canvas-utils';
 
-type AllocDesc = {
-  op_index: number;
-  reg: number;
-  mesh_handle: number;
-  vertex_count: number;
-  index_count: number;
-};
-
 @Injectable({ providedIn: 'root' })
 export class RendererService {
   private device: GPUDevice | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private wasm: any = null;
-  private meshMap = new Map<number, { object3d: THREE.Object3D; vertex_count: number }>();
   private running = false;
+
+  private readonly _knownHandles = new Set<number>();
+  readonly meshRegistered = signal<Set<number>>(new Set());
 
   private readonly ngZone = inject(NgZone);
   private readonly wasmLoaderService = inject(WasmLoaderService);
@@ -133,42 +127,62 @@ export class RendererService {
       throw new Error('compile_graph returned empty');
     }
 
-    const allocsJson: string = this.wasm.allocate_resources_for_tape(tapeJson);
-    const allocs: AllocDesc[] = JSON.parse(allocsJson ?? '[]');
+    (window as any).request_mesh_buffers = (mesh_handle: number, vertex_count: number, index_count: number): void => {
+      if (!this.device || !this.wasm) {
+        console.error('request_mesh_buffers called before device/wasm ready');
+        return;
+      }
 
-    for (const a of allocs) {
-      const { mesh_handle, vertex_count, index_count } = a;
+      const vcount = Math.max(1, Math.floor(vertex_count));
+      const icount = Math.max(0, Math.floor(index_count));
+
+      // sizes in bytes
+      const posSize = vcount * 3 * 4;
+      const normSize = vcount * 3 * 4;
+      const uvSize = vcount * 2 * 4;
+      const indexSize = icount * 4;
 
       const posBuf = this.device.createBuffer({
-        size: vertex_count * 3 * 4,
+        size: posSize,
         // eslint-disable-next-line no-bitwise
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
       });
       const normBuf = this.device.createBuffer({
-        size: vertex_count * 3 * 4,
+        size: normSize,
         // eslint-disable-next-line no-bitwise
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
       });
       const uvBuf = this.device.createBuffer({
-        size: vertex_count * 2 * 4,
+        size: uvSize,
         // eslint-disable-next-line no-bitwise
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
       });
       const indexBuf = this.device.createBuffer({
-        size: index_count * 4,
+        size: Math.max(1, indexSize),
         // eslint-disable-next-line no-bitwise
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
       });
 
       if (typeof this.wasm.set_mesh_buffers === 'function') {
-        this.wasm.set_mesh_buffers(mesh_handle, posBuf, normBuf, uvBuf, indexBuf, vertex_count, index_count);
+        try {
+          this.wasm.set_mesh_buffers(mesh_handle, posBuf, normBuf, uvBuf, indexBuf, vcount, icount);
+        } catch (e) {
+          console.error('wasm.set_mesh_buffers threw', e);
+        }
+      } else {
+        console.error('wasm.set_mesh_buffers not available');
       }
 
-      const proxy = new THREE.Object3D();
-      proxy.name = `wasm_mesh_${mesh_handle}`;
-      scene.add(proxy);
-      this.meshMap.set(mesh_handle, { object3d: proxy, vertex_count });
-    }
+      if (!this._knownHandles.has(mesh_handle)) {
+        this._knownHandles.add(mesh_handle);
+
+        this.meshRegistered.update((prev) => {
+          const next = new Set(prev);
+          next.add(mesh_handle);
+          return next;
+        });
+      }
+    };
 
     if (typeof this.wasm.run_tape === 'function') {
       this.wasm.run_tape(tapeJson);
@@ -177,9 +191,6 @@ export class RendererService {
     }
   }
 
-  /**
-   * Prepare per-frame uniforms and call wasm render.
-   */
   renderFrame(camera: THREE.PerspectiveCamera): void {
     if (!this.wasm) {
       return;
@@ -190,15 +201,6 @@ export class RendererService {
 
     const proj = new Float32Array(camera.projectionMatrix.elements);
     const view = new Float32Array(camera.matrixWorldInverse.elements);
-
-    for (const [handle, meta] of this.meshMap.entries()) {
-      const mat = new Float32Array(meta.object3d.matrixWorld.elements);
-      if (typeof this.wasm.update_model_matrix === 'function') {
-        this.wasm.update_model_matrix(handle, mat);
-      } else {
-        throw new Error('update_model_matrix does not exist on wasm module');
-      }
-    }
 
     if (this.wasm && typeof this.wasm.render_frame === 'function') {
       this.wasm.render_frame(proj, view);
@@ -243,16 +245,9 @@ export class RendererService {
       /* ignore disposal errors */
     }
 
-    for (const [, meta] of this.meshMap.entries()) {
-      try {
-        if (meta.object3d.parent) {
-          meta.object3d.parent.remove(meta.object3d);
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-    this.meshMap.clear();
+    this._knownHandles.clear();
+
+    this.meshRegistered.set(new Set());
 
     this.canvas = null;
     this.wasm = null;

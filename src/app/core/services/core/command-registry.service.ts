@@ -6,7 +6,6 @@ import { GraphModelService } from '@core/domains/geometry/services/graph-model.s
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { RendererService } from '@services/core/renderer.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
-import * as THREE from 'three';
 
 @Injectable({ providedIn: 'root' })
 export class CommandRegistryService {
@@ -41,7 +40,7 @@ export class CommandRegistryService {
       submenu: (cat.nodes || []).map((node: any) => ({
         label: node.metadata?.label ?? `node_${node.id}`,
         action: async (): Promise<void> => {
-          await this.addNodeAndExecute(node.id, { x: 100, y: 100 });
+          await this.addGeometryNode(node.id, { x: 100, y: 100 });
         },
       })),
     }));
@@ -63,7 +62,7 @@ export class CommandRegistryService {
     const primitiveSubmenu: ContextMenuItem[] = (primitiveCategory?.nodes ?? []).map((node: any) => ({
       label: node.metadata?.label ?? `node_${node.id}`,
       action: async (): Promise<void> => {
-        await this.addObjectAndNodeToScene(node.id, node.metadata?.label ?? 'Mesh');
+        await this.addGeometryNode(node.id, { x: 200, y: 200 });
       },
     }));
 
@@ -75,34 +74,13 @@ export class CommandRegistryService {
     ];
   }
 
-  private async addObjectAndNodeToScene(nodeId: number, label: string): Promise<void> {
-    const proxy = new THREE.Object3D();
-    proxy.name = label;
-    proxy.userData['isWasmGeometry'] = true;
-    this.sceneFacadeService.scene.add(proxy);
-
-    this.graphCoreService.switchToObjectGraph(proxy.uuid);
-
-    await this.addNodeAndExecute(nodeId, { x: 200, y: 200 });
-
-    this.sceneFacadeService.updateSceneTree();
-  }
-
   /**
    * Shared path for both viewport and geometry menus
    */
-  async addNodeAndExecute(nodeId: number, position: { x: number; y: number }): Promise<void> {
-    let objectUuid = this.graphCoreService.currentObjectUuid;
+  async addGeometryNode(nodeId: number, position: { x: number; y: number }): Promise<void> {
+    this.graphCoreService.initializeGeometryGraph();
 
-    if (!objectUuid) {
-      const proxy = new THREE.Object3D();
-      proxy.name = 'Geometry';
-      proxy.userData['isWasmGeometry'] = true;
-      this.sceneFacadeService.scene.add(proxy);
-      this.graphCoreService.switchToObjectGraph(proxy.uuid);
-      this.sceneFacadeService.updateSceneTree();
-      objectUuid = proxy.uuid;
-    }
+    const objectUuid = this.graphCoreService.currentObjectUuid!;
 
     this.graphModelService.createNodeFromSchemaNumericId(objectUuid, nodeId, position);
 

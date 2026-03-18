@@ -7,17 +7,14 @@ cd "$SCRIPT_DIR"
 
 echo "Building WASM module..."
 
-# Check if wasm-pack is installed
 if ! command -v wasm-pack &> /dev/null; then
     echo "wasm-pack is not installed. Install with: cargo install wasm-pack"
     exit 1
 fi
 
-# Clean previous build
 rm -rf pkg
 rm -rf ../dist
 
-# Build with wasm-pack for web target
 wasm-pack build --target web --out-dir pkg --release
 
 mkdir -p ../dist/pkg

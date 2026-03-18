@@ -20,4 +20,5 @@ import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace
 })
 export class SceneOutlinerWorkspaceComponent {
   readonly container = input.required<WorkspaceContainer>();
+  readonly active = input<boolean>(false);
 }

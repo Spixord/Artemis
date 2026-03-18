@@ -1,5 +1,6 @@
 use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::backend::GpuContext;
+use crate::core::overlay::state::OverlayMode;
 use crate::core::resources::pools::{MeshHandle, MeshPool};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
@@ -12,22 +13,6 @@ pub struct CategoryId(pub u32);
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Hash, PartialEq, Eq)]
 pub struct NodeId(pub u32);
-
-impl DomainId {
-    pub const fn raw(self) -> u32 {
-        self.0
-    }
-}
-impl CategoryId {
-    pub const fn raw(self) -> u32 {
-        self.0
-    }
-}
-impl NodeId {
-    pub const fn raw(self) -> u32 {
-        self.0
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DomainDef {
@@ -66,6 +51,7 @@ pub enum DataType {
     Float,
     Vec3,
     Mesh,
+    Selection,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -94,6 +80,7 @@ pub struct OutputPort {
 #[repr(u32)]
 pub enum OpCode {
     GenerateCube = 0,
+    SelectElements = 1,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -152,6 +139,10 @@ impl ResourceStack {
             handle
         }
     }
+
+    pub fn resolve_mesh(&self, reg_index: usize, _pool: &MeshPool) -> Option<MeshHandle> {
+        self.meshes.get(reg_index)?.as_ref().copied()
+    }
 }
 
 impl Default for ResourceStack {
@@ -165,8 +156,16 @@ pub enum ExecMode {
     Final,
 }
 
+#[derive(Debug, Clone)]
+pub struct PendingSelection {
+    pub mesh_handle: u32,
+    pub mode: OverlayMode,
+    pub indices: Vec<u32>,
+}
+
 pub struct ExecutionContext<'a> {
     pub mode: ExecMode,
     pub meshes: &'a mut MeshPool,
     pub gpu: Option<&'a mut GpuContext>,
+    pub pending_selection: Option<PendingSelection>,
 }

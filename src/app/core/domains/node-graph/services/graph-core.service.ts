@@ -1,5 +1,5 @@
-import {Injectable} from '@angular/core';
-import {BehaviorSubject} from 'rxjs';
+import { Injectable } from '@angular/core';
+import { BehaviorSubject } from 'rxjs';
 import {
   GraphNode,
   NodeConnection,
@@ -18,6 +18,7 @@ export class GraphCoreService {
   private currentDomain: NodeGraphType = 'Geometry';
   currentObjectUuid: string | null = null;
   private graphSubject = new BehaviorSubject<NodeGraph>(this.createEmptyGraph());
+  readonly GLOBAL_GEOMETRY_ID = 'GLOBAL_GEOMETRY_INSTANCE';
 
   graph$ = this.graphSubject.asObservable();
 
@@ -65,9 +66,32 @@ export class GraphCoreService {
 
     this.currentDomain = domain;
 
-    this.currentObjectUuid = null;
+    if (domain === 'Geometry') {
+      this.initializeGeometryGraph();
+    } else {
+      this.currentObjectUuid = null;
+      this.graphSubject.next(this.createEmptyGraph());
+    }
+  }
 
-    this.graphSubject.next(this.createEmptyGraph());
+  initializeGeometryGraph(): void {
+    this.currentObjectUuid = this.GLOBAL_GEOMETRY_ID;
+    const graphsMap = this.getDomainGraphsMap('Geometry');
+
+    if (!graphsMap.has(this.GLOBAL_GEOMETRY_ID)) {
+      const globalGraph: NodeGraph = {
+        id: this.GLOBAL_GEOMETRY_ID,
+        name: 'Geometry Graph',
+        type: 'Geometry',
+        nodes: new Map(),
+        connections: new Map(),
+        selectedNodes: new Set(),
+        selectedConnections: new Set(),
+      };
+      graphsMap.set(this.GLOBAL_GEOMETRY_ID, globalGraph);
+    }
+
+    this.graphSubject.next(graphsMap.get(this.GLOBAL_GEOMETRY_ID)!);
   }
 
   private createEmptyGraph(): NodeGraph {
@@ -158,21 +182,29 @@ export class GraphCoreService {
   }
 
   switchToObjectGraph(objectUuid: string): void {
+    if (this.currentDomain === 'Geometry') {
+      console.warn(
+        '[GraphCoreService] switchToObjectGraph called for Geometry domain — ignored. ' +
+          'Geometry uses a single global graph. Use initializeGeometryGraph() instead.',
+      );
+      return;
+    }
+
     const stack = this.getDomainStack(this.currentDomain);
     stack.length = 0;
 
-    // Save current graph state if there was one
+    // Save the current graph before switching
     if (this.currentObjectUuid) {
       const graphsMap = this.getDomainGraphsMap(this.currentDomain);
       graphsMap.set(this.currentObjectUuid, this.graphSubject.value);
     }
 
-    this.currentObjectUuid = objectUuid;
+    this.currentObjectUuid = objectUuid || 'default';
 
     const graphsMap = this.getDomainGraphsMap(this.currentDomain);
-    const objectGraph = graphsMap.get(objectUuid) || {
-      id: objectUuid,
-      name: `nodegraph - ${objectUuid.substring(0, 8)}`,
+    const objectGraph = graphsMap.get(this.currentObjectUuid) ?? {
+      id: this.currentObjectUuid,
+      name: `nodegraph - ${this.currentObjectUuid.substring(0, 8)}`,
       type: this.currentDomain,
       nodes: new Map(),
       connections: new Map(),
@@ -184,6 +216,10 @@ export class GraphCoreService {
   }
 
   clearObjectGraph(): void {
+    if (this.currentDomain === 'Geometry') {
+      return;
+    }
+
     this.currentObjectUuid = null;
     this.graphSubject.next(this.createEmptyGraph());
   }

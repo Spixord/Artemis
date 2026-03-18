@@ -1,7 +1,8 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { distinctUntilChanged, map, pairwise, startWith } from 'rxjs/operators';
 import { Mode, ModeChange } from '../models/mode.model';
+import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
 
 export type ModeWasmProvider = {
   load(): Promise<void> | void;
@@ -22,6 +23,8 @@ export class ModeManagerService {
   private modeValidator?: (mode: Mode) => boolean;
 
   private wasmProviders = new Set<ModeWasmProvider>();
+
+  private readonly wasmLoaderService = inject(WasmLoaderService);
 
   constructor() {
     this.modeChanges$ = this._mode$.pipe(
@@ -59,18 +62,16 @@ export class ModeManagerService {
     }
 
     if (prev === Mode.EDIT) {
+      this.wasmLoaderService.setEditMode(false);
       await this.callProviders('unload');
     }
 
     this._mode$.next(m);
 
     if (m === Mode.EDIT) {
+      this.wasmLoaderService.setEditMode(true);
       await this.callProviders('load');
     }
-  }
-
-  async toggleEdit(): Promise<void> {
-    await this.setMode(this.isMode(Mode.EDIT) ? Mode.OBJECT : Mode.EDIT);
   }
 
   registerWasmProvider(p: ModeWasmProvider): void {
