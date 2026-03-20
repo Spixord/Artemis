@@ -19,7 +19,6 @@ impl OverlayMode {
     }
 }
 
-#[derive(Debug)]
 pub struct OverlayCpuData {
     pub indices: Vec<u32>,
     pub tri_face_ids: Vec<u32>,
@@ -28,67 +27,41 @@ pub struct OverlayCpuData {
     pub vertex_count: u32,
     pub edge_count: u32,
     pub face_count: u32,
-
-    /// Bumped by Mesh::mark_dirty. GpuPickState uses this to know when to
-    /// re-upload topology buffers.
     pub topology_version: u32,
 }
 
-impl OverlayCpuData {
-    pub fn invalidate(&mut self) {
-        self.indices.clear();
-        self.tri_face_ids.clear();
-        self.edge_pairs.clear();
-    }
-}
-
-#[derive(Debug)]
+#[derive(Default)]
 pub struct OverlayGpuData {
-    pub edge_index_buf: Option<GpuBuffer>,
-    /// Per-vertex edge id (f32), parallel to the edge index buffer vertices.
-    pub edge_id_buf: Option<GpuBuffer>,
-    pub edge_count: u32,
-
-    /// Indexed draw: u32 index buffer for face triangles.
-    pub face_index_buf: Option<GpuBuffer>,
-    /// Per-vertex face id (f32), parallel to the face index buffer vertices.
-    pub face_id_buf: Option<GpuBuffer>,
+    /// tri_count × 3 u32.  group(2) binding(1).
+    pub face_indices_buf: Option<GpuBuffer>,
+    /// tri_count u32.  group(2) binding(2).
+    pub face_ids_buf: Option<GpuBuffer>,
     pub face_tri_count: u32,
 
+    /// edge_count × 2 u32.  group(2) binding(1).
+    pub edge_pairs_buf: Option<GpuBuffer>,
+    pub edge_count: u32,
+
     pub selection_buf: Option<GpuBuffer>,
+    pub bind_group: Option<GpuBindGroup>,
     pub element_count: u32,
 
-    pub bind_group: Option<GpuBindGroup>,
+    // Bound as group(1) when drawing edges inside face-select mode so that
+    // face-ids cannot alias edge-ids and light up spurious edges.
+    pub zero_sel_buf: Option<GpuBuffer>,
+    pub zero_bind_group: Option<GpuBindGroup>,
+
+    // ── 4-byte placeholder storage buffer ────────────────────────────────────
+    // Fills group(2) binding(2) for the edge topo bind group (edge_id is
+    // derived as vertex_index/2u in-shader; no buffer needed).
+    pub placeholder_buf: Option<GpuBuffer>,
 }
 
-impl OverlayGpuData {
-    pub fn new() -> Self {
-        Self {
-            edge_index_buf: None,
-            edge_id_buf: None,
-            edge_count: 0,
-            face_index_buf: None,
-            face_id_buf: None,
-            face_tri_count: 0,
-            selection_buf: None,
-            element_count: 0,
-            bind_group: None,
-        }
-    }
-}
-
-impl Default for OverlayGpuData {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[derive(Debug)]
 pub struct OverlayHandle {
     pub mesh_handle: u32,
-    pub mode: OverlayMode,
     pub cpu: OverlayCpuData,
     pub gpu: OverlayGpuData,
+    pub mode: OverlayMode,
     pub selected: Vec<u32>,
     pub pick_state: Option<GpuPickState>,
 }
@@ -97,9 +70,9 @@ impl OverlayHandle {
     pub fn new(mesh_handle: u32, cpu: OverlayCpuData) -> Self {
         Self {
             mesh_handle,
-            mode: OverlayMode::Face,
             cpu,
-            gpu: OverlayGpuData::new(),
+            gpu: OverlayGpuData::default(),
+            mode: OverlayMode::Face,
             selected: Vec::new(),
             pick_state: None,
         }
