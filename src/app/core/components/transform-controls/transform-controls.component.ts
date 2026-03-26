@@ -7,11 +7,11 @@ import * as THREE from 'three';
 import { animationFrameScheduler, Subscription } from 'rxjs';
 import { observeOn } from 'rxjs/operators';
 
-interface TransformData {
+type TransformData = {
   position: { x: number; y: number; z: number };
   rotation: { x: number; y: number; z: number };
   scale: { x: number; y: number; z: number };
-}
+};
 
 @Component({
   selector: 'app-transform-controls',
@@ -38,7 +38,7 @@ export class TransformControlsComponent implements OnInit, OnDestroy {
   private subscriptions: Subscription[] = [];
   private animationFrameId: number | null = null;
   private isManualEditing = false;
-  toggleProperties: boolean = false;
+  toggleProperties = false;
 
   selectedObjects: THREE.Object3D[] = [];
 
@@ -85,19 +85,19 @@ export class TransformControlsComponent implements OnInit, OnDestroy {
     this.startRealTimeUpdates();
   }
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.subscriptions.forEach((sub) => sub.unsubscribe());
     if (this.animationFrameId) {
       cancelAnimationFrame(this.animationFrameId);
     }
   }
 
-  toggleTransformControls() {
+  toggleTransformControls(): void {
     this.toggleProperties = !this.toggleProperties;
   }
 
-  private startRealTimeUpdates() {
-    const update = () => {
+  private startRealTimeUpdates(): void {
+    const update = (): void => {
       if (!this.isManualEditing && this.selectedObjects.length > 0) {
         this.updateTransformData();
         this.calculateDelta();
@@ -108,8 +108,10 @@ export class TransformControlsComponent implements OnInit, OnDestroy {
     this.animationFrameId = requestAnimationFrame(update);
   }
 
-  private updateTransformData() {
-    if (this.selectedObjects.length === 0) return;
+  private updateTransformData(): void {
+    if (this.selectedObjects.length === 0) {
+      return;
+    }
 
     const primaryObject = this.selectedObjects[0];
 
@@ -120,7 +122,6 @@ export class TransformControlsComponent implements OnInit, OnDestroy {
       z: primaryObject.position.z,
     };
 
-    // Update rotation (convert from radians to degrees)
     this.transformData.rotation = {
       x: THREE.MathUtils.radToDeg(primaryObject.rotation.x),
       y: THREE.MathUtils.radToDeg(primaryObject.rotation.y),
@@ -135,8 +136,10 @@ export class TransformControlsComponent implements OnInit, OnDestroy {
     };
   }
 
-  private storeOriginalTransform() {
-    if (this.selectedObjects.length === 0) return;
+  private storeOriginalTransform(): void {
+    if (this.selectedObjects.length === 0) {
+      return;
+    }
 
     const primaryObject = this.selectedObjects[0];
 
@@ -166,7 +169,7 @@ export class TransformControlsComponent implements OnInit, OnDestroy {
     };
   }
 
-  private calculateDelta() {
+  private calculateDelta(): void {
     this.deltaTransform.position = {
       x: this.transformData.position.x - this.originalTransform.position.x,
       y: this.transformData.position.y - this.originalTransform.position.y,
@@ -186,21 +189,21 @@ export class TransformControlsComponent implements OnInit, OnDestroy {
     };
   }
 
-  toggleSection(section: keyof typeof this.expandedSections) {
+  toggleSection(section: keyof typeof this.expandedSections): void {
     this.expandedSections[section] = !this.expandedSections[section];
   }
 
-  startManualEdit() {
+  startManualEdit(): void {
     this.isManualEditing = true;
   }
 
-  endManualEdit() {
+  endManualEdit(): void {
     setTimeout(() => {
       this.isManualEditing = false;
     }, 100);
   }
 
-  updatePosition(axis: 'x' | 'y' | 'z', event: Event) {
+  updatePosition(axis: 'x' | 'y' | 'z', event: Event): void {
     const input = event.target as HTMLInputElement;
     const value = parseFloat(input.value) || 0;
 
@@ -211,7 +214,7 @@ export class TransformControlsComponent implements OnInit, OnDestroy {
     this.sceneCoreService.render();
   }
 
-  updateRotation(axis: 'x' | 'y' | 'z', event: Event) {
+  updateRotation(axis: 'x' | 'y' | 'z', event: Event): void {
     const input = event.target as HTMLInputElement;
     const degrees = parseFloat(input.value) || 0;
     const radians = THREE.MathUtils.degToRad(degrees);
@@ -223,7 +226,7 @@ export class TransformControlsComponent implements OnInit, OnDestroy {
     this.sceneCoreService.render();
   }
 
-  updateScale(axis: 'x' | 'y' | 'z', event: Event) {
+  updateScale(axis: 'x' | 'y' | 'z', event: Event): void {
     const input = event.target as HTMLInputElement;
     const value = parseFloat(input.value) || 1;
 
@@ -243,7 +246,7 @@ export class TransformControlsComponent implements OnInit, OnDestroy {
     this.sceneCoreService.render();
   }
 
-  onRotationModeChange() {
+  onRotationModeChange(): void {
     // Implementation for quaternion mode can be added later
     console.log('Rotation mode changed to:', this.rotationMode);
   }

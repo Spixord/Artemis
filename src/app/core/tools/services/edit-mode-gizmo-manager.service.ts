@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { EditModeOperationService } from './edit-mode-operation.service';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
-import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { MeshPreviewService, PreviewResult } from '@core/domains/modeling/services/mesh-preview.service';
 import {
   OperationSessionConfig,

@@ -42,13 +42,11 @@ export class WasmLoaderService {
   }
 
   getRegistrySchema(): string {
-    const mod = this.getModule();
-
-    if (!mod.get_registry_schema()) {
+    if (!this.exports?.get_registry_schema) {
       throw new Error('WASM: get_registry_schema not exported');
     }
 
-    return mod.get_registry_schema();
+    return this.exports.get_registry_schema();
   }
 
   /**
@@ -194,30 +192,11 @@ export class WasmLoaderService {
     this.exports.remove_overlay(meshHandle);
   }
 
-  /**
-   * Enqueue the GPU picking compute pass. Returns immediately — GPU work is async.
-   * @param meshHandle  Integer handle for the target mesh.
-   * @param ndcX        Normalised device X in [-1, 1] (from Three.js pointer event).
-   * @param ndcY        Normalised device Y in [-1, 1] (from Three.js pointer event).
-   * @param proj        Column-major 4×4 projection matrix (Float32Array[16]).
-   * @param view        Column-major 4×4 view matrix (Float32Array[16]).
-   * @param threshold   World-space snap radius for vertex / edge modes.
-   */
-  dispatchPickOverlay(
-    meshHandle: number,
-    ndcX: number,
-    ndcY: number,
-    proj: Float32Array,
-    view: Float32Array,
-    threshold: number,
-  ): void {
+  dispatchPickOverlay(meshHandle: number, pixelX: number, pixelY: number): void {
     if (!this.exports?.dispatch_pick_overlay) {
       throw new Error('WASM: dispatch_pick_overlay not exported');
     }
-    if (proj.length !== 16 || view.length !== 16) {
-      throw new Error('dispatchPickOverlay: proj and view must be Float32Array[16]');
-    }
-    this.exports.dispatch_pick_overlay(meshHandle, ndcX, ndcY, proj, view, threshold);
+    this.exports.dispatch_pick_overlay(meshHandle, pixelX, pixelY);
   }
 
   /**

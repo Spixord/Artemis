@@ -1,6 +1,10 @@
 <app-base-workspace class="flex-1" [container]="container()">
     <div class="h-full w-full">
         <div class="h-full w-full">
+            <div class="absolute z-30 bottom-2 right-2 px-3 py-1 font-bold text-lg text-neutral-600">
+                {{ currentDomain() }}
+            </div>
+
             <app-geometry-node-editor class="h-full w-full"/>
         </div>
     </div>

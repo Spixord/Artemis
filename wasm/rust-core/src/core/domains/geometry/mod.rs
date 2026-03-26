@@ -41,6 +41,8 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 name: "Size",
                 data_type: DataType::Float,
                 default: Some(DefaultValue::Float(2.0)),
+                widget: None,
+                options: None,
             }],
             outputs: vec![OutputPort {
                 name: "Mesh",

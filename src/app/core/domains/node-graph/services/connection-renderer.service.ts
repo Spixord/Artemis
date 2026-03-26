@@ -40,46 +40,28 @@ export class ConnectionRendererService {
       const t2 = t * t;
       const t3 = t2 * t;
 
-      const x =
-        mt3 * startPos.x +
-        3 * mt2 * t * (startPos.x + 100) +
-        3 * mt * t2 * (endPos.x - 100) +
-        t3 * endPos.x;
+      const x = mt3 * startPos.x + 3 * mt2 * t * (startPos.x + 100) + 3 * mt * t2 * (endPos.x - 100) + t3 * endPos.x;
 
-      const y =
-        mt3 * startPos.y +
-        3 * mt2 * t * startPos.y +
-        3 * mt * t2 * endPos.y +
-        t3 * endPos.y;
+      const y = mt3 * startPos.y + 3 * mt2 * t * startPos.y + 3 * mt * t2 * endPos.y + t3 * endPos.y;
 
       const dist = Math.sqrt(Math.pow(px - x, 2) + Math.pow(py - y, 2));
-      if (dist <= tolerance) return true;
+      if (dist <= tolerance) {
+        return true;
+      }
     }
     return false;
   }
 
   updatePaths(
     connections: NodeConnection[],
-    socketPositionFn: (
-      nodeId: string,
-      socketId: string,
-      type: 'input' | 'output',
-    ) => { x: number; y: number } | null,
+    socketPositionFn: (nodeId: string, socketId: string, type: 'input' | 'output') => { x: number; y: number } | null,
     viewport: ViewportState,
   ): Map<string, string> {
     const newPaths = new Map<string, string>();
 
     for (const connection of connections) {
-      const startPos = socketPositionFn(
-        connection.fromNodeId,
-        connection.fromOutputId,
-        'output',
-      );
-      const endPos = socketPositionFn(
-        connection.toNodeId,
-        connection.toInputId,
-        'input',
-      );
+      const startPos = socketPositionFn(connection.fromNodeId, connection.fromOutputId, 'output');
+      const endPos = socketPositionFn(connection.toNodeId, connection.toInputId, 'input');
 
       if (startPos && endPos) {
         const path = this.calculateBezierPath(startPos, endPos, viewport);

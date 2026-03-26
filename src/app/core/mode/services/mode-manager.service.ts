@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { distinctUntilChanged, map, pairwise, startWith } from 'rxjs/operators';
 import { Mode, ModeChange } from '../models/mode.model';
-import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
 
 export type ModeWasmProvider = {
   load(): Promise<void> | void;

@@ -1,19 +1,31 @@
-import { ContextMenuItem } from '@components/context-menu/context-menu.component';
 import { inject, Injectable } from '@angular/core';
+import { ContextMenuItem } from '@components/context-menu/context-menu.component';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { DomainContext } from '@core/domains/node-graph/types/domain.types';
-import { GraphModelService } from '@core/domains/geometry/services/graph-model.service';
+import { NodeGraphType } from '@core/domains/node-graph/types/node-graph.types';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
-import { RendererService } from '@services/core/renderer.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
+import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
+
+const CATEGORY_ICONS: Record<string, string> = {
+  Primitive: 'lucideBox',
+  Selection: 'lucideMousePointer2',
+};
+
+type NodeCreationContext = {
+  domain: NodeGraphType;
+  nodeId: number;
+  position: { x: number; y: number };
+};
 
 @Injectable({ providedIn: 'root' })
 export class CommandRegistryService {
   private readonly modeManagerService = inject(ModeManagerService);
   private readonly sceneFacadeService = inject(SceneFacadeService);
-  private readonly graphModelService = inject(GraphModelService);
-  private readonly rendererService = inject(RendererService);
   private readonly graphCoreService = inject(GraphCoreService);
+  private readonly tapeExecutorService = inject(TapeExecutorService);
+  private readonly domainRegistryService = inject(DomainRegistryService);
 
   getAvailableActions(workspace: string): ContextMenuItem[] {
     const ctx: DomainContext = {
@@ -21,48 +33,59 @@ export class CommandRegistryService {
       workspace,
     };
 
-    if (ctx.workspace === 'viewport') {
-      return this.getViewportMenu();
+    switch (ctx.workspace) {
+      case 'viewport':
+        return this.buildViewportMenu();
+      case 'node-graph':
+        return this.buildNodeGraphMenu(this.domainRegistryService.currentDomain());
+      default:
+        return [];
     }
-
-    if (ctx.workspace === 'geometry') {
-      return this.getGeometryMenu();
-    }
-
-    return [];
   }
 
-  private getGeometryMenu(): ContextMenuItem[] {
-    const categories = this.graphModelService.getGeometryCategories();
+  async addNode(ctx: NodeCreationContext): Promise<void> {
+    const objectUuid = this.resolveObjectUuid(ctx.domain);
+    if (!objectUuid) {
+      console.warn(`[CommandRegistry] Cannot resolve objectUuid for domain "${ctx.domain}"`);
+      return;
+    }
+
+    this.graphCoreService.createGeometryNode(objectUuid, ctx.nodeId, ctx.position);
+    await this.tapeExecutorService.execute('topology');
+    await this.sceneFacadeService.render();
+  }
+
+  private buildNodeGraphMenu(domain: NodeGraphType): ContextMenuItem[] {
+    const categories = this.graphCoreService.getDomainCategories(domain);
+
     return categories.map((cat) => ({
       label: cat.category.name,
-      icon: this.getCategoryIcon(cat.category.name),
-      submenu: (cat.nodes || []).map((node: any) => ({
+      icon: this.categoryIcon(cat.category.name),
+      submenu: (cat.nodes ?? []).map((node: any) => ({
         label: node.metadata?.label ?? `node_${node.id}`,
         action: async (): Promise<void> => {
-          await this.addGeometryNode(node.id, { x: 100, y: 100 });
+          await this.addNode({
+            domain,
+            nodeId: node.id,
+            position: { x: 100, y: 100 },
+          });
         },
       })),
     }));
   }
 
-  private getCategoryIcon(catName: string): string {
-    const icons: Record<string, string> = {
-      Primitive: 'lucideBox',
-      Modifier: 'lucide-wrench',
-      Output: 'lucide-log-out',
-      Input: 'lucide-log-in',
-    };
-    return icons[catName] || 'lucide-layers';
-  }
-
-  private getViewportMenu(): ContextMenuItem[] {
-    const categories = this.graphModelService.getGeometryCategories();
+  private buildViewportMenu(): ContextMenuItem[] {
+    const categories = this.graphCoreService.getDomainCategories('Geometry');
     const primitiveCategory = categories.find((c) => c.category.name === 'Primitive');
+
     const primitiveSubmenu: ContextMenuItem[] = (primitiveCategory?.nodes ?? []).map((node: any) => ({
       label: node.metadata?.label ?? `node_${node.id}`,
       action: async (): Promise<void> => {
-        await this.addGeometryNode(node.id, { x: 200, y: 200 });
+        await this.addNode({
+          domain: 'Geometry',
+          nodeId: node.id,
+          position: { x: 200, y: 200 },
+        });
       },
     }));
 
@@ -74,22 +97,26 @@ export class CommandRegistryService {
     ];
   }
 
-  /**
-   * Shared path for both viewport and geometry menus
-   */
-  async addGeometryNode(nodeId: number, position: { x: number; y: number }): Promise<void> {
-    this.graphCoreService.initializeGeometryGraph();
+  private resolveObjectUuid(domain: NodeGraphType): string | null {
+    switch (domain) {
+      case 'Modeling': {
+        const uuid = this.graphCoreService.currentObjectUuid;
+        if (!uuid) {
+          console.warn('[CommandRegistry] Modeling domain: no currentObjectUuid');
+        }
+        return uuid ?? null;
+      }
 
-    const objectUuid = this.graphCoreService.currentObjectUuid!;
-
-    this.graphModelService.createNodeFromSchemaNumericId(objectUuid, nodeId, position);
-
-    try {
-      await this.rendererService.executeGraphForObject(objectUuid, this.sceneFacadeService.scene);
-    } catch (e) {
-      console.error('[CommandRegistry] executeGraphForObject failed:', e);
+      case 'Geometry':
+      default: {
+        // Ensures the global geometry graph exists before we try to add to it.
+        this.graphCoreService.initializeGeometryGraph();
+        return this.graphCoreService.currentObjectUuid ?? null;
+      }
     }
+  }
 
-    await this.sceneFacadeService.render();
+  private categoryIcon(name: string): string {
+    return CATEGORY_ICONS[name] ?? 'lucide-layers';
   }
 }

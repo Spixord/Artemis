@@ -1,21 +1,41 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, OnInit, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  computed,
+  inject,
+  OnDestroy,
+  OnInit,
+  viewChild,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GenericNodeEditorComponent } from '@core/domains/node-graph/components/generic-node-editor/generic-node-editor.component';
 import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
 import { VisibilityService } from '@services/visibility-service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBox, lucideSidebarClose, lucideSidebarOpen } from '@ng-icons/lucide';
-import { filter, Observable, Subject, takeUntil } from 'rxjs';
+import {
+  lucideBox,
+  lucideChevronRight,
+  lucideLayoutGrid,
+  lucideSidebarClose,
+  lucideSidebarOpen,
+} from '@ng-icons/lucide';
+import { Observable, Subject, takeUntil } from 'rxjs';
 import * as THREE from 'three';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { tablerBinaryTree, tablerDragDrop, tablerListTree, tablerZoomReset } from '@ng-icons/tabler-icons';
-import { NodeGraph, ViewportState } from '@core/domains/node-graph/types/node-graph.types';
+import {
+  InputValueChangeEvent,
+  NodeDrillDownEvent,
+  NodeGraph,
+  ViewportState,
+} from '@core/domains/node-graph/types/node-graph.types';
 import { ContextMenuDirective } from '@directives/context-menu.directive';
 import { GraphModelService } from '@core/domains/geometry/services/graph-model.service';
-import { RendererService } from '@services/core/renderer.service';
-import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
-import { distinctUntilChanged } from 'rxjs/operators';
+import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
+import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
+import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -26,16 +46,18 @@ import { distinctUntilChanged } from 'rxjs/operators';
     provideIcons({
       lucideSidebarClose,
       lucideSidebarOpen,
+      lucideChevronRight,
+      lucideLayoutGrid,
       tablerListTree,
       tablerZoomReset,
       tablerDragDrop,
       tablerBinaryTree,
-      lucideBox,
+      // lucideBox,
     }),
   ],
   templateUrl: './geometry-node-editor.component.html',
 })
-export class GeometryNodeEditorComponent implements OnInit {
+export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
   searchQuery = '';
   currentObject!: THREE.Mesh;
 
@@ -44,13 +66,16 @@ export class GeometryNodeEditorComponent implements OnInit {
   private readonly domainRegistryService = inject(DomainRegistryService);
   private readonly visibilityService = inject(VisibilityService);
   private readonly graphModelService = inject(GraphModelService);
-  private readonly rendererService = inject(RendererService);
-  private readonly sceneFacadeService = inject(SceneFacadeService);
   private readonly graphCoreService = inject(GraphCoreService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
+  private readonly nodeDrillDownService = inject(NodeDrillDownService);
+  private readonly tapeExecutorService = inject(TapeExecutorService);
+  private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
+  private readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
 
-  private readonly cdr = inject(ChangeDetectorRef);
+  readonly drillStack = computed(() => this.nodeDrillDownService.stack());
+  readonly isNested = computed(() => this.nodeDrillDownService.isNested());
 
   get graph(): NodeGraph | null | undefined {
     return this.genericEditor()?.graph;
@@ -68,28 +93,28 @@ export class GeometryNodeEditorComponent implements OnInit {
     return this.graphModelService.currentObjectUuid;
   }
 
+  get currentLevelLabel(): string {
+    const stack = this.nodeDrillDownService.stack();
+    return stack.length > 0 ? stack[stack.length - 1].label : 'Geometry';
+  }
+
   ngOnInit(): void {
-    // Switch domain and make sure the global geometry graph is initialized
     this.domainRegistryService.switchDomain('Geometry');
     this.graphCoreService.initializeGeometryGraph();
 
-    // Whenever the graph changes, trigger change detection on THIS component
-    // AND on the child editor so OnPush is satisfied without needing hover.
     this.graphModelService.graph$.pipe(takeUntil(this.destroy$)).subscribe(() => {
       this.cdr.markForCheck();
-
-      // Give Angular one tick to render the updated node DOM elements,
-      // then tell the child editor to redraw its SVG connection lines.
       setTimeout(() => {
         this.genericEditor()?.updateConnectionPaths();
-        // Also mark the child for check in case it is also OnPush
         this.genericEditor()?.markForCheck?.();
       }, 0);
     });
+  }
 
-    // NOTE: We deliberately do NOT subscribe to objectSelectionService here.
-    // The Geometry graph is global and must never be swapped based on what
-    // object is selected in the viewport.
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+    this.nodeDrillDownService.clear();
   }
 
   isVisible$(type: string): Observable<boolean> {
@@ -100,44 +125,103 @@ export class GeometryNodeEditorComponent implements OnInit {
     this.visibilityService.toggle(id);
   }
 
+  onNodeDrillDown(event: NodeDrillDownEvent): void {
+    const currentDomain = this.domainRegistryService.currentDomain();
+
+    this.nodeDrillDownService.push({
+      label: event.nodeLabel,
+      domain: currentDomain,
+      objectUuid: this.graphCoreService.currentObjectUuid,
+    });
+
+    this.graphCoreService.enterModelingGraph(event.nodeId);
+
+    const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
+    this.modelingGraphBootstrapService.ensureInputNode(wasmHandle);
+
+    this.tapeExecutorService.invalidate();
+    this.refreshEditor();
+  }
+
+  navigateToLevel(index: number): void {
+    const stack = this.nodeDrillDownService.stack();
+    if (index >= stack.length) {
+      return;
+    }
+
+    const target = stack[index];
+
+    while (this.nodeDrillDownService.stack().length > index) {
+      this.nodeDrillDownService.pop();
+    }
+
+    if (target.domain === 'Geometry') {
+      this.graphCoreService.enterGeometryGraph();
+    } else if (target.objectUuid) {
+      this.graphCoreService.enterModelingGraph(target.objectUuid);
+      const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
+      this.modelingGraphBootstrapService.ensureInputNode(wasmHandle);
+    }
+
+    this.refreshEditor();
+  }
+
+  navigateToRoot(): void {
+    if (!this.nodeDrillDownService.isNested()) {
+      return;
+    }
+
+    this.nodeDrillDownService.clear();
+    this.graphCoreService.enterGeometryGraph();
+    this.refreshEditor();
+  }
+
   handleCanvasDrop = async (
     event: DragEvent,
     worldPosition: { x: number; y: number },
     dropData: any,
   ): Promise<void> => {
-    const objectUuid = this.graphCoreService.GLOBAL_GEOMETRY_ID;
+    const currentDomain = this.domainRegistryService.currentDomain();
+    const nodeDefId = Number(dropData.nodeDefId);
 
-    const nodeId = Number(dropData.nodeDefId);
-    if (!nodeId) {
+    if (!nodeDefId) {
       console.warn('[GeometryNodeEditor] Drop data missing nodeDefId', dropData);
       return;
     }
 
-    // Ensure graph is active before adding
-    this.graphCoreService.initializeGeometryGraph();
-
-    this.graphModelService.createNodeFromSchemaNumericId(objectUuid, nodeId, worldPosition);
-
-    setTimeout(() => {
-      this.genericEditor()?.updateConnectionPaths();
-      this.genericEditor()?.markForCheck?.();
-    }, 0);
-
-    try {
-      await this.rendererService.executeGraphForObject(objectUuid, this.sceneFacadeService.scene);
-    } catch (e) {
-      console.error('[GeometryNodeEditor] executeGraphForObject failed:', e);
+    if (currentDomain === 'Modeling') {
+      const objectUuid = this.graphCoreService.currentObjectUuid;
+      if (!objectUuid) {
+        console.warn('[GeometryNodeEditor] No currentObjectUuid for Modeling drop');
+        return;
+      }
+      this.graphCoreService.createGeometryNode(objectUuid, nodeDefId, worldPosition);
+      // topology trigger: new node added to the graph
+      await this.tapeExecutorService.execute('topology');
+      this.refreshEditor();
+      return;
     }
 
-    this.cdr.markForCheck();
+    // Geometry domain drop
+    this.graphCoreService.initializeGeometryGraph();
+    const objectUuid = this.graphCoreService.GLOBAL_GEOMETRY_ID;
+    this.graphCoreService.createGeometryNode(objectUuid, nodeDefId, worldPosition);
+
+    await this.tapeExecutorService.execute('topology');
+
+    this.refreshEditor();
   };
 
-  onCustomAction(event: any): void {
-    /* Implement later if needed */
-  }
+  onCustomAction(_event: any): void {}
 
-  onInputValueChange(event: any): void {
-    //   **/
+  async onInputValueChange(event: InputValueChangeEvent): Promise<void> {
+    const changed = this.graphCoreService.updateNodeInputValue(event.nodeId, event.inputName, event.value);
+    if (!changed) {
+      return;
+    }
+
+    await this.tapeExecutorService.execute('value');
+    this.refreshEditor();
   }
 
   resetViewport(): void {
@@ -152,26 +236,17 @@ export class GeometryNodeEditorComponent implements OnInit {
     this.genericEditor()?.toggleCategory(name);
   }
 
-  onEditorClosed(): void {
-    // Cleanup or close
-  }
+  onEditorClosed(): void {}
 
   updateConnectionPaths(): void {
     this.genericEditor()?.updateConnectionPaths();
   }
 
-  private setupObjectSelection(): void {
-    this.objectSelectionService
-      .getLastSelectedObject$()
-      .pipe(
-        filter((obj): obj is THREE.Object3D => obj !== null && !(obj instanceof THREE.DirectionalLightHelper)),
-        distinctUntilChanged((a, b) => a.uuid === b.uuid),
-        takeUntil(this.destroy$),
-      )
-      .subscribe((selectedObject) => {
-        this.sceneFacadeService.scene.userData['activeObjectUuid'] = selectedObject.uuid;
-        this.graphCoreService.switchToObjectGraph(selectedObject.uuid);
-        this.cdr.markForCheck();
-      });
+  private refreshEditor(): void {
+    this.cdr.markForCheck();
+    setTimeout(() => {
+      this.genericEditor()?.updateConnectionPaths();
+      this.genericEditor()?.markForCheck?.();
+    }, 0);
   }
 }

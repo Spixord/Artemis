@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
   GraphNode,
+  HeaderAction,
   IDomainConfig,
   InputValueChangeEvent,
   NodeInput,
@@ -30,15 +31,13 @@ export class GenericNodeComponent {
 
   @Output() nodeSelect = new EventEmitter<string>();
   @Output() nodeDelete = new EventEmitter<string>();
+  @Output() nodeDblClick = new EventEmitter<string>();
   @Output() socketMouseDown = new EventEmitter<SocketEvent>();
   @Output() socketMouseEnter = new EventEmitter<SocketEvent>();
   @Output() socketMouseLeave = new EventEmitter<SocketEvent>();
   @Output() socketMouseUp = new EventEmitter<SocketEvent>();
   @Output() inputValueChange = new EventEmitter<InputValueChangeEvent>();
-  @Output() customAction = new EventEmitter<{
-    nodeId: string;
-    actionId: string;
-  }>();
+  @Output() customAction = new EventEmitter<{ nodeId: string; actionId: string }>();
 
   private domainRegistryService = inject(DomainRegistryService);
 
@@ -46,7 +45,7 @@ export class GenericNodeComponent {
     return this.domainRegistryService.getDomainConfig();
   }
 
-  get headerActions() {
+  get headerActions(): HeaderAction[] {
     return this.domainConfig?.nodeRenderer?.getHeaderActions?.(this.node) || [];
   }
 
@@ -63,8 +62,7 @@ export class GenericNodeComponent {
   }
 
   get nodeClasses(): string {
-    const base =
-      'bg-neutral-800 ring-1 ring-neutral-500 backdrop-blur-xs rounded-lg shadow-lg min-w-[200px] select-none font-thin';
+    const base = 'bg-neutral-800 ring-1 ring-neutral-500 rounded-lg shadow-lg min-w-[200px] select-none font-thin';
     const custom = this.domainConfig?.nodeRenderer?.getNodeCSSClasses?.(this.node) || '';
 
     const state = {
@@ -91,49 +89,53 @@ export class GenericNodeComponent {
   }
 
   getScalarInputs(): NodeInput[] {
-    return this.node.inputs?.filter((input) => !['vector2', 'vector3', 'vector4'].includes(input.type)) || [];
+    return this.node.inputs?.filter((i) => !['vector2', 'vector3', 'vector4'].includes(i.type)) || [];
   }
 
   getVectorInputs(): NodeInput[] {
-    return this.node.inputs?.filter((input) => ['vector2', 'vector3', 'vector4'].includes(input.type)) || [];
+    return this.node.inputs?.filter((i) => ['vector2', 'vector3', 'vector4'].includes(i.type)) || [];
+  }
+
+  private isVectorInput(input: NodeInput): boolean {
+    return ['vector2', 'vector3', 'vector4'].includes(input.type);
+  }
+
+  isDropdownInput(input: NodeInput): boolean {
+    return input.widget === 'select' || (input.options?.length ?? 0) > 0;
+  }
+
+  getOrderedScalarInputs(): NodeInput[] {
+    const inputs = this.node.inputs?.filter((i) => !this.isVectorInput(i)) || [];
+    return [...inputs].sort((a, b) => Number(this.isDropdownInput(b)) - Number(this.isDropdownInput(a)));
   }
 
   getSocketColor(type: string): string {
     return this.socketColorMap.get(type) || '#6b7280';
   }
 
-  getInputControlComponent(input: NodeInput): any {
-    const renderers = this.domainRegistryService.getInputControlRenderers();
-    const renderer = renderers.get(input.type);
-    return renderer?.getComponent() || null;
-  }
-
   canValidateConnection(): 'valid' | 'invalid' | 'none' {
     if (!this.isConnecting || !this.connectionStart) {
       return 'none';
     }
-    const compatibleSocket = this.findCompatibleSocket();
-    return compatibleSocket ? 'valid' : 'invalid';
+    return this.findCompatibleSocket() ? 'valid' : 'invalid';
   }
 
   private findCompatibleSocket(): NodeInput | NodeOutput | null {
     if (!this.connectionStart) {
       return null;
     }
-
     const targetSockets = this.connectionStart.type === 'output' ? this.node.inputs : this.node.outputs;
-
-    return (
-      targetSockets.find((socket) => {
-        // Basic type compatibility - can be overridden by domain
-        return this.connectionStart.socketType === socket.type;
-      }) || null
-    );
+    return targetSockets.find((s) => this.connectionStart.socketType === s.type) || null;
   }
 
   onNodeClick(event: MouseEvent): void {
     event.stopPropagation();
     this.nodeSelect.emit(this.node.id);
+  }
+
+  onNodeDblClick(event: MouseEvent): void {
+    event.stopPropagation();
+    this.nodeDblClick.emit(this.node.id);
   }
 
   onDeleteClick(event: MouseEvent): void {
@@ -146,11 +148,20 @@ export class GenericNodeComponent {
     this.customAction.emit({ nodeId: this.node.id, actionId });
   }
 
+  onSelectValueChange(inputName: string, value: any, inputType: string): void {
+    const parsed = this.parseInputValue(String(value), inputType);
+    this.inputValueChange.emit({
+      nodeId: this.node.id,
+      inputName,
+      value: parsed,
+      inputType,
+    });
+  }
+
   onSocketMouseDown(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
     event.stopPropagation();
     event.preventDefault();
 
-    // Handle disconnect for connected inputs
     if (type === 'input' && (socket as NodeInput).connected && (socket as NodeInput).connectionId) {
       this.socketMouseDown.emit({
         nodeId: this.node.id,
@@ -164,18 +175,16 @@ export class GenericNodeComponent {
     }
 
     const socketRect = (event.target as HTMLElement).getBoundingClientRect();
-    const socketPos = {
-      x: socketRect.left + socketRect.width / 2,
-      y: socketRect.top + socketRect.height / 2,
-    };
-
     this.socketMouseDown.emit({
       nodeId: this.node.id,
       socketId: socket.id,
       socketType: socket.type,
       type,
       event,
-      socketPos,
+      socketPos: {
+        x: socketRect.left + socketRect.width / 2,
+        y: socketRect.top + socketRect.height / 2,
+      },
     });
   }
 
@@ -220,12 +229,38 @@ export class GenericNodeComponent {
     });
   }
 
-  onInputValueChange(inputName: string, value: any, inputType: string): void {
+  onInputValueChange(inputName: string, event: Event, inputType: string): void {
+    const target = event.target as HTMLInputElement | null;
+    if (!target) {
+      return;
+    }
+
+    const value = this.parseInputValue(target.value, inputType);
+
     this.inputValueChange.emit({
       nodeId: this.node.id,
       inputName,
       value,
       inputType,
     });
+  }
+
+  private parseInputValue(raw: string, inputType: string): string | number | boolean | number[] | null {
+    switch (inputType) {
+      case 'int':
+      case 'select':
+        return raw === '' ? null : parseInt(raw, 10);
+
+      case 'float':
+      case 'number':
+        return raw === '' ? null : Number(raw);
+
+      case 'bool':
+      case 'boolean':
+        return raw === 'true';
+
+      default:
+        return raw;
+    }
   }
 }

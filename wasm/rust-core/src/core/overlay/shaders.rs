@@ -43,13 +43,16 @@ fn vs(@builtin(vertex_index) inv : u32) -> VOut {
 
     // Billboard offset in clip space.
     // Divide POINT_RADIUS by clip.w to get a constant screen-pixel size.
-    let offset = quad_offset(corner_idx) * POINT_RADIUS / clip.w;
+    let corner = quad_offset(corner_idx);
+
+    let offset_ndc = corner * POINT_RADIUS;
+    let offset_clip = offset_ndc * clip.w;
 
     let is_sel = point_idx < arrayLength(&selection) && selection[point_idx] != 0u;
 
     var out : VOut;
-    out.pos      = vec4<f32>(clip.xy + offset, clip.zw);
-    out.uv       = quad_offset(corner_idx);   // [-1,1]
+    out.pos = vec4<f32>(clip.xy + offset_clip, clip.z, clip.w);
+    out.uv = corner;
     out.selected = select(0.0, 1.0, is_sel);
     return out;
 }
@@ -82,7 +85,7 @@ struct Camera {
 
 struct VOut {
     @builtin(position) pos      : vec4<f32>,
-    @location(0)       selected : f32,
+    @location(0) @interpolate(flat) selected : u32,
 };
 
 @vertex
@@ -96,7 +99,7 @@ fn vs(@builtin(vertex_index) inv : u32) -> VOut {
 
     var out : VOut;
     out.pos      = camera.proj * camera.view * vec4<f32>(world, 1.0);
-    out.selected = select(0.0, 1.0, is_sel);
+    out.selected = select(0u, 1u, is_sel);
     return out;
 }
 
@@ -104,8 +107,8 @@ fn vs(@builtin(vertex_index) inv : u32) -> VOut {
 fn fs(in : VOut) -> @location(0) vec4<f32> {
     let col = select(
         vec3<f32>(0.098, 0.098, 0.098),
-        vec3<f32>(1.0, 0.5, 0.0),
-        in.selected > 0.5
+        vec3<f32>(0.9, 0.9, 0.9),
+        in.selected == 1u
     );
     return vec4<f32>(col, 1.0);
 }

@@ -1,18 +1,6 @@
 use crate::core::nodes::executor::handler::OpRegistry;
 use crate::core::nodes::types::*;
 
-impl TryFrom<u32> for OpCode {
-    type Error = ();
-
-    fn try_from(v: u32) -> Result<Self, Self::Error> {
-        match v {
-            0 => Ok(OpCode::GenerateCube),
-            1 => Ok(OpCode::SelectElements),
-            _ => Err(()),
-        }
-    }
-}
-
 impl Tape {
     pub fn run(
         &self,
@@ -50,9 +38,6 @@ impl Tape {
                         op_registry,
                     );
 
-                    // if let Some(gpu_ctx) = ctx.gpu.as_mut() {
-                    //     gpu_ctx.submit_commands();
-                    // }
                     last_was_gpu = true;
                 }
             }
@@ -83,5 +68,46 @@ impl Tape {
 
     fn handle_cpu_to_gpu(&self, resource: &mut ResourceStack, ctx: &mut ExecutionContext) {
         println!("Transition: Streaming CPU updates to GPU (Flattening)");
+    }
+
+    pub fn read_selection_source(&self, slot: usize) -> Result<SelectionSource, String> {
+        let first = self.inputs.get(slot).copied().ok_or_else(|| {
+            format!(
+                "read_selection_source: slot {} out of range (inputs len={})",
+                slot,
+                self.inputs.len()
+            )
+        })?;
+        let second = self.inputs.get(slot + 1).copied().ok_or_else(|| {
+            format!(
+                "read_selection_source: slot+1 ({}) out of range (inputs len={})",
+                slot + 1,
+                self.inputs.len()
+            )
+        })?;
+
+        if first == SEL_CONNECTED_SENTINEL {
+            return Ok(SelectionSource::Register(second));
+        }
+
+        let byte_offset = first as usize;
+        let count = second as usize;
+        let byte_end = byte_offset + count * 4;
+
+        if byte_end > self.constants.len() {
+            return Err(format!(
+                "read_selection_source: baked selection at offset {} len {} overruns constants (len={})",
+                byte_offset,
+                count,
+                self.constants.len()
+            ));
+        }
+
+        let indices = self.constants[byte_offset..byte_end]
+            .chunks_exact(4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
+
+        Ok(SelectionSource::Baked(indices))
     }
 }

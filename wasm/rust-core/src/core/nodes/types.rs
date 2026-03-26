@@ -1,6 +1,5 @@
 use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::backend::GpuContext;
-use crate::core::overlay::state::OverlayMode;
 use crate::core::resources::pools::{MeshHandle, MeshPool};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
@@ -54,6 +53,15 @@ pub enum DataType {
     Selection,
 }
 
+impl DataType {
+    pub const fn slot_width(&self) -> usize {
+        match self {
+            DataType::Selection => 2,
+            _ => 1,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum DefaultValue {
     Bool(bool),
@@ -62,12 +70,28 @@ pub enum DefaultValue {
     Vec3([f32; 3]),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum InputWidget {
+    Text,
+    Select,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelectOption {
+    pub value: i32,
+    pub label: &'static str,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct InputPort {
     pub name: &'static str,
     pub data_type: DataType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default: Option<DefaultValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub widget: Option<InputWidget>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<SelectOption>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -81,6 +105,20 @@ pub struct OutputPort {
 pub enum OpCode {
     GenerateCube = 0,
     SelectElements = 1,
+    CopyMeshHandle = 2,
+}
+
+impl TryFrom<u32> for OpCode {
+    type Error = ();
+
+    fn try_from(v: u32) -> Result<Self, Self::Error> {
+        match v {
+            0 => Ok(OpCode::GenerateCube),
+            1 => Ok(OpCode::SelectElements),
+            2 => Ok(OpCode::CopyMeshHandle),
+            _ => Err(()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -104,7 +142,16 @@ pub enum ExecSegment {
     Gpu { range: Range<u32> },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeSegment {
+    pub node_id: u32,
+    pub opcode_start: u32,
+    pub opcode_end: u32,
+}
+
+pub const SEL_CONNECTED_SENTINEL: u32 = u32::MAX;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Tape {
     pub opcodes: Vec<u32>,
 
@@ -115,6 +162,16 @@ pub struct Tape {
     pub outputs: Vec<u32>,
 
     pub segments: Vec<ExecSegment>,
+
+    pub constants: Vec<u8>,
+    #[serde(default)]
+    pub node_segments: Vec<NodeSegment>,
+}
+
+#[derive(Debug)]
+pub enum SelectionSource {
+    Baked(Vec<u32>),
+    Register(u32),
 }
 
 pub struct ResourceStack {
@@ -140,8 +197,15 @@ impl ResourceStack {
         }
     }
 
-    pub fn resolve_mesh(&self, reg_index: usize, _pool: &MeshPool) -> Option<MeshHandle> {
+    pub fn resolve_mesh(&self, reg_index: usize) -> Option<MeshHandle> {
         self.meshes.get(reg_index)?.as_ref().copied()
+    }
+
+    pub fn set_handle(&mut self, reg_index: usize, handle: MeshHandle) {
+        if self.meshes.len() <= reg_index {
+            self.meshes.resize(reg_index + 1, None);
+        }
+        self.meshes[reg_index] = Some(handle);
     }
 }
 
@@ -151,21 +215,22 @@ impl Default for ResourceStack {
     }
 }
 
-pub enum ExecMode {
-    Preview,
-    Final,
-}
-
-#[derive(Debug, Clone)]
-pub struct PendingSelection {
-    pub mesh_handle: u32,
-    pub mode: OverlayMode,
-    pub indices: Vec<u32>,
-}
-
 pub struct ExecutionContext<'a> {
-    pub mode: ExecMode,
     pub meshes: &'a mut MeshPool,
     pub gpu: Option<&'a mut GpuContext>,
-    pub pending_selection: Option<PendingSelection>,
+    pub selection_pool: Vec<Option<Vec<u32>>>,
+}
+
+impl<'a> ExecutionContext<'a> {
+    pub fn get_selection(&self, register: u32) -> Option<&Vec<u32>> {
+        self.selection_pool.get(register as usize)?.as_ref()
+    }
+
+    pub fn set_selection(&mut self, register: u32, indices: Vec<u32>) {
+        let idx = register as usize;
+        if self.selection_pool.len() <= idx {
+            self.selection_pool.resize(idx + 1, None);
+        }
+        self.selection_pool[idx] = Some(indices);
+    }
 }

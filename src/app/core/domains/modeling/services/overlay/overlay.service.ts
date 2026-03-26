@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { OverlayType, SelectionResult } from '@core/domains/modeling/types/overlay.types';
 
 @Injectable({ providedIn: 'root' })
@@ -68,21 +68,13 @@ export class OverlayService {
     this.wasmLoaderService.setOverlayMode(wasmHandle, this.activeType.get(wasmHandle)!);
   }
 
-  async pick(
-    wasmHandle: number,
-    ndcX: number,
-    ndcY: number,
-    proj: Float32Array,
-    view: Float32Array,
-    threshold: number,
-    additive: boolean,
-  ): Promise<SelectionResult | null> {
+  async pick(wasmHandle: number, pixelX: number, pixelY: number, additive: boolean): Promise<SelectionResult | null> {
     if (!this.activeType.has(wasmHandle)) {
       console.warn(`OverlayService.pick: handle ${wasmHandle} not registered`);
       return null;
     }
 
-    this.wasmLoaderService.dispatchPickOverlay(wasmHandle, ndcX, ndcY, proj, view, threshold);
+    this.wasmLoaderService.dispatchPickOverlay(wasmHandle, pixelX, pixelY);
     await this.wasmLoaderService.mapPickReadback(wasmHandle);
 
     const hitId = this.wasmLoaderService.finishPickOverlay(wasmHandle, additive);
@@ -90,7 +82,6 @@ export class OverlayService {
       return null;
     }
 
-    // Sync JS cache from WASM's authoritative selection buffer.
     const raw = this.wasmLoaderService.getOverlaySelection(wasmHandle) as Uint32Array;
     this.selectedSet.set(wasmHandle, new Set(raw));
 

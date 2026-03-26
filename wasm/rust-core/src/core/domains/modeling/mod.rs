@@ -1,8 +1,8 @@
 use crate::core::domains::ids::{CATEGORY_SELECTION, DOMAIN_MODELING};
 use crate::core::nodes::executor::handler::OpRegistry;
 use crate::core::nodes::types::{
-    CategoryDef, DataType, DomainDef, InputPort, NodeDef, NodeId, NodeMetadata, NodeSignature,
-    OpCode, OpTemplate, OutputPort,
+    CategoryDef, DataType, DefaultValue, DomainDef, InputPort, InputWidget, NodeDef, NodeId,
+    NodeMetadata, NodeSignature, OpCode, OpTemplate, OutputPort, SelectOption,
 };
 use crate::core::registry::CoreRegistryBuilder;
 
@@ -40,12 +40,45 @@ pub fn register_modeling_categories(builder: &mut CoreRegistryBuilder) {
 
 pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
     {
+        const OVERLAY_TYPE_OPTIONS: [SelectOption; 3] = [
+            SelectOption {
+                value: 0,
+                label: "Vertex",
+            },
+            SelectOption {
+                value: 1,
+                label: "Edge",
+            },
+            SelectOption {
+                value: 2,
+                label: "Face",
+            },
+        ];
+
         let signature = NodeSignature {
-            inputs: vec![InputPort {
-                name: "Mesh",
-                data_type: DataType::Mesh,
-                default: None,
-            }],
+            inputs: vec![
+                InputPort {
+                    name: "Mesh",
+                    data_type: DataType::Mesh,
+                    default: None,
+                    widget: None,
+                    options: None,
+                },
+                InputPort {
+                    name: "Indices",
+                    data_type: DataType::Selection,
+                    default: None,
+                    widget: None,
+                    options: None,
+                },
+                InputPort {
+                    name: "Overlay Type",
+                    data_type: DataType::Int,
+                    default: Some(DefaultValue::Int(2)),
+                    widget: Some(InputWidget::Select),
+                    options: Some(OVERLAY_TYPE_OPTIONS.to_vec()),
+                },
+            ],
             outputs: vec![OutputPort {
                 name: "Selection",
                 data_type: DataType::Selection,
@@ -54,15 +87,15 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
 
         static SELECTION_LOWERING: [OpTemplate; 1] = [OpTemplate {
             op: OpCode::SelectElements,
-            inputs: &[0],
+            inputs: &[0, 1, 2],
             outputs: &[0],
         }];
 
         let selection_def = NodeDef {
             id: NodeId(1),
             metadata: NodeMetadata {
-                label: "Manual Selection",
-                description: "Stores a manual selection of components",
+                label: "Selection Group",
+                description: "Stores a selection group of mesh components",
                 category: CATEGORY_SELECTION,
             },
             signature,

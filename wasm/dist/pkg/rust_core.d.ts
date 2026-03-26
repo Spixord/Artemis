@@ -13,7 +13,7 @@ type GpuTextureFormat = "r8unorm" | "r8snorm" | "r8uint" | "r8sint" | "r16uint" 
 
 export function compile_graph(graph_json: string): string;
 
-export function dispatch_pick_overlay(mesh_handle: number, ndc_x: number, ndc_y: number, proj: Float32Array, view: Float32Array, threshold: number): void;
+export function dispatch_pick_overlay(mesh_handle: number, pixel_x: number, pixel_y: number): void;
 
 export function finish_pick_overlay(mesh_handle: number, additive: boolean): number;
 
@@ -73,7 +73,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly compile_graph: (a: number, b: number) => [number, number, number, number];
-    readonly dispatch_pick_overlay: (a: number, b: number, c: number, d: any, e: any, f: number) => [number, number];
+    readonly dispatch_pick_overlay: (a: number, b: number, c: number) => [number, number];
     readonly finish_pick_overlay: (a: number, b: number) => number;
     readonly get_node_by_label: (a: number, b: number) => [number, number];
     readonly get_overlay_mode: (a: number) => number;

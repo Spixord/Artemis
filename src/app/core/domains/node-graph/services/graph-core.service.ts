@@ -1,12 +1,19 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import {
+  CategorySchema,
+  DomainSchema,
   GraphNode,
   NodeConnection,
   NodeGraph,
   NodeGraphType,
+  NodeInput,
+  NodeOutput,
   NodePosition,
+  WasmNodeDef,
+  WasmSchema,
 } from '@core/domains/node-graph/types/node-graph.types';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
 
 @Injectable({
   providedIn: 'root',
@@ -15,12 +22,48 @@ export class GraphCoreService {
   private domainGraphsMap = new Map<NodeGraphType, Map<string, NodeGraph>>();
   private domainStackMap = new Map<NodeGraphType, { objectUuid: string | null; graph: NodeGraph }[]>();
 
-  private currentDomain: NodeGraphType = 'Geometry';
+  private readonly _currentDomain = signal<NodeGraphType>('Geometry');
+  readonly currentDomain = this._currentDomain.asReadonly();
+
   currentObjectUuid: string | null = null;
   private graphSubject = new BehaviorSubject<NodeGraph>(this.createEmptyGraph());
   readonly GLOBAL_GEOMETRY_ID = 'GLOBAL_GEOMETRY_INSTANCE';
 
   graph$ = this.graphSubject.asObservable();
+
+  private schema: WasmSchema | null = null;
+  private schemaIndexByNumericId = new Map<number, WasmNodeDef>();
+  private schemaDomainsByName = new Map<NodeGraphType, DomainSchema>();
+
+  private readonly wasmLoaderService = inject(WasmLoaderService);
+
+  ensureSchemaLoaded(): void {
+    if (this.schema) {
+      return;
+    }
+    const raw = this.wasmLoaderService.getRegistrySchema();
+    this.schema = JSON.parse(raw);
+    this.buildIndex();
+  }
+
+  private buildIndex(): void {
+    this.schemaIndexByNumericId.clear();
+    this.schemaDomainsByName.clear();
+
+    if (!this.schema?.domains) {
+      return;
+    }
+
+    for (const domainSchema of this.schema.domains) {
+      this.schemaDomainsByName.set(domainSchema.domain.name as NodeGraphType, domainSchema);
+
+      for (const category of domainSchema.categories ?? []) {
+        for (const node of category.nodes ?? []) {
+          this.schemaIndexByNumericId.set(node.id, node);
+        }
+      }
+    }
+  }
 
   get currentGraph(): NodeGraph {
     return this.graphSubject.value;
@@ -53,18 +96,18 @@ export class GraphCoreService {
     const map = this.getDomainGraphsMap(domain);
     map.set(objectUuid, graph);
     // if we are currently editing that object, update graphSubject
-    if (this.currentObjectUuid === objectUuid && this.currentDomain === domain) {
+    if (this.currentObjectUuid === objectUuid && this._currentDomain() === domain) {
       this.graphSubject.next(graph);
     }
   }
 
   switchDomain(domain: NodeGraphType): void {
     if (this.currentObjectUuid) {
-      const graphsMap = this.getDomainGraphsMap(this.currentDomain);
+      const graphsMap = this.getDomainGraphsMap(this._currentDomain());
       graphsMap.set(this.currentObjectUuid, this.graphSubject.value);
     }
 
-    this.currentDomain = domain;
+    this._currentDomain.set(domain);
 
     if (domain === 'Geometry') {
       this.initializeGeometryGraph();
@@ -94,11 +137,16 @@ export class GraphCoreService {
     this.graphSubject.next(graphsMap.get(this.GLOBAL_GEOMETRY_ID)!);
   }
 
+  enterGeometryGraph(): NodeGraph {
+    this.switchDomain('Geometry');
+    return this.currentGraph;
+  }
+
   private createEmptyGraph(): NodeGraph {
     return {
       id: 'empty',
       name: 'No Object Selected',
-      type: this.currentDomain,
+      type: this._currentDomain(),
       nodes: new Map(),
       connections: new Map(),
       selectedNodes: new Set(),
@@ -107,7 +155,7 @@ export class GraphCoreService {
   }
 
   getParentGraph(): NodeGraph | null {
-    const stack = this.getDomainStack(this.currentDomain);
+    const stack = this.getDomainStack(this._currentDomain());
     if (stack.length === 0) {
       return null;
     }
@@ -122,7 +170,7 @@ export class GraphCoreService {
       return false;
     }
 
-    const stack = this.getDomainStack(this.currentDomain);
+    const stack = this.getDomainStack(this._currentDomain());
     stack.push({
       objectUuid: this.currentObjectUuid,
       graph: currentGraph,
@@ -132,7 +180,7 @@ export class GraphCoreService {
     const subgraph: NodeGraph = {
       id: `${nodeId}_subgraph`,
       name: `Subgraph - ${node.name}`,
-      type: this.currentDomain,
+      type: this._currentDomain(),
       nodes: new Map(),
       connections: new Map(),
       selectedNodes: new Set(),
@@ -164,7 +212,7 @@ export class GraphCoreService {
   }
 
   exitSubgraph(): boolean {
-    const stack = this.getDomainStack(this.currentDomain);
+    const stack = this.getDomainStack(this._currentDomain());
     if (stack.length === 0) {
       return false;
     }
@@ -177,12 +225,12 @@ export class GraphCoreService {
   }
 
   get isInSubgraph(): boolean {
-    const stack = this.getDomainStack(this.currentDomain);
+    const stack = this.getDomainStack(this._currentDomain());
     return stack.length > 0;
   }
 
   switchToObjectGraph(objectUuid: string): void {
-    if (this.currentDomain === 'Geometry') {
+    if (this._currentDomain() === 'Geometry') {
       console.warn(
         '[GraphCoreService] switchToObjectGraph called for Geometry domain — ignored. ' +
           'Geometry uses a single global graph. Use initializeGeometryGraph() instead.',
@@ -190,22 +238,22 @@ export class GraphCoreService {
       return;
     }
 
-    const stack = this.getDomainStack(this.currentDomain);
+    const stack = this.getDomainStack(this._currentDomain());
     stack.length = 0;
 
     // Save the current graph before switching
     if (this.currentObjectUuid) {
-      const graphsMap = this.getDomainGraphsMap(this.currentDomain);
+      const graphsMap = this.getDomainGraphsMap(this._currentDomain());
       graphsMap.set(this.currentObjectUuid, this.graphSubject.value);
     }
 
     this.currentObjectUuid = objectUuid || 'default';
 
-    const graphsMap = this.getDomainGraphsMap(this.currentDomain);
+    const graphsMap = this.getDomainGraphsMap(this._currentDomain());
     const objectGraph = graphsMap.get(this.currentObjectUuid) ?? {
       id: this.currentObjectUuid,
       name: `nodegraph - ${this.currentObjectUuid.substring(0, 8)}`,
-      type: this.currentDomain,
+      type: this._currentDomain(),
       nodes: new Map(),
       connections: new Map(),
       selectedNodes: new Set(),
@@ -216,7 +264,7 @@ export class GraphCoreService {
   }
 
   clearObjectGraph(): void {
-    if (this.currentDomain === 'Geometry') {
+    if (this._currentDomain() === 'Geometry') {
       return;
     }
 
@@ -224,11 +272,95 @@ export class GraphCoreService {
     this.graphSubject.next(this.createEmptyGraph());
   }
 
+  enterModelingGraph(objectUuid: string): NodeGraph {
+    if (!objectUuid) {
+      throw new Error('[GraphCoreService] enterModelingGraph requires objectUuid');
+    }
+
+    if (this._currentDomain() !== 'Modeling') {
+      this.switchDomain('Modeling');
+    }
+
+    this.switchToObjectGraph(objectUuid);
+    return this.currentGraph;
+  }
+
+  getDomainCategories(domain: NodeGraphType): CategorySchema[] {
+    this.ensureSchemaLoaded();
+    return this.schemaDomainsByName.get(domain)?.categories ?? [];
+  }
+
+  private resolveCategoryName(domain: NodeGraphType, categoryRef: number | undefined): string {
+    if (categoryRef === undefined || categoryRef === null) {
+      throw new Error('[GraphCoreService] categoryRef missing');
+    }
+
+    const domainSchema = this.schemaDomainsByName.get(domain);
+    if (!domainSchema) {
+      throw new Error(`[GraphCoreService] Domain "${domain}" not found in schema`);
+    }
+
+    const category = domainSchema.categories.find((c) => c.category.id === categoryRef);
+    if (!category) {
+      throw new Error(`[GraphCoreService] Category id ${categoryRef} not found in domain ${domain}`);
+    }
+
+    return category.category.name;
+  }
+
+  createGeometryNode(objectUuid: string, wasmNodeDefId: number, position: NodePosition): GraphNode {
+    this.ensureSchemaLoaded();
+
+    const def = this.schemaIndexByNumericId.get(wasmNodeDefId);
+    if (!def) {
+      throw new Error('[GraphCoreService] Schema node id not found: ' + wasmNodeDefId);
+    }
+
+    const domain = this._currentDomain();
+    const id = this.generateNodeId();
+    const label = def.metadata?.label ?? `node_${wasmNodeDefId}`;
+
+    const category = this.resolveCategoryName(domain, def.metadata?.category);
+
+    const inputs: NodeInput[] = (def.signature?.inputs ?? []).map((i: any) => ({
+      id: `${id}_in_${i.name}`,
+      name: i.name,
+      type: i.data_type ?? 'Any',
+      value: this.extractDefaultFromPort(i),
+      connected: false,
+      attributes: {},
+      widget: i.widget ?? 'text',
+      options: i.options ?? [],
+    }));
+
+    const outputs: NodeOutput[] = (def.signature?.outputs ?? []).map((o: any) => ({
+      id: `${id}_out_${o.name}`,
+      name: o.name,
+      type: o.data_type ?? 'Any',
+      connections: [],
+      attributes: {},
+    }));
+
+    const node: GraphNode = {
+      id,
+      name: label,
+      category,
+      nodeDefId: String(wasmNodeDefId),
+      position,
+      inputs,
+      outputs,
+      collapsed: false,
+    };
+
+    this.addNode(node);
+    return node;
+  }
+
   addNode(node: GraphNode): void {
     const graph = this.currentGraph;
 
     if (this.currentObjectUuid) {
-      const graphsMap = this.getDomainGraphsMap(this.currentDomain);
+      const graphsMap = this.getDomainGraphsMap(this._currentDomain());
       if (!graphsMap.has(this.currentObjectUuid)) {
         graphsMap.set(this.currentObjectUuid, graph);
       }
@@ -266,16 +398,25 @@ export class GraphCoreService {
     }
   }
 
-  updateNodeInputValue(nodeId: string, inputName: string, value: any): void {
+  updateNodeInputValue(nodeId: string, inputName: string, value: any): boolean {
     const graph = this.currentGraph;
     const node = graph.nodes.get(nodeId);
-    if (node) {
-      const input = node.inputs.find((inp) => inp.name === inputName);
-      if (input) {
-        input.value = value;
-        this.graphSubject.next(graph);
-      }
+    if (!node) {
+      return false;
     }
+
+    const input = node.inputs.find((inp) => inp.name === inputName);
+    if (!input) {
+      return false;
+    }
+
+    if (input.value === value) {
+      return false;
+    }
+
+    input.value = value;
+    this.graphSubject.next(graph);
+    return true;
   }
 
   selectNode(nodeId: string, addToSelection = false): void {
@@ -288,16 +429,16 @@ export class GraphCoreService {
     this.graphSubject.next(graph);
   }
 
-  private generateId(): string {
+  private generateUuid(): string {
     return crypto.randomUUID().replace(/-/g, '_');
   }
 
   generateNodeId(): string {
-    return this.generateId();
+    return this.generateUuid();
   }
 
   generateConnectionId(): string {
-    return this.generateId();
+    return this.generateUuid();
   }
 
   extractDefaultFromPort(port: any): any {

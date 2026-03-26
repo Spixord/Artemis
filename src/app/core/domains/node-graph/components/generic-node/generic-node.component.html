@@ -1,10 +1,9 @@
-<div [ngClass]="nodeClasses" (click)="onNodeClick($event)">
+<div [ngClass]="nodeClasses" (click)="onNodeClick($event)" (dblclick)="onNodeDblClick($event)">
     <div class="w-full flex justify-between items-start gap-4 rounded-t-lg overflow-hidden">
-        <!-- Standard header actions -->
         <div class="flex px-2 py-1 gap-1">
             @for (action of headerActions; track action.id) {
                 <button
-                        class="p-1 flex items-center justify-center rounded-full transition-all duration-200 cursor-pointer hover:bg-purple-500/20"
+                        class="p-1 flex items-center justify-center rounded-full duration-200 cursor-pointer hover:bg-purple-500/20"
                         [disabled]="action.disabled"
                         [title]="action.title"
                         (click)="onHeaderActionClick($event, action.id)"
@@ -18,20 +17,18 @@
             }
 
             <button
-                    class="p-1 flex items-center justify-center rounded-full transition-all cursor-pointer hover:bg-red-500/20"
+                    class="p-1 flex items-center justify-center rounded-full cursor-pointer hover:bg-red-500/20"
                     title="Delete node"
                     (click)="onDeleteClick($event)"
             >
                 <ng-icon name="tablerX" size="16" class="stroke-red-600"></ng-icon>
             </button>
         </div>
-        <!-- Custom header content from domain -->
         @if (customHeader) {
             <div class="flex grow" [innerHTML]="customHeader"></div>
         }
     </div>
     <div class="rounded-t-lg px-3 relative">
-        <!-- Node title -->
         <div class="flex flex-col gap-2 py-2 mb-2">
             <div class="flex justify-end">
                 <span class="px-2 py-1 text-xs rounded-full bg-neutral-500 border border-neutral-300">
@@ -40,15 +37,13 @@
             </div>
         </div>
 
-        <!-- Outputs -->
         @if (node.outputs.length) {
             <div class="flex flex-col items-end gap-1 mb-2">
                 @for (output of node.outputs; track output.id) {
                     <div class="flex items-center gap-2">
                         <span class="text-xs text-right">{{ formatName(output.name) }}</span>
-                        <!-- Output socket -->
                         <div
-                                class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center"
+                                class="w-4 h-4 rounded-full border-2 border-white cursor-pointer hover:scale-110 flex items-center justify-center"
                                 [style.backgroundColor]="getSocketColor(output.type)"
                                 [style.--tw-ring-color]="getSocketColor(output.type)"
                                 [attr.data-socket-id]="output.id"
@@ -67,45 +62,55 @@
         }
     </div>
 
-    <!-- Body (inputs + custom content) -->
     @if (node.inputs.length || customBody) {
         <div class="p-3 space-y-2">
-            <!-- Scalar inputs -->
-            @for (input of getScalarInputs(); track input.id) {
+            @for (input of getOrderedScalarInputs(); track input.id) {
                 <div class="flex items-center justify-between min-h-[24px] gap-2">
-                    <!-- Input socket -->
-                    <div
-                            class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center flex-shrink-0"
-                            [style.backgroundColor]="getSocketColor(input.type)"
-                            [style.--tw-ring-color]="getSocketColor(input.type)"
-                            [attr.data-socket-id]="input.id"
-                            [attr.data-socket-type]="'input'"
-                            [attr.data-node-id]="node.id"
-                            [ngClass]="{ 'ring-2': input.connected }"
-                            (mousedown)="onSocketMouseDown('input', input, $event)"
-                            (mouseenter)="onSocketMouseEnter('input', input, $event)"
-                            (mouseleave)="onSocketMouseLeave('input', input, $event)"
-                            (mouseup)="onSocketMouseUp('input', input, $event)"
-                            [title]="input.name + ' (' + input.type + ')'"
-                    ></div>
-
+                    @if (!isDropdownInput(input)) {
+                        <div
+                                class="w-4 h-4 rounded-full border-2 border-white cursor-pointer hover:scale-110 flex items-center justify-center flex-shrink-0"
+                                [style.backgroundColor]="getSocketColor(input.type)"
+                                [style.--tw-ring-color]="getSocketColor(input.type)"
+                                [attr.data-socket-id]="input.id"
+                                [attr.data-socket-type]="'input'"
+                                [attr.data-node-id]="node.id"
+                                [ngClass]="{ 'ring-2': input.connected }"
+                                (mousedown)="onSocketMouseDown('input', input, $event)"
+                                (mouseenter)="onSocketMouseEnter('input', input, $event)"
+                                (mouseleave)="onSocketMouseLeave('input', input, $event)"
+                                (mouseup)="onSocketMouseUp('input', input, $event)"
+                                [title]="input.name + ' (' + input.type + ')'"
+                        ></div>
+                    }
                     <!-- Input label & value -->
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between gap-1">
-                            <span class="text-xs truncate flex-shrink-0">{{ formatName(input.name) }}</span>
+                            @if (!isDropdownInput(input)) {
+                                <span class="text-xs truncate flex-shrink-0">{{ formatName(input.name) }}</span>
+                            }
 
-                            <!-- Value input (only if not connected) -->
                             @if (!input.connected) {
                                 <div class="ml-2 flex-1">
                                     <ng-container [ngSwitch]="input.type">
-                                        <!-- Default simple input for unhandled types -->
                                         <ng-container *ngSwitchDefault>
-                                            <input
-                                                    type="text"
-                                                    [value]="input.value || ''"
-                                                    (change)="onInputValueChange(input.name, $event, input.type)"
-                                                    class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
-                                            />
+                                            @if (isDropdownInput(input)) {
+                                                <select
+                                                        class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
+                                                        [ngModel]="input.value"
+                                                        (ngModelChange)="onSelectValueChange(input.name, $event, input.type)"
+                                                >
+                                                    @for (option of input.options ?? []; track option.value) {
+                                                        <option [ngValue]="option.value">{{ option.label }}</option>
+                                                    }
+                                                </select>
+                                            } @else {
+                                                <input
+                                                        type="text"
+                                                        [value]="input.value ?? ''"
+                                                        (input)="onInputValueChange(input.name, $event, input.type)"
+                                                        class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
+                                                />
+                                            }
                                         </ng-container>
                                     </ng-container>
                                 </div>
@@ -139,7 +144,6 @@
                 </div>
             }
 
-            <!-- Custom domain body content (e.g., MaterialX-specific controls) -->
             @if (customBody) {
                 <div class="border-t border-purple-500/30 pt-2" [innerHTML]="customBody"></div>
             }

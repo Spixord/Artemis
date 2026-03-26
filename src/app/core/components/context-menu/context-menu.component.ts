@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input, OnInit } from '@angular/core';
 import { ContextMenuService } from '@services/core/context-menu.service';
-import { lucideBox, lucideChevronRight } from '@ng-icons/lucide';
+import { lucideBox, lucideChevronRight, lucideMousePointer2 } from '@ng-icons/lucide';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 
 export type ContextMenuItem = {
@@ -19,6 +19,7 @@ export type ContextMenuItem = {
     provideIcons({
       lucideChevronRight,
       lucideBox,
+      lucideMousePointer2,
     }),
   ],
   templateUrl: './context-menu.component.html',

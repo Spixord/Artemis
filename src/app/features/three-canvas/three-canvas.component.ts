@@ -14,15 +14,20 @@ import * as THREE from 'three';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { ModeManagerService, ModeWasmProvider } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
-import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
-import { OverlayType, SelectionResult } from '@core/domains/modeling/types/overlay.types';
+import { SelectionResult } from '@core/domains/modeling/types/overlay.types';
 import { EditModeControllerService } from '@core/tools/services/edit-mode-controller.service';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
 import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
 import { ContextMenuDirective } from '@directives/context-menu.directive';
 import { RendererService } from '@services/core/renderer.service';
-import { CanvasResizeService } from '@services/core/canvas-resize.service';
+import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
+import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
+import { GraphNodeSelectionService } from '@core/domains/node-graph/services/graph-node-selection.service';
+import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
+import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
+import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,7 +43,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private subs: Subscription[] = [];
   private readonly sceneFacadeService = inject(SceneFacadeService);
-  private readonly canvasResizeService = inject(CanvasResizeService);
   private readonly rendererService = inject(RendererService);
   private readonly modeManagerService = inject(ModeManagerService);
   private readonly wasmLoaderService = inject(WasmLoaderService);
@@ -46,8 +50,13 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly overlayService = inject(OverlayService);
   private readonly editModeControllerService = inject(EditModeControllerService);
   private readonly overlayControllerService = inject(OverlayControllerService);
+  private readonly nodeDrillDownService = inject(NodeDrillDownService);
+  private readonly domainRegistryService = inject(DomainRegistryService);
+  private readonly tapeExecutorService = inject(TapeExecutorService);
+  private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
+  private readonly graphNodeSelectionService = inject(GraphNodeSelectionService);
+  private readonly graphCoreService = inject(GraphCoreService);
 
-  private editModeOverlayVisible = false;
   private currentSelectedObject: any = null;
 
   // Pointer/drag tracking
@@ -98,20 +107,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       this.modeManagerService.mode$.subscribe((mode) => {
         this.handleModeChange(mode);
       }),
-
-      // this.objectSelectionService.selectedWa().subscribe((wasmHandle) => {
-      //   if (wasmHandle === undefined) {
-      //     // clear selection
-      //     this.handleObjectSelection(null);
-      //     return;
-      //   }
-      //   // synthesize an object that carries wasmHandle so downstream code can treat it like a selected object.
-      //   const synthetic = {
-      //     uuid: `wasm-${wasmHandle}`,
-      //     userData: { wasmHandle },
-      //   };
-      //   this.handleObjectSelection(synthetic as any);
-      // }),
     );
 
     this.modeManagerService.setModeValidator((targetMode: Mode) => {
@@ -263,25 +258,24 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
-    const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
+    const canvas = this.rendererService.getCanvas();
     const rect = canvas.getBoundingClientRect();
-    const canvasStyle = getComputedStyle(canvas);
-    const canvasWidth = parseInt(canvasStyle.width, 10);
-    const canvasHeight = parseInt(canvasStyle.height, 10);
 
     if (this.isDraggingGizmo) {
       this.editModeControllerService.finishOperation();
       this.isDraggingGizmo = false;
     } else if (!this.isDragging && this.modeManagerService.isMode(Mode.EDIT)) {
-      const ndcX = ((event.clientX - rect.left) / canvasWidth) * 2 - 1;
-      const ndcY = -((event.clientY - rect.top) / canvasHeight) * 2 + 1;
-
-      const camera = this.sceneFacadeService.sceneCore.camera;
-      const proj = new Float32Array(camera.projectionMatrix.elements);
-      const view = new Float32Array(camera.matrixWorldInverse.elements);
+      const pixelX = Math.max(
+        0,
+        Math.min(canvas.width - 1, Math.floor(((event.clientX - rect.left) * canvas.width) / rect.width)),
+      );
+      const pixelY = Math.max(
+        0,
+        Math.min(canvas.height - 1, Math.floor(((event.clientY - rect.top) * canvas.height) / rect.height)),
+      );
 
       this.overlayControllerService
-        .pickElement(ndcX, ndcY, proj, view, event.shiftKey)
+        .pickElement(pixelX, pixelY, event.shiftKey)
         .then((result) => {
           if (result) {
             this.handlePickResult(result);
@@ -308,31 +302,23 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private getNormalizedDeviceCoordinates(screenX: number, screenY: number, canvas: HTMLCanvasElement): THREE.Vector2 {
     const rect = canvas.getBoundingClientRect();
-    const canvasStyle = getComputedStyle(canvas);
-    const canvasWidth = parseInt(canvasStyle.width, 10);
-    const canvasHeight = parseInt(canvasStyle.height, 10);
-
-    return new THREE.Vector2((screenX / canvasWidth) * 2 - 1, -(screenY / canvasHeight) * 2 + 1);
+    return new THREE.Vector2(
+      ((screenX - rect.left) / rect.width) * 2 - 1,
+      -((screenY - rect.top) / rect.height) * 2 + 1,
+    );
   }
 
   private handlePickResult(result: SelectionResult): void {
-    const selectedMesh = this.objectSelectionService.getSelectedWasmMesh();
-
-    if (!selectedMesh) {
+    const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
+    if (wasmHandle === undefined) {
       return;
     }
 
-    // switch (result.type) {
-    //   case OverlayType.VERTEX:
-    //     this.objectSelectionService.selectVertex(selectedObject, result.index);
-    //     break;
-    //   case OverlayType.EDGE:
-    //     this.objectSelectionService.selectEdge(selectedObject, result.index);
-    //     break;
-    //   case OverlayType.FACE:
-    //     this.objectSelectionService.selectFace(selectedObject, result.index);
-    //     break;
-    // }
+    const currentSelection = this.overlayService.getSelection(wasmHandle);
+
+    this.graphNodeSelectionService
+      .applyPickResult(wasmHandle, result, currentSelection)
+      .catch((err) => console.error('[ThreeCanvas] applyPickResult error', err));
   }
 
   private handleModeChange(mode: Mode): void {
@@ -344,14 +330,26 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private async enterEditMode(): Promise<void> {
-    this.editModeOverlayVisible = true;
     this.objectSelectionService.setSelectionLocked(true);
     this.sceneFacadeService.outlineEffect.setSelectedHandle(0);
 
     const wasmHandle =
       this.currentSelectedObject?.userData?.wasmHandle ?? this.objectSelectionService.getSelectedWasmMesh();
 
-    console.log(wasmHandle);
+    const objectUuid: string | null =
+      this.currentSelectedObject?.userData?.canonicalId ?? (wasmHandle !== undefined ? String(wasmHandle) : null);
+
+    if (objectUuid) {
+      this.nodeDrillDownService.push({
+        label: this.currentSelectedObject?.name ?? 'Object',
+        domain: 'Geometry',
+        objectUuid,
+      });
+
+      this.graphCoreService.enterModelingGraph(objectUuid);
+      this.modelingGraphBootstrapService.ensureInputNode(wasmHandle);
+      this.tapeExecutorService.invalidate();
+    }
 
     if (wasmHandle !== undefined && wasmHandle !== null) {
       await this.showTopologyOverlay(this.currentSelectedObject);
@@ -360,41 +358,21 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private exitEditMode(): void {
-    this.editModeOverlayVisible = false;
     this.objectSelectionService.setSelectionLocked(false);
-    const selectedMeshHandle = this.objectSelectionService.getSelectedWasmMesh();
 
+    if (this.nodeDrillDownService.isNested()) {
+      this.nodeDrillDownService.pop();
+      this.domainRegistryService.switchDomain('Geometry');
+    }
+
+    const selectedMeshHandle = this.objectSelectionService.getSelectedWasmMesh();
     if (!selectedMeshHandle) {
       return;
     }
 
     this.sceneFacadeService.outlineEffect.setSelectedHandle(selectedMeshHandle);
-
-    // Clear any active gizmo
     this.editModeControllerService.clearGizmo();
-
     this.hideAllTopologyOverlays();
-  }
-
-  private async handleObjectSelection(selectedObject: any): Promise<void> {
-    const previousObject = this.currentSelectedObject;
-    this.currentSelectedObject = selectedObject;
-
-    if (this.modeManagerService.isMode(Mode.EDIT)) {
-      if (previousObject) {
-        this.hideTopologyOverlay(previousObject);
-      }
-
-      if (selectedObject) {
-        await this.showTopologyOverlay(selectedObject);
-        const canonicalId = selectedObject?.userData?.canonicalId;
-        if (canonicalId) {
-          this.modeManagerService.notifyEnterObject(canonicalId);
-        }
-      } else {
-        this.modeManagerService.notifyExitObject();
-      }
-    }
   }
 
   private async showTopologyOverlay(targetObject: any): Promise<void> {

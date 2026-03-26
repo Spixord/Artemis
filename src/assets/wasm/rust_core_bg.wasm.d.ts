@@ -2,7 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const compile_graph: (a: number, b: number) => [number, number, number, number];
-export const dispatch_pick_overlay: (a: number, b: number, c: number, d: any, e: any, f: number) => [number, number];
+export const dispatch_pick_overlay: (a: number, b: number, c: number) => [number, number];
 export const finish_pick_overlay: (a: number, b: number) => number;
 export const get_node_by_label: (a: number, b: number) => [number, number];
 export const get_overlay_mode: (a: number) => number;

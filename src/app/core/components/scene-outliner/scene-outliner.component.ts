@@ -1,14 +1,14 @@
-import { Component, inject, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { SceneNode, SceneOutlinerService } from '@services/scene/scene-outliner.service';
 import { Subscription } from 'rxjs';
 import { NgClass, NgStyle } from '@angular/common';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
-import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideChevronRight, lucideGroup } from '@ng-icons/lucide';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-scene-outliner',
   templateUrl: './scene-outliner.component.html',
   standalone: true,
@@ -16,11 +16,10 @@ import { lucideChevronDown, lucideChevronRight, lucideGroup } from '@ng-icons/lu
   providers: [provideIcons({ lucideChevronDown, lucideChevronRight, lucideGroup })],
 })
 export class SceneOutlinerComponent implements OnInit, OnDestroy {
-  toggleAll: boolean = true;
+  toggleAll = true;
   flattenedNodes: SceneNode[] = [];
   private subscriptions: Subscription[] = [];
   private readonly sceneOutlinerService = inject(SceneOutlinerService);
-  private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly sceneFacadeService = inject(SceneFacadeService);
 
   ngOnInit(): void {
@@ -73,12 +72,16 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
   }
 
   onDrop(event: CdkDragDrop<SceneNode[]>): void {
-    if (event.previousIndex === event.currentIndex) return;
+    if (event.previousIndex === event.currentIndex) {
+      return;
+    }
 
     const movedNode = this.flattenedNodes[event.previousIndex];
     const targetNode = event.currentIndex < this.flattenedNodes.length ? this.flattenedNodes[event.currentIndex] : null;
 
-    if (targetNode && movedNode.id === targetNode.id) return;
+    if (targetNode && movedNode.id === targetNode.id) {
+      return;
+    }
 
     let newParentId: string | null = null;
 
@@ -96,12 +99,24 @@ export class SceneOutlinerComponent implements OnInit, OnDestroy {
   getNodeIcon(node: SceneNode): string {
     const type = node.type.toLowerCase();
 
-    if (type === 'model') return 'model';
-    if (type.includes('mesh')) return 'cube';
-    if (type.includes('light')) return 'lightbulb';
-    if (type.includes('camera')) return 'camera';
-    if (type.includes('group') || type.includes('group')) return 'folder';
-    if (type === 'material') return 'palette';
+    if (type === 'model') {
+      return 'model';
+    }
+    if (type.includes('mesh')) {
+      return 'cube';
+    }
+    if (type.includes('light')) {
+      return 'lightbulb';
+    }
+    if (type.includes('camera')) {
+      return 'camera';
+    }
+    if (type.includes('group') || type.includes('group')) {
+      return 'folder';
+    }
+    if (type === 'material') {
+      return 'palette';
+    }
 
     return 'shape';
   }

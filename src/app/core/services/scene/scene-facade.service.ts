@@ -97,8 +97,6 @@ export class SceneFacadeService {
 
   public async initializeAll(container: HTMLElement): Promise<void> {
     this.keyboardShortcutsService.initializeKeyboardListeners();
-    this.domainInitializerService.initialize();
-
     await this.sceneCoreService.initScene(container);
 
     const overlayRenderer = this.sceneCoreService.renderer as any;
@@ -108,7 +106,7 @@ export class SceneFacadeService {
     wasmCanvas.style.position = 'absolute';
     wasmCanvas.style.inset = '0';
     wasmCanvas.style.display = 'block';
-    wasmCanvas.style.zIndex = '0';
+    wasmCanvas.style.zIndex = '2';
     wasmCanvas.style.background = 'transparent';
     wasmCanvas.style.pointerEvents = 'none';
     wasmCanvas.style.touchAction = 'none';
@@ -185,7 +183,6 @@ export class SceneFacadeService {
   }
 
   public async render(): Promise<void> {
-    this.cameraControlsService.update();
     await this.sceneCoreService.render();
   }
 

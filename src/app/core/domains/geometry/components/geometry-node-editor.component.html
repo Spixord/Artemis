@@ -1,7 +1,7 @@
 @let isSideBarEnable = isVisible$(workspace.nodeEditor.sideBar) | async;
 <div
         class="flex h-full w-full p-2 text-neutral-50 font-thin hide-scrollbar relative overflow-hidden"
-        [appContextMenu]="'geometry'"
+        [appContextMenu]="'node-graph'"
         [menuTitle]="'Add Node'"
 >
     <!-- Node Palette -->
@@ -37,16 +37,51 @@
             </div>
         </div>
     }
-    <div class="h-full w-full overflow-hidden">
-        <div
-                class="text-neutral-100 flex items-center p-4 space-x-4 justify-end"
-        >
-            <div class="flex items-center space-x-3">
-        <span class="text-xs">
-          Nodes: {{ graph?.nodes?.size || 0 }} | Connections:
-            {{ graph?.connections?.size || 0 }} | Zoom:
-            {{ ((viewport$ | async)?.zoom || 1 | number : '1.0-0') }}%
-        </span>
+
+    <div class="h-full w-full overflow-hidden flex flex-col">
+        <!-- Toolbar row -->
+        <div class="text-neutral-100 flex items-center p-4 space-x-4 justify-between shrink-0">
+
+            <!-- Breadcrumb -->
+            <nav class="flex items-center gap-1 text-xs text-neutral-400 min-w-0 overflow-hidden">
+                <!-- Root crumb -->
+                <button
+                        class="cursor-pointer hover:text-neutral-100 transition-colors shrink-0"
+                        [class.text-neutral-100]="!isNested()"
+                        [class.font-normal]="isNested()"
+                        (click)="navigateToRoot()"
+                        title="Back to Geometry root"
+                >
+                    Geometry
+                </button>
+
+                @for (entry of drillStack(); track entry.label; let i = $index) {
+                    <ng-icon name="lucideChevronRight" size="12" class="shrink-0 text-neutral-600"/>
+                    <button
+                            class="cursor-pointer hover:text-neutral-100 transition-colors truncate max-w-[120px]"
+                            [class.text-neutral-100]="i === drillStack().length - 1"
+                            (click)="navigateToLevel(i)"
+                            [title]="entry.label"
+                    >
+                        {{ entry.label }}
+                    </button>
+                }
+
+                <!-- Current level indicator when nested -->
+                @if (isNested()) {
+                    <ng-icon name="lucideChevronRight" size="12" class="shrink-0 text-neutral-600"/>
+                    <span class="text-neutral-100 font-medium truncate max-w-[140px]">
+                        {{ currentLevelLabel }}
+                    </span>
+                }
+            </nav>
+
+            <div class="flex items-center space-x-3 shrink-0">
+                <span class="text-xs">
+                    Nodes: {{ graph?.nodes?.size || 0 }} | Connections:
+                    {{ graph?.connections?.size || 0 }} | Zoom:
+                    {{ ((viewport$ | async)?.zoom || 1 | number : '1.0-0') }}%
+                </span>
 
                 <button
                         (click)="toggleAllCategories()"
@@ -64,13 +99,14 @@
                 </button>
             </div>
         </div>
-        <!-- Generic editor -->
+
         <app-generic-node-editor
+                class="flex-1 min-h-0"
                 (customAction)="onCustomAction($event)"
                 (editorClosed)="onEditorClosed()"
                 (inputValueChange)="onInputValueChange($event)"
+                (nodeDrillDown)="onNodeDrillDown($event)"
                 [onCanvasDropHandler]="handleCanvasDrop"
-                class="flex-1"
         ></app-generic-node-editor>
     </div>
 </div>

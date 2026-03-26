@@ -60,7 +60,7 @@ fn make_topo_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {
     device.create_bind_group_layout(&desc)
 }
 
-fn make_topo_bind_group(
+pub fn make_topo_bind_group(
     device: &GpuDevice,
     layout: &GpuBindGroupLayout,
     pos: &GpuBuffer,
@@ -377,13 +377,7 @@ pub fn render_overlay(
         OverlayMode::Edge => {
             if let (Some(ep), Some(ph)) = (&handle.gpu.edge_pairs_buf, &handle.gpu.placeholder_buf)
             {
-                let topo_bg = make_topo_bind_group(
-                    device,
-                    &pipelines.topo_layout,
-                    pos_buf,
-                    ep,
-                    ph, // binding 2 unused; edge_id derived as inv/2 in shader
-                );
+                let topo_bg = make_topo_bind_group(device, &pipelines.topo_layout, pos_buf, ep, ph);
                 pass.set_pipeline(&pipelines.edge_pipeline);
                 pass.set_bind_group(1, Some(sel_bg));
                 pass.set_bind_group(2, Some(&topo_bg));
@@ -403,8 +397,6 @@ pub fn render_overlay(
                 pass.draw(handle.gpu.face_tri_count * 3);
             }
 
-            // Sub-draw 2: topology edges, always unselected (zero bind group)
-            // edge_pairs contains only real face-boundary edges — no triangulation diagonals.
             if let (Some(ep), Some(ph), Some(zero_bg)) = (
                 handle.gpu.edge_pairs_buf.as_ref(),
                 handle.gpu.placeholder_buf.as_ref(),

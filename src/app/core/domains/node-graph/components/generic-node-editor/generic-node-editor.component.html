@@ -17,7 +17,6 @@
                     [attr.height]="containerSize.height"
                     [attr.width]="containerSize.width"
             >
-                <!-- Render connections -->
                 @for (connection of connections; track connection.id) {
                     <path
                             class="cursor-pointer hover:stroke-width-5 pointer-events-auto transition-all"
@@ -36,7 +35,6 @@
                     />
                 }
 
-                <!-- Connection preview -->
                 @if ((interaction$ | async)?.connectionPreview) {
                     <path
                             class="pointer-events-none"
@@ -53,36 +51,34 @@
             <!-- Nodes container -->
             <div
                     class="absolute inset-0 z-20"
+                    style="transform-origin: 0 0; will-change: transform; backface-visibility: hidden;"
                     [style.transform]="
-          'translate(' +
-          ((viewport$ | async)?.panX || 0) +
-          'px, ' +
-          ((viewport$ | async)?.panY || 0) +
-          'px) scale(' +
-          ((viewport$ | async)?.zoom || 1) +
-          ')'
-        "
+                        'translate3d(' +
+                        ((viewport$ | async)?.panX || 0) +
+                        'px, ' +
+                        ((viewport$ | async)?.panY || 0) +
+                        'px, 0) scale(' +
+                        ((viewport$ | async)?.zoom || 1) +
+                        ')'
+                      "
             >
                 @for (node of graphNodes; track node.id) {
                     <app-node-wrapper
-                            cdkDrag
-                            class="absolute z-20 cursor-grab active:cursor-grabbing"
+                            class="absolute z-20"
                             [attr.data-node-id]="node.id"
-                            [cdkDragData]="node"
-                            [cdkDragFreeDragPosition]="{ x: 0, y: 0 }"
+                            [class.cursor-grab]="true"
                             [connectionStart]="(interaction$ | async)?.connectionStart"
                             [isConnecting]="(interaction$ | async)?.isConnecting || false"
                             [isSelected]="graph?.selectedNodes?.has(node.id) || false"
                             [node]="node"
                             [style.left.px]="node.position.x"
                             [style.top.px]="node.position.y"
-                            (cdkDragEnded)="onNodeDragEnd($event)"
-                            (cdkDragMoved)="onNodeDragMove($event)"
-                            (cdkDragStarted)="onNodeDragStart($event)"
                             (customAction)="onCustomAction($event)"
                             (inputValueChange)="onInputValueChange($event)"
+                            (nodeDblClick)="onNodeDblClick($event)"
                             (nodeDelete)="onNodeDelete($event)"
                             (nodeSelect)="onNodeSelect($event)"
+                            (pointerdown)="onNodePointerDown($event, node)"
                             (socketMouseDown)="onSocketMouseDown($event)"
                             (socketMouseEnter)="onSocketMouseEnter($event)"
                             (socketMouseLeave)="onSocketMouseLeave($event)"

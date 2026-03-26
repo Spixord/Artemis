@@ -6,7 +6,7 @@ import { SceneHelpersService } from '@services/scene/scene-helpers.service';
 import { SceneOutlinerService } from '@services/scene/scene-outliner.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { ViewportShadingService } from './viewport-shading.service';
-import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
 
 @Injectable({
   providedIn: 'root',

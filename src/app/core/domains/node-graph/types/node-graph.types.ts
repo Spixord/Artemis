@@ -40,12 +40,16 @@ export type WasmOpTemplate = {
 
 export enum WasmOpCode {
   GenerateCube = 0,
+  SelectElements = 1,
+  CopyMeshHandle = 2,
 }
 
 export type WasmInputPort = {
   name: string;
   data_type: WasmDataType;
   default?: WasmDefaultValue;
+  widget?: InputWidget | null;
+  options?: SelectOption[] | null;
 };
 
 export type WasmOutputPort = {
@@ -59,6 +63,7 @@ export enum WasmDataType {
   Float = 'Float',
   Vec3 = 'Vec3',
   Mesh = 'Mesh',
+  Selection = 'Selection',
 }
 
 export type WasmDefaultValue =
@@ -92,9 +97,21 @@ export type WasmNodeInputValue = {
   value: unknown;
 };
 
-export type WasmConnection = { from_node: number; from_port: number; to_node: number; to_port: number };
+export type WasmConnection = {
+  from_node: number;
+  from_port: number;
+  to_node: number;
+  to_port: number;
+};
 
 export type NodeGraphType = 'Geometry' | 'Material' | 'Modeling';
+
+export type InputWidget = 'text' | 'select';
+
+export type SelectOption = {
+  value: number;
+  label: string;
+};
 
 export type NodePosition = {
   x: number;
@@ -109,6 +126,8 @@ export type NodeInput = {
   connected: boolean;
   connectionId?: string;
   attributes?: Record<string, any>;
+  widget?: InputWidget;
+  options?: SelectOption[];
 };
 
 export type NodeOutput = {
@@ -137,6 +156,7 @@ export type GraphNode = {
   inputs: NodeInput[];
   outputs: NodeOutput[];
   collapsed?: boolean;
+  attributes?: Record<string, any>;
 };
 
 export type SubgraphData = {
@@ -171,10 +191,6 @@ export type NodeDropData = {
   nodeDefId: string;
 };
 
-/**
- * Interface for type compatibility resolution
- * Each domain implements this
- */
 export abstract class ITypeResolver {
   abstract isCompatible(fromType: string, toType: string): boolean;
   abstract getGraphType(): NodeGraphType;
@@ -202,11 +218,8 @@ export type HeaderAction = {
 };
 
 export type IInputControlRenderer = {
-  /**Can this renderer handle this input type?*/
   canHandle(inputType: string): boolean;
-  /**Return component type or null for default*/
   getComponent(): any;
-  /**Helper to get default value for this type*/
   getDefaultValue(input: NodeInput): any;
 };
 
@@ -266,4 +279,9 @@ export type InputValueChangeEvent = {
   inputName: string;
   value: any;
   inputType: string;
+};
+
+export type NodeDrillDownEvent = {
+  nodeId: string;
+  nodeLabel: string;
 };

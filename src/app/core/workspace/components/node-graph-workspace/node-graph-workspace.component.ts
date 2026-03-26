@@ -2,10 +2,9 @@ import { ChangeDetectionStrategy, Component, inject, input, OnInit } from '@angu
 import { CommonModule } from '@angular/common';
 import { WorkspaceContainer } from '@core/workspace/models/workspace';
 import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
-import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
 import { GeometryNodeEditorComponent } from '@core/domains/geometry/components/geometry-node-editor.component';
 import { BaseWorkspaceComponent } from '@core/workspace/components/base-workspace/base-workspace.component';
-import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import { DomainInitializerService } from '@core/domains/node-graph/services/domain-initializer.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -15,25 +14,20 @@ import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.s
   templateUrl: './node-graph-workspace.component.html',
 })
 export class NodeGraphWorkspaceComponent implements OnInit {
-  private readonly domainRegistry = inject(DomainRegistryService);
-  private readonly wasmLoaderService = inject(WasmLoaderService);
-  private readonly graphCoreService = inject(GraphCoreService);
+  private readonly domainRegistryService = inject(DomainRegistryService);
+  private readonly domainInitializerService = inject(DomainInitializerService);
 
   protected readonly container = input.required<WorkspaceContainer>();
   readonly active = input<boolean>(false);
 
+  readonly currentDomain = this.domainRegistryService.currentDomain;
+
   async ngOnInit(): Promise<void> {
-    if (this.wasmLoaderService.isInitialized()) {
-      await this.initializeGeometry();
-    } else {
-      console.warn('WASM not ready, waiting...');
-    }
+    await this.initializeGeometry();
   }
 
   private async initializeGeometry(): Promise<void> {
-    this.domainRegistry.switchDomain('Geometry');
-    this.graphCoreService.initializeGeometryGraph();
-
+    this.domainInitializerService.initialize();
     console.log('[NodeGraphWorkspace] Initialized');
   }
 }

@@ -4,7 +4,7 @@ import { BehaviorSubject } from 'rxjs';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { RenderControlService } from '@services/render-control.service';
 import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
-import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
 
 export type ShadingMode = 'solid' | 'wireframe' | 'material' | 'rendered';
 

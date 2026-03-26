@@ -10,7 +10,7 @@ import { BaseThreeService } from '@services/core/base-three.service';
 import { MousePosition, OriginalTransform } from '@interfaces/object-selection';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
 import { OverlayType } from '@core/domains/modeling/types/overlay.types';
-import { WasmLoaderService } from '@core/domains/modeling/services/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { OutlineEffectService } from '@services/selection/outline-effect.service';
 
 export type TransformMode = 'cursor' | 'translate' | 'rotate' | 'scale';

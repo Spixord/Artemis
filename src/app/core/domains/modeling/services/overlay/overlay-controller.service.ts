@@ -3,17 +3,17 @@ import { OverlayService } from './overlay.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
 import { SelectionResult } from '@core/domains/modeling/types/overlay.types';
+import { RendererService } from '@services/core/renderer.service';
+import { GraphNodeSelectionService } from '@core/domains/node-graph/services/graph-node-selection.service';
 
 @Injectable({ providedIn: 'root' })
 export class OverlayControllerService {
   private readonly overlayService = inject(OverlayService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
+  private readonly graphNodeSelectionService = inject(GraphNodeSelectionService);
 
   readonly currentType = signal<OverlayType>(OverlayType.FACE);
   private persistedType: OverlayType = OverlayType.FACE;
-
-  /** World-space snap threshold for vertex/edge picking. */
-  pickThreshold = 0.05;
 
   setOverlayType(type: OverlayType): void {
     this.persistedType = type;
@@ -25,6 +25,10 @@ export class OverlayControllerService {
     }
 
     this.overlayService.setActiveType(h, type);
+
+    this.graphNodeSelectionService
+      .onOverlayTypeChanged(type)
+      .catch((err) => console.error('[OverlayController] onOverlayTypeChanged error', err));
   }
 
   /**
@@ -42,19 +46,13 @@ export class OverlayControllerService {
     this.setOverlayType(next);
   }
 
-  async pickElement(
-    ndcX: number,
-    ndcY: number,
-    proj: Float32Array,
-    view: Float32Array,
-    additive: boolean,
-  ): Promise<SelectionResult | null> {
-    const h = this.objectSelectionService.getSelectedWasmMesh();
-    if (h === undefined) {
+  async pickElement(pixelX: number, pixelY: number, additive: boolean): Promise<SelectionResult | null> {
+    const handle = this.objectSelectionService.getSelectedWasmMesh();
+    if (handle === undefined) {
       return null;
     }
 
-    return this.overlayService.pick(h, ndcX, ndcY, proj, view, this.pickThreshold, additive);
+    return this.overlayService.pick(handle, pixelX, pixelY, additive);
   }
 
   getSelection(wasmHandle: number): ReadonlySet<number> {

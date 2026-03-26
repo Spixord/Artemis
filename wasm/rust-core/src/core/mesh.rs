@@ -1,7 +1,6 @@
 use crate::core::topology::Topology;
 use glam::{Vec2, Vec3A};
 use std::cell::{Ref, RefCell, RefMut};
-use wasm_bindgen::JsValue;
 
 #[derive(Debug, Default)]
 pub struct GeomCache {

@@ -337,9 +337,6 @@ pub fn run_tape(tape_json: &str) -> Result<(), JsValue> {
     let tape: Tape = serde_json::from_str(tape_json)
         .map_err(|e| JsValue::from_str(&format!("tape parse: {}", e)))?;
 
-    let mut resource_stack = ResourceStack::new();
-    let mut mesh_pool = MeshPool::new();
-
     let gpu_ptr: *mut GpuContext = GPU_CONTEXT.with(|ctx| {
         ctx.borrow_mut()
             .as_mut()
@@ -351,14 +348,15 @@ pub fn run_tape(tape_json: &str) -> Result<(), JsValue> {
         web_sys::console::error_1(&"GPU_CONTEXT missing in run_tape".into());
         return Ok(());
     }
-
     let gpu_ref: &mut GpuContext = unsafe { &mut *gpu_ptr };
 
+    let mut resource_stack = ResourceStack::new();
+    let mut mesh_pool = MeshPool::new();
+
     let mut exec_ctx = ExecutionContext {
-        mode: core::nodes::types::ExecMode::Final,
         meshes: &mut mesh_pool,
         gpu: Some(gpu_ref),
-        pending_selection: None,
+        selection_pool: Vec::new(),
     };
 
     tape.run(&mut resource_stack, &mut exec_ctx, &OP_REGISTRY);
@@ -435,27 +433,12 @@ pub fn get_overlay_mode(mesh_handle: u32) -> u8 {
 }
 
 #[wasm_bindgen]
-pub fn dispatch_pick_overlay(
-    mesh_handle: u32,
-    ndc_x: f32,
-    ndc_y: f32,
-    proj: &Float32Array,
-    view: &Float32Array,
-    threshold: f32,
-) -> Result<(), JsValue> {
-    if proj.length() != 16 || view.length() != 16 {
-        return Err(JsValue::from_str("Invalid matrix length: expected 16"));
-    }
-    let mut proj_arr = [0f32; 16];
-    let mut view_arr = [0f32; 16];
-    proj.copy_to(&mut proj_arr);
-    view.copy_to(&mut view_arr);
-
+pub fn dispatch_pick_overlay(mesh_handle: u32, pixel_x: u32, pixel_y: u32) -> Result<(), JsValue> {
     GPU_CONTEXT.with(|g| {
         g.borrow_mut()
             .as_mut()
             .ok_or_else(|| JsValue::from_str("GPU context not initialized"))?
-            .dispatch_pick_overlay(mesh_handle, ndc_x, ndc_y, &proj_arr, &view_arr, threshold)
+            .dispatch_pick_overlay(mesh_handle, pixel_x, pixel_y)
     })
 }
 

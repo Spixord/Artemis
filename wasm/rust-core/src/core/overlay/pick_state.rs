@@ -1,389 +1,290 @@
 use crate::core::overlay::pick_shaders::{EDGE_PICK_WGSL, FACE_PICK_WGSL, VERTEX_PICK_WGSL};
 use crate::core::overlay::state::OverlayMode;
-use bytemuck::{Pod, Zeroable};
-use js_sys::{Promise, Uint8Array};
+use js_sys::{Array, Promise};
 use wasm_bindgen::JsValue;
 use web_sys::{
-    GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
-    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBinding,
-    GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor, GpuComputePipeline,
-    GpuComputePipelineDescriptor, GpuDevice, GpuPipelineLayoutDescriptor, GpuProgrammableStage,
-    GpuQueue, GpuShaderModuleDescriptor, gpu_buffer_usage, gpu_shader_stage,
+    GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuBufferDescriptor, GpuColorDict,
+    GpuColorTargetState, GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState,
+    GpuDevice, GpuExtent3dDict, GpuFragmentState, GpuLoadOp, GpuMultisampleState,
+    GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuPrimitiveTopology, GpuQueue,
+    GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor,
+    GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp,
+    GpuTexture, GpuTextureDescriptor, GpuTextureFormat, GpuTextureView, GpuVertexState,
+    gpu_buffer_usage, gpu_texture_usage,
 };
 
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-pub struct RayParams {
-    pub origin: [f32; 3],
-    pub threshold: f32,
-    pub direction: [f32; 3],
-    pub prim_count: u32,
-    pub inv_dir: [f32; 3],
-    pub _pad: u32,
-}
-
 pub struct GpuPickPipelines {
-    pub layout: GpuBindGroupLayout,
-    pub face: GpuComputePipeline,
-    pub edge: GpuComputePipeline,
-    pub vertex: GpuComputePipeline,
+    pub vertex: GpuRenderPipeline,
+    pub edge: GpuRenderPipeline,
+    pub face: GpuRenderPipeline,
 }
 
 impl GpuPickPipelines {
-    pub fn new(device: &GpuDevice) -> Result<Self, JsValue> {
-        let layout = Self::make_layout(device)?;
-        let face = Self::compile(device, &layout, FACE_PICK_WGSL, "pick_face")?;
-        let edge = Self::compile(device, &layout, EDGE_PICK_WGSL, "pick_edge")?;
-        let vertex = Self::compile(device, &layout, VERTEX_PICK_WGSL, "pick_vertex")?;
-        Ok(Self {
-            layout,
-            face,
-            edge,
-            vertex,
-        })
-    }
-
-    fn make_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {
-        let entries = js_sys::Array::new();
-
-        {
-            let e = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::COMPUTE);
-            let bl = GpuBufferBindingLayout::new();
-            bl.set_type(GpuBufferBindingType::Uniform);
-            e.set_buffer(&bl);
-            entries.push(&e);
-        }
-
-        for i in 1u32..=3u32 {
-            let e = GpuBindGroupLayoutEntry::new(i, gpu_shader_stage::COMPUTE);
-            let bl = GpuBufferBindingLayout::new();
-            bl.set_type(GpuBufferBindingType::ReadOnlyStorage);
-            e.set_buffer(&bl);
-            entries.push(&e);
-        }
-
-        {
-            let e = GpuBindGroupLayoutEntry::new(4, gpu_shader_stage::COMPUTE);
-            let bl = GpuBufferBindingLayout::new();
-            bl.set_type(GpuBufferBindingType::Storage);
-            e.set_buffer(&bl);
-            entries.push(&e);
-        }
-
-        let desc = GpuBindGroupLayoutDescriptor::new(&entries);
-        desc.set_label("gpu_pick_bgl");
-        device.create_bind_group_layout(&desc)
-    }
-
-    fn compile(
+    pub fn new(
         device: &GpuDevice,
-        layout: &GpuBindGroupLayout,
-        wgsl: &str,
-        label: &str,
-    ) -> Result<GpuComputePipeline, JsValue> {
-        let sm = GpuShaderModuleDescriptor::new(wgsl);
-        sm.set_label(label);
-        let module = device.create_shader_module(&sm);
+        camera_layout: &GpuBindGroupLayout,
+        selection_layout: &GpuBindGroupLayout,
+        topo_layout: &GpuBindGroupLayout,
+    ) -> Result<Self, JsValue> {
+        let vertex = build_pick_pipeline(
+            device,
+            &[camera_layout, selection_layout, topo_layout],
+            VERTEX_PICK_WGSL,
+            GpuPrimitiveTopology::TriangleList,
+            "pick_vertex",
+        )?;
 
-        let stage = GpuProgrammableStage::new(&module);
-        stage.set_entry_point("main");
+        let edge = build_pick_pipeline(
+            device,
+            &[camera_layout, selection_layout, topo_layout],
+            EDGE_PICK_WGSL,
+            GpuPrimitiveTopology::TriangleList,
+            "pick_edge",
+        )?;
 
-        let bgls = js_sys::Array::new();
-        bgls.push(layout);
-        let pl_desc = GpuPipelineLayoutDescriptor::new(&bgls);
-        pl_desc.set_label(&format!("{}_pl", label));
-        let pl = device.create_pipeline_layout(&pl_desc);
+        let face = build_pick_pipeline(
+            device,
+            &[camera_layout, selection_layout, topo_layout],
+            FACE_PICK_WGSL,
+            GpuPrimitiveTopology::TriangleList,
+            "pick_face",
+        )?;
 
-        let desc = GpuComputePipelineDescriptor::new(&pl, &stage);
-        desc.set_label(label);
-        Ok(device.create_compute_pipeline(&desc))
+        Ok(Self { vertex, edge, face })
     }
 }
 
-// ---------------------------------------------------------------------------
-// Per-overlay pick GPU resources.
-//
-// Owns:
-//   ray_params_buf  — uniform written before each dispatch
-//   prim_data_buf   — topology buffer rebuilt when topology_version changes:
-//                     face mode  → tri indices  (u32 × 3 per tri)
-//                     edge mode  → edge pairs   (u32 × 2 per edge)
-//                     vertex mode → unused (placeholder)
-//   face_ids_buf    — tri→face mapping (face mode only; placeholder otherwise)
-//   result_buf      — 2 × u32 storage, written by shader
-//   readback_buf    — MAP_READ staging, copied from result_buf
-//   placeholder_buf — 4-byte zero buffer for unused bindings
-// ---------------------------------------------------------------------------
+fn build_pick_pipeline(
+    device: &GpuDevice,
+    bind_group_layouts: &[&GpuBindGroupLayout],
+    wgsl: &str,
+    topology: GpuPrimitiveTopology,
+    label: &str,
+) -> Result<GpuRenderPipeline, JsValue> {
+    let sm_desc = GpuShaderModuleDescriptor::new(wgsl);
+    sm_desc.set_label(label);
+    let module = device.create_shader_module(&sm_desc);
 
-#[derive(Debug)]
+    let vs = GpuVertexState::new(&module);
+    vs.set_entry_point("vs");
+
+    let targets = Array::new();
+    targets.push(&GpuColorTargetState::new(GpuTextureFormat::R32uint));
+
+    let fs = GpuFragmentState::new(&module, &targets);
+    fs.set_entry_point("fs");
+
+    let depth = GpuDepthStencilState::new(GpuTextureFormat::Depth24plus);
+    depth.set_depth_write_enabled(true);
+    depth.set_depth_compare(GpuCompareFunction::LessEqual);
+
+    let bgls = Array::new();
+    for l in bind_group_layouts {
+        bgls.push(*l);
+    }
+    let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
+
+    let prim = GpuPrimitiveState::new();
+    prim.set_topology(topology);
+
+    let ms = GpuMultisampleState::new();
+    ms.set_count(1);
+
+    let desc = GpuRenderPipelineDescriptor::new(&pl, &vs);
+    desc.set_fragment(&fs);
+    desc.set_primitive(&prim);
+    desc.set_depth_stencil(&depth);
+    desc.set_multisample(&ms);
+    desc.set_label(&format!("{}_pipeline", label));
+
+    device.create_render_pipeline(&desc)
+}
+
 pub struct GpuPickState {
-    ray_params_buf: GpuBuffer,
-    result_buf: GpuBuffer,
+    pick_texture: Option<GpuTexture>,
+    pick_view: Option<GpuTextureView>,
+
+    depth_texture: Option<GpuTexture>,
+    depth_view: Option<GpuTextureView>,
+
     readback_buf: GpuBuffer,
-    placeholder_buf: GpuBuffer,
 
-    // Cached topology buffers
-    face_prim_buf: Option<GpuBuffer>,
-    face_ids_buf: Option<GpuBuffer>,
-    face_topo_version: u32,
-
-    edge_prim_buf: Option<GpuBuffer>,
-    edge_topo_version: u32,
-    edge_threshold_bits: u32,
-
-    vertex_topo_version: u32,
+    tex_width: u32,
+    tex_height: u32,
 }
 
 impl GpuPickState {
     pub fn new(device: &GpuDevice) -> Result<Self, JsValue> {
-        let ray_params_buf = device.create_buffer(&{
-            let d = GpuBufferDescriptor::new(
-                size_of::<RayParams>() as f64,
-                gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
-            );
-            d.set_label("pick_ray_params");
-            d
-        })?;
-
-        let result_buf = device.create_buffer(&{
-            let d = GpuBufferDescriptor::new(
-                8.0,
-                gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_SRC | gpu_buffer_usage::COPY_DST,
-            );
-            d.set_label("pick_result");
-            d
-        })?;
-
         let readback_buf = device.create_buffer(&{
             let d = GpuBufferDescriptor::new(
-                8.0,
+                4.0, // one u32
                 gpu_buffer_usage::MAP_READ | gpu_buffer_usage::COPY_DST,
             );
             d.set_label("pick_readback");
             d
         })?;
 
-        let placeholder_buf = device.create_buffer(&{
-            let d = GpuBufferDescriptor::new(
-                4.0,
-                gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_DST,
-            );
-            d.set_label("pick_placeholder");
-            d
-        })?;
-
         Ok(Self {
-            ray_params_buf,
-            result_buf,
+            pick_texture: None,
+            pick_view: None,
+            depth_texture: None,
+            depth_view: None,
             readback_buf,
-            placeholder_buf,
-            face_prim_buf: None,
-            face_ids_buf: None,
-            face_topo_version: u32::MAX,
-            edge_prim_buf: None,
-            edge_topo_version: u32::MAX,
-            edge_threshold_bits: u32::MAX,
-            vertex_topo_version: u32::MAX,
+            tex_width: 0,
+            tex_height: 0,
         })
     }
 
-    pub fn ensure_face_buffers(
+    /// (Re)create pick texture + depth if canvas dimensions changed.
+    pub fn ensure_textures(
         &mut self,
         device: &GpuDevice,
-        queue: &GpuQueue,
-        topo_version: u32,
-        indices: &[u32],
-        tri_face_ids: &[u32],
+        width: u32,
+        height: u32,
     ) -> Result<(), JsValue> {
-        if self.face_topo_version == topo_version {
+        if self.tex_width == width && self.tex_height == height {
             return Ok(());
         }
-        self.face_prim_buf = Some(upload_u32(device, queue, indices, "pick_face_indices")?);
-        self.face_ids_buf = Some(upload_u32(device, queue, tri_face_ids, "pick_face_ids")?);
-        self.face_topo_version = topo_version;
+
+        let td = GpuTextureDescriptor::new(
+            GpuTextureFormat::R32uint,
+            &JsValue::from(extent2d(width, height)),
+            gpu_texture_usage::RENDER_ATTACHMENT | gpu_texture_usage::COPY_SRC,
+        );
+        td.set_label("pick_texture");
+        let tex = device.create_texture(&td)?;
+        self.pick_view = Some(tex.create_view()?);
+        self.pick_texture = Some(tex);
+
+        let dd = GpuTextureDescriptor::new(
+            GpuTextureFormat::Depth24plus,
+            &JsValue::from(extent2d(width, height)),
+            gpu_texture_usage::RENDER_ATTACHMENT,
+        );
+        dd.set_label("pick_depth");
+        let depth = device.create_texture(&dd)?;
+        self.depth_view = Some(depth.create_view()?);
+        self.depth_texture = Some(depth);
+
+        self.tex_width = width;
+        self.tex_height = height;
+
         Ok(())
     }
 
-    pub fn ensure_edge_buffers(
-        &mut self,
-        device: &GpuDevice,
-        queue: &GpuQueue,
-        topo_version: u32,
-        edge_pairs: &[u32],
-        threshold: f32,
-    ) -> Result<(), JsValue> {
-        let threshold_bits = threshold.to_bits();
-        if self.edge_topo_version == topo_version && self.edge_threshold_bits == threshold_bits {
-            return Ok(());
-        }
-        self.edge_prim_buf = Some(upload_u32(device, queue, edge_pairs, "pick_edge_pairs")?);
-        self.edge_topo_version = topo_version;
-        self.edge_threshold_bits = threshold_bits;
-        Ok(())
-    }
-
-    pub fn notify_vertex_version(&mut self, topo_version: u32) {
-        self.vertex_topo_version = topo_version;
-    }
-
+    #[allow(clippy::too_many_arguments)]
     pub fn dispatch(
         &self,
         mode: OverlayMode,
         pipelines: &GpuPickPipelines,
         device: &GpuDevice,
         queue: &GpuQueue,
-        position_buf: &GpuBuffer,
-        ray: &RayParams,
+        camera_bg: &GpuBindGroup,
+        zero_sel_bg: &GpuBindGroup,
+        topo_bg: &GpuBindGroup,
+        draw_count: u32,
+        pixel_x: u32,
+        pixel_y: u32,
     ) -> Result<(), JsValue> {
-        // Write ray params
-        queue
-            .write_buffer_with_u32_and_u8_array(
-                &self.ray_params_buf,
-                0,
-                &Uint8Array::from(bytemuck::bytes_of(ray)),
-            )
-            .map_err(|e| e)?;
+        let pick_view = self
+            .pick_view
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("pick_state: textures not initialised"))?;
+        let depth_view = self
+            .depth_view
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("pick_state: depth not initialised"))?;
+        let pick_tex = self
+            .pick_texture
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("pick_state: pick_texture missing"))?;
 
-        // Clear result to sentinel so atomicMin works correctly
-        let sentinel = [0xFFFF_FFFFu32, 0xFFFF_FFFFu32];
-        queue
-            .write_buffer_with_u32_and_u8_array(
-                &self.result_buf,
-                0,
-                &Uint8Array::from(bytemuck::cast_slice::<u32, u8>(&sentinel)),
-            )
-            .map_err(|e| e)?;
+        let pipeline = match mode {
+            OverlayMode::Vertex => &pipelines.vertex,
+            OverlayMode::Edge => &pipelines.edge,
+            OverlayMode::Face => &pipelines.face,
+        };
 
-        let (pipeline, prim_buf, ids_buf) =
-            match mode {
-                OverlayMode::Face => {
-                    let pb = self.face_prim_buf.as_ref().ok_or_else(|| {
-                        JsValue::from_str("pick dispatch: face buffers not built")
-                    })?;
-                    let ib = self
-                        .face_ids_buf
-                        .as_ref()
-                        .ok_or_else(|| JsValue::from_str("pick dispatch: face id buf not built"))?;
-                    (&pipelines.face, pb, ib)
-                }
-                OverlayMode::Edge => {
-                    let pb = self.edge_prim_buf.as_ref().ok_or_else(|| {
-                        JsValue::from_str("pick dispatch: edge buffers not built")
-                    })?;
-                    (&pipelines.edge, pb, &self.placeholder_buf)
-                }
-                OverlayMode::Vertex => (
-                    &pipelines.vertex,
-                    &self.placeholder_buf,
-                    &self.placeholder_buf,
-                ),
-            };
+        let encoder =
+            device.create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
 
-        let bind_group =
-            self.make_bind_group(device, &pipelines.layout, position_buf, prim_buf, ids_buf)?;
+        let color_att =
+            GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, pick_view);
 
-        let encoder = device
-            .create_command_encoder_with_descriptor(&web_sys::GpuCommandEncoderDescriptor::new());
+        let clear = js_sys::Array::new();
+        clear.push(&JsValue::from(0u32));
+        clear.push(&JsValue::from(0u32));
+        clear.push(&JsValue::from(0u32));
+        clear.push(&JsValue::from(0u32));
+        color_att.set_clear_value(&clear);
 
-        let pass =
-            encoder.begin_compute_pass_with_descriptor(&web_sys::GpuComputePassDescriptor::new());
+        let color_atts = Array::new();
+        color_atts.push(&color_att);
+
+        let depth_att = GpuRenderPassDepthStencilAttachment::new(depth_view);
+        depth_att.set_depth_load_op(GpuLoadOp::Clear);
+        depth_att.set_depth_store_op(GpuStoreOp::Discard);
+        depth_att.set_depth_clear_value(1.0);
+
+        let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+        pass_desc.set_depth_stencil_attachment(&depth_att);
+
+        let pass = encoder.begin_render_pass(&pass_desc)?;
+
         pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, Some(&bind_group));
-        pass.dispatch_workgroups(1); // 1 workgroup × 64 threads
+        pass.set_bind_group(0, Some(camera_bg));
+        pass.set_bind_group(1, Some(zero_sel_bg));
+        pass.set_bind_group(2, Some(topo_bg));
+
+        pass.draw(draw_count);
         pass.end();
 
-        encoder.copy_buffer_to_buffer_with_u32_and_u32_and_f64(
-            &self.result_buf,
-            0,
-            &self.readback_buf,
-            0,
-            8.0,
-        )?;
+        use web_sys::{GpuTexelCopyBufferInfo, GpuTexelCopyTextureInfo};
 
-        let cmds = js_sys::Array::new();
+        let src = GpuTexelCopyTextureInfo::new(pick_tex);
+        src.set_mip_level(0);
+
+        let origin = Array::new();
+        origin.push(&JsValue::from(pixel_x));
+        origin.push(&JsValue::from(pixel_y));
+        origin.push(&JsValue::from(0u32));
+        src.set_origin(&origin);
+
+        let dst = GpuTexelCopyBufferInfo::new(&self.readback_buf);
+        dst.set_offset(0.0);
+        dst.set_bytes_per_row(256); // required
+
+        let copy_size = extent2d(1, 1);
+
+        encoder.copy_texture_to_buffer_with_gpu_extent_3d_dict(&src, &dst, &copy_size)?;
+
+        let cmds = Array::new();
         cmds.push(&encoder.finish());
         queue.submit(&cmds);
 
         Ok(())
     }
 
-    /// Returns a JS Promise that resolves once the GPU readback buffer is mapped.
-    /// Await this on the JS/wasm side before calling `finish_map_read`.
+    /// Returns a JS Promise that resolves once the readback buffer is mapped.
     pub fn map_readback_async(&self) -> Promise {
         self.readback_buf
             .map_async_with_u32(web_sys::gpu_map_mode::READ, 0)
     }
 
+    /// Call after the Promise resolves.  Returns `Some(id)` on hit, `None` on miss.
     pub fn finish_map_read(&self) -> Option<u32> {
         let mapped = self.readback_buf.get_mapped_range().ok()?;
-
         let view = js_sys::Uint32Array::new(&mapped);
-
-        let hit_id = view.get_index(0);
-
+        let hit = view.get_index(0);
         self.readback_buf.unmap();
 
-        if hit_id == 0xFFFF_FFFF {
-            None
-        } else {
-            Some(hit_id)
-        }
-    }
-
-    fn make_bind_group(
-        &self,
-        device: &GpuDevice,
-        layout: &GpuBindGroupLayout,
-        position_buf: &GpuBuffer,
-        prim_buf: &GpuBuffer,
-        ids_buf: &GpuBuffer,
-    ) -> Result<GpuBindGroup, JsValue> {
-        let entries = js_sys::Array::new();
-        entries.push(&GpuBindGroupEntry::new(
-            0,
-            &GpuBufferBinding::new(&self.ray_params_buf),
-        ));
-        entries.push(&GpuBindGroupEntry::new(
-            1,
-            &GpuBufferBinding::new(position_buf),
-        ));
-        entries.push(&GpuBindGroupEntry::new(2, &GpuBufferBinding::new(prim_buf)));
-        entries.push(&GpuBindGroupEntry::new(3, &GpuBufferBinding::new(ids_buf)));
-        entries.push(&GpuBindGroupEntry::new(
-            4,
-            &GpuBufferBinding::new(&self.result_buf),
-        ));
-
-        let desc = GpuBindGroupDescriptor::new(&entries, layout);
-        desc.set_label("pick_bg");
-        Ok(device.create_bind_group(&desc))
+        if hit == 0 { None } else { Some(hit - 1) }
     }
 }
 
-fn upload_u32(
-    device: &GpuDevice,
-    queue: &GpuQueue,
-    data: &[u32],
-    label: &str,
-) -> Result<GpuBuffer, JsValue> {
-    // Minimum 4 bytes — WebGPU rejects zero-size buffers.
-    let byte_len = (data.len() * 4).max(4) as f64;
-    let d = GpuBufferDescriptor::new(
-        byte_len,
-        gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_DST,
-    );
-    d.set_label(label);
-    let buf = device.create_buffer(&d)?;
-
-    if !data.is_empty() {
-        queue
-            .write_buffer_with_u32_and_u8_array(
-                &buf,
-                0,
-                &Uint8Array::from(bytemuck::cast_slice::<u32, u8>(data)),
-            )
-            .map_err(|e| e)?;
-    }
-
-    Ok(buf)
+fn extent2d(width: u32, height: u32) -> GpuExtent3dDict {
+    let e = GpuExtent3dDict::new(width);
+    e.set_height(height);
+    e.set_depth_or_array_layers(1);
+    e
 }

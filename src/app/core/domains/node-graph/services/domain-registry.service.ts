@@ -1,11 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import {
-  IDomainConfig,
-  IInputControlRenderer,
-  INodeRenderer,
-  NodeDefinition,
-  NodeGraphType
-} from '../types/node-graph.types';
+import { IDomainConfig, IInputControlRenderer, INodeRenderer, NodeGraphType } from '../types/node-graph.types';
 import { ConnectionCoreService } from './connection-core.service';
 import { GraphCoreService } from './graph-core.service';
 
@@ -16,33 +10,13 @@ export class DomainRegistryService {
 
   private domainConfigs = new Map<NodeGraphType, IDomainConfig>();
 
-  private definitions = new Map<string, NodeDefinition>();
-  private numericIdMap = new Map<string, number>();
-  private nextNumeric = 1;
-  private currentDomain: NodeGraphType = 'Geometry';
-
-  registerNodeDefinition(def: NodeDefinition): void {
-    const copy = { ...def };
-    if (!copy.numericId) {
-      copy.numericId = this.nextNumeric++;
-    }
-    this.definitions.set(copy.id, copy);
-    this.numericIdMap.set(copy.id, copy.numericId!);
-  }
-
-  getNodeDefinition(nodeDefId: string): NodeDefinition | undefined {
-    return this.definitions.get(nodeDefId);
-  }
-
-  resolveNumericId(nodeDefId: string): number {
-    return this.numericIdMap.get(nodeDefId) ?? 0;
-  }
+  readonly currentDomain = this.graphCoreService.currentDomain;
 
   registerDomain(graphType: NodeGraphType, config: IDomainConfig): void {
     this.domainConfigs.set(graphType, config);
 
     // Initialize connection core if this is the current domain
-    if (graphType === this.currentDomain) {
+    if (graphType === this.currentDomain()) {
       this.activateDomain(graphType);
     }
   }
@@ -53,7 +27,6 @@ export class DomainRegistryService {
       console.error(`Domain not registered: ${graphType}`);
       return false;
     }
-    this.currentDomain = graphType;
     this.activateDomain(graphType);
 
     this.graphCoreService.switchDomain(graphType);
@@ -61,12 +34,8 @@ export class DomainRegistryService {
     return true;
   }
 
-  getCurrentDomain(): NodeGraphType {
-    return this.currentDomain;
-  }
-
   getDomainConfig(domain?: NodeGraphType): IDomainConfig | null {
-    const d = domain || this.currentDomain;
+    const d = domain || this.currentDomain();
     return this.domainConfigs.get(d) || null;
   }
 
