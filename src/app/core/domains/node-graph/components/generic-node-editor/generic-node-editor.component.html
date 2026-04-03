@@ -17,21 +17,21 @@
                     [attr.height]="containerSize.height"
                     [attr.width]="containerSize.width"
             >
-                @for (connection of connections; track connection.id) {
+                @for (connection of connections; track connection.connectionId) {
                     <path
                             class="cursor-pointer hover:stroke-width-5 pointer-events-auto transition-all"
                             fill="none"
                             stroke-linecap="round"
-                            [attr.d]="getConnectionPath(connection.id)"
+                            [attr.d]="getConnectionPath(connection.connectionId)"
                             [attr.stroke]="getConnectionColor(connection.type)"
                             [attr.stroke-width]="
-              (interaction$ | async)?.selectedConnectionId === connection.id ? '4' : '3'
+              (interaction$ | async)?.selectedConnectionId === connection.connectionId ? '4' : '3'
             "
                             [ngClass]="{
               'drop-shadow-lg':
-                (interaction$ | async)?.selectedConnectionId === connection.id,
+                (interaction$ | async)?.selectedConnectionId === connection.connectionId,
             }"
-                            (click)="onConnectionClick($event, connection.id)"
+                            (click)="onConnectionClick($event, connection.connectionId)"
                     />
                 }
 
@@ -62,14 +62,14 @@
                         ')'
                       "
             >
-                @for (node of graphNodes; track node.id) {
+                @for (node of graphNodes; track node.nodeId) {
                     <app-node-wrapper
                             class="absolute z-20"
-                            [attr.data-node-id]="node.id"
+                            [attr.data-node-id]="node.nodeId"
                             [class.cursor-grab]="true"
                             [connectionStart]="(interaction$ | async)?.connectionStart"
                             [isConnecting]="(interaction$ | async)?.isConnecting || false"
-                            [isSelected]="graph?.selectedNodes?.has(node.id) || false"
+                            [isSelected]="graph?.selectedNodes?.has(node.nodeId) || false"
                             [node]="node"
                             [style.left.px]="node.position.x"
                             [style.top.px]="node.position.y"

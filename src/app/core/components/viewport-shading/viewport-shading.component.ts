@@ -80,8 +80,8 @@ export class ViewportShadingComponent implements OnInit, OnDestroy {
     }
 
     if (!this.materialXWasmService.module) {
-      await this.materialXWasmService.initialize();
-      await this.materialXShaderService.initDefaultConfig();
+      // await this.materialXWasmService.initialize();
+      // await this.materialXShaderService.initDefaultConfig();
     }
     this.visibilityService
       .visibility$(this.visibilityService.visible.workspace.nodeEditor.showHDRI)

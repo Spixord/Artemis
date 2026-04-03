@@ -1,11 +1,4 @@
-import {
-  AfterViewInit,
-  Component,
-  ElementRef,
-  inject,
-  OnDestroy,
-  ViewChild,
-} from '@angular/core';
+import { AfterViewInit, Component, ElementRef, inject, OnDestroy, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import * as THREE from 'three';
 import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
@@ -29,9 +22,7 @@ export class ShaderBallComponent implements AfterViewInit, OnDestroy {
   private readonly shaderBallUtilsService = inject(ShaderBallUtilsService);
 
   async ngAfterViewInit(): Promise<void> {
-    await this.shaderBallUtilsService.initShaderBallViewer(
-      this.shaderBallContainer,
-    );
+    await this.shaderBallUtilsService.initShaderBallViewer(this.shaderBallContainer);
     await this.loadShaderBallGeometry();
     this.setupResizeObserver();
   }
@@ -72,19 +63,17 @@ export class ShaderBallComponent implements AfterViewInit, OnDestroy {
         if (modelMesh instanceof THREE.Mesh) {
           this.materialXShaderService.disposeMaterial(modelMesh);
           modelMesh.userData['isShaderBall'] = true;
-          const defaultMaterial =
-            this.materialXShaderService.materialXCache.get('M_Default');
-
-          if (defaultMaterial) {
-            modelMesh.material = defaultMaterial.clone();
-            modelMesh.material.needsUpdate = true;
-          }
+          // const defaultMaterial =
+          //   this.materialXShaderService.materialXCache.get('M_Default');
+          //
+          // if (defaultMaterial) {
+          //   modelMesh.material = defaultMaterial.clone();
+          //   modelMesh.material.needsUpdate = true;
+          // }
         }
         this.materialXShaderService.setShaderBall(modelMesh);
       } else {
-        this.materialXShaderService.setCurrentMesh(
-          this.materialXShaderService.shaderBall,
-        );
+        this.materialXShaderService.setCurrentMesh(this.materialXShaderService.shaderBall);
       }
 
       const mesh = this.materialXShaderService.shaderBall;
@@ -100,16 +89,10 @@ export class ShaderBallComponent implements AfterViewInit, OnDestroy {
       mesh.position.sub(center);
       mesh.scale.setScalar(scale);
       this.shaderBallUtilsService.controls.update();
-      this.materialXShaderService.setAssignMaterial(
-        'ShaderBall_shaderball_default',
-        '/geo/ShaderBall/*',
-      );
+      this.materialXShaderService.setAssignMaterial('ShaderBall_shaderball_default', '/geo/ShaderBall/*');
       this.loadCurrentMaterial();
     } catch (error) {
-      console.warn(
-        'Failed to load shaderball, using fallback geometry:',
-        error,
-      );
+      console.warn('Failed to load shaderball, using fallback geometry:', error);
     }
   }
 

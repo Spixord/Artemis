@@ -59,10 +59,10 @@ export class MaterialXWasmService {
 
     try {
       // Load MaterialX WASM modules
-      await this.loadWasmModules();
+      // await this.loadWasmModules();
 
       // Initialize standard libraries
-      await this.initializeStandardLibraries();
+      // await this.initializeStandardLibraries();
 
       console.log('MaterialX WASM modules initialized successfully');
     } catch (error) {
@@ -106,13 +106,12 @@ export class MaterialXWasmService {
 
       this.stdlib = module.loadStandardLibraries(this.genContext);
       this.setDocument(this.createDocument());
-      const radianceTexture =
-        await this.materialXLightsService.initializeLighting(
-          this.module,
-          this.getDocument,
-          this.genContext,
-          this.sceneCoreService.renderer,
-        );
+      const radianceTexture = await this.materialXLightsService.initializeLighting(
+        this.module,
+        this.getDocument,
+        this.genContext,
+        this.sceneCoreService.renderer,
+      );
 
       this.sceneCoreService.scene.userData['isRealBg'] = false;
       // this.sceneCoreService.setBackground(radianceTexture);

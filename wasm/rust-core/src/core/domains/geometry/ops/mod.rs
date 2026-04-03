@@ -1,5 +1,5 @@
 use crate::core::domains::geometry::ops::ops::generate_cube_handler;
-use crate::core::nodes::executor::handler::OpRegistry;
+use crate::core::runtime::executor::handler::OpRegistry;
 
 pub mod ops;
 

@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   EventEmitter,
   inject,
@@ -9,12 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import {
-  GraphNode,
-  NodeInput,
-  NodeOutput,
-  SocketEvent,
-} from '@core/domains/node-graph/types/node-graph.types';
+import { GraphNode, NodeInput, NodeOutput, SocketEvent } from '@core/domains/node-graph/types/node-graph.types';
 import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
 import { GraphModelService } from '@core/domains/materialx/services/graph-model.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -24,6 +20,7 @@ import { ColorInputComponent } from './color-input/color-input.component';
 import { VectorInputComponent } from './vector-input/vector-input.component';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-shader-node',
   standalone: true,
   imports: [
@@ -43,20 +40,20 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
   @Input() isConnecting = false;
   @Input() connectionStart: any = null;
 
-  @Output() nodeSelect = new EventEmitter<string>();
-  @Output() nodeDelete = new EventEmitter<string>();
+  @Output() nodeSelect = new EventEmitter<number>();
+  @Output() nodeDelete = new EventEmitter<number>();
   @Output() socketMouseDown = new EventEmitter<SocketEvent>();
   @Output() socketMouseEnter = new EventEmitter<SocketEvent>();
   @Output() socketMouseLeave = new EventEmitter<SocketEvent>();
   @Output() socketMouseUp = new EventEmitter<SocketEvent>();
   @Output() inputValueChange = new EventEmitter<{
-    nodeId: string;
+    nodeId: number;
     inputName: string;
     value: any;
     inputType: string;
   }>();
   @Output() customAction = new EventEmitter<{
-    nodeId: string;
+    nodeId: number;
     actionId: string;
   }>();
 
@@ -72,9 +69,7 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {}
 
   private updateMaterialAssignmentStatus(): void {
-    this.isMaterialAssigned = this.graphModelService.isNodeAssignedToGeometry(
-      this.node.id,
-    );
+    this.isMaterialAssigned = this.graphModelService.isNodeAssignedToGeometry(this.node.nodeId);
   }
 
   get socketColorMap(): Map<string, string> {
@@ -82,17 +77,13 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
   }
 
   get nodeClasses(): string {
-    const base =
-      'ring-1 ring-neutral-500 backdrop-blur-xs rounded-lg shadow-lg min-w-[200px] select-none font-thin';
+    const base = 'ring-1 ring-neutral-500 backdrop-blur-xs rounded-lg shadow-lg min-w-[200px] select-none font-thin';
 
     const state = {
       'ring-2 ring-purple-500': this.isSelected,
-      'ring-2 ring-yellow-500 shadow-yellow-500/50':
-        this.isConnecting && this.canValidateConnection() === 'none',
-      'ring-2 !ring-green-500 shadow-green-500/50':
-        this.isConnecting && this.canValidateConnection() === 'valid',
-      'ring-2 ring-red-500 shadow-red-500/50':
-        this.isConnecting && this.canValidateConnection() === 'invalid',
+      'ring-2 ring-yellow-500 shadow-yellow-500/50': this.isConnecting && this.canValidateConnection() === 'none',
+      'ring-2 !ring-green-500 shadow-green-500/50': this.isConnecting && this.canValidateConnection() === 'valid',
+      'ring-2 ring-red-500 shadow-red-500/50': this.isConnecting && this.canValidateConnection() === 'invalid',
     };
 
     return [
@@ -111,19 +102,11 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
   }
 
   getScalarInputs(): NodeInput[] {
-    return (
-      this.node.inputs?.filter(
-        (input) => !['vector2', 'vector3', 'vector4'].includes(input.type),
-      ) || []
-    );
+    return this.node.inputs?.filter((input) => !['vector2', 'vector3', 'vector4'].includes(input.type)) || [];
   }
 
   getVectorInputs(): NodeInput[] {
-    return (
-      this.node.inputs?.filter((input) =>
-        ['vector2', 'vector3', 'vector4'].includes(input.type),
-      ) || []
-    );
+    return this.node.inputs?.filter((input) => ['vector2', 'vector3', 'vector4'].includes(input.type)) || [];
   }
 
   getSocketColor(type: string): string {
@@ -131,18 +114,19 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
   }
 
   canValidateConnection(): 'valid' | 'invalid' | 'none' {
-    if (!this.isConnecting || !this.connectionStart) return 'none';
+    if (!this.isConnecting || !this.connectionStart) {
+      return 'none';
+    }
     const compatibleSocket = this.findCompatibleSocket();
     return compatibleSocket ? 'valid' : 'invalid';
   }
 
   private findCompatibleSocket(): NodeInput | NodeOutput | null {
-    if (!this.connectionStart) return null;
+    if (!this.connectionStart) {
+      return null;
+    }
 
-    const targetSockets =
-      this.connectionStart.type === 'output'
-        ? this.node.inputs
-        : this.node.outputs;
+    const targetSockets = this.connectionStart.type === 'output' ? this.node.inputs : this.node.outputs;
 
     return (
       targetSockets.find((socket) => {
@@ -153,37 +137,29 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
 
   onNodeClick(event: MouseEvent): void {
     event.stopPropagation();
-    this.nodeSelect.emit(this.node.id);
+    this.nodeSelect.emit(this.node.nodeId);
   }
 
   onDeleteClick(event: MouseEvent): void {
     event.stopPropagation();
-    this.nodeDelete.emit(this.node.id);
+    this.nodeDelete.emit(this.node.nodeId);
   }
 
   onMaterialToggle(event: MouseEvent): void {
     event.stopPropagation();
     this.customAction.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       actionId: 'toggle-material',
     });
   }
 
-  onSocketMouseDown(
-    type: 'input' | 'output',
-    socket: NodeInput | NodeOutput,
-    event: MouseEvent,
-  ): void {
+  onSocketMouseDown(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
     event.stopPropagation();
     event.preventDefault();
 
-    if (
-      type === 'input' &&
-      (socket as NodeInput).connected &&
-      (socket as NodeInput).connectionId
-    ) {
+    if (type === 'input' && (socket as NodeInput).connected && (socket as NodeInput).connectionId) {
       this.socketMouseDown.emit({
-        nodeId: this.node.id,
+        nodeId: this.node.nodeId,
         socketId: socket.id,
         socketType: socket.type,
         type: 'disconnect',
@@ -200,7 +176,7 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
     };
 
     this.socketMouseDown.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       socketId: socket.id,
       socketType: socket.type,
       type,
@@ -209,16 +185,12 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
     });
   }
 
-  onSocketMouseEnter(
-    type: 'input' | 'output',
-    socket: NodeInput | NodeOutput,
-    event: MouseEvent,
-  ): void {
+  onSocketMouseEnter(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
     event.stopPropagation();
 
     const socketRect = (event.target as HTMLElement).getBoundingClientRect();
     this.socketMouseEnter.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       socketId: socket.id,
       socketType: socket.type,
       type,
@@ -230,15 +202,11 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
     });
   }
 
-  onSocketMouseLeave(
-    type: 'input' | 'output',
-    socket: NodeInput | NodeOutput,
-    event: MouseEvent,
-  ): void {
+  onSocketMouseLeave(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
     event.stopPropagation();
 
     this.socketMouseLeave.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       socketId: socket.id,
       socketType: socket.type,
       type,
@@ -246,15 +214,11 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
     });
   }
 
-  onSocketMouseUp(
-    type: 'input' | 'output',
-    socket: NodeInput | NodeOutput,
-    event: MouseEvent,
-  ): void {
+  onSocketMouseUp(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
     event.stopPropagation();
     const socketRect = (event.target as HTMLElement).getBoundingClientRect();
     this.socketMouseUp.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       socketId: socket.id,
       socketType: socket.type,
       type,
@@ -279,7 +243,7 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
 
     // CRITICAL: Emit with proper structure
     this.inputValueChange.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       inputName,
       value: actualValue,
       inputType,
@@ -292,7 +256,7 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
     if (file) {
       const fileName = file.name;
       this.inputValueChange.emit({
-        nodeId: this.node.id,
+        nodeId: this.node.nodeId,
         inputName,
         value: fileName,
         inputType,
@@ -300,28 +264,19 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
     }
   }
 
-  onFileClear(
-    inputName: string,
-    inputType: string,
-    fileInput: HTMLInputElement,
-  ): void {
+  onFileClear(inputName: string, inputType: string, fileInput: HTMLInputElement): void {
     fileInput.value = '';
     this.inputValueChange.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       inputName,
       value: '',
       inputType,
     });
   }
 
-  onEnumChange(
-    inputName: string,
-    value: string,
-    inputType: string,
-    options: string[],
-  ): void {
+  onEnumChange(inputName: string, value: string, inputType: string, options: string[]): void {
     this.inputValueChange.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       inputName,
       value,
       inputType,
@@ -340,7 +295,7 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
     const uiMin = input.attributes?.['uisoftmin'];
     const uiMax = input.attributes?.['uisoftmax'];
 
-    if (uiMin != null && uiMax != null) {
+    if (uiMin !== null && uiMax !== null) {
       return (uiMax - uiMin) / 100;
     }
     return 0.001;

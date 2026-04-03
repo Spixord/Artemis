@@ -1,12 +1,12 @@
 use crate::core::domains::geometry::shaders::cube::CUBE_WGSL;
 use crate::core::domains::ids::{CATEGORY_PRIMITIVE, DOMAIN_GEOMETRY};
-use crate::core::nodes::executor::handler::OpRegistry;
 use crate::core::nodes::gpu::shader::{ShaderDefinition, ShaderLayoutType};
 use crate::core::nodes::types::{
     CategoryDef, DataType, DefaultValue, DomainDef, InputPort, NodeDef, NodeId, NodeMetadata,
     NodeSignature, OpCode, OpTemplate, OutputPort,
 };
 use crate::core::registry::CoreRegistryBuilder;
+use crate::core::runtime::executor::handler::OpRegistry;
 
 mod ops;
 mod shaders;

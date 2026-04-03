@@ -1,21 +1,13 @@
 use crate::core::domains::geometry::register_geometry_ops;
 use crate::core::domains::modeling::register_modeling_ops;
-use crate::core::domains::{
-    OpCtx, PreviewResult, Selection, register_geometry_config, register_modeling_config,
-};
-use crate::core::mesh::Mesh;
-use crate::core::nodes::executor::handler::OpRegistry;
+use crate::core::domains::{register_geometry_config, register_modeling_config};
 use crate::core::nodes::gpu::shader::ShaderDefinition;
 use crate::core::nodes::types::{
     CategoryDef, CategoryId, DomainDef, DomainId, NodeDef, NodeId, OpCode,
 };
+use crate::core::runtime::executor::handler::OpRegistry;
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
-use std::sync::Mutex;
-
-pub type Handle = u32;
-
-static REGISTRY: Lazy<Mutex<HashMap<Handle, Mesh>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 pub struct CoreRegistry {
     // Hierarchy maps
@@ -264,56 +256,3 @@ pub static OP_REGISTRY: Lazy<OpRegistry> = Lazy::new(|| {
 
     reg
 });
-
-pub fn free_mesh(handle: Handle) {
-    REGISTRY.lock().unwrap().remove(&handle);
-}
-
-/// Run an operator in preview mode on an owned mesh handle.
-/// Returns preview result without committing changes.
-pub fn run_op_preview_on_handle(
-    handle: Handle,
-    op_name: &str,
-    selection: Selection,
-    params_json: &str,
-    seq: u32,
-) -> Result<PreviewResult, String> {
-    // Get the mesh, clone it, and release the lock immediately
-    let (mesh_clone, version) = {
-        let registry = REGISTRY.lock().unwrap();
-        let mesh = registry
-            .get(&handle)
-            .ok_or_else(|| format!("mesh handle {} not found", handle))?;
-        (mesh.clone(), mesh.topology_version())
-    };
-    // Lock released here
-
-    // Now work on the cloned mesh without holding any registry locks
-    let mut cloned_mesh = mesh_clone;
-    let mut ctx = OpCtx {
-        mesh: &mut cloned_mesh,
-        mesh_version: version,
-    };
-
-    // Call dispatch_preview - this can now safely acquire registry lock
-    crate::core::domains::dispatch_preview(op_name, &mut ctx, &selection, params_json, seq)
-}
-
-// pub fn run_op_on_handle(
-//     handle: Handle,
-//     op_name: &str,
-//     selection: Selection,
-//     params_json: &str,
-// ) -> Result<String, String> {
-//     with_mesh_mut(handle, |m| {
-//         let version = m.topology_version();
-//
-//         let mut ctx = OpCtx {
-//             mesh: m,
-//             mesh_version: version,
-//         };
-//
-//         crate::core::domains::dispatch(op_name, &mut ctx, &selection, params_json)
-//     })
-//     .ok_or_else(|| format!("mesh handle {} not found", handle))?
-// }

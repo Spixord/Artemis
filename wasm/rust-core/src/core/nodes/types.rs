@@ -1,8 +1,4 @@
-use crate::core::mesh::Mesh;
-use crate::core::nodes::gpu::backend::GpuContext;
-use crate::core::resources::pools::{MeshHandle, MeshPool};
 use serde::{Deserialize, Serialize};
-use std::ops::Range;
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Hash, PartialEq, Eq)]
 pub struct DomainId(pub u32);
@@ -43,7 +39,7 @@ pub struct NodeSignature {
     pub outputs: Vec<OutputPort>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DataType {
     Bool,
     Int,
@@ -136,101 +132,4 @@ pub struct NodeDef {
     pub lowering: &'static [OpTemplate],
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ExecSegment {
-    Cpu { range: Range<u32> },
-    Gpu { range: Range<u32> },
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NodeSegment {
-    pub node_id: u32,
-    pub opcode_start: u32,
-    pub opcode_end: u32,
-}
-
 pub const SEL_CONNECTED_SENTINEL: u32 = u32::MAX;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Tape {
-    pub opcodes: Vec<u32>,
-
-    pub input_base: Vec<u32>,
-    pub output_base: Vec<u32>,
-
-    pub inputs: Vec<u32>,
-    pub outputs: Vec<u32>,
-
-    pub segments: Vec<ExecSegment>,
-
-    pub constants: Vec<u8>,
-    #[serde(default)]
-    pub node_segments: Vec<NodeSegment>,
-}
-
-#[derive(Debug)]
-pub enum SelectionSource {
-    Baked(Vec<u32>),
-    Register(u32),
-}
-
-pub struct ResourceStack {
-    pub meshes: Vec<Option<MeshHandle>>,
-}
-
-impl ResourceStack {
-    pub fn new() -> Self {
-        Self { meshes: Vec::new() }
-    }
-
-    pub fn get_or_create_mesh(&mut self, reg_index: usize, pool: &mut MeshPool) -> MeshHandle {
-        if self.meshes.len() <= reg_index {
-            self.meshes.resize(reg_index + 1, None);
-        }
-
-        if let Some(handle) = self.meshes[reg_index] {
-            handle
-        } else {
-            let handle = pool.insert(Mesh::new());
-            self.meshes[reg_index] = Some(handle);
-            handle
-        }
-    }
-
-    pub fn resolve_mesh(&self, reg_index: usize) -> Option<MeshHandle> {
-        self.meshes.get(reg_index)?.as_ref().copied()
-    }
-
-    pub fn set_handle(&mut self, reg_index: usize, handle: MeshHandle) {
-        if self.meshes.len() <= reg_index {
-            self.meshes.resize(reg_index + 1, None);
-        }
-        self.meshes[reg_index] = Some(handle);
-    }
-}
-
-impl Default for ResourceStack {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-pub struct ExecutionContext<'a> {
-    pub meshes: &'a mut MeshPool,
-    pub gpu: Option<&'a mut GpuContext>,
-    pub selection_pool: Vec<Option<Vec<u32>>>,
-}
-
-impl<'a> ExecutionContext<'a> {
-    pub fn get_selection(&self, register: u32) -> Option<&Vec<u32>> {
-        self.selection_pool.get(register as usize)?.as_ref()
-    }
-
-    pub fn set_selection(&mut self, register: u32, indices: Vec<u32>) {
-        let idx = register as usize;
-        if self.selection_pool.len() <= idx {
-            self.selection_pool.resize(idx + 1, None);
-        }
-        self.selection_pool[idx] = Some(indices);
-    }
-}

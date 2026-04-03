@@ -158,24 +158,6 @@ export class EditModeGizmoManagerService {
         console.error('Failed to build operation params');
         return;
       }
-
-      const request = this.sessionService.createPreviewRequest(params);
-      const session = this.sessionService.getActiveSession()!;
-
-      const result: PreviewResult = await this.wasmLoaderService.runOpPreview(
-        session.handle,
-        session.opName,
-        session.selection,
-        params,
-        request.seq,
-      );
-
-      if (!this.sessionService.isSequencePending(request.seq)) {
-        return;
-      }
-      this.sessionService.resolveSequence(request.seq);
-
-      this.meshPreviewService.applyPreview(String(this.operationContext.wasmHandle), result);
     } catch (err) {
       console.error('Preview execution error:', err);
     }
@@ -204,19 +186,8 @@ export class EditModeGizmoManagerService {
         return;
       }
 
-      const result = await this.wasmLoaderService.runOpJson(this.operationContext.wasmHandle, this.currentOperation, {
-        selection,
-        ...params,
-      });
-
-      if (!result || result.error) {
-        console.error('Operation failed:', result?.error);
-        return;
-      }
-
       this.meshPreviewService.commit(String(this.operationContext.wasmHandle));
 
-      // WASM rebuilt the overlay inside run_op_json; re-register the JS cache.
       this.overlayService.reregister(this.operationContext.wasmHandle);
 
       console.log('Operation committed successfully');

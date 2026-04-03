@@ -6,13 +6,13 @@ import {
   inject,
   OnDestroy,
   OnInit,
-  ViewChild,
+  viewChild,
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 import * as THREE from 'three';
 
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
-import { ModeManagerService, ModeWasmProvider } from '@core/mode/services/mode-manager.service';
+import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
@@ -36,8 +36,7 @@ import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.s
   imports: [ContextMenuDirective],
 })
 export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
-  @ViewChild('canvasContainer', { static: true })
-  canvasContainer!: ElementRef<HTMLDivElement>;
+  readonly canvasContainer = viewChild<ElementRef<HTMLDivElement>>('canvasContainer');
 
   private layoutSub: Subscription | null = null;
 
@@ -57,8 +56,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly graphNodeSelectionService = inject(GraphNodeSelectionService);
   private readonly graphCoreService = inject(GraphCoreService);
 
-  private currentSelectedObject: any = null;
-
   // Pointer/drag tracking
   private pointerDownPos: { x: number; y: number } | null = null;
   private pointerDownId: number | null = null;
@@ -74,35 +71,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   private pointerUpHandler = this.onPointerUp.bind(this);
   private pointerDownHandler = this.onPointerDown.bind(this);
 
-  private wasmProvider: ModeWasmProvider = {
-    load: async () => {
-      if (this.currentSelectedObject) {
-        this.overlayControllerService.restorePersistedType(this.currentSelectedObject.uuid);
-      }
-    },
-
-    unload: async () => {
-      if (this.currentSelectedObject) {
-        this.overlayService.unregister(this.currentSelectedObject.uuid);
-      }
-    },
-
-    enterObject: (canonicalId: string) => {
-      const scene = this.sceneFacadeService.sceneCore.scene;
-      const targetObject = scene.getObjectByProperty('userData.canonicalId', canonicalId);
-      // if (targetObject) {
-      //   this.objectSelectionService.selectObject(targetObject);
-      // }
-    },
-
-    exitObject: () => {
-      this.objectSelectionService.clearSelection();
-    },
-  };
-
   ngOnInit(): void {
-    this.modeManagerService.registerWasmProvider(this.wasmProvider);
-
     this.subs.push(
       this.modeManagerService.mode$.subscribe((mode) => {
         this.handleModeChange(mode);
@@ -118,7 +87,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async ngAfterViewInit(): Promise<void> {
-    await this.sceneFacadeService.initializeAll(this.canvasContainer.nativeElement);
+    await this.sceneFacadeService.initializeAll(this.canvasContainer()!.nativeElement);
+
     this.rendererService.startLoop(this.sceneFacadeService.camera);
 
     this.attachPointerHandlers();
@@ -136,7 +106,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   triggerResize(): void {
-    const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
+    const rect = this.canvasContainer()!.nativeElement.getBoundingClientRect();
     const width = Math.max(0, Math.floor(rect.width));
     const height = Math.max(0, Math.floor(rect.height));
 
@@ -151,7 +121,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.subs.forEach((s) => s.unsubscribe());
     this.detachPointerHandlers();
-    this.hideAllTopologyOverlays();
     this.overlayService.disposeAll();
     this.disposeGizmo();
     this.sceneFacadeService.sceneCore.dispose();
@@ -333,26 +302,24 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     this.objectSelectionService.setSelectionLocked(true);
     this.sceneFacadeService.outlineEffect.setSelectedHandle(0);
 
-    const wasmHandle =
-      this.currentSelectedObject?.userData?.wasmHandle ?? this.objectSelectionService.getSelectedWasmMesh();
+    const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
 
-    const objectUuid: string | null =
-      this.currentSelectedObject?.userData?.canonicalId ?? (wasmHandle !== undefined ? String(wasmHandle) : null);
+    const nodeId = this.objectSelectionService.getSelectedNodeId();
+    const objectUuid: string | null = nodeId ? String(nodeId) : wasmHandle !== undefined ? String(wasmHandle) : null;
 
-    if (objectUuid) {
+    if (nodeId && objectUuid) {
       this.nodeDrillDownService.push({
-        label: this.currentSelectedObject?.name ?? 'Object',
+        label: 'Object',
         domain: 'Geometry',
         objectUuid,
       });
 
-      this.graphCoreService.enterModelingGraph(objectUuid);
-      this.modelingGraphBootstrapService.ensureInputNode(wasmHandle);
+      this.modelingGraphBootstrapService.openObjectModelGraph(nodeId, this.graphCoreService.currentObjectUuid!);
       this.tapeExecutorService.invalidate();
     }
 
     if (wasmHandle !== undefined && wasmHandle !== null) {
-      await this.showTopologyOverlay(this.currentSelectedObject);
+      await this.showTopologyOverlay(wasmHandle);
       this.overlayControllerService.restorePersistedType(Number(wasmHandle));
     }
   }
@@ -372,7 +339,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.sceneFacadeService.outlineEffect.setSelectedHandle(selectedMeshHandle);
     this.editModeControllerService.clearGizmo();
-    this.hideAllTopologyOverlays();
   }
 
   private async showTopologyOverlay(targetObject: any): Promise<void> {
@@ -384,23 +350,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     requestAnimationFrame(() => {
       this.sceneFacadeService.render();
     });
-  }
-
-  private hideTopologyOverlay(targetObject: any): void {
-    if (!targetObject) {
-      return;
-    }
-
-    this.overlayService.unregister(targetObject.uuid);
-    requestAnimationFrame(() => {
-      this.sceneFacadeService.render();
-    });
-  }
-
-  private hideAllTopologyOverlays(): void {
-    if (this.currentSelectedObject) {
-      this.hideTopologyOverlay(this.currentSelectedObject);
-    }
   }
 
   private async animate(): Promise<void> {

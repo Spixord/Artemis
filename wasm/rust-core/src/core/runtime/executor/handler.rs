@@ -1,7 +1,8 @@
-use crate::core::nodes::types::{ExecutionContext, OpCode, ResourceStack, Tape};
+use crate::core::nodes::types::OpCode;
+use crate::core::runtime::types::{ExecutionContext, Tape, ValueStore};
 
 pub type OpHandler =
-    fn(op_idx: usize, tape: &Tape, resource_stack: &mut ResourceStack, ctx: &mut ExecutionContext);
+    fn(op_idx: usize, tape: &Tape, values: &mut ValueStore, ctx: &mut ExecutionContext);
 
 pub struct OpRegistry {
     handlers: Vec<Option<OpHandler>>,

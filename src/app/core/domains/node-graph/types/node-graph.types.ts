@@ -124,7 +124,7 @@ export type NodeInput = {
   type: string;
   value?: any;
   connected: boolean;
-  connectionId?: string;
+  connectionId?: number;
   attributes?: Record<string, any>;
   widget?: InputWidget;
   options?: SelectOption[];
@@ -139,19 +139,27 @@ export type NodeOutput = {
 };
 
 export type NodeConnection = {
-  id: string;
-  fromNodeId: string;
+  uuid: string;
+  connectionId: number;
+
+  fromNodeUuid: string;
+  fromNodeId: number;
+
+  toNodeUuid: string;
+  toNodeId: number;
+
   fromOutputId: string;
-  toNodeId: string;
   toInputId: string;
+
   type: string;
 };
 
 export type GraphNode = {
-  id: string;
+  uuid: string;
+  nodeId: number;
+  nodeDefId: string;
   name: string;
   category: string;
-  nodeDefId: string;
   position: NodePosition;
   inputs: NodeInput[];
   outputs: NodeOutput[];
@@ -168,10 +176,10 @@ export type NodeGraph = {
   id: string;
   name: string;
   type: NodeGraphType;
-  nodes: Map<string, GraphNode>;
-  connections: Map<string, NodeConnection>;
-  selectedNodes: Set<string>;
-  selectedConnections: Set<string>;
+  nodes: Map<number, GraphNode>;
+  connections: Map<number, NodeConnection>;
+  selectedNodes: Set<number>;
+  selectedConnections: Set<number>;
 };
 
 export type NodeDefinition = {
@@ -233,7 +241,7 @@ export type IDomainConfig = {
 };
 
 export type ConnectionStartInfo = {
-  nodeId: string;
+  nodeId: number;
   socketId: string;
   socketType: string;
   type: 'input' | 'output';
@@ -249,7 +257,7 @@ export type InteractionState = {
   isPanning: boolean;
   connectionStart: ConnectionStartInfo | null;
   connectionPreview: ConnectionPreviewInfo | null;
-  selectedConnectionId: string | null;
+  selectedConnectionId: number | null;
 };
 
 export type CategoryState = {
@@ -265,23 +273,24 @@ export type ViewportState = {
 };
 
 export type SocketEvent = {
-  nodeId: string;
+  nodeId: number;
   socketId: string;
   socketType: string;
   type: 'input' | 'output' | 'disconnect';
   event: MouseEvent;
   socketPos?: { x: number; y: number };
-  connectionId?: string;
+  connectionId?: number;
 };
 
 export type InputValueChangeEvent = {
-  nodeId: string;
+  nodeId: number;
   inputName: string;
   value: any;
   inputType: string;
 };
 
 export type NodeDrillDownEvent = {
-  nodeId: string;
+  nodeUuid: string;
+  nodeId: number;
   nodeLabel: string;
 };

@@ -1,4 +1,4 @@
-use crate::core::nodes::executor::handler::OpRegistry;
+use crate::core::runtime::executor::handler::OpRegistry;
 
 pub mod ops;
 

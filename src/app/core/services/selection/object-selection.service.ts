@@ -4,7 +4,6 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { SceneCoreService } from '@services/scene/scene-core.service';
 import { CameraControlsService } from '@services/core/camera-controls.service';
 import { ContextMenuService } from '@services/core/context-menu.service';
-import { ContextMenuItem } from '@core/components/context-menu/context-menu.component';
 import { BehaviorSubject, map, Observable, Subject, takeUntil } from 'rxjs';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { MousePosition, OriginalTransform } from '@interfaces/object-selection';
@@ -29,21 +28,17 @@ export class ObjectSelectionService extends BaseThreeService {
   private readonly lastSelectedObjects = new BehaviorSubject<THREE.Object3D[]>([]);
   private readonly draggingChangedSubject = new Subject<boolean>();
   private readonly originalTransforms = new Map<string, OriginalTransform>();
-  private readonly originalPosition = new THREE.Vector3();
-  private readonly originalRotation = new THREE.Euler();
-  private readonly originalScale = new THREE.Vector3(1, 1, 1);
   private isDragging = false;
   private lockSelection = false;
   private ignoreNextClick = false;
   private mouseDownPosition: MousePosition | null = null;
   private primaryObject: THREE.Object3D | null = null;
 
-  private readonly selectedWasmMesh = signal<number | undefined>(undefined);
+  private readonly selectedWasmMesh = signal<{ handle: number; nodeId: number } | undefined>(undefined);
 
   private selectedSubElements = new Map<number, number[]>(); // wasmHandle -> indices
   private currentSubElementType: OverlayType = OverlayType.FACE;
 
-  private enabled = true;
   private selectionLocked = false;
   private lastSelectedGroupName!: string;
 
@@ -67,15 +62,13 @@ export class ObjectSelectionService extends BaseThreeService {
     this.setupRxJSSubscriptions();
   }
 
-  setEnabled(enabled: boolean): void {
-    this.enabled = enabled;
-    if (!enabled) {
-      this.clearSelection();
-    }
+  getSelectedWasmMesh(): number | undefined {
+    return this.selectedWasmMesh()?.handle;
   }
 
-  getSelectedWasmMesh(): number | undefined {
-    return this.selectedWasmMesh();
+  getSelectedNodeId(): number | undefined {
+    const id = this.selectedWasmMesh()?.nodeId;
+    return id && id > 0 ? id : undefined;
   }
 
   selectWasmMesh(wasmHandle: number): void {
@@ -83,15 +76,35 @@ export class ObjectSelectionService extends BaseThreeService {
       return;
     }
 
-    this.selectedWasmMesh.set(wasmHandle);
+    const nodeId = (() => {
+      try {
+        return this.wasmLoaderService.getNodeForMesh(wasmHandle);
+      } catch {
+        return 0;
+      }
+    })();
+
+    this.selectedWasmMesh.set({ handle: wasmHandle, nodeId });
 
     this.outlineEffectService.setSelectedHandle(wasmHandle + 1);
-
     try {
       this.wasmLoaderService.setSelectedHandle(wasmHandle + 1);
     } catch {
       /* not ready */
     }
+  }
+
+  selectMeshForNode(nodeId: number): void {
+    let meshHandle: number;
+    try {
+      meshHandle = this.wasmLoaderService.getMeshForNode(nodeId);
+    } catch {
+      return;
+    }
+    if (meshHandle === 0xffffffff) {
+      return;
+    }
+    this.selectWasmMesh(meshHandle);
   }
 
   /**
@@ -103,8 +116,8 @@ export class ObjectSelectionService extends BaseThreeService {
       return;
     }
 
-    this.overlayService.clearSelection(mesh);
-    this.selectedSubElements.delete(mesh);
+    this.overlayService.clearSelection(mesh.handle);
+    this.selectedSubElements.delete(mesh.handle);
 
     this.selectedWasmMesh.set(undefined);
 
@@ -129,17 +142,6 @@ export class ObjectSelectionService extends BaseThreeService {
       map((objs) => (objs.length > 0 ? objs[0] : null)),
       takeUntil(this.destroy$),
     );
-  }
-
-  private _selectSubElement(wasmHandle: number, indices: number[], type: OverlayType): void {
-    if (type !== this.currentSubElementType) {
-      this.selectedSubElements.clear();
-      this.currentSubElementType = type;
-    }
-    const current = this.selectedSubElements.get(wasmHandle) ?? [];
-    const set = new Set(current);
-    indices.forEach((i) => (set.has(i) ? set.delete(i) : set.add(i)));
-    this.selectedSubElements.set(wasmHandle, [...set]);
   }
 
   getSelectedSubElements(): number[] {
@@ -198,7 +200,7 @@ export class ObjectSelectionService extends BaseThreeService {
 
     if (wasmResult > 0) {
       const wasmHandle = wasmResult - 1; // convert to 0-based
-      if (event.shiftKey && this.selectedWasmMesh() === wasmHandle) {
+      if (event.shiftKey && this.selectedWasmMesh()?.handle === wasmHandle) {
         this.clearWasmMesh();
       } else {
         this.selectWasmMesh(wasmHandle);
@@ -276,8 +278,6 @@ export class ObjectSelectionService extends BaseThreeService {
     }
     this.lastSelectedGroupName = root?.name || obj?.name || null;
   }
-
-  // ─── Internal helpers ─────────────────────────────────────────────────────
 
   private initializeTransformControls(): void {
     this.transformControls = new TransformControls(
@@ -401,52 +401,6 @@ export class ObjectSelectionService extends BaseThreeService {
     // this.applyTransformToSelection(selectedObjects, primaryOriginal);
   }
 
-  private applyTransformToSelection(objects: THREE.Object3D[], primaryOriginal: OriginalTransform): void {
-    const dp = new THREE.Vector3().subVectors(this.primaryObject!.position, primaryOriginal.position);
-    const dr = new THREE.Euler(
-      this.primaryObject!.rotation.x - primaryOriginal.rotation.x,
-      this.primaryObject!.rotation.y - primaryOriginal.rotation.y,
-      this.primaryObject!.rotation.z - primaryOriginal.rotation.z,
-    );
-    const ds = new THREE.Vector3(
-      this.primaryObject!.scale.x / primaryOriginal.scale.x,
-      this.primaryObject!.scale.y / primaryOriginal.scale.y,
-      this.primaryObject!.scale.z / primaryOriginal.scale.z,
-    );
-    const mode = this.transformControls.mode;
-    objects.forEach((obj) => {
-      if (obj.uuid === this.primaryObject!.uuid) {
-        return;
-      }
-      const orig = this.originalTransforms.get(obj.uuid);
-      if (!orig) {
-        return;
-      }
-      this.applyTransformToObject(obj, orig, mode, dp, dr, ds);
-    });
-  }
-
-  private applyTransformToObject(
-    obj: THREE.Object3D,
-    orig: OriginalTransform,
-    mode: string,
-    dp: THREE.Vector3,
-    dr: THREE.Euler,
-    ds: THREE.Vector3,
-  ): void {
-    switch (mode) {
-      case 'translate':
-        obj.position.copy(orig.position).add(dp);
-        break;
-      case 'rotate':
-        obj.rotation.set(orig.rotation.x + dr.x, orig.rotation.y + dr.y, orig.rotation.z + dr.z);
-        break;
-      case 'scale':
-        obj.scale.set(orig.scale.x * ds.x, orig.scale.y * ds.y, orig.scale.z * ds.z);
-        break;
-    }
-  }
-
   private shouldIgnoreClick(): boolean {
     return this.isDragging || this.lockSelection || this.ignoreNextClick;
   }
@@ -455,36 +409,6 @@ export class ObjectSelectionService extends BaseThreeService {
     const rect = this.sceneCoreService.renderer.domElement.getBoundingClientRect();
     this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-  }
-
-  private findSelectableObject(intersects: THREE.Intersection[]): THREE.Intersection | undefined {
-    return intersects.find(({ object: obj }) => {
-      if (!obj.visible) {
-        return false;
-      }
-      if (obj.type === 'Line' && obj.parent?.type === 'DirectionalLightHelper') {
-        return obj.parent.visible;
-      }
-      if (obj.type === 'DirectionalLightHelper') {
-        return true;
-      }
-      if (obj instanceof THREE.Light) {
-        return true;
-      }
-      if (obj.type === 'Mesh') {
-        if (obj.userData['isUserAsset'] === true) {
-          return true;
-        }
-        let cur: THREE.Object3D | null = obj;
-        while (cur) {
-          if (cur.userData['isUserAsset'] === true) {
-            return cur.visible;
-          }
-          cur = cur.parent;
-        }
-      }
-      return false;
-    });
   }
 
   private updateTransformControls(): void {
@@ -499,24 +423,6 @@ export class ObjectSelectionService extends BaseThreeService {
     }
   }
 
-  private attachTransformControls(obj: THREE.Object3D): void {
-    let target = obj;
-    if (obj.type === 'DirectionalLightHelper') {
-      target = (obj as THREE.DirectionalLightHelper).light;
-    }
-    this.primaryObject = target;
-    this.transformControls.attach(target);
-    const helper = this.transformControls.getHelper();
-    if (helper && !this.sceneCoreService.scene.children.includes(helper)) {
-      this.sceneCoreService.scene.add(helper);
-    }
-    this.storeOriginalTransform(target);
-    this.transformControls.showX = true;
-    this.transformControls.showY = true;
-    this.transformControls.showZ = true;
-    this.transformControls.enabled = true;
-  }
-
   private detachTransformControls(): void {
     this.primaryObject = null;
     try {
@@ -528,135 +434,6 @@ export class ObjectSelectionService extends BaseThreeService {
     if (helper && this.sceneCoreService.scene.children.includes(helper)) {
       this.sceneCoreService.scene.remove(helper);
     }
-  }
-
-  private storeOriginalTransform(object: THREE.Object3D): void {
-    this.originalPosition.copy(object.position);
-    this.originalRotation.copy(object.rotation);
-    this.originalScale.copy(object.scale);
-  }
-
-  private resetObjectTransform(object: THREE.Object3D, mode: TransformMode): void {
-    switch (mode) {
-      case 'translate':
-        object.position.copy(this.originalPosition);
-        break;
-      case 'rotate':
-        object.rotation.copy(this.originalRotation);
-        break;
-      case 'scale':
-        object.scale.copy(this.originalScale);
-        break;
-    }
-  }
-
-  private deleteSelectedObjects(): void {
-    // const selected = this.getSelectedObjects();
-    // const { objectsToDelete, modelsToDeleteFromDB, parentModelsToCheck } = this.categorizeObjectsForDeletion(selected);
-    //
-    // this.clearSelection();
-    // this.removeAndDisposeObjects(objectsToDelete);
-    // this.cleanupEmptyParentModels(parentModelsToCheck, modelsToDeleteFromDB);
-    //
-    // this.sceneTreeUpdateRequested.emit();
-    // this.objectsDeleted.emit([...new Set(modelsToDeleteFromDB)]);
-    this.sceneCoreService.render();
-  }
-
-  private categorizeObjectsForDeletion(selectedObjects: THREE.Object3D[]) {
-    const objectsToDelete: THREE.Object3D[] = [];
-    const modelsToDeleteFromDB: string[] = [];
-    const parentModelsToCheck = new Set<THREE.Object3D>();
-
-    selectedObjects.forEach((obj) => {
-      if (obj.userData['isUserAsset']) {
-        obj.traverse((c) => {
-          if (c instanceof THREE.Mesh) {
-            objectsToDelete.push(c);
-          }
-        });
-        objectsToDelete.push(obj);
-        modelsToDeleteFromDB.push(obj.name);
-      } else if (obj instanceof THREE.Mesh) {
-        objectsToDelete.push(obj);
-        let cur: THREE.Object3D | null = obj.parent;
-        while (cur && cur.type !== 'Scene') {
-          if (cur.userData['isUserAsset']) {
-            parentModelsToCheck.add(cur);
-            modelsToDeleteFromDB.push(cur.name);
-            break;
-          }
-          cur = cur.parent;
-        }
-      } else if (obj instanceof THREE.Light) {
-        objectsToDelete.push(obj);
-        if (obj.name) {
-          modelsToDeleteFromDB.push(obj.name);
-        }
-      }
-    });
-
-    return { objectsToDelete, modelsToDeleteFromDB, parentModelsToCheck };
-  }
-
-  private removeAndDisposeObjects(objects: THREE.Object3D[]): void {
-    objects.forEach((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        this.disposeMesh(obj);
-      } else if (obj instanceof THREE.Light) {
-        obj.parent?.remove(obj);
-        this.disposeObject3D(obj);
-      } else if (obj.userData['isUserAsset'] && obj.parent) {
-        obj.parent.remove(obj);
-        this.disposeObject3D(obj);
-      }
-    });
-  }
-
-  private cleanupEmptyParentModels(parentModelsToCheck: Set<THREE.Object3D>, modelsToDeleteFromDB: string[]): void {
-    parentModelsToCheck.forEach((parent) => {
-      let hasMeshes = false;
-      parent.traverse((c) => {
-        if (c instanceof THREE.Mesh) {
-          hasMeshes = true;
-        }
-      });
-      if (!hasMeshes && parent.parent) {
-        parent.parent.remove(parent);
-        this.disposeObject3D(parent);
-        if (!modelsToDeleteFromDB.includes(parent.name)) {
-          modelsToDeleteFromDB.push(parent.name);
-        }
-      }
-    });
-  }
-
-  private calculateTotalMeshCount(objects: THREE.Object3D[]): number {
-    let n = 0;
-    objects.forEach((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        n++;
-      } else if (obj.userData['isUserAsset']) {
-        obj.traverse((c) => {
-          if (c instanceof THREE.Mesh) {
-            n++;
-          }
-        });
-      }
-    });
-    return n;
-  }
-
-  private createContextMenuItems(meshCount: number): ContextMenuItem[] {
-    return [
-      {
-        label: `Delete Selected (${meshCount})`,
-        action: (): void => {
-          this.deleteSelectedObjects();
-          this.contextMenuService.closeAll();
-        },
-      },
-    ];
   }
 
   private findAllUserMeshes(): THREE.Object3D[] {

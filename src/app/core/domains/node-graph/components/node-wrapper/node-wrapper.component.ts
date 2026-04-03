@@ -32,9 +32,9 @@ export class NodeWrapperComponent implements OnInit, OnChanges, OnDestroy {
   @Input() isConnecting = false;
   @Input() connectionStart: any = null;
 
-  @Output() nodeSelect = new EventEmitter<string>();
-  @Output() nodeDelete = new EventEmitter<string>();
-  @Output() nodeDblClick = new EventEmitter<string>();
+  @Output() nodeSelect = new EventEmitter<number>();
+  @Output() nodeDelete = new EventEmitter<number>();
+  @Output() nodeDblClick = new EventEmitter<number>();
   @Output() socketMouseDown = new EventEmitter<SocketEvent>();
   @Output() socketMouseEnter = new EventEmitter<SocketEvent>();
   @Output() socketMouseLeave = new EventEmitter<SocketEvent>();

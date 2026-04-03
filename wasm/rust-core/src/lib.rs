@@ -1,22 +1,23 @@
 mod core;
 
-use crate::core::domains::Selection;
 use crate::core::nodes::gpu::backend::GpuContext;
-use crate::core::nodes::graph::types::{Compiler, Graph};
-use crate::core::nodes::types::{ExecutionContext, ResourceStack, Tape};
-use crate::core::registry::{CORE_REGISTRY, Handle, OP_REGISTRY, free_mesh};
+use crate::core::nodes::types::DataType;
+use crate::core::registry::{CORE_REGISTRY, OP_REGISTRY};
 use crate::core::resources::pools::{MeshHandle, MeshPool};
+use crate::core::runtime::graph::types::{Compiler, Graph};
+use crate::core::runtime::types::{ExecutionContext, ExecutionState, Tape, ValueStore};
 use crate::core::shading::shading::ShadingMode;
 use js_sys::{Float32Array, Uint8Array, Uint32Array};
-use serde_json::json;
+use serde_json::Value;
 use std::any::Any;
 use std::cell::RefCell;
-use std::panic;
+use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 use web_sys::{GpuBuffer, GpuCanvasContext, GpuDevice, GpuQueue, GpuTextureFormat};
 
 thread_local! {
     static GPU_CONTEXT: RefCell<Option<GpuContext>> = RefCell::new(None);
+    static EXECUTION_STATE: RefCell<ExecutionState> = RefCell::new(ExecutionState::default());
 }
 
 #[wasm_bindgen]
@@ -25,8 +26,6 @@ pub async fn init_engine(device: GpuDevice, queue: GpuQueue) {
 
     let _ = &*CORE_REGISTRY;
     let _ = &*OP_REGISTRY;
-
-    // core::domains::register_builtin_ops();
 
     match GpuContext::new(device, queue) {
         Ok(gpu) => {
@@ -203,8 +202,26 @@ extern "C" {
 }
 
 #[wasm_bindgen]
+pub fn set_canvas_context(
+    ctx: GpuCanvasContext,
+    format: GpuTextureFormat,
+    width: u32,
+    height: u32,
+) -> Result<(), JsValue> {
+    GPU_CONTEXT.with(|g| {
+        if let Some(gpu) = g.borrow_mut().as_mut() {
+            gpu.set_canvas_context(ctx, format, width, height)
+        } else {
+            Err(JsValue::from_str(
+                "GPU context not initialized (call init_engine first)",
+            ))
+        }
+    })
+}
+
+#[wasm_bindgen]
 pub fn set_mesh_buffers(
-    handle: Handle,
+    handle: u32,
     pos: GpuBuffer,
     norm: GpuBuffer,
     uv: GpuBuffer,
@@ -263,24 +280,6 @@ pub fn set_shading_mode(mode: &str) -> Result<(), JsValue> {
 }
 
 #[wasm_bindgen]
-pub fn set_canvas_context(
-    ctx: GpuCanvasContext,
-    format: GpuTextureFormat,
-    width: u32,
-    height: u32,
-) -> Result<(), JsValue> {
-    GPU_CONTEXT.with(|g| {
-        if let Some(gpu) = g.borrow_mut().as_mut() {
-            gpu.set_canvas_context(ctx, format, width, height)
-        } else {
-            Err(JsValue::from_str(
-                "GPU context not initialized (call init_engine first)",
-            ))
-        }
-    })
-}
-
-#[wasm_bindgen]
 pub fn pick_object(ndc_x: f32, ndc_y: f32, proj: &Float32Array, view: &Float32Array) -> u32 {
     if proj.length() != 16 || view.length() != 16 {
         return 0;
@@ -324,19 +323,84 @@ pub fn set_outline_params(outline_px: f32, red: f32, green: f32, blue: f32, alph
 }
 
 #[wasm_bindgen]
-pub fn compile_graph(graph_json: &str) -> Result<String, JsValue> {
-    match serde_json::from_str::<Graph>(graph_json) {
-        Ok(graph) => serde_json::to_string(&Compiler::compile(&graph))
-            .map_err(|e| JsValue::from_str(&format!("serialize tape: {:?}", e))),
-        Err(e) => Err(JsValue::from_str(&format!("parse graph: {}", e))),
-    }
+pub fn compile_graph(graph_json: &str) -> Result<(), JsValue> {
+    let graph: Graph = serde_json::from_str(graph_json)
+        .map_err(|e| JsValue::from_str(&format!("parse graph: {}", e)))?;
+
+    let (tape, patch_map) = Compiler::compile(&graph);
+
+    EXECUTION_STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let (_, _, tape_slot, patch_slot) = state.split_mut();
+        *tape_slot = Some(tape);
+        *patch_slot = patch_map;
+    });
+
+    Ok(())
 }
 
 #[wasm_bindgen]
-pub fn run_tape(tape_json: &str) -> Result<(), JsValue> {
-    let tape: Tape = serde_json::from_str(tape_json)
-        .map_err(|e| JsValue::from_str(&format!("tape parse: {}", e)))?;
+pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
+    let jv: Value = match serde_json::from_str(value_json) {
+        Ok(v) => v,
+        Err(_) => return false,
+    };
 
+    EXECUTION_STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let (_, _, tape_slot, patch_slot) = state.split_mut();
+
+        let entry = match patch_slot.get(&(node_id, port)).copied() {
+            Some(e) => e,
+            None => return false,
+        };
+
+        if entry.needs_recompile {
+            return false;
+        }
+
+        let tape = match tape_slot.as_mut() {
+            Some(t) => t,
+            None => return false,
+        };
+
+        match entry.dtype {
+            DataType::Float => {
+                tape.inputs[entry.slot] = (jv.as_f64().unwrap_or(0.0) as f32).to_bits();
+                web_sys::console::log_1(
+                    &format!(
+                        "input value: {:?}, {:?}",
+                        entry.slot, &tape.inputs[entry.slot]
+                    )
+                    .into(),
+                );
+            }
+            DataType::Int => {
+                tape.inputs[entry.slot] = jv.as_i64().unwrap_or(0) as u32;
+            }
+            DataType::Bool => {
+                tape.inputs[entry.slot] = u32::from(jv.as_bool().unwrap_or(false));
+            }
+            DataType::Vec3 => {
+                let Some(arr) = jv.as_array() else {
+                    return false;
+                };
+                if arr.len() < 3 || entry.slot + 2 >= tape.inputs.len() {
+                    return false;
+                }
+                tape.inputs[entry.slot] = (arr[0].as_f64().unwrap_or(0.0) as f32).to_bits();
+                tape.inputs[entry.slot + 1] = (arr[1].as_f64().unwrap_or(0.0) as f32).to_bits();
+                tape.inputs[entry.slot + 2] = (arr[2].as_f64().unwrap_or(0.0) as f32).to_bits();
+            }
+            _ => return false,
+        }
+
+        true
+    })
+}
+
+#[wasm_bindgen]
+pub fn run_tape() -> Result<(), JsValue> {
     let gpu_ptr: *mut GpuContext = GPU_CONTEXT.with(|ctx| {
         ctx.borrow_mut()
             .as_mut()
@@ -348,29 +412,50 @@ pub fn run_tape(tape_json: &str) -> Result<(), JsValue> {
         web_sys::console::error_1(&"GPU_CONTEXT missing in run_tape".into());
         return Ok(());
     }
+
     let gpu_ref: &mut GpuContext = unsafe { &mut *gpu_ptr };
 
-    let mut resource_stack = ResourceStack::new();
-    let mut mesh_pool = MeshPool::new();
+    EXECUTION_STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let (resources, mapping, tape_slot, _) = state.split_mut();
 
-    let mut exec_ctx = ExecutionContext {
-        meshes: &mut mesh_pool,
-        gpu: Some(gpu_ref),
-        selection_pool: Vec::new(),
-    };
+        let tape = match tape_slot.as_ref() {
+            Some(t) => t,
+            None => return Err(JsValue::from_str("run_tape: no compiled tape")),
+        };
 
-    tape.run(&mut resource_stack, &mut exec_ctx, &OP_REGISTRY);
+        {
+            let mut exec_ctx = ExecutionContext {
+                meshes: &mut resources.mesh_pool,
+                gpu: Some(gpu_ref),
+                selection_pool: Vec::new(),
+            };
 
-    let gpu_ref2: &mut GpuContext = unsafe { &mut *gpu_ptr };
-    for slot in resource_stack.meshes.iter() {
-        if let Some(handle) = slot {
-            if let Some(mesh) = mesh_pool.get_mut(*handle) {
-                gpu_ref2.rebuild_overlay(handle.0, mesh);
+            tape.run(&mut resources.values, &mut exec_ctx, &OP_REGISTRY);
+        }
+
+        mapping.mesh_to_node.clear();
+        mapping.node_to_mesh.clear();
+
+        for (reg_idx, owner_node_id) in tape.output_owner.iter().enumerate() {
+            if let Some(Some(handle)) = resources.values.meshes.get(tape.outputs[reg_idx] as usize)
+            {
+                mapping.mesh_to_node.insert(handle.0, *owner_node_id);
+                mapping.node_to_mesh.insert(*owner_node_id, handle.0);
             }
         }
-    }
 
-    Ok(())
+        let mesh_handles: Vec<MeshHandle> =
+            resources.values.meshes.iter().flatten().copied().collect();
+
+        for handle in mesh_handles {
+            if let Some(mesh) = resources.mesh_pool.get_mut(handle) {
+                gpu_ref.rebuild_overlay(handle.0, mesh);
+            }
+        }
+
+        Ok(())
+    })
 }
 
 #[wasm_bindgen]
@@ -433,6 +518,32 @@ pub fn get_overlay_mode(mesh_handle: u32) -> u8 {
 }
 
 #[wasm_bindgen]
+pub fn get_node_for_mesh(mesh_handle: u32) -> u32 {
+    EXECUTION_STATE.with(|state| {
+        state
+            .borrow()
+            .mapping
+            .mesh_to_node
+            .get(&mesh_handle)
+            .copied()
+            .unwrap_or(0)
+    })
+}
+
+#[wasm_bindgen]
+pub fn get_mesh_for_node(node_id: u32) -> u32 {
+    EXECUTION_STATE.with(|state| {
+        state
+            .borrow()
+            .mapping
+            .node_to_mesh
+            .get(&node_id)
+            .copied()
+            .unwrap_or(u32::MAX)
+    })
+}
+
+#[wasm_bindgen]
 pub fn dispatch_pick_overlay(mesh_handle: u32, pixel_x: u32, pixel_y: u32) -> Result<(), JsValue> {
     GPU_CONTEXT.with(|g| {
         g.borrow_mut()
@@ -477,92 +588,3 @@ pub fn get_overlay_selection(mesh_handle: u32) -> Uint32Array {
         arr
     })
 }
-
-#[wasm_bindgen]
-pub fn free_mesh_handle(handle: Handle) {
-    free_mesh(handle);
-}
-
-// helper to extract a panic message
-fn panic_to_string(p: Box<dyn Any + Send>) -> String {
-    if let Some(s) = p.downcast_ref::<&str>() {
-        s.to_string()
-    } else if let Some(s) = p.downcast_ref::<String>() {
-        s.clone()
-    } else {
-        "Box<dyn Any> panic (non-string)".to_string()
-    }
-}
-
-#[wasm_bindgen]
-pub fn run_op_preview_json(
-    handle: Handle,
-    op_name: &str,
-    selection_json: &str,
-    params_json: &str,
-    seq: u32,
-) -> String {
-    let res = panic::catch_unwind(|| {
-        let selection: Selection = match serde_json::from_str(selection_json) {
-            Ok(s) => s,
-            Err(e) => {
-                return serde_json::to_string(
-                    &json!({"error": format!("selection parse error: {}", e)}),
-                )
-                .unwrap();
-            }
-        };
-
-        match core::registry::run_op_preview_on_handle(handle, op_name, selection, params_json, seq)
-        {
-            Ok(preview) => serde_json::to_string(&preview)
-                .unwrap_or_else(|e| format!("{{\"error\":\"serialization error: {}\"}}", e)),
-            Err(e) => format!("{{\"error\":\"{}\"}}", e),
-        }
-    });
-
-    match res {
-        Ok(s) => s,
-        Err(panic_payload) => {
-            let msg = panic_to_string(panic_payload);
-            // include seq to help correlate
-            serde_json::to_string(&json!({
-                "error": format!("panic during run_op_preview_json: {}", msg),
-                "seq": seq
-            }))
-            .unwrap_or_else(|_| "{\"error\":\"panic and serialization failed\"}".to_string())
-        }
-    }
-}
-
-// #[wasm_bindgen]
-// pub fn run_op_json(
-//     handle: Handle,
-//     op_name: &str,
-//     selection_json: &str,
-//     params_json: &str,
-// ) -> String {
-//     let res = panic::catch_unwind(|| {
-//         // parse selection
-//         let selection: Selection = match serde_json::from_str(selection_json) {
-//             Ok(s) => s,
-//             Err(e) => {
-//                 return serde_json::to_string(
-//                     &json!({"error": format!("selection parse error: {}", e)}),
-//                 )
-//                 .unwrap();
-//             }
-//         };
-//
-//         core::registry::run_op_on_handle(handle, op_name, selection, params_json)
-//             .unwrap_or_else(|e| format!("{{\"error\":\"{}\"}}", e))
-//     });
-//
-//     res.unwrap_or_else(|panic_payload| {
-//         let msg = panic_to_string(panic_payload);
-//         serde_json::to_string(&json!({
-//             "error": format!("panic during run_op_json: {}", msg)
-//         }))
-//         .unwrap_or_else(|_| "{\"error\":\"panic and serialization failed\"}".to_string())
-//     })
-// }

@@ -10,16 +10,19 @@ export type TopoResult = {
 export class GraphTopologyService {
   /** Kahn's algorithm. Sources first, sinks last. */
   topoSort(graph: NodeGraph): TopoResult {
-    const inDegree = new Map<string, number>();
-    const outEdges = new Map<string, string[]>();
+    const inDegree = new Map<number, number>();
+    const outEdges = new Map<number, number[]>();
+    const idToNode = new Map<number, GraphNode>();
 
-    for (const id of graph.nodes.keys()) {
-      inDegree.set(id, 0);
-      outEdges.set(id, []);
+    for (const node of graph.nodes.values()) {
+      inDegree.set(node.nodeId, 0);
+      outEdges.set(node.nodeId, []);
+      idToNode.set(node.nodeId, node);
     }
+
     for (const conn of graph.connections.values()) {
       inDegree.set(conn.toNodeId, (inDegree.get(conn.toNodeId) ?? 0) + 1);
-      outEdges.get(conn.fromNodeId)!.push(conn.toNodeId);
+      outEdges.get(conn.fromNodeId)?.push(conn.toNodeId);
     }
 
     const queue = [...inDegree.entries()].filter(([, d]) => d === 0).map(([id]) => id);
@@ -27,10 +30,12 @@ export class GraphTopologyService {
 
     while (queue.length > 0) {
       const id = queue.shift()!;
-      const node = graph.nodes.get(id);
+      const node = idToNode.get(id);
+
       if (node) {
         sorted.push(node);
       }
+
       for (const toId of outEdges.get(id) ?? []) {
         const d = (inDegree.get(toId) ?? 1) - 1;
         inDegree.set(toId, d);
@@ -48,31 +53,32 @@ export class GraphTopologyService {
    * Nodes not in the returned set have no path to any output, safe to exclude.
    * Sink = no outgoing connections OR category === 'Output'.
    */
-  treeShake(graph: NodeGraph): Set<string> {
-    const hasOutgoing = new Set<string>();
-    const inEdges = new Map<string, string[]>();
+  treeShake(graph: NodeGraph): Set<number> {
+    const hasOutgoing = new Set<number>();
+    const inEdges = new Map<number, number[]>();
 
-    for (const id of graph.nodes.keys()) {
-      inEdges.set(id, []);
+    for (const node of graph.nodes.values()) {
+      inEdges.set(node.nodeId, []);
     }
     for (const conn of graph.connections.values()) {
       hasOutgoing.add(conn.fromNodeId);
       inEdges.get(conn.toNodeId)!.push(conn.fromNodeId);
     }
 
-    const queue: string[] = [];
-    for (const [id, node] of graph.nodes) {
-      if (!hasOutgoing.has(id) || node.category === 'Output') {
-        queue.push(id);
+    const queue: number[] = [];
+    for (const node of graph.nodes.values()) {
+      if (!hasOutgoing.has(node.nodeId) || node.category === 'Output') {
+        queue.push(node.nodeId);
       }
     }
 
-    const reachable = new Set<string>();
+    const reachable = new Set<number>();
     while (queue.length > 0) {
       const id = queue.shift()!;
       if (reachable.has(id)) {
         continue;
       }
+
       reachable.add(id);
       for (const fromId of inEdges.get(id) ?? []) {
         if (!reachable.has(fromId)) {
@@ -84,16 +90,16 @@ export class GraphTopologyService {
   }
 
   /** Forward BFS — all nodes reachable from startNodeIds (inclusive). */
-  descendants(graph: NodeGraph, startNodeIds: string[]): Set<string> {
-    const outEdges = new Map<string, string[]>();
-    for (const id of graph.nodes.keys()) {
-      outEdges.set(id, []);
+  descendants(graph: NodeGraph, startNodeIds: number[]): Set<number> {
+    const outEdges = new Map<number, number[]>();
+    for (const node of graph.nodes.values()) {
+      outEdges.set(node.nodeId, []);
     }
     for (const conn of graph.connections.values()) {
       outEdges.get(conn.fromNodeId)!.push(conn.toNodeId);
     }
 
-    const visited = new Set<string>(startNodeIds);
+    const visited = new Set<number>(startNodeIds);
     const queue = [...startNodeIds];
     while (queue.length > 0) {
       const id = queue.shift()!;
@@ -131,6 +137,7 @@ export class GraphTopologyService {
 function fnv1a(s: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
+    // eslint-disable-next-line no-bitwise
     h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
   }
   return h.toString(36);

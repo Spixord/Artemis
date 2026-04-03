@@ -29,15 +29,15 @@ export class GenericNodeComponent {
   @Input() isConnecting = false;
   @Input() connectionStart: any = null;
 
-  @Output() nodeSelect = new EventEmitter<string>();
-  @Output() nodeDelete = new EventEmitter<string>();
-  @Output() nodeDblClick = new EventEmitter<string>();
+  @Output() nodeSelect = new EventEmitter<number>();
+  @Output() nodeDelete = new EventEmitter<number>();
+  @Output() nodeDblClick = new EventEmitter<number>();
   @Output() socketMouseDown = new EventEmitter<SocketEvent>();
   @Output() socketMouseEnter = new EventEmitter<SocketEvent>();
   @Output() socketMouseLeave = new EventEmitter<SocketEvent>();
   @Output() socketMouseUp = new EventEmitter<SocketEvent>();
   @Output() inputValueChange = new EventEmitter<InputValueChangeEvent>();
-  @Output() customAction = new EventEmitter<{ nodeId: string; actionId: string }>();
+  @Output() customAction = new EventEmitter<{ nodeId: number; actionId: string }>();
 
   private domainRegistryService = inject(DomainRegistryService);
 
@@ -130,28 +130,28 @@ export class GenericNodeComponent {
 
   onNodeClick(event: MouseEvent): void {
     event.stopPropagation();
-    this.nodeSelect.emit(this.node.id);
+    this.nodeSelect.emit(this.node.nodeId);
   }
 
   onNodeDblClick(event: MouseEvent): void {
     event.stopPropagation();
-    this.nodeDblClick.emit(this.node.id);
+    this.nodeDblClick.emit(this.node.nodeId);
   }
 
   onDeleteClick(event: MouseEvent): void {
     event.stopPropagation();
-    this.nodeDelete.emit(this.node.id);
+    this.nodeDelete.emit(this.node.nodeId);
   }
 
   onHeaderActionClick(event: MouseEvent, actionId: string): void {
     event.stopPropagation();
-    this.customAction.emit({ nodeId: this.node.id, actionId });
+    this.customAction.emit({ nodeId: this.node.nodeId, actionId });
   }
 
   onSelectValueChange(inputName: string, value: any, inputType: string): void {
     const parsed = this.parseInputValue(String(value), inputType);
     this.inputValueChange.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       inputName,
       value: parsed,
       inputType,
@@ -164,7 +164,7 @@ export class GenericNodeComponent {
 
     if (type === 'input' && (socket as NodeInput).connected && (socket as NodeInput).connectionId) {
       this.socketMouseDown.emit({
-        nodeId: this.node.id,
+        nodeId: this.node.nodeId,
         socketId: socket.id,
         socketType: socket.type,
         type: 'disconnect',
@@ -176,7 +176,7 @@ export class GenericNodeComponent {
 
     const socketRect = (event.target as HTMLElement).getBoundingClientRect();
     this.socketMouseDown.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       socketId: socket.id,
       socketType: socket.type,
       type,
@@ -191,7 +191,7 @@ export class GenericNodeComponent {
   onSocketMouseEnter(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
     const socketRect = (event.target as HTMLElement).getBoundingClientRect();
     this.socketMouseEnter.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       socketId: socket.id,
       socketType: socket.type,
       type,
@@ -205,7 +205,7 @@ export class GenericNodeComponent {
 
   onSocketMouseLeave(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
     this.socketMouseLeave.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       socketId: socket.id,
       socketType: socket.type,
       type,
@@ -217,7 +217,7 @@ export class GenericNodeComponent {
     event.stopPropagation();
     const socketRect = (event.target as HTMLElement).getBoundingClientRect();
     this.socketMouseUp.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       socketId: socket.id,
       socketType: socket.type,
       type,
@@ -238,7 +238,7 @@ export class GenericNodeComponent {
     const value = this.parseInputValue(target.value, inputType);
 
     this.inputValueChange.emit({
-      nodeId: this.node.id,
+      nodeId: this.node.nodeId,
       inputName,
       value,
       inputType,

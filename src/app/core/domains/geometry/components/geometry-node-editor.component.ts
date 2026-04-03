@@ -36,6 +36,8 @@ import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.s
 import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
+import { ModeManagerService } from '@core/mode/services/mode-manager.service';
+import { Mode } from '@core/mode/models/mode.model';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,9 +60,6 @@ import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/m
   templateUrl: './geometry-node-editor.component.html',
 })
 export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
-  searchQuery = '';
-  currentObject!: THREE.Mesh;
-
   readonly genericEditor = viewChild(GenericNodeEditorComponent);
 
   private readonly domainRegistryService = inject(DomainRegistryService);
@@ -71,6 +70,8 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
   private readonly nodeDrillDownService = inject(NodeDrillDownService);
   private readonly tapeExecutorService = inject(TapeExecutorService);
   private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
+  private readonly modeManagerService = inject(ModeManagerService);
+
   private readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
 
@@ -134,13 +135,11 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
       objectUuid: this.graphCoreService.currentObjectUuid,
     });
 
-    this.graphCoreService.enterModelingGraph(event.nodeId);
-
-    const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
-    this.modelingGraphBootstrapService.ensureInputNode(wasmHandle);
+    this.modelingGraphBootstrapService.openObjectModelGraph(event.nodeId, this.graphCoreService.currentObjectUuid!);
 
     this.tapeExecutorService.invalidate();
     this.refreshEditor();
+    this.modeManagerService.setMode(Mode.EDIT);
   }
 
   navigateToLevel(index: number): void {
@@ -160,7 +159,6 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     } else if (target.objectUuid) {
       this.graphCoreService.enterModelingGraph(target.objectUuid);
       const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
-      this.modelingGraphBootstrapService.ensureInputNode(wasmHandle);
     }
 
     this.refreshEditor();
@@ -216,11 +214,17 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
 
   async onInputValueChange(event: InputValueChangeEvent): Promise<void> {
     const changed = this.graphCoreService.updateNodeInputValue(event.nodeId, event.inputName, event.value);
-    if (!changed) {
+    // if (!changed) {
+    //   return;
+    // }
+
+    const node = this.graphCoreService.currentGraph.nodes.get(event.nodeId);
+    const portIndex = node?.inputs.findIndex((i) => i.name === event.inputName) ?? -1;
+    if (portIndex < 0) {
       return;
     }
 
-    await this.tapeExecutorService.execute('value');
+    await this.tapeExecutorService.patchAndRun(event.nodeId, portIndex, event.value);
     this.refreshEditor();
   }
 

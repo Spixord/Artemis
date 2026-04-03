@@ -13,7 +13,7 @@ import { ShaderBallUtilsService } from '@core/domains/materialx/services/shader-
 })
 export class MaterialXShaderService {
   private shaderBallMesh!: THREE.Mesh;
-  private materialCache = new Map<string, THREE.RawShaderMaterial>();
+  private materialCache = new Map<number, THREE.RawShaderMaterial>();
 
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly materialXLightsService = inject(MaterialXLightsService);
@@ -43,7 +43,7 @@ export class MaterialXShaderService {
     this.shaderBallMesh = mesh;
   }
 
-  get materialXCache(): Map<string, THREE.RawShaderMaterial> {
+  get materialXCache(): Map<number, THREE.RawShaderMaterial> {
     return this.materialCache;
   }
 
@@ -318,14 +318,14 @@ export class MaterialXShaderService {
   }
 
   public async initDefaultConfig(): Promise<void> {
-    const materialName = 'M_Default';
+    const materialId = -1;
     const mx = this.materialXWasmService.module;
     if (!mx) {
       throw new Error('Wasm module not initialized');
     }
     const doc = this.materialXWasmService.getDocument;
     const surfaceNode = doc.addNode('standard_surface', 'surface', 'surfaceshader');
-    const materialNode = doc.addMaterialNode(doc.createValidChildName(materialName));
+    const materialNode = doc.addMaterialNode(doc.createValidChildName(materialId));
     const surfaceShaderInput = materialNode.addInput('surfaceshader', 'surfaceshader');
     surfaceShaderInput.setConnectedNode(surfaceNode);
     doc.addLook('L_Default');
@@ -333,7 +333,7 @@ export class MaterialXShaderService {
     const rawShaderMaterial = this.generateShaderMaterial(surfaceNode);
 
     if (rawShaderMaterial) {
-      this.materialXCache.set(materialName, rawShaderMaterial);
+      this.materialXCache.set(materialId, rawShaderMaterial);
     }
   }
 

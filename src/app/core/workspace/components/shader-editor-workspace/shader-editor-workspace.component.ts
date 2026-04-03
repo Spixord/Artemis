@@ -30,8 +30,8 @@ export class ShaderEditorWorkspaceComponent implements OnInit, OnDestroy {
 
   async ngOnInit(): Promise<void> {
     if (!this.materialXWasmService.module) {
-      await this.materialXWasmService.initialize();
-      await this.materialXShaderService.initDefaultConfig();
+      // await this.materialXWasmService.initialize();
+      // await this.materialXShaderService.initDefaultConfig();
     }
     this.isInitialized = true;
 

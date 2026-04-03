@@ -65,7 +65,7 @@ export class InteractionService {
   }
 
   // click on a path
-  selectConnection(connectionId: string | null): void {
+  selectConnection(connectionId: number | null): void {
     this.state$.next({
       ...this.state$.value,
       selectedConnectionId: connectionId,

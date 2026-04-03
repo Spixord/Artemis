@@ -1,17 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import {
-  GenericNodeEditorComponent
-} from '@core/domains/node-graph/components/generic-node-editor/generic-node-editor.component';
+import { GenericNodeEditorComponent } from '@core/domains/node-graph/components/generic-node-editor/generic-node-editor.component';
 import { ShaderBallComponent } from './shader-ball/shader-ball.component';
 import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
 import { VisibilityService } from '@services/visibility-service';
 import { MaterialXDomainConfigService } from '@core/domains/materialx/services/materialx-domain-config.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideSidebarClose, lucideSidebarOpen } from '@ng-icons/lucide';
-import {
-  ShaderNodePaletteComponent
-} from '@core/domains/materialx/components/materialx-node-editor/node-palette/shader-node-palette.component';
+import { ShaderNodePaletteComponent } from '@core/domains/materialx/components/materialx-node-editor/node-palette/shader-node-palette.component';
 import { GraphModelService } from '@core/domains/materialx/services/graph-model.service';
 import { Observable, Subject, takeUntil } from 'rxjs';
 import * as THREE from 'three';
@@ -27,11 +23,9 @@ import {
   tablerListTree,
   tablerSphere,
   tablerX,
-  tablerZoomReset
+  tablerZoomReset,
 } from '@ng-icons/tabler-icons';
-import {
-  MaterialXNodeOperationsService
-} from '@core/domains/materialx/services/graph/materialx-node-operations.service';
+import { MaterialXNodeOperationsService } from '@core/domains/materialx/services/graph/materialx-node-operations.service';
 import { PanelTab } from '@shared/panel/panel.types';
 import { PanelTabsComponent } from '@shared/panel/components/panel-tabs.component';
 import { ShaderIntegrationService } from '@core/domains/materialx/services/graph/shader-integration.service';
@@ -301,7 +295,7 @@ export class ShaderNodeEditorComponent implements OnInit {
     }
   }
 
-  private handleMaterialToggle(nodeId: string): void {
+  private handleMaterialToggle(nodeId: number): void {
     const currentMesh = this.objectSelectionService.getLastSelectedObject() as THREE.Mesh;
     if (!currentMesh) {
       return;
@@ -311,7 +305,7 @@ export class ShaderNodeEditorComponent implements OnInit {
     const isActive = this.graphModelService.isNodeAssignedToGeometry(nodeId);
 
     if (isActive) {
-      this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, 'M_Default');
+      this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, -1);
     } else {
       this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, nodeId);
     }

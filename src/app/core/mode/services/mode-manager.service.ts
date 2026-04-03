@@ -74,34 +74,6 @@ export class ModeManagerService {
     }
   }
 
-  registerWasmProvider(p: ModeWasmProvider): void {
-    this.wasmProviders.add(p);
-  }
-
-  unregisterWasmProvider(p: ModeWasmProvider): void {
-    this.wasmProviders.delete(p);
-  }
-
-  notifyEnterObject(canonicalId: string): void {
-    for (const p of this.wasmProviders) {
-      try {
-        p.enterObject?.(canonicalId);
-      } catch (e) {
-        console.warn('ModeManager: provider.enterObject error', e);
-      }
-    }
-  }
-
-  notifyExitObject(): void {
-    for (const p of this.wasmProviders) {
-      try {
-        p.exitObject?.();
-      } catch (e) {
-        console.warn('ModeManager: provider.exitObject error', e);
-      }
-    }
-  }
-
   private async callProviders(op: 'load' | 'unload'): Promise<void> {
     const calls: Promise<void>[] = [];
     for (const p of this.wasmProviders) {

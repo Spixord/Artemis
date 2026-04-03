@@ -48,7 +48,7 @@
                                 [style.--tw-ring-color]="getSocketColor(output.type)"
                                 [attr.data-socket-id]="output.id"
                                 [attr.data-socket-type]="'output'"
-                                [attr.data-node-id]="node.id"
+                                [attr.data-node-id]="node.nodeId"
                                 [ngClass]="{ 'ring-2': output.connections.length > 0 }"
                                 (mousedown)="onSocketMouseDown('output', output, $event)"
                                 (mouseenter)="onSocketMouseEnter('output', output, $event)"
@@ -73,7 +73,7 @@
                                 [style.--tw-ring-color]="getSocketColor(input.type)"
                                 [attr.data-socket-id]="input.id"
                                 [attr.data-socket-type]="'input'"
-                                [attr.data-node-id]="node.id"
+                                [attr.data-node-id]="node.nodeId"
                                 [ngClass]="{ 'ring-2': input.connected }"
                                 (mousedown)="onSocketMouseDown('input', input, $event)"
                                 (mouseenter)="onSocketMouseEnter('input', input, $event)"
@@ -107,7 +107,8 @@
                                                 <input
                                                         type="text"
                                                         [value]="input.value ?? ''"
-                                                        (input)="onInputValueChange(input.name, $event, input.type)"
+                                                        (blur)="onInputValueChange(input.name, $event, input.type)"
+                                                        (keydown.enter)="onInputValueChange(input.name, $event, input.type)"
                                                         class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
                                                 />
                                             }
@@ -130,7 +131,7 @@
                             [style.--tw-ring-color]="getSocketColor(input.type)"
                             [attr.data-socket-id]="input.id"
                             [attr.data-socket-type]="'input'"
-                            [attr.data-node-id]="node.id"
+                            [attr.data-node-id]="node.nodeId"
                             [ngClass]="{ 'ring-2': input.connected }"
                             (mousedown)="onSocketMouseDown('input', input, $event)"
                             (mouseenter)="onSocketMouseEnter('input', input, $event)"

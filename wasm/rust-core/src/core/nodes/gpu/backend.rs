@@ -755,10 +755,6 @@ impl GpuContext {
             .get_mut(idx)
             .and_then(|o| o.as_mut())
             .and_then(|h| {
-                web_sys::console::log_1(&JsValue::from_str(&format!(
-                    "{:?}",
-                    h.cpu.topology_version
-                )));
                 if h.cpu.topology_version == topo_version {
                     h.pick_state.take()
                 } else {

@@ -7,7 +7,6 @@ import { setCanvasSize } from '@core/utils/canvas-utils';
 export class RendererService {
   private device: GPUDevice | null = null;
   private canvas: HTMLCanvasElement | null = null;
-  private wasm: any = null;
   private running = false;
 
   private readonly _knownHandles = new Set<number>();
@@ -28,22 +27,19 @@ export class RendererService {
     const format = navigator.gpu.getPreferredCanvasFormat();
 
     await this.wasmLoaderService.init(device, device.queue);
-    this.wasm = this.wasmLoaderService.getModule();
 
     this.updateResolutionFromElement(container ?? canvas);
 
     ctx.configure({ device, format, alphaMode: 'premultiplied' });
 
-    if (this.wasm?.set_canvas_context) {
-      this.wasm.set_canvas_context(ctx, format, canvas.width, canvas.height);
-    }
+    this.wasmLoaderService.setCanvasContext(ctx, format, canvas.width, canvas.height);
 
     this.registerMeshBufferCallback();
   }
 
   private registerMeshBufferCallback(): void {
     (window as any).request_mesh_buffers = (mesh_handle: number, vertex_count: number, index_count: number): void => {
-      if (!this.device || !this.wasm) {
+      if (!this.device) {
         console.error('request_mesh_buffers: device/wasm not ready');
         return;
       }
@@ -72,12 +68,10 @@ export class RendererService {
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
       });
 
-      if (typeof this.wasm.set_mesh_buffers === 'function') {
-        try {
-          this.wasm.set_mesh_buffers(mesh_handle, posBuf, normBuf, uvBuf, indexBuf, vcount, icount);
-        } catch (e) {
-          console.error('wasm.set_mesh_buffers threw', e);
-        }
+      try {
+        this.wasmLoaderService.setMeshBuffers(mesh_handle, posBuf, normBuf, uvBuf, indexBuf, vcount, icount);
+      } catch (e) {
+        console.error('wasm.set_mesh_buffers threw', e);
       }
 
       if (!this._knownHandles.has(mesh_handle)) {
@@ -118,7 +112,7 @@ export class RendererService {
       alphaMode: 'premultiplied',
     });
 
-    this.wasm?.on_canvas_resize?.(pixelWidth, pixelHeight);
+    this.wasmLoaderService.getModule().on_canvas_resize?.(pixelWidth, pixelHeight);
   }
 
   updateResolution(width: number, height: number): void {
@@ -140,7 +134,7 @@ export class RendererService {
     });
 
     try {
-      this.wasm?.on_canvas_resize?.(this.canvas.width, this.canvas.height);
+      this.wasmLoaderService.getModule().on_canvas_resize?.(this.canvas.width, this.canvas.height);
     } catch {
       // optional hook
     }
@@ -154,19 +148,13 @@ export class RendererService {
   }
 
   renderFrame(camera: THREE.PerspectiveCamera): void {
-    if (!this.wasm) {
-      return;
-    }
-
     camera.updateMatrixWorld();
     camera.updateProjectionMatrix();
 
-    if (typeof this.wasm.render_frame === 'function') {
-      this.wasm.render_frame(
-        new Float32Array(camera.projectionMatrix.elements),
-        new Float32Array(camera.matrixWorldInverse.elements),
-      );
-    }
+    this.wasmLoaderService.renderFrame(
+      new Float32Array(camera.projectionMatrix.elements),
+      new Float32Array(camera.matrixWorldInverse.elements),
+    );
   }
 
   startLoop(camera: THREE.PerspectiveCamera): void {
@@ -196,15 +184,9 @@ export class RendererService {
 
   dispose(): void {
     this.stopLoop();
-    try {
-      this.wasm?.dispose?.();
-    } catch {
-      /* ignore */
-    }
     this._knownHandles.clear();
     this.meshRegistered.set(new Set());
     this.canvas = null;
-    this.wasm = null;
     this.device = null;
   }
 }

@@ -1,21 +1,21 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { ViewportService } from './viewport.service';
 
 @Injectable({ providedIn: 'root' })
 export class SocketPositionService {
-  constructor(private viewportService: ViewportService) {}
+  private viewportService = inject(ViewportService);
 
   getSocketWorldPosition(
-    nodeId: string,
+    nodeId: number,
     socketId: string,
     type: string,
     containerEl: HTMLElement,
   ): { x: number; y: number } | null {
     const socketSelector = `[data-node-id="${nodeId}"] [data-socket-id="${socketId}"]`;
-    const socketEl = document.querySelector(
-      socketSelector,
-    ) as HTMLElement | null;
-    if (!socketEl || !containerEl) return null;
+    const socketEl = document.querySelector(socketSelector) as HTMLElement | null;
+    if (!socketEl || !containerEl) {
+      return null;
+    }
 
     const socketRect = socketEl.getBoundingClientRect();
     const containerRect = containerEl.getBoundingClientRect();
@@ -29,13 +29,11 @@ export class SocketPositionService {
     return { x: world.x, y: world.y };
   }
 
-  getSocketScreenPosition(
-    nodeId: string,
-    socketId: string,
-    type: 'input' | 'output',
-  ): { x: number; y: number } | null {
+  getSocketScreenPosition(nodeId: number, socketId: string, type: 'input' | 'output'): { x: number; y: number } | null {
     const socketElement = this.findSocketElement(nodeId, socketId, type);
-    if (!socketElement) return null;
+    if (!socketElement) {
+      return null;
+    }
 
     const rect = socketElement.getBoundingClientRect();
     return {
@@ -44,13 +42,11 @@ export class SocketPositionService {
     };
   }
 
-  private findSocketElement(
-    nodeId: string,
-    socketId: string,
-    type: 'input' | 'output',
-  ): HTMLElement | null {
+  private findSocketElement(nodeId: number, socketId: string, type: 'input' | 'output'): HTMLElement | null {
     const nodeElement = document.querySelector(`[data-node-id="${nodeId}"]`);
-    if (!nodeElement) return null;
+    if (!nodeElement) {
+      return null;
+    }
 
     return nodeElement.querySelector(
       `[data-socket-id="${socketId}"][data-socket-type="${type}"]`,

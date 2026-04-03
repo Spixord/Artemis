@@ -1,10 +1,10 @@
 use crate::core::domains::ids::{CATEGORY_SELECTION, DOMAIN_MODELING};
-use crate::core::nodes::executor::handler::OpRegistry;
 use crate::core::nodes::types::{
     CategoryDef, DataType, DefaultValue, DomainDef, InputPort, InputWidget, NodeDef, NodeId,
     NodeMetadata, NodeSignature, OpCode, OpTemplate, OutputPort, SelectOption,
 };
 use crate::core::registry::CoreRegistryBuilder;
+use crate::core::runtime::executor::handler::OpRegistry;
 
 pub mod extrude;
 pub mod prelude;

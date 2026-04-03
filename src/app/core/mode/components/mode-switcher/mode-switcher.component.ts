@@ -43,11 +43,13 @@ export class ModeSwitcherComponent implements OnDestroy {
   protected overlayRef: OverlayRef | null = null;
   private focusedIndex = 0;
   private menuItems: HTMLElement[] = [];
+  protected isOpen = false;
 
   constructor() {
     this.sub.add(
       this.modeManagerService.mode$.subscribe((m) => {
         this.currentMode = m;
+        this.cdr.markForCheck();
       }),
     );
   }
@@ -69,6 +71,8 @@ export class ModeSwitcherComponent implements OnDestroy {
     if (this.overlayRef && this.overlayRef.hasAttached()) {
       return;
     }
+
+    this.isOpen = true;
 
     const pos = this.overlaySvc
       .position()
@@ -120,6 +124,8 @@ export class ModeSwitcherComponent implements OnDestroy {
   }
 
   close(): void {
+    this.isOpen = false;
+
     try {
       this.overlayRef?.detach();
       this.overlayRef?.dispose();

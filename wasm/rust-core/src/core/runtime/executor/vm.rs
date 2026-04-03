@@ -1,53 +1,46 @@
-use crate::core::nodes::executor::handler::OpRegistry;
-use crate::core::nodes::types::*;
+use crate::core::nodes::types::{OpCode, SEL_CONNECTED_SENTINEL};
+use crate::core::runtime::executor::handler::OpRegistry;
+use crate::core::runtime::types::{ExecKind, ExecutionContext, SelectionSource, Tape, ValueStore};
+use wasm_bindgen::JsValue;
 
 impl Tape {
     pub fn run(
         &self,
-        resource: &mut ResourceStack,
+        values: &mut ValueStore,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
     ) {
-        let mut last_was_gpu = false;
+        let mut last_kind: Option<ExecKind> = None;
 
-        for (i, segment) in self.segments.iter().enumerate() {
-            match segment {
-                ExecSegment::Cpu { range } => {
-                    if last_was_gpu {
-                        self.handle_gpu_to_cpu(resource, ctx);
-                    }
-
-                    self.run_range(
-                        range.start as usize..range.end as usize,
-                        resource,
-                        ctx,
-                        op_registry,
-                    );
-                    last_was_gpu = false;
+        for segment in &self.segments {
+            web_sys::console::log_1(&format!("segment {:?}", &segment).into());
+            match (last_kind, segment.kind) {
+                (Some(ExecKind::Cpu), ExecKind::Gpu) => {
+                    self.handle_cpu_to_gpu(values, ctx);
                 }
-                ExecSegment::Gpu { range } => {
-                    // If we just came from CPU, we must flatten topology
-                    if i > 0 && !last_was_gpu {
-                        self.handle_cpu_to_gpu(resource, ctx);
-                    }
-
-                    self.run_range(
-                        range.start as usize..range.end as usize,
-                        resource,
-                        ctx,
-                        op_registry,
-                    );
-
-                    last_was_gpu = true;
+                (Some(ExecKind::Gpu), ExecKind::Cpu) => {
+                    self.handle_gpu_to_cpu(values, ctx);
+                }
+                _ => {
+                    web_sys::console::log_1(&JsValue::from_str("none of above").into());
                 }
             }
+
+            self.run_range(
+                segment.op_range.start as usize..segment.op_range.end as usize,
+                values,
+                ctx,
+                op_registry,
+            );
+
+            last_kind = Some(segment.kind);
         }
     }
 
     fn run_range(
         &self,
         range: std::ops::Range<usize>,
-        resource: &mut ResourceStack,
+        values: &mut ValueStore,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
     ) {
@@ -55,19 +48,21 @@ impl Tape {
             let opcode = self.opcodes[op_idx];
             let op =
                 OpCode::try_from(opcode).unwrap_or_else(|_| panic!("invalid opcode {}", opcode));
+
             let handler = op_registry
                 .get(op)
                 .unwrap_or_else(|| panic!("no handler for opcode {:?}", op));
-            handler(op_idx, self, resource, ctx);
+
+            handler(op_idx, self, values, ctx);
         }
     }
 
-    fn handle_gpu_to_cpu(&self, resource: &mut ResourceStack, ctx: &mut ExecutionContext) {
-        println!("Transition: Syncing GPU to CPU (Readbacks/Fencing)");
+    fn handle_gpu_to_cpu(&self, _values: &mut ValueStore, _ctx: &mut ExecutionContext) {
+        // Future: readback + fencing
     }
 
-    fn handle_cpu_to_gpu(&self, resource: &mut ResourceStack, ctx: &mut ExecutionContext) {
-        println!("Transition: Streaming CPU updates to GPU (Flattening)");
+    fn handle_cpu_to_gpu(&self, _values: &mut ValueStore, _ctx: &mut ExecutionContext) {
+        // Future: upload + staging sync
     }
 
     pub fn read_selection_source(&self, slot: usize) -> Result<SelectionSource, String> {
@@ -78,6 +73,7 @@ impl Tape {
                 self.inputs.len()
             )
         })?;
+
         let second = self.inputs.get(slot + 1).copied().ok_or_else(|| {
             format!(
                 "read_selection_source: slot+1 ({}) out of range (inputs len={})",

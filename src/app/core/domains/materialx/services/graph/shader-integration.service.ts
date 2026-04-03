@@ -23,12 +23,12 @@ export class ShaderIntegrationService {
 
   private lastUniformUpdate = 0;
   private uniformUpdateCache = new Map<string, any>();
-  private materialNodeCache = new Set<string>();
+  private materialNodeCache = new Set<number>();
   private uniformLocationCache = new Map<string, string>();
-  private materialConnectivityCache = new Map<string, boolean>();
+  private materialConnectivityCache = new Map<number, boolean>();
   private cacheValid = false;
 
-  updateUniformValueDirectly(obj: THREE.Mesh, nodeId: string, inputName: string, value: any, type: string): void {
+  updateUniformValueDirectly(obj: THREE.Mesh, nodeId: number, inputName: string, value: any, type: string): void {
     // Update the MaterialX document first
     this.materialXNodeService.updateNodeInputValue(nodeId, inputName, value, type);
 
@@ -47,7 +47,7 @@ export class ShaderIntegrationService {
 
   private updateMaterialUniforms(
     material: THREE.RawShaderMaterial,
-    nodeId: string,
+    nodeId: number,
     inputName: string,
     value: any,
     type: string,
@@ -74,7 +74,7 @@ export class ShaderIntegrationService {
     return false;
   }
 
-  private getShaderPortUniformName(nodeId: string, inputName: string): string {
+  private getShaderPortUniformName(nodeId: number, inputName: string): string {
     const materialXNode = this.materialXNodeService.getMaterialXNodeInCurrentContext(nodeId);
 
     if (!materialXNode) {
@@ -86,7 +86,7 @@ export class ShaderIntegrationService {
     let searchPath = `${nodeName}/${inputName}`;
 
     if (currentObjectUuid && currentObjectUuid.endsWith('_subgraph')) {
-      const parentNodeId = currentObjectUuid.replace('_subgraph', '');
+      const parentNodeId = Number(currentObjectUuid.replace('_subgraph', ''));
       const parentNodeGraph = this.materialXNodeService.getNodeMap.get(parentNodeId);
 
       if (parentNodeGraph) {
@@ -102,7 +102,7 @@ export class ShaderIntegrationService {
 
   private updateUniformsDirectlyIfConnectedToMaterial(
     selectedObject: THREE.Mesh,
-    nodeId: string,
+    nodeId: number,
     inputName: string,
     value: any,
     type: string,
@@ -154,7 +154,7 @@ export class ShaderIntegrationService {
     this.updateShaderBallUniforms(nodeId, inputName, value, type);
   }
 
-  private updateMaterialCache(materialId: string, material: THREE.RawShaderMaterial): void {
+  private updateMaterialCache(materialId: number, material: THREE.RawShaderMaterial): void {
     if (this.materialXShaderService.materialXCache.has(materialId)) {
       const cachedMaterial = this.materialXShaderService.materialXCache.get(materialId);
       if (cachedMaterial?.uniforms) {
@@ -167,7 +167,7 @@ export class ShaderIntegrationService {
     }
   }
 
-  updateShaderBallUniforms(nodeId: string, inputName: string, value: any, type: string): void {
+  updateShaderBallUniforms(nodeId: number, inputName: string, value: any, type: string): void {
     const child = this.materialXShaderService.shaderBall;
     if (child instanceof THREE.Mesh && child.material instanceof THREE.RawShaderMaterial) {
       if (this.updateMaterialUniforms(child.material, nodeId, inputName, value, type)) {
@@ -176,12 +176,12 @@ export class ShaderIntegrationService {
     }
   }
 
-  private getConnectedMaterialId(nodeId: string): string | null {
+  private getConnectedMaterialId(nodeId: number): number | null {
     let nodeToCheck = nodeId;
 
     const currentObjectUuid = this.graphCoreService.currentObjectUuid;
     if (currentObjectUuid && currentObjectUuid.endsWith('_subgraph')) {
-      nodeToCheck = currentObjectUuid.replace('_subgraph', '');
+      nodeToCheck = Number(currentObjectUuid.replace('_subgraph', ''));
     }
 
     if (this.materialNodeCache.has(nodeToCheck)) {
@@ -191,7 +191,7 @@ export class ShaderIntegrationService {
     return this.isNodeConnectedToMaterial(nodeToCheck) ? nodeToCheck : null;
   }
 
-  wasConnectedToMaterialBeforeDisconnect(connectionId: string): boolean {
+  wasConnectedToMaterialBeforeDisconnect(connectionId: number): boolean {
     const graph = this.graphCoreService.currentGraph;
     const connection = graph.connections.get(connectionId);
 
@@ -215,7 +215,7 @@ export class ShaderIntegrationService {
     const nodeMap = this.materialXNodeService.getNodeMap;
 
     // Find all material nodes first
-    const materialNodes = new Set<string>();
+    const materialNodes = new Set<number>();
     for (const [nodeId] of graph.nodes) {
       const materialXNode = nodeMap.get(nodeId);
       if (materialXNode?.getType() === 'material') {
@@ -224,7 +224,7 @@ export class ShaderIntegrationService {
     }
 
     // Reverse BFS from all material nodes to mark connected nodes
-    const visited = new Set<string>();
+    const visited = new Set<number>();
     const queue = Array.from(materialNodes);
 
     // Mark all material nodes as connected
@@ -254,7 +254,7 @@ export class ShaderIntegrationService {
     }
   }
 
-  isNodeConnectedToMaterial(nodeId: string): boolean {
+  isNodeConnectedToMaterial(nodeId: number): boolean {
     if (!this.cacheValid) {
       this.buildMaterialConnectivityCache();
       this.cacheValid = true;
@@ -286,7 +286,7 @@ export class ShaderIntegrationService {
     }
   }
 
-  invalidateMaterialNodeCache(nodeId?: string): void {
+  invalidateMaterialNodeCache(nodeId?: number): void {
     if (nodeId) {
       this.materialNodeCache.delete(nodeId);
     } else {
@@ -294,7 +294,7 @@ export class ShaderIntegrationService {
     }
   }
 
-  invalidateUniformCache(nodeId?: string): void {
+  invalidateUniformCache(nodeId?: number): void {
     if (nodeId) {
       const keysToDelete = Array.from(this.uniformLocationCache.keys()).filter((key) => key.startsWith(`${nodeId}_`));
       keysToDelete.forEach((key) => this.uniformLocationCache.delete(key));

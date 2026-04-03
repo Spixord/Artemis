@@ -102,6 +102,30 @@ export class WasmLoaderService {
     return JSON.parse(json);
   }
 
+  setCanvasContext(ctx: GPUCanvasContext, format: GPUTextureFormat, width: number, height: number): void {
+    if (!this.exports.set_canvas_context) {
+      throw new Error('WASM: set_canvas not exported');
+    }
+
+    this.exports.set_canvas_context(ctx, format, width, height);
+  }
+
+  setMeshBuffers(
+    handle: number,
+    position: GPUBuffer,
+    normal: GPUBuffer,
+    uv: GPUBuffer,
+    index: GPUBuffer,
+    vertexCount: number,
+    indexCount: number,
+  ): void {
+    if (!this.exports.set_mesh_buffers) {
+      throw new Error('WASM: set_mesh_buffers not exported');
+    }
+
+    this.exports.set_mesh_buffers(handle, position, normal, uv, index, vertexCount, indexCount);
+  }
+
   async uploadMatcap(url: string): Promise<void> {
     if (!this.exports?.upload_matcap) {
       throw new Error('WASM: upload_matcap not exported');
@@ -125,10 +149,6 @@ export class WasmLoaderService {
     }
   }
 
-  /**
-   * Switch shading mode on the renderer.
-   * @param mode 'matcap'
-   */
   setShadingMode(mode: 'matcap'): void {
     if (!this.exports?.set_shading_mode) {
       throw new Error('WASM: set_shading_mode not exported');
@@ -163,6 +183,54 @@ export class WasmLoaderService {
     }
 
     this.exports.set_outline_params(outlinePx, r, g, b, a);
+  }
+
+  compileGraph(graphJson: string): void {
+    if (!this.exports?.compile_graph) {
+      throw new Error('WASM: compile_graph not exported');
+    }
+
+    this.exports.compile_graph(graphJson);
+  }
+
+  patchNodeValue(nodeId: number, port: number, valueJson: string): boolean {
+    if (!this.exports?.patch_node_value) {
+      throw new Error('WASM: patch_node_value not exported');
+    }
+
+    return this.exports.patch_node_value(nodeId, port, valueJson);
+  }
+
+  runTape(): void {
+    if (!this.exports?.run_tape) {
+      throw new Error('WASM: run_tape not exported');
+    }
+
+    this.exports.run_tape();
+  }
+
+  renderFrame(proj: Float32Array, view: Float32Array): void {
+    if (!this.exports?.render_frame) {
+      throw new Error('WASM: render_frame not exported');
+    }
+
+    this.exports.render_frame(proj, view);
+  }
+
+  getNodeForMesh(meshHandle: number): number {
+    if (!this.exports?.get_node_for_mesh) {
+      throw new Error('WASM: get_node_for_mesh not exported');
+    }
+
+    return this.exports.get_node_for_mesh(meshHandle);
+  }
+
+  getMeshForNode(nodeId: number): number {
+    if (!this.exports?.get_mesh_for_node) {
+      throw new Error('WASM: get_mesh_for_node not exported');
+    }
+
+    return this.exports.get_mesh_for_node(nodeId);
   }
 
   setOverlayMode(meshHandle: number, type: OverlayType): void {
@@ -226,111 +294,6 @@ export class WasmLoaderService {
     return this.exports.get_overlay_selection(meshHandle) as Uint32Array;
   }
 
-  async runOpJson(handle: number, opName: string, params: any): Promise<any> {
-    if (!this.exports?.run_op_json) {
-      throw new Error('WASM: run_op_json not exported');
-    }
-
-    // Extract selection and params from the params object
-    const selection = params.selection || { scope: 'Face', handles: [] };
-    const opParams = {
-      distance: params.distance ?? 1.0,
-      mode: params.mode ?? 'VertexNormal',
-      create_caps: params.create_caps ?? true,
-      merge_distance: params.merge_distance ?? 0.0,
-    };
-
-    // Convert selection to the format expected by Rust
-    const selectionJson = JSON.stringify({
-      scope: 'Face',
-      handles: selection.faces || selection.handles || [],
-    });
-
-    const paramsJson = JSON.stringify(opParams);
-
-    console.log('WASM call:', {
-      handle,
-      opName,
-      selection: selectionJson,
-      params: paramsJson,
-    });
-
-    let rawRes: any;
-    try {
-      rawRes = this.exports.run_op_json(handle, opName, selectionJson, paramsJson);
-    } catch (err) {
-      console.error('runOpJson wasm call failed', err);
-      throw err;
-    }
-
-    // Parse the response
-    if (typeof rawRes === 'string') {
-      try {
-        const parsed = JSON.parse(rawRes);
-        if (parsed.error) {
-          throw new Error(parsed.error);
-        }
-        return parsed;
-      } catch (e) {
-        if (e instanceof Error && e.message.startsWith('Unexpected')) {
-          return rawRes;
-        }
-        throw e;
-      }
-    }
-
-    return rawRes;
-  }
-
-  /**
-   * Run operation in preview mode (non-destructive)
-   */
-  async runOpPreview(handle: number, opName: string, selection: any, params: any, seq: number): Promise<any> {
-    if (!this.exports?.run_op_preview_json) {
-      throw new Error('WASM: run_op_preview_json not exported');
-    }
-
-    const selectionJson = JSON.stringify(selection);
-    const paramsJson = JSON.stringify(params);
-
-    console.log('WASM preview call:', {
-      handle,
-      opName,
-      selection: selectionJson,
-      params: paramsJson,
-      seq,
-    });
-
-    let rawRes: any;
-    try {
-      rawRes = this.exports.run_op_preview_json(handle, opName, selectionJson, paramsJson, seq);
-    } catch (err) {
-      console.error('runOpPreview wasm call failed', err);
-      throw err;
-    }
-
-    // Parse the response
-    if (typeof rawRes === 'string') {
-      try {
-        const parsed = JSON.parse(rawRes);
-        if (parsed.error) {
-          throw new Error(parsed.error);
-        }
-
-        // The snapshot data is INLINE in the JSON, not in WASM memory
-        // Convert arrays to TypedArrays
-        return this.convertPreviewResult(parsed);
-      } catch (e) {
-        if (e instanceof Error && e.message.startsWith('Unexpected')) {
-          return rawRes;
-        }
-        throw e;
-      }
-    }
-
-    return rawRes;
-  }
-
   private async doInit(device?: GPUDevice, queue?: GPUQueue): Promise<void> {
     try {
       const wasmPath = '/editor/assets/wasm/rust_core.js';
@@ -353,37 +316,5 @@ export class WasmLoaderService {
       console.error('WASM init failed', err);
       throw err;
     }
-  }
-
-  /**
-   * Convert preview result arrays to TypedArrays
-   */
-  private convertPreviewResult(parsed: any): any {
-    const result: any = {
-      seq: parsed.seq,
-      topology_changed: parsed.topology_changed,
-      compute_time_us: parsed.compute_time_us,
-      vertex_count: parsed.vertex_count,
-    };
-
-    // Convert snapshot arrays to TypedArrays
-    if (parsed.full_snapshot) {
-      const snap = parsed.full_snapshot;
-      result.full_snapshot = {
-        positions: new Float32Array(snap.positions || []),
-        normals: new Float32Array(snap.normals || []),
-        uvs: new Float32Array(snap.uvs || []),
-        indices: new Uint32Array(snap.indices || []),
-        loops: new Uint32Array(snap.loops || []),
-        face_counts: new Uint32Array(snap.face_counts || []),
-      };
-    }
-
-    // For position-only deltas
-    if (parsed.positions && !parsed.full_snapshot) {
-      result.positions = new Float32Array(parsed.positions);
-    }
-
-    return result;
   }
 }

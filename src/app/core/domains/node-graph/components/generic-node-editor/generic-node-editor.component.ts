@@ -67,7 +67,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     dropData: NodeDropData,
   ) => void;
   @Output() editorClosed = new EventEmitter<void>();
-  @Output() customAction = new EventEmitter<{ nodeId: string; actionId: string }>();
+  @Output() customAction = new EventEmitter<{ nodeId: number; actionId: string }>();
   @Output() inputValueChange = new EventEmitter<InputValueChangeEvent>();
   /** Emitted when the user double-clicks a node to drill into its sub-domain graph */
   @Output() nodeDrillDown = new EventEmitter<NodeDrillDownEvent>();
@@ -92,7 +92,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
   private panStartY = 0;
 
   // Node dragging state — raw mouse, no CDK
-  private draggingNodeId: string | null = null;
+  private draggingNodeId: number | null = null;
   private dragStartWorldPos: { x: number; y: number } | null = null;
   private dragStartMouseWorld: { x: number; y: number } | null = null;
 
@@ -137,7 +137,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     });
   }
 
-  getConnectionPath(connectionId: string): string {
+  getConnectionPath(connectionId: number): string {
     return this.connectionRendererService.getPath(connectionId);
   }
 
@@ -160,7 +160,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     if (event.button === 0) {
       const target = event.target as HTMLElement;
       if (target === this.graphContainer.nativeElement || target.tagName === 'svg' || target.tagName === 'path') {
-        this.graphCoreService.selectNode('', false);
+        this.graphCoreService.selectNode(0, false);
       }
     }
   }
@@ -240,11 +240,6 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     }
   }
 
-  /**
-   * Called from NodeWrapperComponent (or the template) when the user presses
-   * the mouse button on a node. We use pointerdown so it pairs with the
-   * window-level pointermove/pointerup listeners added outside Angular zone.
-   */
   onNodePointerDown(event: PointerEvent, node: GraphNode): void {
     // Only left-button drags; don't steal socket clicks
     if (event.button !== 0) {
@@ -257,13 +252,13 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
     event.stopPropagation();
 
-    this.draggingNodeId = node.id;
+    this.draggingNodeId = node.nodeId;
     this.dragStartWorldPos = { ...node.position };
 
     const rect = this.graphContainer.nativeElement.getBoundingClientRect();
     this.dragStartMouseWorld = this.viewportService.screenToWorld(event.clientX - rect.left, event.clientY - rect.top);
 
-    this.graphCoreService.selectNode(node.id);
+    this.graphCoreService.selectNode(node.nodeId);
   }
 
   // Runs outside Angular zone for performance
@@ -315,28 +310,28 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     }
   };
 
-  onNodeSelect(nodeId: string): void {
+  onNodeSelect(nodeId: number): void {
     this.graphCoreService.selectNode(nodeId);
   }
 
-  onNodeDblClick(nodeId: string): void {
-    const node = this.graphNodes.find((n) => n.id === nodeId);
+  onNodeDblClick(nodeId: number): void {
+    const node = this.graphNodes.find((n) => n.nodeId === nodeId);
     if (!node) {
       return;
     }
-    this.nodeDrillDown.emit({ nodeId: node.id, nodeLabel: node.name });
+    this.nodeDrillDown.emit({ nodeUuid: node.uuid, nodeId: node.nodeId, nodeLabel: node.name });
   }
 
-  onNodeDelete(nodeId: string): void {
+  onNodeDelete(nodeId: number): void {
     this.connections
-      .filter((c) => c.fromNodeId === nodeId || c.toNodeId === nodeId)
-      .forEach((c) => this.connectionCoreService.removeConnection(c.id));
+      .filter((conn) => conn.fromNodeId === nodeId || conn.toNodeId === nodeId)
+      .forEach((conn) => this.connectionCoreService.removeConnection(conn.connectionId));
     this.graphCoreService.removeNode(nodeId);
   }
 
   onSocketMouseDown(event: any): void {
     if (event.type === 'disconnect' && event.connectionId) {
-      const connection = this.connections.find((c) => c.id === event.connectionId);
+      const connection = this.connections.find((conn) => conn.connectionId === event.connectionId);
       if (connection) {
         this.connectionCoreService.removeConnection(event.connectionId);
         this.interactionService.startConnection({
@@ -382,14 +377,14 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     }
   }
 
-  onConnectionClick(event: MouseEvent, connectionId: string): void {
+  onConnectionClick(event: MouseEvent, connectionId: number): void {
     event.stopPropagation();
     const rect = this.graphContainer.nativeElement.getBoundingClientRect();
     const vp = this.viewportService.current;
     const clickX = (event.clientX - rect.left - vp.panX) / vp.zoom;
     const clickY = (event.clientY - rect.top - vp.panY) / vp.zoom;
 
-    const connection = this.connections.find((c) => c.id === connectionId);
+    const connection = this.connections.find((conn) => conn.connectionId === connectionId);
     if (!connection) {
       return;
     }
@@ -413,7 +408,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     }
   }
 
-  onConnectionDelete(connectionId: string): void {
+  onConnectionDelete(connectionId: number): void {
     this.connectionCoreService.removeConnection(connectionId);
     this.interactionService.selectConnection(null);
   }

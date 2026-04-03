@@ -19,7 +19,7 @@ export class ConnectionCoreService {
     this.connectionHandler = handler;
   }
 
-  addConnection(fromNodeId: string, fromOutputId: string, toNodeId: string, toInputId: string): string | null {
+  addConnection(fromNodeId: number, fromOutputId: string, toNodeId: number, toInputId: string): number | null {
     if (!this.canConnect(fromNodeId, fromOutputId, toNodeId, toInputId)) {
       return null;
     }
@@ -47,7 +47,7 @@ export class ConnectionCoreService {
     );
 
     if (existingConnection) {
-      this.removeConnection(existingConnection.id);
+      this.removeConnection(existingConnection.connectionId);
     }
 
     // Domain-specific connection logic
@@ -60,10 +60,13 @@ export class ConnectionCoreService {
     }
 
     const connection: NodeConnection = {
-      id: connectionId,
-      fromNodeId,
+      uuid: this.graphCoreService.generateConnectionUuid(),
+      connectionId: connectionId,
+      fromNodeUuid: fromNode.uuid,
+      fromNodeId: fromNode.nodeId,
+      toNodeUuid: toNode.uuid,
+      toNodeId: toNode.nodeId,
       fromOutputId,
-      toNodeId,
       toInputId,
       type: fromOutput.type,
     };
@@ -78,7 +81,7 @@ export class ConnectionCoreService {
     return connectionId;
   }
 
-  removeConnection(connectionId: string): void {
+  removeConnection(connectionId: number): void {
     const graph = this.graphCoreService.currentGraph;
     const connection = graph.connections.get(connectionId);
 
@@ -86,16 +89,16 @@ export class ConnectionCoreService {
       return;
     }
 
-    const fromNode = graph.nodes.get(connection.fromNodeId);
-    const toNode = graph.nodes.get(connection.toNodeId);
+    const fromNodeId = graph.nodes.get(connection.fromNodeId);
+    const toNodeId = graph.nodes.get(connection.toNodeId);
 
-    if (fromNode && toNode) {
-      const toInput = toNode.inputs.find((i) => i.id === connection.toInputId);
-      const fromOutput = fromNode.outputs.find((o) => o.id === connection.fromOutputId);
+    if (fromNodeId && toNodeId) {
+      const toInput = toNodeId.inputs.find((i) => i.id === connection.toInputId);
+      const fromOutput = fromNodeId.outputs.find((o) => o.id === connection.fromOutputId);
 
       // Domain-specific disconnection logic
       if (this.connectionHandler && toInput) {
-        this.connectionHandler.onDisconnect(toNode, toInput);
+        this.connectionHandler.onDisconnect(toNodeId, toInput);
       }
 
       if (fromOutput) {
@@ -111,7 +114,7 @@ export class ConnectionCoreService {
     this.graphCoreService.removeConnection(connectionId);
   }
 
-  canConnect(fromNodeId: string, fromOutputId: string, toNodeId: string, toInputId: string): boolean {
+  canConnect(fromNodeId: number, fromOutputId: string, toNodeId: number, toInputId: string): boolean {
     // Prevent self-connection
     if (fromNodeId === toNodeId) {
       return false;
@@ -148,8 +151,8 @@ export class ConnectionCoreService {
     return !this.wouldCreateCycle(fromNodeId, toNodeId);
   }
 
-  private wouldCreateCycle(fromNodeId: string, toNodeId: string): boolean {
-    const visited = new Set<string>();
+  private wouldCreateCycle(fromNodeId: number, toNodeId: number): boolean {
+    const visited = new Set<number>();
     const queue = [toNodeId];
     const graph = this.graphCoreService.currentGraph;
 

@@ -12,50 +12,33 @@ export class MaterialAssignmentService {
   private readonly materialXShaderService = inject(MaterialXShaderService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly viewportShadingService = inject(ViewportShadingService);
-  private readonly materialXNodeService = inject(
-    MaterialXNodeOperationsService,
-  );
+  private readonly materialXNodeService = inject(MaterialXNodeOperationsService);
 
-  private materialAssignments = new Map<string, string>();
+  private materialAssignments = new Map<string, number>();
 
-  public get getMaterialAssignments() {
+  get getMaterialAssignments(): Map<string, number> {
     return this.materialAssignments;
   }
 
-  assignMaterialToGeometry(
-    obj: THREE.Mesh,
-    assignName: string,
-    geomName: string,
-    materialNodeId: string,
-  ): void {
+  assignMaterialToGeometry(obj: THREE.Mesh, assignName: string, geomName: string, materialNodeId: number): void {
     const nodeMap = this.materialXNodeService.getNodeMap;
     const materialXNode = nodeMap.get(materialNodeId);
 
-    if (
-      !obj ||
-      ((!materialXNode || materialXNode.getType() !== 'material') &&
-        materialNodeId !== 'M_Default')
-    )
+    if (!obj || ((!materialXNode || materialXNode.getType() !== 'material') && materialNodeId !== -1)) {
       return;
+    }
 
     // Store assignment
     this.materialAssignments.set(`${assignName}`, materialNodeId);
 
-    if (materialNodeId === 'M_Default') {
+    if (materialNodeId === -1) {
       this.materialXShaderService.setAssignMaterial(assignName, geomName);
     } else {
-      this.materialXShaderService.setAssignMaterial(
-        assignName,
-        geomName,
-        materialXNode.getName(),
-      );
+      this.materialXShaderService.setAssignMaterial(assignName, geomName, materialXNode.getName());
     }
 
     // Update shader
-    this.materialXShaderService.updateShaderForGeometry(
-      obj,
-      this.viewportShadingService.currentMode,
-    );
+    this.materialXShaderService.updateShaderForGeometry(obj, this.viewportShadingService.currentMode);
   }
 
   clearMaterialAssignment(assignName: string): void {
@@ -63,7 +46,7 @@ export class MaterialAssignmentService {
     this.materialAssignments.delete(assignName);
   }
 
-  isNodeAssignedToGeometry(nodeId: string): boolean {
+  isNodeAssignedToGeometry(nodeId: number): boolean {
     for (const [_, assignedMaterialId] of this.materialAssignments.entries()) {
       if (assignedMaterialId === nodeId) {
         return true;
@@ -74,7 +57,9 @@ export class MaterialAssignmentService {
   }
 
   createAssignNameAndGeomName(obj: THREE.Mesh): [string, string] {
-    if (!obj) return ['', ''];
+    if (!obj) {
+      return ['', ''];
+    }
 
     if (obj.uuid === 'shaderball_default') {
       return ['ShaderBall_shaderball_default', '/geo/ShaderBall/*'];
@@ -82,18 +67,13 @@ export class MaterialAssignmentService {
 
     const groupName = this.objectSelectionService.selectedGroupName;
 
-    if (!groupName) return ['', ''];
+    if (!groupName) {
+      return ['', ''];
+    }
 
-    const assignName = this.materialXShaderService.makeAssignName(
-      obj.name,
-      obj.uuid,
-    );
+    const assignName = this.materialXShaderService.makeAssignName(obj.name, obj.uuid);
 
-    const geomName = this.materialXShaderService.makeGeomName(
-      groupName,
-      obj.name,
-      obj.uuid,
-    );
+    const geomName = this.materialXShaderService.makeGeomName(groupName, obj.name, obj.uuid);
 
     return [assignName, geomName];
   }
@@ -108,7 +88,7 @@ export class MaterialAssignmentService {
   }
 
   // Remove node-related assignments when a node is removed
-  clearNodeAssignments(nodeId: string): void {
+  clearNodeAssignments(nodeId: number): void {
     const nodeMap = this.materialXNodeService.getNodeMap;
     const materialXNode = nodeMap.get(nodeId);
 

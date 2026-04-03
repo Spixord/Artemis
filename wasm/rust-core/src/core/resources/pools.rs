@@ -58,3 +58,9 @@ impl MeshPool {
         })
     }
 }
+
+impl Default for MeshPool {
+    fn default() -> Self {
+        Self::new()
+    }
+}

@@ -1,5 +1,6 @@
 use crate::core::nodes::gpu::gmesh::Aabb;
-use crate::core::nodes::types::{ExecutionContext, OpCode, ResourceStack, Tape};
+use crate::core::nodes::types::OpCode;
+use crate::core::runtime::types::{ExecutionContext, Tape, ValueStore};
 use crate::request_mesh_buffers;
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3A;
@@ -13,7 +14,7 @@ pub struct CubeParams {
 pub fn generate_cube_handler(
     op_idx: usize,
     tape: &Tape,
-    resource_stack: &mut ResourceStack,
+    values: &mut ValueStore,
     ctx: &mut ExecutionContext,
 ) {
     let size = if tape.input_base.len() > op_idx {
@@ -29,7 +30,7 @@ pub fn generate_cube_handler(
 
     let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
 
-    let mesh_handle = resource_stack.get_or_create_mesh(out_reg, &mut ctx.meshes);
+    let mesh_handle = values.get_or_create_mesh(out_reg, &mut ctx.meshes);
 
     let vertex_count: u32 = 24;
     let index_count: u32 = 36;
