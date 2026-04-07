@@ -1,6 +1,6 @@
-import { Injectable } from '@angular/core';
-import { OverlayType } from '@core/domains/modeling/types/overlay.types';
-import { OVERLAY_MODE_U8 } from '@core/domains/modeling/types/overlay-mode.types';
+import {Injectable} from '@angular/core';
+import {OverlayType} from '@core/domains/modeling/types/overlay.types';
+import {OVERLAY_MODE_U8} from '@core/domains/modeling/types/overlay-mode.types';
 
 @Injectable({
   providedIn: 'root',
@@ -139,7 +139,7 @@ export class WasmLoaderService {
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
       const ctx = canvas.getContext('2d')!;
       ctx.drawImage(bitmap, 0, 0);
-      const { width, height } = bitmap;
+      const {width, height} = bitmap;
       const imageData = ctx.getImageData(0, 0, width, height);
       bitmap.close();
 
@@ -292,6 +292,21 @@ export class WasmLoaderService {
       throw new Error('WASM: get_overlay_selection not exported');
     }
     return this.exports.get_overlay_selection(meshHandle) as Uint32Array;
+  }
+
+  setSourceMesh(meshHandle: number): void {
+    if (!this.exports?.set_source_mesh) throw new Error('WASM: set_source_mesh not exported');
+    this.exports.set_source_mesh(meshHandle);
+  }
+
+  setPendingSelection(indices: Uint32Array, mode: number): void {
+    if (!this.exports?.set_pending_selection) throw new Error('WASM: set_pending_selection not exported');
+    this.exports.set_pending_selection(indices, mode);
+  }
+
+  getActiveOutputHandle(): number {
+    if (!this.exports?.get_active_output_handle) throw new Error('WASM: get_active_output_handle not exported');
+    return this.exports.get_active_output_handle() as number;
   }
 
   private async doInit(device?: GPUDevice, queue?: GPUQueue): Promise<void> {

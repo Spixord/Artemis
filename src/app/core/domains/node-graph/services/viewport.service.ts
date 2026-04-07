@@ -1,8 +1,8 @@
-import { Injectable } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
-import { ViewportState } from '@core/domains/node-graph/types/node-graph.types';
+import {Injectable} from '@angular/core';
+import {BehaviorSubject} from 'rxjs';
+import {ViewportState} from '@core/domains/node-graph/types/node-graph.types';
 
-@Injectable({ providedIn: 'root' })
+@Injectable({providedIn: 'root'})
 export class ViewportService {
   private viewport$ = new BehaviorSubject<ViewportState>({
     zoom: 1,
@@ -27,19 +27,16 @@ export class ViewportService {
 
   zoom(factor: number): void {
     const current = this.viewport$.value;
-    const oldZoom = current.zoom;
     const newZoom = Math.max(0.1, Math.min(3.0, current.zoom * factor));
-    const zoomRatio = newZoom / oldZoom;
 
     this.viewport$.next({
-      zoom: newZoom,
-      panX: current.panX * zoomRatio,
-      panY: current.panY * zoomRatio,
+      ...current,
+      zoom: newZoom
     });
   }
 
   reset(): void {
-    this.viewport$.next({ zoom: 1, panX: 0, panY: 0 });
+    this.viewport$.next({zoom: 1, panX: 0, panY: 0});
   }
 
   screenToWorld(screenX: number, screenY: number) {

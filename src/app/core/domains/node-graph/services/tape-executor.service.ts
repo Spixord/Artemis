@@ -1,7 +1,7 @@
-import { inject, Injectable } from '@angular/core';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
-import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
-import { GraphTopologyService } from '@core/domains/node-graph/services/graph-topology.service';
+import {inject, Injectable} from '@angular/core';
+import {WasmLoaderService} from '@services/core/wasm-loader.service';
+import {GraphCoreService} from '@core/domains/node-graph/services/graph-core.service';
+import {GraphTopologyService} from '@core/domains/node-graph/services/graph-topology.service';
 import {
   GraphNode,
   NodeGraph,
@@ -19,7 +19,7 @@ type CompileCache = {
   tapeJson: string;
 };
 
-@Injectable({ providedIn: 'root' })
+@Injectable({providedIn: 'root'})
 export class TapeExecutorService {
   private readonly wasmLoaderService = inject(WasmLoaderService);
   private readonly graphCoreService = inject(GraphCoreService);
@@ -27,40 +27,38 @@ export class TapeExecutorService {
 
   private cache: CompileCache | null = null;
 
-  async execute(trigger: ExecTrigger): Promise<void> {
-    if (!this.wasmLoaderService.isInitialized()) {
-      return;
-    }
+  async execute(trigger: ExecTrigger): Promise<boolean> {
+    if (!this.wasmLoaderService.isInitialized()) return false;
 
     const domain = this.graphCoreService.currentDomain();
     const uuid = this.resolveObjectUuid(domain);
     if (!uuid) {
-      return;
+      return false;
     }
 
     const graph = this.graphCoreService.getGraphForObject(domain, uuid) ?? this.graphCoreService.currentGraph;
     if (!graph || graph.nodes.size === 0) {
-      return;
+      return false;
     }
 
-    const { sorted, hasCycle } = this.graphTopologyService.topoSort(graph);
+    const {sorted, hasCycle} = this.graphTopologyService.topoSort(graph);
     if (hasCycle) {
       console.error('[TapeExecutor] Cycle detected — refusing to compile');
-      return;
+      return false;
     }
 
     const reachable = this.graphTopologyService.treeShake(graph);
-    const active = sorted.filter((n) => reachable.has(n.nodeId));
-
+    const active = sorted.filter(n => reachable.has(n.nodeId));
     if (active.length === 0) {
-      return;
+      return false;
     }
 
     if (!this.compile(active, graph)) {
-      return;
+      return false;
     }
 
     this.run();
+    return true;
   }
 
   async patchAndRun(nodeId: number, port: number, value: any): Promise<void> {
@@ -86,7 +84,9 @@ export class TapeExecutorService {
     }
   }
 
-  invalidate(): void {}
+  invalidate(): void {
+    this.cache = null;
+  }
 
   private compile(active: GraphNode[], graph: NodeGraph): boolean {
     const graphJson = this.serialize(active, graph);
@@ -116,25 +116,23 @@ export class TapeExecutorService {
 
       for (const [index, inp] of node.inputs.entries()) {
         if (!inp.connected && inp.value !== null && inp.value !== undefined) {
-          inputs.push({ port: index, value: inp.value });
+          inputs.push({port: index, value: inp.value});
         }
       }
 
-      wasmNodes.push({ id: node.nodeId, def_id: defNumeric, inputs });
+      wasmNodes.push({id: node.nodeId, def_id: defNumeric, inputs});
     }
 
     const wasmConns: WasmConnection[] = [];
     for (const conn of graph.connections.values()) {
       const fromNode = graph.nodes.get(conn.fromNodeId);
       const toNode = graph.nodes.get(conn.toNodeId);
-      if (!fromNode || !toNode) {
-        continue;
-      }
+      if (!fromNode || !toNode) continue;
 
-      const fromPort = fromNode.outputs.findIndex((o) => o.id === conn.fromOutputId);
-      const toPort = toNode.inputs.findIndex((i) => i.id === conn.toInputId);
+      const fromPort = fromNode.outputs.findIndex(o => o.id === conn.fromOutputId);
+      const toPort = toNode.inputs.findIndex(i => i.id === conn.toInputId);
       if (fromPort < 0 || toPort < 0) {
-        continue;
+        continue
       }
 
       wasmConns.push({
@@ -145,7 +143,7 @@ export class TapeExecutorService {
       });
     }
 
-    return JSON.stringify({ nodes: wasmNodes, connections: wasmConns });
+    return JSON.stringify({nodes: wasmNodes, connections: wasmConns});
   }
 
   private coerceValue(value: any, type: WasmDataType | undefined): unknown {

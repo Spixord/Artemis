@@ -100,8 +100,14 @@ pub struct OutputPort {
 #[repr(u32)]
 pub enum OpCode {
     GenerateCube = 0,
-    SelectElements = 1,
-    CopyMeshHandle = 2,
+    GeneratePlane = 1,
+    GenerateSphere = 2,
+    GenerateCylinder = 3,
+    GenerateCone = 4,
+    GenerateTorus = 5,
+    SelectElements = 10,
+    MeshInput = 11,
+    MeshOutput = 12,
 }
 
 impl TryFrom<u32> for OpCode {
@@ -110,8 +116,14 @@ impl TryFrom<u32> for OpCode {
     fn try_from(v: u32) -> Result<Self, Self::Error> {
         match v {
             0 => Ok(OpCode::GenerateCube),
-            1 => Ok(OpCode::SelectElements),
-            2 => Ok(OpCode::CopyMeshHandle),
+            1 => Ok(OpCode::GeneratePlane),
+            2 => Ok(OpCode::GenerateSphere),
+            3 => Ok(OpCode::GenerateCylinder),
+            4 => Ok(OpCode::GenerateCone),
+            5 => Ok(OpCode::GenerateTorus),
+            10 => Ok(OpCode::SelectElements),
+            11 => Ok(OpCode::MeshInput),
+            12 => Ok(OpCode::MeshOutput),
             _ => Err(()),
         }
     }

@@ -1,5 +1,5 @@
 use crate::core::overlay::shaders::{EDGE_OVERLAY_WGSL, FACE_OVERLAY_WGSL, VERTEX_OVERLAY_WGSL};
-use crate::core::overlay::state::{OverlayCpuData, OverlayGpuData, OverlayHandle, OverlayMode};
+use crate::core::overlay::state::{OverlayHandle, OverlayMode};
 use js_sys::Array;
 use wasm_bindgen::JsValue;
 use web_sys::{
@@ -194,8 +194,13 @@ fn build_pipeline(
     let depth = GpuDepthStencilState::new(GpuTextureFormat::Depth24plus);
     depth.set_depth_write_enabled(false);
     depth.set_depth_compare(GpuCompareFunction::LessEqual);
-    depth.set_depth_bias(depth_bias);
-    depth.set_depth_bias_slope_scale(-1.0);
+
+    let is_triangle = topology == GpuPrimitiveTopology::TriangleList
+        || topology == GpuPrimitiveTopology::TriangleStrip;
+    if is_triangle {
+        depth.set_depth_bias(depth_bias);
+        depth.set_depth_bias_slope_scale(-1.0);
+    }
 
     let bgls = Array::new();
     for l in bind_group_layouts {

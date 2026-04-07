@@ -1,5 +1,5 @@
-import { inject, Injectable, signal } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import {inject, Injectable, signal} from '@angular/core';
+import {BehaviorSubject} from 'rxjs';
 import {
   CategorySchema,
   DomainSchema,
@@ -13,7 +13,7 @@ import {
   WasmNodeDef,
   WasmSchema,
 } from '@core/domains/node-graph/types/node-graph.types';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import {WasmLoaderService} from '@services/core/wasm-loader.service';
 
 @Injectable({
   providedIn: 'root',
@@ -289,16 +289,16 @@ export class GraphCoreService {
     this.graphSubject.next(this.createEmptyGraph());
   }
 
-  enterModelingGraph(objectUuid: string): NodeGraph {
-    if (!objectUuid) {
-      throw new Error('[GraphCoreService] enterModelingGraph requires objectUuid');
+  enterModelingGraph(nodeId: string): NodeGraph {
+    if (!nodeId) {
+      throw new Error('[GraphCoreService] enterModelingGraph requires nodeId');
     }
 
     if (this._currentDomain() !== 'Modeling') {
       this.switchDomain('Modeling');
     }
 
-    this.switchToObjectGraph(objectUuid);
+    this.switchToObjectGraph(String(nodeId));
     return this.currentGraph;
   }
 

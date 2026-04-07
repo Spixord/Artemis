@@ -103,6 +103,9 @@ pub struct ExecutionContext<'a> {
     pub meshes: &'a mut MeshPool,
     pub gpu: Option<&'a mut GpuContext>,
     pub selection_pool: Vec<Option<Vec<u32>>>,
+    pub source_mesh_handle: Option<u32>,
+    pub pending_selection: Option<(Vec<u32>, u8)>,
+    pub active_output_handle: Option<u32>,
 }
 
 impl<'a> ExecutionContext<'a> {
@@ -124,6 +127,9 @@ pub struct ExecutionState {
     pub(crate) mapping: ExecutionMapping,
     tape: Option<Tape>,
     patch_map: PatchMap,
+    pub source_mesh_handle: Option<u32>,
+    pub pending_selection: Option<(Vec<u32>, u8)>,
+    pub active_output_handle: Option<u32>,
 }
 
 pub struct ExecutionResources {
@@ -161,6 +167,9 @@ impl Default for ExecutionState {
             mapping: ExecutionMapping::default(),
             tape: None,
             patch_map: HashMap::new(),
+            source_mesh_handle: None,
+            pending_selection: None,
+            active_output_handle: None,
         }
     }
 }

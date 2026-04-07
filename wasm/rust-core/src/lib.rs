@@ -3,13 +3,12 @@ mod core;
 use crate::core::nodes::gpu::backend::GpuContext;
 use crate::core::nodes::types::DataType;
 use crate::core::registry::{CORE_REGISTRY, OP_REGISTRY};
-use crate::core::resources::pools::{MeshHandle, MeshPool};
+use crate::core::resources::pools::MeshHandle;
 use crate::core::runtime::graph::types::{Compiler, Graph};
-use crate::core::runtime::types::{ExecutionContext, ExecutionState, Tape, ValueStore};
+use crate::core::runtime::types::{ExecutionContext, ExecutionState};
 use crate::core::shading::shading::ShadingMode;
 use js_sys::{Float32Array, Uint8Array, Uint32Array};
 use serde_json::Value;
-use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
@@ -417,42 +416,56 @@ pub fn run_tape() -> Result<(), JsValue> {
 
     EXECUTION_STATE.with(|state| {
         let mut state = state.borrow_mut();
-        let (resources, mapping, tape_slot, _) = state.split_mut();
 
-        let tape = match tape_slot.as_ref() {
-            Some(t) => t,
-            None => return Err(JsValue::from_str("run_tape: no compiled tape")),
-        };
+        let source_mesh_handle = state.source_mesh_handle;
+        let pending_selection = state.pending_selection.clone();
 
-        {
+        let active_output_handle = {
+            let (resources, mapping, tape_slot, _) = state.split_mut();
+
+            let tape = match tape_slot.as_ref() {
+                Some(t) => t,
+                None => return Err(JsValue::from_str("run_tape: no compiled tape")),
+            };
+
             let mut exec_ctx = ExecutionContext {
                 meshes: &mut resources.mesh_pool,
                 gpu: Some(gpu_ref),
                 selection_pool: Vec::new(),
+                source_mesh_handle,
+                pending_selection,
+                active_output_handle: None,
             };
 
             tape.run(&mut resources.values, &mut exec_ctx, &OP_REGISTRY);
-        }
 
-        mapping.mesh_to_node.clear();
-        mapping.node_to_mesh.clear();
+            let active = exec_ctx.active_output_handle;
 
-        for (reg_idx, owner_node_id) in tape.output_owner.iter().enumerate() {
-            if let Some(Some(handle)) = resources.values.meshes.get(tape.outputs[reg_idx] as usize)
-            {
-                mapping.mesh_to_node.insert(handle.0, *owner_node_id);
-                mapping.node_to_mesh.insert(*owner_node_id, handle.0);
+            mapping.mesh_to_node.clear();
+            mapping.node_to_mesh.clear();
+
+            for (reg_idx, owner_node_id) in tape.output_owner.iter().enumerate() {
+                if let Some(Some(handle)) =
+                    resources.values.meshes.get(tape.outputs[reg_idx] as usize)
+                {
+                    mapping.mesh_to_node.insert(handle.0, *owner_node_id);
+                    mapping.node_to_mesh.insert(*owner_node_id, handle.0);
+                }
             }
-        }
 
-        let mesh_handles: Vec<MeshHandle> =
-            resources.values.meshes.iter().flatten().copied().collect();
+            let mesh_handles: Vec<MeshHandle> =
+                resources.values.meshes.iter().flatten().copied().collect();
 
-        for handle in mesh_handles {
-            if let Some(mesh) = resources.mesh_pool.get_mut(handle) {
-                gpu_ref.rebuild_overlay(handle.0, mesh);
+            for handle in mesh_handles {
+                if let Some(mesh) = resources.mesh_pool.get_mut(handle) {
+                    gpu_ref.rebuild_overlay(handle.0, mesh);
+                }
             }
-        }
+
+            active
+        };
+
+        state.active_output_handle = active_output_handle;
 
         Ok(())
     })
@@ -541,6 +554,25 @@ pub fn get_mesh_for_node(node_id: u32) -> u32 {
             .copied()
             .unwrap_or(u32::MAX)
     })
+}
+
+#[wasm_bindgen]
+pub fn set_source_mesh(handle: u32) {
+    EXECUTION_STATE.with(|state| {
+        state.borrow_mut().source_mesh_handle = Some(handle);
+    });
+}
+
+#[wasm_bindgen]
+pub fn set_pending_selection(indices: &[u32], mode: u8) {
+    EXECUTION_STATE.with(|state| {
+        state.borrow_mut().pending_selection = Some((indices.to_vec(), mode));
+    });
+}
+
+#[wasm_bindgen]
+pub fn get_active_output_handle() -> u32 {
+    EXECUTION_STATE.with(|state| state.borrow().active_output_handle.unwrap_or(u32::MAX))
 }
 
 #[wasm_bindgen]

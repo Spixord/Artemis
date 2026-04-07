@@ -1,13 +1,13 @@
-import { computed, Injectable, signal } from '@angular/core';
-import { NodeGraphType } from '../types/node-graph.types';
+import {computed, Injectable, signal} from '@angular/core';
+import {NodeGraphType} from '../types/node-graph.types';
 
 export type DrillDownEntry = {
   label: string;
   domain: NodeGraphType;
-  objectUuid: string | null;
+  nodeId: number | null;
 };
 
-@Injectable({ providedIn: 'root' })
+@Injectable({providedIn: 'root'})
 export class NodeDrillDownService {
   private readonly _stack = signal<DrillDownEntry[]>([]);
 

@@ -14,18 +14,18 @@ import {
   Output,
   ViewChild,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { Observable, Subject, takeUntil } from 'rxjs';
-import { provideIcons } from '@ng-icons/core';
-import { tablerDragDrop, tablerDragDrop2, tablerListTree, tablerX, tablerZoomReset } from '@ng-icons/tabler-icons';
+import {CommonModule} from '@angular/common';
+import {FormsModule} from '@angular/forms';
+import {Observable, Subject, takeUntil} from 'rxjs';
+import {provideIcons} from '@ng-icons/core';
+import {tablerDragDrop, tablerDragDrop2, tablerListTree, tablerX, tablerZoomReset} from '@ng-icons/tabler-icons';
 
-import { GraphCoreService } from '../../services/graph-core.service';
-import { ConnectionCoreService } from '../../services/connection-core.service';
-import { InteractionService } from '../../services/interaction.service';
-import { SocketPositionService } from '../../services/socket-position.service';
-import { ConnectionRendererService } from '../../services/connection-renderer.service';
-import { DomainRegistryService } from '../../services/domain-registry.service';
+import {GraphCoreService} from '../../services/graph-core.service';
+import {ConnectionCoreService} from '../../services/connection-core.service';
+import {InteractionService} from '../../services/interaction.service';
+import {SocketPositionService} from '../../services/socket-position.service';
+import {ConnectionRendererService} from '../../services/connection-renderer.service';
+import {DomainRegistryService} from '../../services/domain-registry.service';
 import {
   CategoryState,
   GraphNode,
@@ -36,8 +36,8 @@ import {
   NodeGraph,
   ViewportState,
 } from '../../types/node-graph.types';
-import { NodeWrapperComponent } from '@core/domains/node-graph/components/node-wrapper/node-wrapper.component';
-import { ViewportService } from '@core/domains/node-graph/services/viewport.service';
+import {NodeWrapperComponent} from '@core/domains/node-graph/components/node-wrapper/node-wrapper.component';
+import {ViewportService} from '@core/domains/node-graph/services/viewport.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,7 +57,7 @@ import { ViewportService } from '@core/domains/node-graph/services/viewport.serv
   templateUrl: './generic-node-editor.component.html',
 })
 export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
-  @ViewChild('graphContainer', { static: true })
+  @ViewChild('graphContainer', {static: true})
   graphContainer!: ElementRef<HTMLDivElement>;
 
   @Input() sidebarVisible = true;
@@ -77,7 +77,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
   connections: NodeConnection[] = [];
   categories: CategoryState[] = [];
   allCategoriesExpanded = false;
-  containerSize = { width: 1000, height: 600 };
+  containerSize = {width: 1000, height: 600};
 
   viewport$!: Observable<ViewportState>;
   interaction$!: Observable<any>;
@@ -116,7 +116,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
   ngAfterViewInit(): void {
     this.zone.runOutsideAngular(() => {
-      window.addEventListener('pointermove', this.onWindowPointerMove, { passive: false });
+      window.addEventListener('pointermove', this.onWindowPointerMove, {passive: false});
       window.addEventListener('pointerup', this.onWindowPointerUp);
     });
   }
@@ -166,8 +166,6 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
   }
 
   onCanvasMouseMove(event: MouseEvent): void {
-    // Panning is handled by onWindowPointerMove
-    // Only handle connection preview here
     const interaction = this.interactionService.current;
     if (interaction.isConnecting && interaction.connectionStart) {
       const rect = this.graphContainer.nativeElement.getBoundingClientRect();
@@ -182,7 +180,6 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
         const path = this.connectionRendererService.calculateBezierPath(
           worldStart,
           worldEnd,
-          this.viewportService.current,
         );
         this.interactionService.updateConnectionPreview({
           path,
@@ -209,7 +206,14 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
   onWheel(event: WheelEvent): void {
     if (event.shiftKey) {
       event.preventDefault();
-      const factor = event.deltaY > 0 ? 0.9 : 1.1;
+
+      const rect = this.graphContainer.nativeElement.getBoundingClientRect();
+      const mouseScreenX = event.clientX - rect.left;
+      const mouseScreenY = event.clientY - rect.top;
+
+      const zoomDirection = event.deltaY > 0 ? -1 : 1;
+      const factor = 1 + (zoomDirection * 0.1);
+
       this.viewportService.zoom(factor);
       this.schedulePathUpdate();
     }
@@ -250,10 +254,18 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
       return;
     }
 
+    const isInteractive = !!target.closest(
+      'button, input, select, textarea, [data-socket-id], [data-no-drag]'
+    );
+
+    if (isInteractive) {
+      return;
+    }
+
     event.stopPropagation();
 
     this.draggingNodeId = node.nodeId;
-    this.dragStartWorldPos = { ...node.position };
+    this.dragStartWorldPos = {...node.position};
 
     const rect = this.graphContainer.nativeElement.getBoundingClientRect();
     this.dragStartMouseWorld = this.viewportService.screenToWorld(event.clientX - rect.left, event.clientY - rect.top);
@@ -319,7 +331,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     if (!node) {
       return;
     }
-    this.nodeDrillDown.emit({ nodeUuid: node.uuid, nodeId: node.nodeId, nodeLabel: node.name });
+    this.nodeDrillDown.emit({nodeUuid: node.uuid, nodeId: node.nodeId, nodeLabel: node.name});
   }
 
   onNodeDelete(nodeId: number): void {
@@ -369,7 +381,8 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     this.interactionService.finishConnection();
   }
 
-  onSocketMouseEnter(_event: any): void {}
+  onSocketMouseEnter(_event: any): void {
+  }
 
   onSocketMouseLeave(_event: any): void {
     if (this.interactionService.current.isConnecting) {
@@ -480,7 +493,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
           this.socketPositionService.getSocketWorldPosition(nodeId, socketId, type, this.graphContainer.nativeElement),
         this.viewportService.current,
       );
-      this.cdr.markForCheck();
+      this.zone.run(() => this.cdr.markForCheck());
     });
   }
 
@@ -489,6 +502,10 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
       this.graph = graph;
       this.graphNodes = Array.from(graph.nodes.values());
       this.connections = Array.from(graph.connections.values());
+      this.schedulePathUpdate();
+    });
+
+    this.viewportService.viewport.pipe(takeUntil(this.destroy$)).subscribe(() => {
       this.schedulePathUpdate();
     });
   }
@@ -506,6 +523,6 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
   private updateContainerSize(): void {
     const rect = this.graphContainer.nativeElement.getBoundingClientRect();
-    this.containerSize = { width: rect.width, height: rect.height };
+    this.containerSize = {width: rect.width, height: rect.height};
   }
 }

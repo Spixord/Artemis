@@ -1,9 +1,17 @@
+use crate::core::domains::geometry::shaders::cone::CONE_WGSL;
 use crate::core::domains::geometry::shaders::cube::CUBE_WGSL;
-use crate::core::domains::ids::{CATEGORY_PRIMITIVE, DOMAIN_GEOMETRY};
+use crate::core::domains::geometry::shaders::cylinder::CYLINDER_WGSL;
+use crate::core::domains::geometry::shaders::plane::PLANE_WGSL;
+use crate::core::domains::geometry::shaders::sphere::SPHERE_WGSL;
+use crate::core::domains::geometry::shaders::torus::TORUS_WGSL;
+use crate::core::domains::ids::{
+    CATEGORY_PRIMITIVE, DOMAIN_GEOMETRY, NODE_CONE, NODE_CUBE, NODE_CYLINDER, NODE_PLANE,
+    NODE_SPHERE, NODE_TORUS,
+};
 use crate::core::nodes::gpu::shader::{ShaderDefinition, ShaderLayoutType};
 use crate::core::nodes::types::{
-    CategoryDef, DataType, DefaultValue, DomainDef, InputPort, NodeDef, NodeId, NodeMetadata,
-    NodeSignature, OpCode, OpTemplate, OutputPort,
+    CategoryDef, DataType, DefaultValue, DomainDef, InputPort, InputWidget, NodeDef, NodeMetadata,
+    NodeSignature, OpCode, OpTemplate, OutputPort, SelectOption,
 };
 use crate::core::registry::CoreRegistryBuilder;
 use crate::core::runtime::executor::handler::OpRegistry;
@@ -34,44 +42,352 @@ pub fn register_geometry_categories(builder: &mut CoreRegistryBuilder) {
 }
 
 pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
-    // Cube node
+    // Cube
     {
-        let signature = NodeSignature {
-            inputs: vec![InputPort {
-                name: "Size",
-                data_type: DataType::Float,
-                default: Some(DefaultValue::Float(2.0)),
-                widget: None,
-                options: None,
-            }],
-            outputs: vec![OutputPort {
-                name: "Mesh",
-                data_type: DataType::Mesh,
-            }],
-        };
-
-        static CUBE_LOWERING: [OpTemplate; 1] = [OpTemplate {
+        static LO: [OpTemplate; 1] = [OpTemplate {
             op: OpCode::GenerateCube,
             inputs: &[0],
             outputs: &[0],
         }];
-
-        let cube_def = NodeDef {
-            id: NodeId(0),
+        builder.register_node(NodeDef {
+            id: NODE_CUBE,
             metadata: NodeMetadata {
                 label: "Cube",
-                description: "Generate a cube primitive with configurable size",
+                description: "Generate a cube primitive",
                 category: CATEGORY_PRIMITIVE,
             },
-            signature,
-            lowering: &CUBE_LOWERING,
-        };
-
-        builder.register_node(cube_def);
-
+            signature: NodeSignature {
+                inputs: vec![InputPort {
+                    name: "Size",
+                    data_type: DataType::Float,
+                    default: Some(DefaultValue::Float(2.0)),
+                    widget: None,
+                    options: None,
+                }],
+                outputs: vec![OutputPort {
+                    name: "Mesh",
+                    data_type: DataType::Mesh,
+                }],
+            },
+            lowering: &LO,
+        });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateCube,
             source: CUBE_WGSL,
+            layout: crate::core::nodes::gpu::shader::ShaderLayoutType::Geometry,
+            entry_point: Some("main"),
+        });
+    }
+
+    // Plane
+    {
+        static LO: [OpTemplate; 1] = [OpTemplate {
+            op: OpCode::GeneratePlane,
+            inputs: &[0, 1, 2, 3],
+            outputs: &[0],
+        }];
+        builder.register_node(NodeDef {
+            id: NODE_PLANE,
+            metadata: NodeMetadata {
+                label: "Plane",
+                description: "Generate a subdivided plane",
+                category: CATEGORY_PRIMITIVE,
+            },
+            signature: NodeSignature {
+                inputs: vec![
+                    InputPort {
+                        name: "Width",
+                        data_type: DataType::Float,
+                        default: Some(DefaultValue::Float(2.0)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Height",
+                        data_type: DataType::Float,
+                        default: Some(DefaultValue::Float(2.0)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "X Segments",
+                        data_type: DataType::Int,
+                        default: Some(DefaultValue::Int(1)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Y Segments",
+                        data_type: DataType::Int,
+                        default: Some(DefaultValue::Int(1)),
+                        widget: None,
+                        options: None,
+                    },
+                ],
+                outputs: vec![OutputPort {
+                    name: "Mesh",
+                    data_type: DataType::Mesh,
+                }],
+            },
+            lowering: &LO,
+        });
+        builder.register_shader(ShaderDefinition {
+            opcode: OpCode::GeneratePlane,
+            source: PLANE_WGSL,
+            layout: ShaderLayoutType::Geometry,
+            entry_point: Some("main"),
+        });
+    }
+
+    // Sphere
+    {
+        static LO: [OpTemplate; 1] = [OpTemplate {
+            op: OpCode::GenerateSphere,
+            inputs: &[0, 1, 2],
+            outputs: &[0],
+        }];
+        builder.register_node(NodeDef {
+            id: NODE_SPHERE,
+            metadata: NodeMetadata {
+                label: "Sphere",
+                description: "Generate a UV sphere",
+                category: CATEGORY_PRIMITIVE,
+            },
+            signature: NodeSignature {
+                inputs: vec![
+                    InputPort {
+                        name: "Radius",
+                        data_type: DataType::Float,
+                        default: Some(DefaultValue::Float(1.0)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "U Segments",
+                        data_type: DataType::Int,
+                        default: Some(DefaultValue::Int(24)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "V Segments",
+                        data_type: DataType::Int,
+                        default: Some(DefaultValue::Int(16)),
+                        widget: None,
+                        options: None,
+                    },
+                ],
+                outputs: vec![OutputPort {
+                    name: "Mesh",
+                    data_type: DataType::Mesh,
+                }],
+            },
+            lowering: &LO,
+        });
+        builder.register_shader(ShaderDefinition {
+            opcode: OpCode::GenerateSphere,
+            source: SPHERE_WGSL,
+            layout: ShaderLayoutType::Geometry,
+            entry_point: Some("main"),
+        });
+    }
+
+    // Cylinder
+    {
+        static LO: [OpTemplate; 1] = [OpTemplate {
+            op: OpCode::GenerateCylinder,
+            inputs: &[0, 1, 2, 3, 4, 5],
+            outputs: &[0],
+        }];
+        builder.register_node(NodeDef {
+            id: NODE_CYLINDER,
+            metadata: NodeMetadata {
+                label: "Cylinder",
+                description: "Generate a cylinder",
+                category: CATEGORY_PRIMITIVE,
+            },
+            signature: NodeSignature {
+                inputs: vec![
+                    InputPort {
+                        name: "Top Radius",
+                        data_type: DataType::Float,
+                        default: Some(DefaultValue::Float(1.0)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Bottom Radius",
+                        data_type: DataType::Float,
+                        default: Some(DefaultValue::Float(1.0)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Height",
+                        data_type: DataType::Float,
+                        default: Some(DefaultValue::Float(2.0)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Radial Segments",
+                        data_type: DataType::Int,
+                        default: Some(DefaultValue::Int(24)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Cap Top",
+                        data_type: DataType::Bool,
+                        default: Some(DefaultValue::Bool(true)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Cap Bottom",
+                        data_type: DataType::Bool,
+                        default: Some(DefaultValue::Bool(true)),
+                        widget: None,
+                        options: None,
+                    },
+                ],
+                outputs: vec![OutputPort {
+                    name: "Mesh",
+                    data_type: DataType::Mesh,
+                }],
+            },
+            lowering: &LO,
+        });
+        builder.register_shader(ShaderDefinition {
+            opcode: OpCode::GenerateCylinder,
+            source: CYLINDER_WGSL,
+            layout: ShaderLayoutType::Geometry,
+            entry_point: Some("main"),
+        });
+    }
+
+    // Cone
+    {
+        static LO: [OpTemplate; 1] = [OpTemplate {
+            op: OpCode::GenerateCone,
+            inputs: &[0, 1, 2, 3, 4],
+            outputs: &[0],
+        }];
+        builder.register_node(NodeDef {
+            id: NODE_CONE,
+            metadata: NodeMetadata {
+                label: "Cone",
+                description: "Generate a cone",
+                category: CATEGORY_PRIMITIVE,
+            },
+            signature: NodeSignature {
+                inputs: vec![
+                    InputPort {
+                        name: "Radius",
+                        data_type: DataType::Float,
+                        default: Some(DefaultValue::Float(1.0)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Height",
+                        data_type: DataType::Float,
+                        default: Some(DefaultValue::Float(2.0)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Radial Segments",
+                        data_type: DataType::Int,
+                        default: Some(DefaultValue::Int(24)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Cap Base",
+                        data_type: DataType::Bool,
+                        default: Some(DefaultValue::Bool(true)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Cap Tip",
+                        data_type: DataType::Bool,
+                        default: Some(DefaultValue::Bool(false)),
+                        widget: None,
+                        options: None,
+                    },
+                ],
+                outputs: vec![OutputPort {
+                    name: "Mesh",
+                    data_type: DataType::Mesh,
+                }],
+            },
+            lowering: &LO,
+        });
+        builder.register_shader(ShaderDefinition {
+            opcode: OpCode::GenerateCone,
+            source: CONE_WGSL,
+            layout: ShaderLayoutType::Geometry,
+            entry_point: Some("main"),
+        });
+    }
+
+    // Torus
+    {
+        static LO: [OpTemplate; 1] = [OpTemplate {
+            op: OpCode::GenerateTorus,
+            inputs: &[0, 1, 2, 3],
+            outputs: &[0],
+        }];
+        builder.register_node(NodeDef {
+            id: NODE_TORUS,
+            metadata: NodeMetadata {
+                label: "Torus",
+                description: "Generate a torus",
+                category: CATEGORY_PRIMITIVE,
+            },
+            signature: NodeSignature {
+                inputs: vec![
+                    InputPort {
+                        name: "Major Radius",
+                        data_type: DataType::Float,
+                        default: Some(DefaultValue::Float(1.0)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Minor Radius",
+                        data_type: DataType::Float,
+                        default: Some(DefaultValue::Float(0.25)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Radial Segments",
+                        data_type: DataType::Int,
+                        default: Some(DefaultValue::Int(24)),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Tubular Segments",
+                        data_type: DataType::Int,
+                        default: Some(DefaultValue::Int(16)),
+                        widget: None,
+                        options: None,
+                    },
+                ],
+                outputs: vec![OutputPort {
+                    name: "Mesh",
+                    data_type: DataType::Mesh,
+                }],
+            },
+            lowering: &LO,
+        });
+        builder.register_shader(ShaderDefinition {
+            opcode: OpCode::GenerateTorus,
+            source: TORUS_WGSL,
             layout: ShaderLayoutType::Geometry,
             entry_point: Some("main"),
         });

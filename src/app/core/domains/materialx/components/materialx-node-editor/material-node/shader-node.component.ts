@@ -8,16 +8,19 @@ import {
   OnInit,
   Output,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { GraphNode, NodeInput, NodeOutput, SocketEvent } from '@core/domains/node-graph/types/node-graph.types';
-import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
-import { GraphModelService } from '@core/domains/materialx/services/graph-model.service';
-import { NgIcon, provideIcons } from '@ng-icons/core';
-import { tablerFileUpload, tablerX } from '@ng-icons/tabler-icons';
-import { DraggableNumberInputComponent } from './draggable-number-input/draggable-number-input.component';
-import { ColorInputComponent } from './color-input/color-input.component';
-import { VectorInputComponent } from './vector-input/vector-input.component';
+import {CommonModule} from '@angular/common';
+import {FormsModule} from '@angular/forms';
+import {GraphNode, NodeInput, NodeOutput, SocketEvent} from '@core/domains/node-graph/types/node-graph.types';
+import {DomainRegistryService} from '@core/domains/node-graph/services/domain-registry.service';
+import {GraphModelService} from '@core/domains/materialx/services/graph-model.service';
+import {NgIcon, provideIcons} from '@ng-icons/core';
+import {tablerFileUpload, tablerX} from '@ng-icons/tabler-icons';
+import {
+  DraggableNumberInputComponent
+} from '@core/domains/node-graph/components/generic-node/draggable-number-input/draggable-number-input.component';
+import {ColorInputComponent} from './color-input/color-input.component';
+import {VectorInputComponent} from './vector-input/vector-input.component';
+import {isIntegerInput, getNumericStep, getNumericBounds} from '@core/domains/node-graph/utils/node-input.utils';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -31,7 +34,7 @@ import { VectorInputComponent } from './vector-input/vector-input.component';
     ColorInputComponent,
     VectorInputComponent,
   ],
-  viewProviders: [provideIcons({ tablerX, tablerFileUpload })],
+  viewProviders: [provideIcons({tablerX, tablerFileUpload})],
   templateUrl: './shader-node.component.html',
 })
 export class ShaderNodeComponent implements OnInit, OnDestroy {
@@ -66,7 +69,8 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
     this.updateMaterialAssignmentStatus();
   }
 
-  ngOnDestroy(): void {}
+  ngOnDestroy(): void {
+  }
 
   private updateMaterialAssignmentStatus(): void {
     this.isMaterialAssigned = this.graphModelService.isNodeAssignedToGeometry(this.node.nodeId);
@@ -291,15 +295,15 @@ export class ShaderNodeComponent implements OnInit, OnDestroy {
     return '.jpg,.jpeg,.png,.exr,.hdr,.tga';
   }
 
-  step(input: NodeInput): number {
-    const uiMin = input.attributes?.['uisoftmin'];
-    const uiMax = input.attributes?.['uisoftmax'];
-
-    if (uiMin !== null && uiMax !== null) {
-      return (uiMax - uiMin) / 100;
-    }
-    return 0.001;
+  isIntegerInput(input: NodeInput): boolean {
+    return isIntegerInput(input);
   }
 
-  protected readonly Number = Number;
+  getNumericStep(input: NodeInput): number {
+    return getNumericStep(input);
+  }
+
+  getNumericBounds(input: NodeInput) {
+    return getNumericBounds(input);
+  }
 }

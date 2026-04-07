@@ -17,6 +17,8 @@ export function dispatch_pick_overlay(mesh_handle: number, pixel_x: number, pixe
 
 export function finish_pick_overlay(mesh_handle: number, additive: boolean): number;
 
+export function get_active_output_handle(): number;
+
 export function get_mesh_for_node(node_id: number): number;
 
 export function get_node_by_label(label: string): string;
@@ -64,9 +66,13 @@ export function set_outline_params(outline_px: number, red: number, green: numbe
 
 export function set_overlay_mode(mesh_handle: number, mode: number): void;
 
+export function set_pending_selection(indices: Uint32Array, mode: number): void;
+
 export function set_selected_handle(handle: number): void;
 
 export function set_shading_mode(mode: string): void;
+
+export function set_source_mesh(handle: number): void;
 
 export function upload_matcap(rgba: Uint8Array, width: number, height: number): void;
 
@@ -97,14 +103,17 @@ export interface InitOutput {
     readonly set_edit_mode: (a: number) => void;
     readonly set_mesh_buffers: (a: number, b: any, c: any, d: any, e: any, f: number, g: number) => void;
     readonly set_overlay_mode: (a: number, b: number) => void;
+    readonly set_pending_selection: (a: number, b: number, c: number) => void;
     readonly set_shading_mode: (a: number, b: number) => [number, number];
     readonly upload_matcap: (a: any, b: number, c: number) => [number, number];
     readonly set_outline_params: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly set_selected_handle: (a: number) => void;
     readonly remove_overlay: (a: number) => void;
-    readonly wasm_bindgen__closure__destroy__h2a0ebac3b4cbf52b: (a: number, b: number) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h409ffe57865aa1b2: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__hc4829a275c5d8aa2: (a: number, b: number, c: any) => void;
+    readonly set_source_mesh: (a: number) => void;
+    readonly get_active_output_handle: () => number;
+    readonly wasm_bindgen__closure__destroy__h14741894c961e8de: (a: number, b: number) => void;
+    readonly wasm_bindgen__convert__closures_____invoke__h14f416cd9e9f3173: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen__convert__closures_____invoke__h4106528a76740dce: (a: number, b: number, c: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;

@@ -8,36 +8,38 @@ import {
   OnInit,
   viewChild,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { GenericNodeEditorComponent } from '@core/domains/node-graph/components/generic-node-editor/generic-node-editor.component';
-import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
-import { VisibilityService } from '@services/visibility-service';
-import { NgIcon, provideIcons } from '@ng-icons/core';
+import {CommonModule} from '@angular/common';
 import {
-  lucideBox,
+  GenericNodeEditorComponent
+} from '@core/domains/node-graph/components/generic-node-editor/generic-node-editor.component';
+import {DomainRegistryService} from '@core/domains/node-graph/services/domain-registry.service';
+import {VisibilityService} from '@services/visibility-service';
+import {NgIcon, provideIcons} from '@ng-icons/core';
+import {
   lucideChevronRight,
   lucideLayoutGrid,
   lucideSidebarClose,
   lucideSidebarOpen,
 } from '@ng-icons/lucide';
-import { Observable, Subject, takeUntil } from 'rxjs';
+import {Observable, Subject, takeUntil} from 'rxjs';
 import * as THREE from 'three';
-import { ObjectSelectionService } from '@services/selection/object-selection.service';
-import { tablerBinaryTree, tablerDragDrop, tablerListTree, tablerZoomReset } from '@ng-icons/tabler-icons';
+import {ObjectSelectionService} from '@services/selection/object-selection.service';
+import {tablerBinaryTree, tablerDragDrop, tablerListTree, tablerZoomReset} from '@ng-icons/tabler-icons';
 import {
   InputValueChangeEvent,
   NodeDrillDownEvent,
   NodeGraph,
   ViewportState,
 } from '@core/domains/node-graph/types/node-graph.types';
-import { ContextMenuDirective } from '@directives/context-menu.directive';
-import { GraphModelService } from '@core/domains/geometry/services/graph-model.service';
-import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
-import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
-import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
-import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
-import { ModeManagerService } from '@core/mode/services/mode-manager.service';
-import { Mode } from '@core/mode/models/mode.model';
+import {ContextMenuDirective} from '@directives/context-menu.directive';
+import {GraphModelService} from '@core/domains/geometry/services/graph-model.service';
+import {GraphCoreService} from '@core/domains/node-graph/services/graph-core.service';
+import {NodeDrillDownService} from '@core/domains/node-graph/services/node-drilldown.service';
+import {TapeExecutorService} from '@core/domains/node-graph/services/tape-executor.service';
+import {ModelingGraphBootstrapService} from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
+import {ModeManagerService} from '@core/mode/services/mode-manager.service';
+import {Mode} from '@core/mode/models/mode.model';
+import {SceneFacadeService} from '@services/scene/scene-facade.service';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -71,6 +73,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
   private readonly tapeExecutorService = inject(TapeExecutorService);
   private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
   private readonly modeManagerService = inject(ModeManagerService);
+  private readonly sceneFacadeService = inject(SceneFacadeService);
 
   private readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
@@ -129,11 +132,20 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
   onNodeDrillDown(event: NodeDrillDownEvent): void {
     const currentDomain = this.domainRegistryService.currentDomain();
 
-    this.nodeDrillDownService.push({
-      label: event.nodeLabel,
-      domain: currentDomain,
-      objectUuid: this.graphCoreService.currentObjectUuid,
-    });
+    this.objectSelectionService.selectMeshForNode(event.nodeId);
+
+    this.objectSelectionService.setSelectionLocked(true);
+    this.sceneFacadeService.outlineEffect.setSelectedHandle(0);
+
+    const selectedNodeId = this.objectSelectionService.getSelectedNodeId();
+
+    if (selectedNodeId) {
+      this.nodeDrillDownService.push({
+        label: event.nodeLabel,
+        domain: currentDomain,
+        nodeId: selectedNodeId,
+      });
+    }
 
     this.modelingGraphBootstrapService.openObjectModelGraph(event.nodeId, this.graphCoreService.currentObjectUuid!);
 
@@ -156,9 +168,8 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
 
     if (target.domain === 'Geometry') {
       this.graphCoreService.enterGeometryGraph();
-    } else if (target.objectUuid) {
-      this.graphCoreService.enterModelingGraph(target.objectUuid);
-      const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
+    } else if (target.nodeId) {
+      this.graphCoreService.enterModelingGraph(String(target.nodeId));
     }
 
     this.refreshEditor();
@@ -210,7 +221,26 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     this.refreshEditor();
   };
 
-  onCustomAction(_event: any): void {}
+  onCustomAction(event: { nodeId: number; actionId: string }): void {
+    if (event.actionId !== 'toggle-output') return;
+
+    const graph = this.graphCoreService.currentGraph;
+
+    // Radio behaviour: only one MeshOutput active at a time
+    for (const node of graph.nodes.values()) {
+      if (Number(node.nodeDefId) !== 12) continue;
+      const inp = node.inputs.find(i => i.name === 'Active');
+      if (inp && !inp.connected) inp.value = false;
+    }
+
+    const target = graph.nodes.get(event.nodeId);
+    if (target) {
+      const inp = target.inputs.find(i => i.name === 'Active');
+      if (inp && !inp.connected) inp.value = true;
+    }
+
+    this.tapeExecutorService.execute('topology');
+  }
 
   async onInputValueChange(event: InputValueChangeEvent): Promise<void> {
     const changed = this.graphCoreService.updateNodeInputValue(event.nodeId, event.inputName, event.value);
@@ -240,7 +270,8 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     this.genericEditor()?.toggleCategory(name);
   }
 
-  onEditorClosed(): void {}
+  onEditorClosed(): void {
+  }
 
   updateConnectionPaths(): void {
     this.genericEditor()?.updateConnectionPaths();

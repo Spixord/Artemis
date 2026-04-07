@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, inject, Input, Output } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import {ChangeDetectionStrategy, Component, EventEmitter, inject, Input, Output} from '@angular/core';
+import {CommonModule} from '@angular/common';
+import {FormsModule} from '@angular/forms';
 import {
   GraphNode,
   HeaderAction,
@@ -10,17 +10,22 @@ import {
   NodeOutput,
   SocketEvent,
 } from '../../types/node-graph.types';
-import { DomainRegistryService } from '../../services/domain-registry.service';
-import { NgIcon, provideIcons } from '@ng-icons/core';
-import { tablerX } from '@ng-icons/tabler-icons';
-import { lucideEye } from '@ng-icons/lucide';
+import {DomainRegistryService} from '../../services/domain-registry.service';
+import {NgIcon, provideIcons} from '@ng-icons/core';
+import {tablerX} from '@ng-icons/tabler-icons';
+import {lucideEye} from '@ng-icons/lucide';
+import {
+  DraggableNumberInputComponent
+} from './draggable-number-input/draggable-number-input.component';
+import {isNumericInput, isIntegerInput, getNumericStep, getNumericBounds} from '../../utils/node-input.utils';
+
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-generic-node',
   standalone: true,
-  imports: [CommonModule, FormsModule, NgIcon],
-  viewProviders: [provideIcons({ tablerX, lucideEye })],
+  imports: [CommonModule, FormsModule, NgIcon, DraggableNumberInputComponent],
+  viewProviders: [provideIcons({tablerX, lucideEye})],
   templateUrl: './generic-node.component.html',
 })
 export class GenericNodeComponent {
@@ -104,6 +109,22 @@ export class GenericNodeComponent {
     return input.widget === 'select' || (input.options?.length ?? 0) > 0;
   }
 
+  isNumericInput(input: NodeInput): boolean {
+    return isNumericInput(input);
+  }
+
+  isIntegerInput(input: NodeInput): boolean {
+    return isIntegerInput(input);
+  }
+
+  getNumericStep(input: NodeInput): number {
+    return getNumericStep(input);
+  }
+
+  getNumericBounds(input: NodeInput) {
+    return getNumericBounds(input);
+  }
+
   getOrderedScalarInputs(): NodeInput[] {
     const inputs = this.node.inputs?.filter((i) => !this.isVectorInput(i)) || [];
     return [...inputs].sort((a, b) => Number(this.isDropdownInput(b)) - Number(this.isDropdownInput(a)));
@@ -145,7 +166,7 @@ export class GenericNodeComponent {
 
   onHeaderActionClick(event: MouseEvent, actionId: string): void {
     event.stopPropagation();
-    this.customAction.emit({ nodeId: this.node.nodeId, actionId });
+    this.customAction.emit({nodeId: this.node.nodeId, actionId});
   }
 
   onSelectValueChange(inputName: string, value: any, inputType: string): void {
@@ -237,6 +258,15 @@ export class GenericNodeComponent {
 
     const value = this.parseInputValue(target.value, inputType);
 
+    this.inputValueChange.emit({
+      nodeId: this.node.nodeId,
+      inputName,
+      value,
+      inputType,
+    });
+  }
+
+  onDraggableValueChange(inputName: string, value: number, inputType: string): void {
     this.inputValueChange.emit({
       nodeId: this.node.nodeId,
       inputName,
