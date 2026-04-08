@@ -11,21 +11,11 @@ struct Params {
 @group(0) @binding(3) var<storage, read_write> uvs: array<f32>;
 @group(0) @binding(4) var<storage, read_write> indices: array<u32>;
 
-// Layout: radial_segments * tubular_segments quads, each with 4 unique vertices.
-// vertex_count = num_quads * 4
-// index_count  = num_quads * 6
-//
-// Grid: cx = tubular index (around the tube), cy = radial index (around the ring).
-// Corner order per quad:
-//   0 = (cx,   cy  )   1 = (cx+1, cy  )
-//   3 = (cx,   cy+1)   2 = (cx+1, cy+1)
-// Face normal = normalize(cross(p1-p0, p3-p0))  (outward from tube surface)
-
 fn torus_point(u: f32, v: f32) -> vec3<f32> {
     let a = u * 6.28318530718;  // tubular angle
     let b = v * 6.28318530718;  // radial angle
     let r = params.major_radius + params.minor_radius * cos(b);
-    return vec3<f32>(r * cos(a), r * sin(a), params.minor_radius * sin(b));
+    return vec3<f32>(r * cos(a), params.minor_radius * sin(b), r * sin(a));
 }
 
 @compute @workgroup_size(64)

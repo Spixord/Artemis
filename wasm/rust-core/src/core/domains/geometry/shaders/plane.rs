@@ -11,14 +11,6 @@ struct Params {
 @group(0) @binding(3) var<storage, read_write> uvs: array<f32>;
 @group(0) @binding(4) var<storage, read_write> indices: array<u32>;
 
-// Layout: x_segments * y_segments quads, each with 4 unique vertices.
-// vertex_count = num_quads * 4
-// index_count  = num_quads * 6
-//
-// Corner order per quad:
-//   0 = (cx,   cy  )   1 = (cx+1, cy  )
-//   3 = (cx,   cy+1)   2 = (cx+1, cy+1)
-
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     let idx = id.x;
@@ -39,12 +31,12 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 
         let pi = idx * 3u;
         positions[pi]      = (u - 0.5) * params.width;
-        positions[pi + 1u] = (v - 0.5) * params.height;
-        positions[pi + 2u] = 0.0;
+        positions[pi + 1u] = 0.0;
+        positions[pi + 2u] = (v - 0.5) * params.height;
 
         normals[pi]      = 0.0;
-        normals[pi + 1u] = 0.0;
-        normals[pi + 2u] = 1.0;
+        normals[pi + 1u] = 1.0;
+        normals[pi + 2u] = 0.0;
 
         let uvi = idx * 2u;
         uvs[uvi]      = u;

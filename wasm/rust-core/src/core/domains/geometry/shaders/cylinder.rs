@@ -11,36 +11,17 @@ struct Params {
 @group(0) @binding(3) var<storage, read_write> uvs: array<f32>;
 @group(0) @binding(4) var<storage, read_write> indices: array<u32>;
 
-// Buffer layout (segs = params.segments):
-//
-// Vertices:
-//   [0 .. segs*4)          side quads:      segs quads × 4 vertices
-//   [segs*4 .. segs*7)     bottom cap tris: segs tris  × 3 vertices
-//   [segs*7 .. segs*10)    top cap tris:    segs tris  × 3 vertices
-//
-// Indices:
-//   [0 .. segs*6)          side quads
-//   [segs*6 .. segs*9)     bottom cap tris
-//   [segs*9 .. segs*12)    top cap tris
-//
-// Side quad i corner order:
-//   0 = bottom[i]    1 = bottom[i+1]
-//   3 = top[i]       2 = top[i+1]
-// Face normal = normalize(cross(p1-p0, p3-p0))  (outward)
-//
-// Bottom cap tri i: center, rim[i+1], rim[i]   → normal (0,0,-1)
-// Top    cap tri i: center, rim[i],   rim[i+1] → normal (0,0,+1)
-
-fn ring_pos(i: u32, radius: f32, z: f32) -> vec3<f32> {
+// Y-up: ring lies in XZ, height along Y
+fn ring_pos(i: u32, radius: f32, y: f32) -> vec3<f32> {
     let a = f32(i) / f32(params.segments) * 6.28318530718;
-    return vec3<f32>(cos(a) * radius, sin(a) * radius, z);
+    return vec3<f32>(cos(a) * radius, y, sin(a) * radius);
 }
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     let idx  = id.x;
     let segs = params.segments;
-    let hz   = params.height * 0.5;
+    let hy   = params.height * 0.5;
 
     let side_vc    = segs * 4u;
     let cap_vc     = segs * 3u;  // per cap
@@ -63,12 +44,12 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let is_next = corner == 1u || corner == 2u;
         let seg_i   = face + select(0u, 1u, is_next);
         let radius  = select(params.bottom_radius, params.top_radius, is_top);
-        let z       = select(-hz, hz, is_top);
-        let pos     = ring_pos(seg_i, radius, z);
+        let y       = select(-hy, hy, is_top);
+        let pos     = ring_pos(seg_i, radius, y);
 
-        let p0 = ring_pos(face,      params.bottom_radius, -hz);
-        let p1 = ring_pos(face + 1u, params.bottom_radius, -hz);
-        let p3 = ring_pos(face,      params.top_radius,     hz);
+        let p0 = ring_pos(face,      params.bottom_radius, -hy);
+        let p1 = ring_pos(face + 1u, params.bottom_radius, -hy);
+        let p3 = ring_pos(face,      params.top_radius,     hy);
         let n  = normalize(cross(p1 - p0, p3 - p0));
 
         let pi = idx * 3u;
@@ -94,7 +75,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let uvi = idx * 2u;
 
         if (corner == 0u) {
-            positions[pi] = 0.0; positions[pi + 1u] = 0.0; positions[pi + 2u] = -hz;
+            positions[pi] = 0.0; positions[pi + 1u] = -hy; positions[pi + 2u] = 0.0;
             uvs[uvi] = 0.5; uvs[uvi + 1u] = 0.5;
         } else {
             // corner 1 → rim[face+1], corner 2 → rim[face]  (CCW from below)
@@ -102,12 +83,12 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             let a  = f32(ri) / f32(segs) * 6.28318530718;
             let r  = params.bottom_radius;
             positions[pi]      = cos(a) * r;
-            positions[pi + 1u] = sin(a) * r;
-            positions[pi + 2u] = -hz;
+            positions[pi + 1u] = -hy;
+            positions[pi + 2u] = sin(a) * r;
             uvs[uvi]      = cos(a) * 0.5 + 0.5;
             uvs[uvi + 1u] = sin(a) * 0.5 + 0.5;
         }
-        normals[pi] = 0.0; normals[pi + 1u] = 0.0; normals[pi + 2u] = -1.0;
+        normals[pi] = 0.0; normals[pi + 1u] = -1.0; normals[pi + 2u] = 0.0;
     }
 
     // Top cap vertices
@@ -119,7 +100,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let uvi = idx * 2u;
 
         if (corner == 0u) {
-            positions[pi] = 0.0; positions[pi + 1u] = 0.0; positions[pi + 2u] = hz;
+            positions[pi] = 0.0; positions[pi + 1u] = hy; positions[pi + 2u] = 0.0;
             uvs[uvi] = 0.5; uvs[uvi + 1u] = 0.5;
         } else {
             // corner 1 → rim[face], corner 2 → rim[face+1]  (CCW from above)
@@ -127,12 +108,12 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             let a  = f32(ri) / f32(segs) * 6.28318530718;
             let r  = params.top_radius;
             positions[pi]      = cos(a) * r;
-            positions[pi + 1u] = sin(a) * r;
-            positions[pi + 2u] = hz;
+            positions[pi + 1u] = hy;
+            positions[pi + 2u] = sin(a) * r;
             uvs[uvi]      = cos(a) * 0.5 + 0.5;
             uvs[uvi + 1u] = sin(a) * 0.5 + 0.5;
         }
-        normals[pi] = 0.0; normals[pi + 1u] = 0.0; normals[pi + 2u] = 1.0;
+        normals[pi] = 0.0; normals[pi + 1u] = 1.0; normals[pi + 2u] = 0.0;
     }
 
     // Side quad indices

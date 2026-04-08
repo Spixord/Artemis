@@ -138,8 +138,8 @@ pub fn generate_plane_handler(
         gpu_ctx.set_mesh_aabb(
             mesh_handle,
             Aabb {
-                min: Vec3A::new(-width * 0.5, -height * 0.5, 0.0),
-                max: Vec3A::new(width * 0.5, height * 0.5, 0.0),
+                min: Vec3A::new(-width * 0.5, 0.0, -height * 0.5),
+                max: Vec3A::new(width * 0.5, 0.0, height * 0.5),
             },
         );
     }
@@ -252,8 +252,8 @@ pub fn generate_cylinder_handler(
         gpu_ctx.set_mesh_aabb(
             mesh_handle,
             Aabb {
-                min: Vec3A::new(-r, -r, -half),
-                max: Vec3A::new(r, r, half),
+                min: Vec3A::new(-r, -half, -r),
+                max: Vec3A::new(r, half, r),
             },
         );
     }
@@ -329,8 +329,8 @@ pub fn generate_cone_handler(
         gpu_ctx.set_mesh_aabb(
             mesh_handle,
             Aabb {
-                min: Vec3A::new(-radius, -radius, -half),
-                max: Vec3A::new(radius, radius, half),
+                min: Vec3A::new(-radius, -half, -radius),
+                max: Vec3A::new(radius, half, radius),
             },
         );
     }
