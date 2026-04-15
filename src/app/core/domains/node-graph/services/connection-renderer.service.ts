@@ -1,14 +1,11 @@
-import {Injectable} from '@angular/core';
-import {NodeConnection, ViewportState} from '../types/node-graph.types';
+import { Injectable } from '@angular/core';
+import { NodeConnection } from '../types/node-graph.types';
 
-@Injectable({providedIn: 'root'})
+@Injectable({ providedIn: 'root' })
 export class ConnectionRendererService {
   private connectionPaths = new Map<number, string>();
 
-  calculateBezierPath(
-    startPos: { x: number; y: number },
-    endPos: { x: number; y: number }
-  ): string {
+  calculateBezierPath(startPos: { x: number; y: number }, endPos: { x: number; y: number }): string {
     const x1 = startPos.x;
     const y1 = startPos.y;
     const x2 = endPos.x;
@@ -61,7 +58,6 @@ export class ConnectionRendererService {
   updatePaths(
     connections: NodeConnection[],
     socketPositionFn: (nodeId: number, socketId: string, type: 'input' | 'output') => { x: number; y: number } | null,
-    viewport: ViewportState,
   ): Map<number, string> {
     const nextIds = new Set<number>();
 

@@ -4,14 +4,11 @@ use crate::core::domains::geometry::shaders::cylinder::CYLINDER_WGSL;
 use crate::core::domains::geometry::shaders::plane::PLANE_WGSL;
 use crate::core::domains::geometry::shaders::sphere::SPHERE_WGSL;
 use crate::core::domains::geometry::shaders::torus::TORUS_WGSL;
-use crate::core::domains::ids::{
-    CATEGORY_PRIMITIVE, DOMAIN_GEOMETRY, NODE_CONE, NODE_CUBE, NODE_CYLINDER, NODE_PLANE,
-    NODE_SPHERE, NODE_TORUS,
-};
+use crate::core::domains::ids::{CATEGORY_GEOMETRY_PRIMITIVE, DOMAIN_GEOMETRY, NODE_GEOMETRY_PRIMITIVE_CONE, NODE_GEOMETRY_PRIMITIVE_CUBE, NODE_GEOMETRY_PRIMITIVE_CYLINDER, NODE_GEOMETRY_PRIMITIVE_PLANE, NODE_GEOMETRY_PRIMITIVE_SPHERE, NODE_GEOMETRY_PRIMITIVE_TORUS};
 use crate::core::nodes::gpu::shader::{ShaderDefinition, ShaderLayoutType};
 use crate::core::nodes::types::{
-    CategoryDef, DataType, DefaultValue, DomainDef, InputPort, InputWidget, NodeDef, NodeMetadata,
-    NodeSignature, OpCode, OpTemplate, OutputPort, SelectOption,
+    CategoryDef, DataType, DefaultValue, DomainDef, InputPort, NodeDef, NodeMetadata,
+    NodeSignature, OpCode, OpTemplate, OutputPort,
 };
 use crate::core::registry::CoreRegistryBuilder;
 use crate::core::runtime::executor::handler::OpRegistry;
@@ -33,7 +30,7 @@ pub fn register_geometry_domain(builder: &mut CoreRegistryBuilder) {
 
 pub fn register_geometry_categories(builder: &mut CoreRegistryBuilder) {
     builder.register_category(CategoryDef {
-        id: CATEGORY_PRIMITIVE,
+        id: CATEGORY_GEOMETRY_PRIMITIVE,
         domain: DOMAIN_GEOMETRY,
         parents: vec![],
         name: "Primitive",
@@ -50,11 +47,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
             outputs: &[0],
         }];
         builder.register_node(NodeDef {
-            id: NODE_CUBE,
+            id: NODE_GEOMETRY_PRIMITIVE_CUBE,
             metadata: NodeMetadata {
                 label: "Cube",
                 description: "Generate a cube primitive",
-                category: CATEGORY_PRIMITIVE,
+                category: CATEGORY_GEOMETRY_PRIMITIVE,
             },
             signature: NodeSignature {
                 inputs: vec![InputPort {
@@ -74,7 +71,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateCube,
             source: CUBE_WGSL,
-            layout: crate::core::nodes::gpu::shader::ShaderLayoutType::Geometry,
+            layout: ShaderLayoutType::Geometry,
             entry_point: Some("main"),
         });
     }
@@ -87,11 +84,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
             outputs: &[0],
         }];
         builder.register_node(NodeDef {
-            id: NODE_PLANE,
+            id: NODE_GEOMETRY_PRIMITIVE_PLANE,
             metadata: NodeMetadata {
                 label: "Plane",
                 description: "Generate a subdivided plane",
-                category: CATEGORY_PRIMITIVE,
+                category: CATEGORY_GEOMETRY_PRIMITIVE,
             },
             signature: NodeSignature {
                 inputs: vec![
@@ -147,11 +144,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
             outputs: &[0],
         }];
         builder.register_node(NodeDef {
-            id: NODE_SPHERE,
+            id: NODE_GEOMETRY_PRIMITIVE_SPHERE,
             metadata: NodeMetadata {
                 label: "Sphere",
                 description: "Generate a UV sphere",
-                category: CATEGORY_PRIMITIVE,
+                category: CATEGORY_GEOMETRY_PRIMITIVE,
             },
             signature: NodeSignature {
                 inputs: vec![
@@ -200,11 +197,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
             outputs: &[0],
         }];
         builder.register_node(NodeDef {
-            id: NODE_CYLINDER,
+            id: NODE_GEOMETRY_PRIMITIVE_CYLINDER,
             metadata: NodeMetadata {
                 label: "Cylinder",
                 description: "Generate a cylinder",
-                category: CATEGORY_PRIMITIVE,
+                category: CATEGORY_GEOMETRY_PRIMITIVE,
             },
             signature: NodeSignature {
                 inputs: vec![
@@ -274,11 +271,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
             outputs: &[0],
         }];
         builder.register_node(NodeDef {
-            id: NODE_CONE,
+            id: NODE_GEOMETRY_PRIMITIVE_CONE,
             metadata: NodeMetadata {
                 label: "Cone",
                 description: "Generate a cone",
-                category: CATEGORY_PRIMITIVE,
+                category: CATEGORY_GEOMETRY_PRIMITIVE,
             },
             signature: NodeSignature {
                 inputs: vec![
@@ -341,11 +338,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
             outputs: &[0],
         }];
         builder.register_node(NodeDef {
-            id: NODE_TORUS,
+            id: NODE_GEOMETRY_PRIMITIVE_TORUS,
             metadata: NodeMetadata {
                 label: "Torus",
                 description: "Generate a torus",
-                category: CATEGORY_PRIMITIVE,
+                category: CATEGORY_GEOMETRY_PRIMITIVE,
             },
             signature: NodeSignature {
                 inputs: vec![

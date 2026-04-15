@@ -1,3 +1,4 @@
+use crate::core::domains::modeling::runtime::edit::plans::ExtrudePlan;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Hash, PartialEq, Eq)]
@@ -108,6 +109,7 @@ pub enum OpCode {
     SelectElements = 10,
     MeshInput = 11,
     MeshOutput = 12,
+    Extrude = 20,
 }
 
 impl TryFrom<u32> for OpCode {
@@ -124,6 +126,7 @@ impl TryFrom<u32> for OpCode {
             10 => Ok(OpCode::SelectElements),
             11 => Ok(OpCode::MeshInput),
             12 => Ok(OpCode::MeshOutput),
+            20 => Ok(OpCode::Extrude),
             _ => Err(()),
         }
     }
@@ -134,6 +137,19 @@ pub struct OpTemplate {
     pub op: OpCode,
     pub inputs: &'static [u32],
     pub outputs: &'static [u32],
+}
+
+pub enum OpPlan {
+    Extrude(ExtrudePlan),
+}
+
+impl OpPlan {
+    pub fn as_extrude(&self) -> Option<&ExtrudePlan> {
+        match self {
+            OpPlan::Extrude(plan) => Some(plan),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

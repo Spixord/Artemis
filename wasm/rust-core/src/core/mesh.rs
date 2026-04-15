@@ -2,17 +2,13 @@ use crate::core::topology::Topology;
 use glam::{Vec2, Vec3A};
 use std::cell::{Ref, RefCell, RefMut};
 
-#[derive(Debug, Default)]
-pub struct GeomCache {
-    pub positions: Vec<Vec3A>,
-    pub normals: Vec<Vec3A>,
-    pub uvs: Vec<Vec2>,
-    pub triangles: Vec<u32>,
-    pub at_version: u32,
-}
-
 #[derive(Debug)]
 pub struct Mesh {
+    positions: Vec<Vec3A>,
+    normals: Vec<Vec3A>,
+    uvs: Vec<Vec2>,
+    indices: Vec<u32>,
+
     loops: Vec<u32>,
     face_counts: Vec<u32>,
     triangle_face_id: Vec<u32>,
@@ -23,13 +19,16 @@ pub struct Mesh {
     pub geom_version: u32,
 
     dirty: bool,
-
-    geom_cache: RefCell<Option<GeomCache>>,
 }
 
+#[allow(dead_code)]
 impl Mesh {
     pub fn new() -> Self {
         Self {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            uvs: Vec::new(),
+            indices: Vec::new(),
             loops: Vec::new(),
             face_counts: Vec::new(),
             triangle_face_id: Vec::new(),
@@ -38,12 +37,59 @@ impl Mesh {
             topology_version: 0,
             geom_version: 0,
             dirty: false,
-            geom_cache: RefCell::new(None),
         }
+    }
+
+    pub fn positions(&self) -> &[Vec3A] {
+        &self.positions
+    }
+
+    pub fn normals(&self) -> &[Vec3A] {
+        &self.normals
+    }
+
+    pub fn uvs(&self) -> &[Vec2] {
+        &self.uvs
+    }
+
+    pub fn indices(&self) -> &[u32] {
+        &self.indices
     }
 
     pub fn loops(&self) -> &[u32] {
         &self.loops
+    }
+
+    pub fn face_counts(&self) -> &[u32] {
+        &self.face_counts
+    }
+
+    pub fn triangle_face_id(&self) -> &[u32] {
+        &self.triangle_face_id
+    }
+
+    pub fn face_ids(&self) -> &[u32] {
+        &self.face_ids
+    }
+
+    pub fn positions_mut(&mut self) -> &mut Vec<Vec3A> {
+        self.mark_dirty();
+        &mut self.positions
+    }
+
+    pub fn normals_mut(&mut self) -> &mut Vec<Vec3A> {
+        self.mark_dirty();
+        &mut self.normals
+    }
+
+    pub fn uvs_mut(&mut self) -> &mut Vec<Vec2> {
+        self.mark_dirty();
+        &mut self.uvs
+    }
+
+    pub fn indices_mut(&mut self) -> &mut Vec<u32> {
+        self.mark_dirty();
+        &mut self.indices
     }
 
     pub fn loops_mut(&mut self) -> &mut Vec<u32> {
@@ -51,26 +97,14 @@ impl Mesh {
         &mut self.loops
     }
 
-    pub fn face_counts(&self) -> &[u32] {
-        &self.face_counts
-    }
-
     pub fn face_counts_mut(&mut self) -> &mut Vec<u32> {
         self.mark_dirty();
         &mut self.face_counts
     }
 
-    pub fn triangle_face_id(&self) -> &[u32] {
-        &self.triangle_face_id
-    }
-
     pub fn triangle_face_id_mut(&mut self) -> &mut Vec<u32> {
         self.mark_dirty();
         &mut self.triangle_face_id
-    }
-
-    pub fn face_ids(&self) -> &[u32] {
-        &self.face_ids
     }
 
     pub fn face_ids_mut(&mut self) -> &mut Vec<u32> {
@@ -88,7 +122,6 @@ impl Mesh {
 
     pub fn notify_gpu_write(&mut self) {
         self.geom_version = self.geom_version.wrapping_add(1);
-        *self.geom_cache.borrow_mut() = None;
     }
 
     pub fn mark_dirty(&mut self) {
@@ -101,47 +134,6 @@ impl Mesh {
 
     pub fn mark_clean(&mut self) {
         self.dirty = false;
-    }
-
-    pub fn geom_cache_valid(&self) -> bool {
-        self.geom_cache
-            .borrow()
-            .as_ref()
-            .map_or(false, |c| c.at_version == self.geom_version)
-    }
-
-    pub fn set_geom_cache(
-        &self,
-        positions: Vec<Vec3A>,
-        normals: Vec<Vec3A>,
-        uvs: Vec<Vec2>,
-        triangles: Vec<u32>,
-    ) {
-        *self.geom_cache.borrow_mut() = Some(GeomCache {
-            positions,
-            normals,
-            uvs,
-            triangles,
-            at_version: self.geom_version,
-        });
-    }
-
-    pub fn positions_cached(&self) -> Option<Ref<'_, Vec<Vec3A>>> {
-        let b = self.geom_cache.borrow();
-        if b.is_some() {
-            Some(Ref::map(b, |c| &c.as_ref().unwrap().positions))
-        } else {
-            None
-        }
-    }
-
-    pub fn triangles_cached(&self) -> Option<Ref<'_, Vec<u32>>> {
-        let b = self.geom_cache.borrow();
-        if b.is_some() {
-            Some(Ref::map(b, |c| &c.as_ref().unwrap().triangles))
-        } else {
-            None
-        }
     }
 
     pub fn topology_mut(&mut self) -> &mut Topology {
@@ -172,10 +164,7 @@ impl Mesh {
             *self.topology.get_mut() = Some(Topology::from_mesh(self));
         }
 
-        let triangles = self.triangulate_loops();
-        if let Some(cache) = self.geom_cache.borrow_mut().as_mut() {
-            cache.triangles = triangles;
-        }
+        self.indices = self.triangulate_loops();
 
         self.rebuild_face_metadata();
 
@@ -183,12 +172,37 @@ impl Mesh {
             t.ensure_topology_caches();
         }
 
-        if self.geom_cache_valid() {
-            if let Some(cache) = self.geom_cache.borrow().as_ref() {
-                if let Some(t) = self.topology.get_mut().as_mut() {
-                    t.ensure_geom_caches(&cache.positions);
-                }
-            }
+        self.mark_clean();
+    }
+
+    pub fn replace_geometry(
+        &mut self,
+        positions: Vec<Vec3A>,
+        normals: Vec<Vec3A>,
+        uvs: Vec<Vec2>,
+        loops: Vec<u32>,
+        face_counts: Vec<u32>,
+    ) {
+        self.positions = positions;
+        self.normals = normals;
+        self.uvs = uvs;
+        self.loops = loops;
+        self.face_counts = face_counts;
+
+        self.indices = self.triangulate_loops();
+        self.mark_dirty();
+    }
+
+    pub fn rebuild_derived(&mut self) {
+        self.indices = self.triangulate_loops();
+        self.rebuild_face_metadata();
+
+        if self.topology.borrow().is_none() {
+            *self.topology.get_mut() = Some(Topology::from_mesh(self));
+        }
+        if let Some(t) = self.topology.get_mut().as_mut() {
+            t.ensure_topology_caches();
+            t.ensure_geom_caches(&self.positions);
         }
 
         self.mark_clean();
@@ -214,6 +228,41 @@ impl Mesh {
         triangles
     }
 
+    pub fn positions_update_mut(&mut self) -> &mut Vec<Vec3A> {
+        self.dirty = true;
+        // topology intentionally NOT cleared — structure didn't change
+        &mut self.positions
+    }
+
+    pub fn compute_flat_normals(&mut self) {
+        if self.topology.borrow().is_none() {
+            *self.topology.get_mut() = Some(Topology::from_mesh(self));
+        }
+
+        let topo = self.topology.get_mut().as_mut().unwrap();
+        topo.ensure_topology_caches();
+        topo.ensure_geom_caches(&self.positions);
+
+        let mut out = vec![Vec3A::ZERO; self.positions.len()];
+
+        if let Some(face_normals) = topo.face_normals() {
+            let mut offset = 0usize;
+            for (fi, &count) in self.face_counts.iter().enumerate() {
+                let n = count as usize;
+                let fn_ = face_normals.get(fi).copied().unwrap_or(Vec3A::Y);
+                for i in 0..n {
+                    let vid = self.loops[offset + i] as usize;
+                    if vid < out.len() {
+                        out[vid] = fn_;
+                    }
+                }
+                offset += n;
+            }
+        }
+
+        self.normals = out;
+    }
+
     fn rebuild_face_metadata(&mut self) {
         self.triangle_face_id.clear();
         self.face_ids.clear();
@@ -235,6 +284,10 @@ impl Default for Mesh {
 impl Clone for Mesh {
     fn clone(&self) -> Self {
         Self {
+            positions: self.positions.clone(),
+            normals: self.normals.clone(),
+            uvs: self.uvs.clone(),
+            indices: self.indices.clone(),
             loops: self.loops.clone(),
             face_counts: self.face_counts.clone(),
             topology: RefCell::new(None),
@@ -243,7 +296,6 @@ impl Clone for Mesh {
             geom_version: self.geom_version,
             topology_version: self.topology_version,
             dirty: true,
-            geom_cache: RefCell::new(None),
         }
     }
 }

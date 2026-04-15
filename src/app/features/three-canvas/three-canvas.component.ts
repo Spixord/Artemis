@@ -8,26 +8,27 @@ import {
   OnInit,
   viewChild,
 } from '@angular/core';
-import {Subscription} from 'rxjs';
+import { Subscription } from 'rxjs';
 import * as THREE from 'three';
 
-import {SceneFacadeService} from '@services/scene/scene-facade.service';
-import {ModeManagerService} from '@core/mode/services/mode-manager.service';
-import {Mode} from '@core/mode/models/mode.model';
-import {WasmLoaderService} from '@services/core/wasm-loader.service';
-import {ObjectSelectionService} from '@services/selection/object-selection.service';
-import {SelectionResult} from '@core/domains/modeling/types/overlay.types';
-import {EditModeControllerService} from '@core/tools/services/edit-mode-controller.service';
-import {OverlayService} from '@core/domains/modeling/services/overlay/overlay.service';
-import {OverlayControllerService} from '@core/domains/modeling/services/overlay/overlay-controller.service';
-import {ContextMenuDirective} from '@directives/context-menu.directive';
-import {RendererService} from '@services/core/renderer.service';
-import {NodeDrillDownService} from '@core/domains/node-graph/services/node-drilldown.service';
-import {DomainRegistryService} from '@core/domains/node-graph/services/domain-registry.service';
-import {GraphNodeSelectionService} from '@core/domains/node-graph/services/graph-node-selection.service';
-import {TapeExecutorService} from '@core/domains/node-graph/services/tape-executor.service';
-import {ModelingGraphBootstrapService} from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
-import {GraphCoreService} from '@core/domains/node-graph/services/graph-core.service';
+import { SceneFacadeService } from '@services/scene/scene-facade.service';
+import { ModeManagerService } from '@core/mode/services/mode-manager.service';
+import { Mode } from '@core/mode/models/mode.model';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { SelectionResult } from '@core/domains/modeling/types/overlay.types';
+import { EditModeControllerService } from '@core/tools/services/edit-mode-controller.service';
+import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
+import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
+import { ContextMenuDirective } from '@directives/context-menu.directive';
+import { RendererService } from '@services/core/renderer.service';
+import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
+import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
+import { GraphNodeSelectionService } from '@core/domains/node-graph/services/graph-node-selection.service';
+import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
+import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
+import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import { NONE } from '@core/domains/node-graph/types/node-graph.types';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -279,19 +280,21 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private handlePickResult(result: SelectionResult): void {
     const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
-    if (wasmHandle === undefined) return;
+    if (wasmHandle === undefined) {
+      return;
+    }
 
     const currentSelection = this.overlayService.getSelection(wasmHandle);
 
     this.graphNodeSelectionService
       .applyPickResult(wasmHandle, result, currentSelection)
-      .then(success => {
+      .then((success) => {
         if (!success) {
           console.warn('[ThreeCanvas] tape failed — selection not committed');
           this.overlayControllerService.clearSelection();
         }
       })
-      .catch(err => console.error('[ThreeCanvas] applyPickResult error', err));
+      .catch((err) => console.error('[ThreeCanvas] applyPickResult error', err));
   }
 
   private handleModeChange(mode: Mode): void {
@@ -304,27 +307,24 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private async enterEditMode(): Promise<void> {
     this.objectSelectionService.setSelectionLocked(true);
-    this.sceneFacadeService.outlineEffect.setSelectedHandle(0);
+    this.sceneFacadeService.outlineEffect.setSelectedHandle(NONE);
 
     const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
     const nodeId = this.objectSelectionService.getSelectedNodeId();
 
-    if (nodeId) {
+    if (nodeId !== NONE) {
       this.nodeDrillDownService.push({
         label: 'Object',
         domain: 'Geometry',
         nodeId,
       });
 
-      this.modelingGraphBootstrapService.openObjectModelGraph(
-        nodeId,
-        this.graphCoreService.currentObjectUuid!,
-      );
+      this.modelingGraphBootstrapService.openObjectModelGraph(nodeId, this.graphCoreService.currentObjectUuid!);
 
       await this.tapeExecutorService.execute('topology');
     }
 
-    if (wasmHandle !== undefined && wasmHandle !== null) {
+    if (wasmHandle !== NONE) {
       await this.showTopologyOverlay(wasmHandle);
       this.overlayControllerService.restorePersistedType(Number(wasmHandle));
     }

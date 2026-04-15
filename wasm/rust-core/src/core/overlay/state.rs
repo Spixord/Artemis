@@ -51,9 +51,7 @@ pub struct OverlayGpuData {
     pub zero_sel_buf: Option<GpuBuffer>,
     pub zero_bind_group: Option<GpuBindGroup>,
 
-    // ── 4-byte placeholder storage buffer ────────────────────────────────────
-    // Fills group(2) binding(2) for the edge topo bind group (edge_id is
-    // derived as vertex_index/2u in-shader; no buffer needed).
+    // Fills group(2) binding(2) for the edge topo bind group
     pub placeholder_buf: Option<GpuBuffer>,
 }
 

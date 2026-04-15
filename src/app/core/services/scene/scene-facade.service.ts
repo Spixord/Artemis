@@ -43,59 +43,59 @@ export class SceneFacadeService {
   private readonly rendererService = inject(RendererService);
   private readonly domainInitializerService = inject(DomainInitializerService);
 
-  public get sceneCore(): SceneCoreService {
+  get sceneCore(): SceneCoreService {
     return this.sceneCoreService;
   }
 
-  public get cameraControls(): CameraControlsService {
+  get cameraControls(): CameraControlsService {
     return this.cameraControlsService;
   }
 
-  public get sceneHelpers(): SceneHelpersService {
+  get sceneHelpers(): SceneHelpersService {
     return this.sceneHelpersService;
   }
 
-  public get objectSelection(): ObjectSelectionService {
+  get objectSelection(): ObjectSelectionService {
     return this.objectSelectionService;
   }
 
-  public get sceneOutliner(): SceneOutlinerService {
+  get sceneOutliner(): SceneOutlinerService {
     return this.sceneOutlinerService;
   }
 
-  public get outlineEffect(): OutlineEffectService {
+  get outlineEffect(): OutlineEffectService {
     return this.outlineEffectService;
   }
 
-  public get keyboardShortcuts(): KeyboardShortcutsService {
+  get keyboardShortcuts(): KeyboardShortcutsService {
     return this.keyboardShortcutsService;
   }
 
-  public get scene(): THREE.Scene {
+  get scene(): THREE.Scene {
     return this.sceneCoreService.scene;
   }
 
-  public get camera(): THREE.PerspectiveCamera {
+  get camera(): THREE.PerspectiveCamera {
     return this.sceneCoreService.camera;
   }
 
-  public get orbitControls(): OrbitControls {
+  get orbitControls(): OrbitControls {
     return this.cameraControlsService.controls;
   }
 
-  public get renderer(): THREE.WebGPURenderer {
+  get renderer(): THREE.WebGPURenderer {
     return this.sceneCoreService.renderer;
   }
 
-  public get sceneReady$(): Observable<boolean> {
+  get sceneReady$(): Observable<boolean> {
     return this.sceneCoreService.sceneReady$;
   }
 
-  public get objectsDeleted(): EventEmitter<string[]> {
+  get objectsDeleted(): EventEmitter<string[]> {
     return this.objectSelectionService.objectsDeleted;
   }
 
-  public async initializeAll(container: HTMLElement): Promise<void> {
+  async initializeAll(container: HTMLElement): Promise<void> {
     this.keyboardShortcutsService.initializeKeyboardListeners();
     await this.sceneCoreService.initScene(container);
 
@@ -127,7 +127,9 @@ export class SceneFacadeService {
 
     this.canvasResizeService.observe(container);
     this.canvasResizeService.size$.subscribe(({ width, height }) => {
-      if (!width || !height) return;
+      if (!width || !height) {
+        return;
+      }
 
       try {
         this.sceneCoreService.renderer.setSize(width, height, false);
@@ -155,7 +157,7 @@ export class SceneFacadeService {
     // await this.materialXShaderService.initDefaultConfig();
   }
 
-  public ensureWasmReady(): Promise<void> {
+  ensureWasmReady(): Promise<void> {
     if (!this.readyPromise) {
       this.readyPromise = (async () => {
         try {
@@ -169,7 +171,7 @@ export class SceneFacadeService {
     return this.readyPromise;
   }
 
-  public async initializeOutlineEffects(container: HTMLElement): Promise<void> {
+  async initializeOutlineEffects(container: HTMLElement): Promise<void> {
     this.sceneReady$.subscribe(async (ready) => {
       if (ready) {
         this.updateSceneTree();
@@ -177,34 +179,40 @@ export class SceneFacadeService {
     });
   }
 
-  public updateSceneTree(): void {
+  updateSceneTree(): void {
     this.sceneOutlinerService.resetGlobalStateTracking();
     this.sceneOutlinerService.buildSceneTree(this.scene);
   }
 
-  public async render(): Promise<void> {
+  async render(): Promise<void> {
     await this.sceneCoreService.render();
   }
 
-  public dispose(): void {
+  dispose(): void {
     this.objectSelectionService.clearSelection();
     this.cameraControlsService.dispose();
     this.sceneCoreService.dispose();
   }
 
-  public async getRemoteHead(sceneId: string): Promise<string | null | undefined> {
+  async getRemoteHead(sceneId: string): Promise<string | null | undefined> {
     const resp = await this.sceneApiService.getScene(sceneId);
-    if (!resp.head_commit) return null;
+    if (!resp.head_commit) {
+      return null;
+    }
     this.scene.userData['headCommitId'] = resp.head_commit;
     return resp.head_commit;
   }
 
-  public prepareLocalEmptyScene(name?: string) {
-    while (this.scene.children.length) this.scene.remove(this.scene.children[0]);
+  prepareLocalEmptyScene(name?: string) {
+    while (this.scene.children.length) {
+      this.scene.remove(this.scene.children[0]);
+    }
 
     (this.scene as any).userData = (this.scene as any).userData || {};
     (this.scene as any).userData.editorId ||= `scene-${Date.now().toString(36)}`;
-    if (name) (this.scene as any).userData.name = name;
+    if (name) {
+      (this.scene as any).userData.name = name;
+    }
 
     this.sceneHelpers.updateGrid();
 
@@ -214,7 +222,7 @@ export class SceneFacadeService {
     }
   }
 
-  public async createWorkingSnapshot(sceneId: string, message = 'Working changes') {
+  async createWorkingSnapshot(sceneId: string, message = 'Working changes') {
     await firstValueFrom(this.sceneReady$.pipe(filter((r) => !!r)));
     return this.serializerService.serializeSceneForCommit(this.scene).then(({ snapshot }) =>
       this.sceneApiService.createWorkingSnapshot(sceneId, {
@@ -224,7 +232,7 @@ export class SceneFacadeService {
     );
   }
 
-  public async commitWorkingSnapshot(sceneId: string, workingSnapshotId: string, message = 'Commit changes') {
+  async commitWorkingSnapshot(sceneId: string, workingSnapshotId: string, message = 'Commit changes') {
     const result = await this.sceneApiService.commitWorkingSnapshot(sceneId, {
       working_snapshot_id: workingSnapshotId,
       message,
@@ -233,14 +241,17 @@ export class SceneFacadeService {
     return result;
   }
 
-  public async createAndPersistEmptyScene(opts?: { sceneId?: string; name?: string } | string) {
+  async createAndPersistEmptyScene(opts?: { sceneId?: string; name?: string } | string) {
     let providedSceneId: string | undefined;
     let providedName = 'Untitled Scene';
 
-    if (typeof opts === 'string') providedName = opts;
-    else if (opts && typeof opts === 'object') {
+    if (typeof opts === 'string') {
+      providedName = opts;
+    } else if (opts && typeof opts === 'object') {
       providedSceneId = opts.sceneId;
-      if (opts.name) providedName = opts.name;
+      if (opts.name) {
+        providedName = opts.name;
+      }
     }
 
     this.prepareLocalEmptyScene(providedName);
@@ -259,7 +270,7 @@ export class SceneFacadeService {
     return { scene_id: created.scene_id };
   }
 
-  public async loadScene(sceneId: string, loadWorkingSnapshot = true): Promise<void> {
+  async loadScene(sceneId: string, loadWorkingSnapshot = true): Promise<void> {
     const context: LoadSceneContext = {
       scene: this.scene,
       disposeObjectRecursive: this.disposeObjectRecursive.bind(this),
@@ -287,7 +298,9 @@ export class SceneFacadeService {
 
         const materials = Array.isArray(o.material) ? o.material : [o.material];
         materials.forEach((mat: any) => {
-          if (!mat) return;
+          if (!mat) {
+            return;
+          }
           const texKeys = [
             'map',
             'alphaMap',

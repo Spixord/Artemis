@@ -10,7 +10,6 @@ use crate::core::shading::shading::ShadingMode;
 use js_sys::{Float32Array, Uint8Array, Uint32Array};
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 use web_sys::{GpuBuffer, GpuCanvasContext, GpuDevice, GpuQueue, GpuTextureFormat};
 
@@ -288,9 +287,9 @@ pub fn pick_object(ndc_x: f32, ndc_y: f32, proj: &Float32Array, view: &Float32Ar
     proj.copy_to(&mut proj_arr);
     view.copy_to(&mut view_arr);
     GPU_CONTEXT.with(|g| {
-        g.borrow()
-            .as_ref()
-            .map_or(0, |gpu| gpu.pick_object(ndc_x, ndc_y, &proj_arr, &view_arr))
+        g.borrow().as_ref().map_or(u32::MAX, |gpu| {
+            gpu.pick_object(ndc_x, ndc_y, &proj_arr, &view_arr)
+        })
     })
 }
 
@@ -298,10 +297,10 @@ pub fn pick_object(ndc_x: f32, ndc_y: f32, proj: &Float32Array, view: &Float32Ar
 pub fn set_selected_handle(handle: u32) {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
-            gpu.set_selected_handle(if handle == 0 {
+            gpu.set_selected_handle(if handle == u32::MAX {
                 None
             } else {
-                Some((handle - 1) as usize)
+                Some(handle as usize)
             });
         }
     });
@@ -330,7 +329,7 @@ pub fn compile_graph(graph_json: &str) -> Result<(), JsValue> {
 
     EXECUTION_STATE.with(|state| {
         let mut state = state.borrow_mut();
-        let (_, _, tape_slot, patch_slot) = state.split_mut();
+        let (_, _, tape_slot, patch_slot, _) = state.split_mut();
         *tape_slot = Some(tape);
         *patch_slot = patch_map;
     });
@@ -347,7 +346,7 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
 
     EXECUTION_STATE.with(|state| {
         let mut state = state.borrow_mut();
-        let (_, _, tape_slot, patch_slot) = state.split_mut();
+        let (_, _, tape_slot, patch_slot, _) = state.split_mut();
 
         let entry = match patch_slot.get(&(node_id, port)).copied() {
             Some(e) => e,
@@ -366,13 +365,6 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
         match entry.dtype {
             DataType::Float => {
                 tape.inputs[entry.slot] = (jv.as_f64().unwrap_or(0.0) as f32).to_bits();
-                web_sys::console::log_1(
-                    &format!(
-                        "input value: {:?}, {:?}",
-                        entry.slot, &tape.inputs[entry.slot]
-                    )
-                    .into(),
-                );
             }
             DataType::Int => {
                 tape.inputs[entry.slot] = jv.as_i64().unwrap_or(0) as u32;
@@ -417,55 +409,32 @@ pub fn run_tape() -> Result<(), JsValue> {
     EXECUTION_STATE.with(|state| {
         let mut state = state.borrow_mut();
 
-        let source_mesh_handle = state.source_mesh_handle;
-        let pending_selection = state.pending_selection.clone();
+        let (resources, mapping, tape_slot, _, runtime) = state.split_mut();
 
-        let active_output_handle = {
-            let (resources, mapping, tape_slot, _) = state.split_mut();
-
-            let tape = match tape_slot.as_ref() {
-                Some(t) => t,
-                None => return Err(JsValue::from_str("run_tape: no compiled tape")),
-            };
-
-            let mut exec_ctx = ExecutionContext {
-                meshes: &mut resources.mesh_pool,
-                gpu: Some(gpu_ref),
-                selection_pool: Vec::new(),
-                source_mesh_handle,
-                pending_selection,
-                active_output_handle: None,
-            };
-
-            tape.run(&mut resources.values, &mut exec_ctx, &OP_REGISTRY);
-
-            let active = exec_ctx.active_output_handle;
-
-            mapping.mesh_to_node.clear();
-            mapping.node_to_mesh.clear();
-
-            for (reg_idx, owner_node_id) in tape.output_owner.iter().enumerate() {
-                if let Some(Some(handle)) =
-                    resources.values.meshes.get(tape.outputs[reg_idx] as usize)
-                {
-                    mapping.mesh_to_node.insert(handle.0, *owner_node_id);
-                    mapping.node_to_mesh.insert(*owner_node_id, handle.0);
-                }
-            }
-
-            let mesh_handles: Vec<MeshHandle> =
-                resources.values.meshes.iter().flatten().copied().collect();
-
-            for handle in mesh_handles {
-                if let Some(mesh) = resources.mesh_pool.get_mut(handle) {
-                    gpu_ref.rebuild_overlay(handle.0, mesh);
-                }
-            }
-
-            active
+        let tape = match tape_slot.as_ref() {
+            Some(t) => t,
+            None => return Err(JsValue::from_str("run_tape: no compiled tape")),
         };
 
-        state.active_output_handle = active_output_handle;
+        let mut exec_ctx = ExecutionContext { gpu: Some(gpu_ref) };
+
+        tape.run(resources, mapping, runtime, &mut exec_ctx, &OP_REGISTRY);
+
+        for (reg_idx, owner_node_id) in tape.output_owner.iter().enumerate() {
+            if let Some(handle) = resources
+                .values()
+                .resolve_mesh(tape.outputs[reg_idx] as usize)
+            {
+                if runtime.pinned_mesh_for_node(*owner_node_id).is_none() {
+                    mapping.insert(*owner_node_id, handle.0);
+                }
+            }
+        }
+
+        web_sys::console::log_1(&format!("mapping: {:?}", mapping).into());
+
+        resources.upload_dirty_meshes(gpu_ref);
+        resources.rebuild_all_overlays(gpu_ref);
 
         Ok(())
     })
@@ -535,44 +504,85 @@ pub fn get_node_for_mesh(mesh_handle: u32) -> u32 {
     EXECUTION_STATE.with(|state| {
         state
             .borrow()
-            .mapping
-            .mesh_to_node
-            .get(&mesh_handle)
-            .copied()
-            .unwrap_or(0)
+            .mapping()
+            .mesh_to_node(mesh_handle)
+            .unwrap_or(u32::MAX)
     })
 }
 
 #[wasm_bindgen]
 pub fn get_mesh_for_node(node_id: u32) -> u32 {
     EXECUTION_STATE.with(|state| {
-        state
-            .borrow()
-            .mapping
-            .node_to_mesh
-            .get(&node_id)
-            .copied()
+        let state_ref = state.borrow();
+
+        state_ref
+            .runtime()
+            .pinned_mesh_for_node(node_id)
+            .or_else(|| state_ref.mapping().node_to_mesh(node_id))
             .unwrap_or(u32::MAX)
     })
 }
 
 #[wasm_bindgen]
-pub fn set_source_mesh(handle: u32) {
+pub fn pin_node_mesh(node_id: u32, mesh_handle: u32) {
     EXECUTION_STATE.with(|state| {
-        state.borrow_mut().source_mesh_handle = Some(handle);
+        state
+            .borrow_mut()
+            .runtime_mut()
+            .pin_node_mesh(node_id, mesh_handle);
     });
 }
 
 #[wasm_bindgen]
-pub fn set_pending_selection(indices: &[u32], mode: u8) {
+pub fn set_source_mesh(handle: u32) {
     EXECUTION_STATE.with(|state| {
-        state.borrow_mut().pending_selection = Some((indices.to_vec(), mode));
+        state
+            .borrow_mut()
+            .runtime_mut()
+            .set_source_mesh_handle(Some(handle));
     });
 }
 
 #[wasm_bindgen]
 pub fn get_active_output_handle() -> u32 {
-    EXECUTION_STATE.with(|state| state.borrow().active_output_handle.unwrap_or(u32::MAX))
+    EXECUTION_STATE.with(|state| {
+        state
+            .borrow()
+            .runtime()
+            .active_output_handle()
+            .unwrap_or(u32::MAX)
+    })
+}
+
+#[wasm_bindgen]
+pub fn set_selection_indices(node_id: u32, indices: &Uint32Array) {
+    EXECUTION_STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.runtime_mut().set_selection(node_id, indices.to_vec());
+    });
+}
+
+#[wasm_bindgen]
+pub fn clear_selection_indices(node_id: u32) {
+    EXECUTION_STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.runtime_mut().clear_selection(node_id);
+    });
+}
+
+#[wasm_bindgen]
+pub fn get_selection_indices(node_id: u32) -> Uint32Array {
+    EXECUTION_STATE.with(|state| {
+        let state = state.borrow();
+        let data = state
+            .runtime()
+            .selection(node_id)
+            .cloned()
+            .unwrap_or_default();
+        let arr = Uint32Array::new_with_length(data.len() as u32);
+        arr.copy_from(&data);
+        arr
+    })
 }
 
 #[wasm_bindgen]

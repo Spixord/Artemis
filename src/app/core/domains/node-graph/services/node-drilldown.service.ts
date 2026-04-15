@@ -1,5 +1,5 @@
-import {computed, Injectable, signal} from '@angular/core';
-import {NodeGraphType} from '../types/node-graph.types';
+import { computed, Injectable, signal } from '@angular/core';
+import { NodeGraphType } from '../types/node-graph.types';
 
 export type DrillDownEntry = {
   label: string;
@@ -7,7 +7,7 @@ export type DrillDownEntry = {
   nodeId: number | null;
 };
 
-@Injectable({providedIn: 'root'})
+@Injectable({ providedIn: 'root' })
 export class NodeDrillDownService {
   private readonly _stack = signal<DrillDownEntry[]>([]);
 
@@ -19,7 +19,9 @@ export class NodeDrillDownService {
   });
 
   push(entry: DrillDownEntry): void {
-    this._stack.update((s) => [...s, entry]);
+    this._stack.update((s) => {
+      return [...s, entry];
+    });
   }
 
   pop(): DrillDownEntry | null {

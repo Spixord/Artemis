@@ -374,27 +374,6 @@ export class GraphCoreService {
     return node;
   }
 
-  ensureModelingRootNode(objectUuid: string, seedNode: GraphNode): GraphNode {
-    const graph = this.getOrCreateModelingGraph(objectUuid);
-
-    const existing = [...graph.nodes.values()].find((n) => n.attributes?.['rootForObject'] === objectUuid);
-    if (existing) {
-      return existing;
-    }
-
-    const rootNode: GraphNode = structuredClone(seedNode);
-    rootNode.attributes = {
-      ...(rootNode.attributes ?? {}),
-      rootForObject: objectUuid,
-      isRoot: true,
-      sourceNodeUuid: seedNode.uuid,
-    };
-
-    graph.nodes.set(rootNode.nodeId, rootNode);
-    this.graphSubject.next(graph);
-    return rootNode;
-  }
-
   addNode(node: GraphNode): void {
     const graph = this.currentGraph;
 
@@ -444,17 +423,31 @@ export class GraphCoreService {
       return false;
     }
 
-    const input = node.inputs.find((inp) => inp.name === inputName);
-    if (!input) {
+    let changed = false;
+
+    const nextInputs = node.inputs.map((inp) => {
+      if (inp.name !== inputName) {
+        return inp;
+      }
+      if (inp.value === value) {
+        return inp;
+      }
+
+      changed = true;
+      return { ...inp, value };
+    });
+
+    if (!changed) {
       return false;
     }
 
-    if (input.value === value) {
-      return false;
-    }
+    const nextNode = { ...node, inputs: nextInputs };
+    const nextNodes = new Map(graph.nodes);
+    nextNodes.set(nodeId, nextNode);
 
-    input.value = value;
-    this.graphSubject.next(graph);
+    const nextGraph = { ...graph, nodes: nextNodes };
+    this.graphSubject.next(nextGraph);
+
     return true;
   }
 

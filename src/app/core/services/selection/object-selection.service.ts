@@ -1,21 +1,20 @@
-import {EventEmitter, inject, Injectable, signal} from '@angular/core';
+import { EventEmitter, inject, Injectable, signal } from '@angular/core';
 import * as THREE from 'three';
-import {TransformControls} from 'three/examples/jsm/controls/TransformControls.js';
-import {SceneCoreService} from '@services/scene/scene-core.service';
-import {CameraControlsService} from '@services/core/camera-controls.service';
-import {ContextMenuService} from '@services/core/context-menu.service';
-import {BehaviorSubject, map, Observable, Subject, takeUntil} from 'rxjs';
-import {BaseThreeService} from '@services/core/base-three.service';
-import {MousePosition, OriginalTransform} from '@interfaces/object-selection';
-import {OverlayService} from '@core/domains/modeling/services/overlay/overlay.service';
-import {OverlayType} from '@core/domains/modeling/types/overlay.types';
-import {WasmLoaderService} from '@services/core/wasm-loader.service';
-import {OutlineEffectService} from '@services/selection/outline-effect.service';
-import {OverlayControllerService} from '@core/domains/modeling/services/overlay/overlay-controller.service';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { SceneCoreService } from '@services/scene/scene-core.service';
+import { CameraControlsService } from '@services/core/camera-controls.service';
+import { ContextMenuService } from '@services/core/context-menu.service';
+import { BehaviorSubject, map, Observable, Subject, takeUntil } from 'rxjs';
+import { BaseThreeService } from '@services/core/base-three.service';
+import { MousePosition, OriginalTransform } from '@interfaces/object-selection';
+import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { OutlineEffectService } from '@services/selection/outline-effect.service';
+import { NONE } from '@core/domains/node-graph/types/node-graph.types';
 
 export type TransformMode = 'cursor' | 'translate' | 'rotate' | 'scale';
 
-@Injectable({providedIn: 'root'})
+@Injectable({ providedIn: 'root' })
 export class ObjectSelectionService extends BaseThreeService {
   private activeMode: TransformMode = 'cursor';
   private static readonly MOUSE_DRAG_THRESHOLD = 5;
@@ -35,10 +34,9 @@ export class ObjectSelectionService extends BaseThreeService {
   private mouseDownPosition: MousePosition | null = null;
   private primaryObject: THREE.Object3D | null = null;
 
-  private readonly selectedWasmMesh = signal<{ handle: number; nodeId: number } | undefined>(undefined);
+  private readonly selectedWasmMesh = signal<{ handle: number; nodeId: number }>({ handle: NONE, nodeId: NONE });
 
   private selectedSubElements = new Map<number, number[]>(); // wasmHandle -> indices
-  private currentSubElementType: OverlayType = OverlayType.FACE;
 
   private selectionLocked = false;
   private lastSelectedGroupName!: string;
@@ -63,13 +61,12 @@ export class ObjectSelectionService extends BaseThreeService {
     this.setupRxJSSubscriptions();
   }
 
-  getSelectedWasmMesh(): number | undefined {
+  getSelectedWasmMesh(): number {
     return this.selectedWasmMesh()?.handle;
   }
 
-  getSelectedNodeId(): number | undefined {
-    const id = this.selectedWasmMesh()?.nodeId;
-    return id && id > 0 ? id : undefined;
+  getSelectedNodeId(): number {
+    return this.selectedWasmMesh()?.nodeId;
   }
 
   selectWasmMesh(wasmHandle: number): void {
@@ -77,7 +74,7 @@ export class ObjectSelectionService extends BaseThreeService {
       return;
     }
 
-    const nodeId = (() => {
+    const nodeId = ((): number => {
       try {
         return this.wasmLoaderService.getNodeForMesh(wasmHandle);
       } catch {
@@ -85,11 +82,11 @@ export class ObjectSelectionService extends BaseThreeService {
       }
     })();
 
-    this.selectedWasmMesh.set({handle: wasmHandle, nodeId});
+    this.selectedWasmMesh.set({ handle: wasmHandle, nodeId });
 
-    this.outlineEffectService.setSelectedHandle(wasmHandle + 1);
+    this.outlineEffectService.setSelectedHandle(wasmHandle);
     try {
-      this.wasmLoaderService.setSelectedHandle(wasmHandle + 1);
+      this.wasmLoaderService.setSelectedHandle(wasmHandle);
     } catch {
       /* not ready */
     }
@@ -120,9 +117,9 @@ export class ObjectSelectionService extends BaseThreeService {
     this.overlayService.clearSelection(mesh.handle);
     this.selectedSubElements.delete(mesh.handle);
 
-    this.selectedWasmMesh.set(undefined);
+    this.selectedWasmMesh.set({ handle: NONE, nodeId: NONE });
 
-    this.outlineEffectService.setSelectedHandle(0);
+    this.outlineEffectService.setSelectedHandle(NONE);
 
     try {
       this.wasmLoaderService.setSelectedHandle(0);
@@ -162,7 +159,7 @@ export class ObjectSelectionService extends BaseThreeService {
     if (this.selectionLocked) {
       return;
     }
-    this.mouseDownPosition = {x: event.clientX, y: event.clientY};
+    this.mouseDownPosition = { x: event.clientX, y: event.clientY };
   }
 
   private onMouseUp(event: MouseEvent): void {
@@ -199,12 +196,11 @@ export class ObjectSelectionService extends BaseThreeService {
       /* wasm not ready */
     }
 
-    if (wasmResult > 0) {
-      const wasmHandle = wasmResult - 1; // convert to 0-based
-      if (event.shiftKey && this.selectedWasmMesh()?.handle === wasmHandle) {
+    if (wasmResult !== NONE) {
+      if (event.shiftKey && this.selectedWasmMesh()?.handle === wasmResult) {
         this.clearWasmMesh();
       } else {
-        this.selectWasmMesh(wasmHandle);
+        this.selectWasmMesh(wasmResult);
       }
       return;
     }
@@ -377,7 +373,7 @@ export class ObjectSelectionService extends BaseThreeService {
   }
 
   private handleDraggingChanged(event: any): void {
-    const {value} = event as { value: boolean };
+    const { value } = event as { value: boolean };
     this.isDragging = value;
     if (value) {
       this.lockSelection = true;

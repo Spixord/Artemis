@@ -71,10 +71,11 @@ fn ray_aabb(origin: Vec3A, dir: Vec3A, aabb: &Aabb) -> Option<f32> {
 }
 
 /// Pack view and proj matrices into the 128-byte camera uniform.
-fn pack_camera_uniform(view: Mat4, proj: Mat4) -> [u8; 128] {
-    let mut buf = [0u8; 128];
+fn pack_camera_uniform(view: Mat4, proj: Mat4, width: f32, height: f32) -> [u8; 144] {
+    let mut buf = [0u8; 144];
     buf[..64].copy_from_slice(bytemuck::bytes_of(&view.to_cols_array()));
-    buf[64..].copy_from_slice(bytemuck::bytes_of(&proj.to_cols_array()));
+    buf[64..128].copy_from_slice(bytemuck::bytes_of(&proj.to_cols_array()));
+    buf[128..136].copy_from_slice(bytemuck::bytes_of(&[width, height]));
     buf
 }
 
@@ -142,6 +143,7 @@ pub struct GpuContext {
     msaa_depth_view: Option<GpuTextureView>,
 
     selected_handle: Option<usize>,
+    active_overlay_handle: Option<usize>,
 
     outline_params_buffer: Option<GpuBuffer>,
     outline_color: [f32; 4],
@@ -189,7 +191,7 @@ impl GpuContext {
             gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
         ))?;
         let camera_buffer = device.create_buffer(&GpuBufferDescriptor::new(
-            128.0,
+            144.0,
             gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
         ))?;
 
@@ -222,6 +224,7 @@ impl GpuContext {
             msaa_depth_texture: None,
             msaa_depth_view: None,
             selected_handle: None,
+            active_overlay_handle: None,
             outline_params_buffer: None,
             outline_color: [0.4, 0.631, 1.0, 1.0],
             outline_px: 0.0,
@@ -305,7 +308,7 @@ impl GpuContext {
         let (_, dir) = unproject_ray(ndc_x, ndc_y, &inv_vp);
 
         let mut closest_t = f32::MAX;
-        let mut closest: u32 = 0;
+        let mut closest: u32 = u32::MAX;
 
         for (idx, slot) in self.gpu_meshes.iter().enumerate() {
             let Some(gm) = slot else { continue };
@@ -314,7 +317,7 @@ impl GpuContext {
             if let Some(t) = ray_aabb(origin, dir, aabb) {
                 if t < closest_t {
                     closest_t = t;
-                    closest = (idx + 1) as u32;
+                    closest = idx as u32;
                 }
             }
         }
@@ -466,7 +469,12 @@ impl GpuContext {
             .as_ref()
             .ok_or_else(|| JsValue::from_str("camera bind group missing"))?;
 
-        let cam = pack_camera_uniform(Mat4::from_cols_array(view), Mat4::from_cols_array(proj));
+        let cam = pack_camera_uniform(
+            Mat4::from_cols_array(view),
+            Mat4::from_cols_array(proj),
+            self.canvas_width as f32,
+            self.canvas_height as f32,
+        );
         self.queue.write_buffer_with_f64_and_u8_array(
             &self.camera_buffer,
             0.0,
@@ -564,12 +572,18 @@ impl GpuContext {
 
         if self.edit_mode {
             if let Some(pipelines) = self.overlay_pipelines.as_ref() {
-                let handle_indices: Vec<usize> = self
-                    .overlay_handles
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, s)| s.as_ref().map(|_| i))
-                    .collect();
+                let handle_indices: Vec<usize> = match self.active_overlay_handle {
+                    Some(sel)
+                        if self
+                            .overlay_handles
+                            .get(sel)
+                            .and_then(|o| o.as_ref())
+                            .is_some() =>
+                    {
+                        vec![sel]
+                    }
+                    _ => vec![],
+                };
 
                 let camera_bg = self
                     .camera_bind_group
@@ -600,8 +614,7 @@ impl GpuContext {
                         None => continue,
                     };
 
-                    let gm_idx = idx.saturating_sub(1);
-                    let gm = match self.gpu_meshes.get(gm_idx).and_then(|o| o.as_ref()) {
+                    let gm = match self.gpu_meshes.get(idx).and_then(|o| o.as_ref()) {
                         Some(g) => g,
                         None => continue,
                     };
@@ -792,7 +805,10 @@ impl GpuContext {
     }
 
     pub fn set_overlay_mode(&mut self, mesh_handle: u32, mode: u8) {
-        if let Some(Some(h)) = self.overlay_handles.get_mut(mesh_handle as usize) {
+        let idx = mesh_handle as usize;
+        self.active_overlay_handle = Some(idx);
+
+        if let Some(Some(h)) = self.overlay_handles.get_mut(idx) {
             let new_mode = OverlayMode::from_u8(mode);
             if h.mode != new_mode {
                 h.mode = new_mode;
@@ -822,6 +838,9 @@ impl GpuContext {
 
     pub fn remove_overlay(&mut self, mesh_handle: u32) {
         let idx = mesh_handle as usize;
+        if self.active_overlay_handle == Some(idx) {
+            self.active_overlay_handle = None;
+        }
         if let Some(slot) = self.overlay_handles.get_mut(idx) {
             *slot = None;
         }
@@ -885,10 +904,6 @@ impl GpuContext {
             .ok_or_else(|| JsValue::from_str("dispatch_pick: no GPU position buffer"))?
             .clone();
 
-        // draw_count mirrors render_overlay:
-        //   Vertex  → vertex_count × 6  (billboard quads)
-        //   Edge    → edge_count  × 6   (thick screen-space quads, 2 triangles per edge)
-        //   Face    → face_tri_count × 3
         let h = self.overlay_handles[idx].as_ref().unwrap();
         let gm_vertex_count = self
             .gpu_meshes
@@ -903,7 +918,6 @@ impl GpuContext {
             OverlayMode::Face => h.gpu.face_tri_count * 3,
         };
 
-        // 5. Build the topo bind group for this mode (same logic as render_overlay).
         let overlay_pl = self.overlay_pipelines.as_ref().unwrap();
         let topo_bg: GpuBindGroup = {
             let h = self.overlay_handles[idx].as_ref().unwrap();
@@ -939,14 +953,12 @@ impl GpuContext {
             }
         };
 
-        // 6. Grab the camera bind group (already populated by render_frame).
         let camera_bg = self
             .camera_bind_group
             .as_ref()
             .ok_or_else(|| JsValue::from_str("dispatch_pick: camera bind group missing"))?
             .clone();
 
-        // 7. Grab the zero-selection bind group (always available after ensure_gpu_buffers).
         let zero_sel_bg = self.overlay_handles[idx]
             .as_ref()
             .unwrap()
@@ -956,7 +968,6 @@ impl GpuContext {
             .ok_or_else(|| JsValue::from_str("dispatch_pick: zero_bind_group missing"))?
             .clone();
 
-        // 8. Dispatch the pick render pass.
         let pick_state = self.overlay_handles[idx]
             .as_mut()
             .unwrap()
@@ -1040,6 +1051,164 @@ impl GpuContext {
         if let Some(sel_buf) = &h.gpu.selection_buf {
             write_selection(&self.queue, sel_buf, h.gpu.element_count, indices);
         }
+    }
+
+    pub fn upload_cpu_mesh(&mut self, handle: MeshHandle, mesh: &mut Mesh) -> Result<(), JsValue> {
+        let vertex_count = mesh.positions().len() as u32;
+        if vertex_count == 0 {
+            return Ok(());
+        }
+
+        mesh.compute_flat_normals();
+
+        // After compute_smooth_normals, indices are guaranteed to exist
+        // (ensure_topology_and_caches was called inside it for new topologies,
+        //  or pre-existing valid topology was used for the fast path).
+        // But for the full path, rebuild_derived() already built indices —
+        // for the fast path, indices from the previous full-path build are still valid.
+        // If indices are somehow empty, triangulate now.
+        if mesh.indices().is_empty() && !mesh.face_counts().is_empty() {
+            let new_indices = mesh.triangulate_loops();
+            *mesh.indices_mut() = new_indices;
+        }
+
+        let index_count = mesh.indices().len() as u32;
+        if index_count == 0 {
+            return Ok(());
+        }
+
+        let idx = handle.0 as usize;
+
+        // Determine if we need to (re)create GPU buffers.
+        // Buffers must be recreated when vertex or index count changes (full path)
+        // or when they don't exist yet (first evaluation).
+        let existing_counts = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|o| o.as_ref())
+            .map(|gm| (gm.vertex_count, gm.index_count));
+
+        let needs_new_buffers = existing_counts != Some((vertex_count, index_count));
+
+        if needs_new_buffers {
+            // Rust owns these buffers — they are never seen by JS (no set_mesh_buffers call).
+            let vert_usage = gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST;
+            let idx_usage = gpu_buffer_usage::INDEX | gpu_buffer_usage::COPY_DST;
+            // Also STORAGE so the geometry compute bind group stays valid if ever needed.
+            let vert_usage_ext = vert_usage | gpu_buffer_usage::STORAGE;
+
+            let pos_buf = self.device.create_buffer(&{
+                let d = GpuBufferDescriptor::new((vertex_count * 12) as f64, vert_usage_ext);
+                d.set_label(&format!("cpu_pos_{}", handle.0));
+                d
+            })?;
+            let norm_buf = self.device.create_buffer(&{
+                let d = GpuBufferDescriptor::new((vertex_count * 12) as f64, vert_usage_ext);
+                d.set_label(&format!("cpu_norm_{}", handle.0));
+                d
+            })?;
+            let uv_buf = self.device.create_buffer(&{
+                let d = GpuBufferDescriptor::new((vertex_count * 8) as f64, vert_usage);
+                d.set_label(&format!("cpu_uv_{}", handle.0));
+                d
+            })?;
+            let idx_buf = self.device.create_buffer(&{
+                let d = GpuBufferDescriptor::new((index_count * 4) as f64, idx_usage);
+                d.set_label(&format!("cpu_idx_{}", handle.0));
+                d
+            })?;
+
+            if idx >= self.gpu_meshes.len() {
+                self.gpu_meshes.resize_with(idx + 1, || None);
+            }
+            let gm = self.gpu_meshes[idx].get_or_insert_with(GMesh::new);
+            gm.set_vertex_buffers(
+                Some(pos_buf.clone()),
+                Some(norm_buf.clone()),
+                Some(uv_buf.clone()),
+                vertex_count,
+            );
+            gm.set_index_buffer(Some(idx_buf.clone()), index_count);
+
+            // Rebuild geometry bind group so dispatch_geometry still works if needed.
+            let entries = Array::new();
+            entries.push(&GpuBindGroupEntry::new(
+                0,
+                &GpuBufferBinding::new(&self.param_buffer),
+            ));
+            entries.push(&GpuBindGroupEntry::new(1, &GpuBufferBinding::new(&pos_buf)));
+            entries.push(&GpuBindGroupEntry::new(
+                2,
+                &GpuBufferBinding::new(&norm_buf),
+            ));
+            entries.push(&GpuBindGroupEntry::new(3, &GpuBufferBinding::new(&uv_buf)));
+            entries.push(&GpuBindGroupEntry::new(4, &GpuBufferBinding::new(&idx_buf)));
+            let desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout);
+            desc.set_label(&format!("cpu_geo_bg_{}", handle.0));
+            self.gpu_meshes[idx].as_mut().unwrap().bind_group =
+                Some(self.device.create_bind_group(&desc));
+        }
+
+        // Write current CPU data to GPU. Always write all channels — on the fast path
+        // only positions+normals changed; on the full path everything may have changed.
+        // write_buffer is cheap relative to a draw call; don't micro-optimize here.
+        let gm = self.gpu_meshes[idx].as_ref().unwrap();
+
+        // Positions: Vec3A is 16-byte aligned internally (x,y,z,_padding).
+        // Extract just xyz as packed f32 triples.
+        let pos_flat: Vec<f32> = mesh
+            .positions()
+            .iter()
+            .flat_map(|p| [p.x, p.y, p.z])
+            .collect();
+        self.queue.write_buffer_with_f64_and_u8_array(
+            gm.position_buffer.as_ref().unwrap(),
+            0.0,
+            &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&pos_flat)),
+        )?;
+
+        // Normals
+        let norm_flat: Vec<f32> = mesh
+            .normals()
+            .iter()
+            .flat_map(|n| [n.x, n.y, n.z])
+            .collect();
+        self.queue.write_buffer_with_f64_and_u8_array(
+            gm.normal_buffer.as_ref().unwrap(),
+            0.0,
+            &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&norm_flat)),
+        )?;
+
+        // UVs — pad with zeros if not set (geometry ops may not produce UVs yet)
+        let uv_flat: Vec<f32> = if mesh.uvs().len() == mesh.positions().len() {
+            mesh.uvs().iter().flat_map(|uv| [uv.x, uv.y]).collect()
+        } else {
+            vec![0.0f32; vertex_count as usize * 2]
+        };
+        self.queue.write_buffer_with_f64_and_u8_array(
+            gm.uv_buffer.as_ref().unwrap(),
+            0.0,
+            &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&uv_flat)),
+        )?;
+
+        // Indices
+        self.queue.write_buffer_with_f64_and_u8_array(
+            gm.index_buffer.as_ref().unwrap(),
+            0.0,
+            &Uint8Array::from(bytemuck::cast_slice::<u32, u8>(mesh.indices())),
+        )?;
+
+        // Update AABB for picking. Recompute from current positions.
+        if !mesh.positions().is_empty() {
+            let (mut mn, mut mx) = (mesh.positions()[0], mesh.positions()[0]);
+            for &p in mesh.positions() {
+                mn = mn.min(p);
+                mx = mx.max(p);
+            }
+            self.set_mesh_aabb(handle, Aabb { min: mn, max: mx });
+        }
+
+        Ok(())
     }
 
     fn update_jfa_bind_groups(&mut self) -> Result<(), JsValue> {

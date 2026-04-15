@@ -1,5 +1,8 @@
 import { IConnectionHandler } from '@core/domains/node-graph/interfaces/connection-handler.interface';
 
+// eslint-disable-next-line no-bitwise
+export const NONE = 0xffffffff >>> 0;
+
 export type DomainDef = {
   id: number;
   name: string;
@@ -201,6 +204,7 @@ export type NodeDropData = {
 
 export abstract class ITypeResolver {
   abstract isCompatible(fromType: string, toType: string): boolean;
+
   abstract getGraphType(): NodeGraphType;
 }
 

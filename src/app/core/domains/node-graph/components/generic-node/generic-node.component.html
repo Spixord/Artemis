@@ -9,7 +9,7 @@
           (click)="onHeaderActionClick($event, action.id)"
         >
           @if (action.icon) {
-            <ng-icon [name]="action.icon" class="w-4 h-4"></ng-icon>
+            <ng-icon class="w-4 h-4" [name]="action.icon" />
           } @else {
             <span class="text-xs">{{ action.label }}</span>
           }
@@ -21,7 +21,7 @@
         title="Delete node"
         (click)="onDeleteClick($event)"
       >
-        <ng-icon name="tablerX" size="16" class="stroke-red-600"></ng-icon>
+        <ng-icon class="stroke-red-600" name="tablerX" size="16" />
       </button>
     </div>
     @if (customHeader) {
@@ -45,17 +45,17 @@
               <span class="text-xs text-right">{{ formatName(output.name) }}</span>
               <div
                 class="w-4 h-4 rounded-full border-2 border-white cursor-pointer hover:scale-110 flex items-center justify-center"
-                [style.backgroundColor]="getSocketColor(output.type)"
-                [style.--tw-ring-color]="getSocketColor(output.type)"
+                [attr.data-node-id]="node.nodeId"
                 [attr.data-socket-id]="output.id"
                 [attr.data-socket-type]="'output'"
-                [attr.data-node-id]="node.nodeId"
                 [ngClass]="{ 'ring-2': output.connections.length > 0 }"
+                [style.--tw-ring-color]="getSocketColor(output.type)"
+                [style.backgroundColor]="getSocketColor(output.type)"
+                [title]="output.name + ' (' + output.type + ')'"
                 (mousedown)="onSocketMouseDown('output', output, $event)"
                 (mouseenter)="onSocketMouseEnter('output', output, $event)"
                 (mouseleave)="onSocketMouseLeave('output', output, $event)"
                 (mouseup)="onSocketMouseUp('output', output, $event)"
-                [title]="output.name + ' (' + output.type + ')'"
               ></div>
             </div>
           }
@@ -71,17 +71,17 @@
           @if (!isDropdownInput(input)) {
             <div
               class="w-4 h-4 rounded-full border-2 border-white cursor-pointer hover:scale-110 flex items-center justify-center flex-shrink-0"
-              [style.backgroundColor]="getSocketColor(input.type)"
-              [style.--tw-ring-color]="getSocketColor(input.type)"
+              [attr.data-node-id]="node.nodeId"
               [attr.data-socket-id]="input.id"
               [attr.data-socket-type]="'input'"
-              [attr.data-node-id]="node.nodeId"
               [ngClass]="{ 'ring-2': input.connected }"
+              [style.--tw-ring-color]="getSocketColor(input.type)"
+              [style.backgroundColor]="getSocketColor(input.type)"
+              [title]="input.name + ' (' + input.type + ')'"
               (mousedown)="onSocketMouseDown('input', input, $event)"
               (mouseenter)="onSocketMouseEnter('input', input, $event)"
               (mouseleave)="onSocketMouseLeave('input', input, $event)"
               (mouseup)="onSocketMouseUp('input', input, $event)"
-              [title]="input.name + ' (' + input.type + ')'"
             ></div>
           }
           <!-- Input label & value -->
@@ -102,30 +102,30 @@
                           (ngModelChange)="onSelectValueChange(input.name, $event, input.type)"
                         >
                           @for (option of input.options ?? []; track option.value) {
-                            <option [ngValue]="option.value">{{ option.label }}</option>
+                              <option [ngValue]="option.value">{{ option.label }}</option>
                           }
                         </select>
                       } @else if (isNumericInput(input)) {
                         <app-draggable-number-input
-                          [value]="input.value ?? 0"
-                          [step]="getNumericStep(input)"
                           [inputType]="['int', 'Int', 'integer'].includes(input.type) ? 'integer' : 'float'"
-                          [min]="getNumericBounds(input).min"
                           [max]="getNumericBounds(input).max"
-                          [softmin]="getNumericBounds(input).softmin"
+                          [min]="getNumericBounds(input).min"
                           [softmax]="getNumericBounds(input).softmax"
-                          (valueChange)="onDraggableValueChange(input.name, $event, input.type)"
-                          (pointerdown)="$event.stopPropagation()"
-                          (mousedown)="$event.stopPropagation()"
+                          [softmin]="getNumericBounds(input).softmin"
+                          [step]="getNumericStep(input)"
+                          [value]="input.value ?? 0"
                           (click)="$event.stopPropagation()"
-                        ></app-draggable-number-input>
+                          (mousedown)="$event.stopPropagation()"
+                          (pointerdown)="$event.stopPropagation()"
+                          (valueChange)="onDraggableValueChange(input.name, $event, input.type)"
+                        />
                       } @else {
                         <input
+                          class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
                           type="text"
                           [value]="input.value ?? ''"
                           (blur)="onInputValueChange(input.name, $event, input.type)"
                           (keydown.enter)="onInputValueChange(input.name, $event, input.type)"
-                          class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
                         />
                       }
                     </ng-container>
@@ -143,21 +143,21 @@
           <!-- Input socket -->
           <div
             class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center flex-shrink-0"
-            [style.backgroundColor]="getSocketColor(input.type)"
-            [style.--tw-ring-color]="getSocketColor(input.type)"
+            [attr.data-node-id]="node.nodeId"
             [attr.data-socket-id]="input.id"
             [attr.data-socket-type]="'input'"
-            [attr.data-node-id]="node.nodeId"
             [ngClass]="{ 'ring-2': input.connected }"
+            [style.--tw-ring-color]="getSocketColor(input.type)"
+            [style.backgroundColor]="getSocketColor(input.type)"
+            [title]="input.name + ' (' + input.type + ')'"
             (mousedown)="onSocketMouseDown('input', input, $event)"
             (mouseenter)="onSocketMouseEnter('input', input, $event)"
             (mouseleave)="onSocketMouseLeave('input', input, $event)"
             (mouseup)="onSocketMouseUp('input', input, $event)"
-            [title]="input.name + ' (' + input.type + ')'"
           ></div>
 
           <!-- Vector label -->
-          <span class="text-xs flex-shrink-0">{{ formatName(input.name) }}</span>
+          <span class="text-xs shrink-0">{{ formatName(input.name) }}</span>
         </div>
       }
 

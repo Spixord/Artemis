@@ -3,14 +3,14 @@ use crate::core::overlay::state::OverlayMode;
 use js_sys::{Array, Promise};
 use wasm_bindgen::JsValue;
 use web_sys::{
-    GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuBufferDescriptor, GpuColorDict,
-    GpuColorTargetState, GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState,
-    GpuDevice, GpuExtent3dDict, GpuFragmentState, GpuLoadOp, GpuMultisampleState,
-    GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuPrimitiveTopology, GpuQueue,
-    GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor,
-    GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp,
-    GpuTexture, GpuTextureDescriptor, GpuTextureFormat, GpuTextureView, GpuVertexState,
-    gpu_buffer_usage, gpu_texture_usage,
+    gpu_buffer_usage, gpu_texture_usage, GpuBindGroup, GpuBindGroupLayout,
+    GpuBuffer, GpuBufferDescriptor, GpuColorTargetState, GpuCommandEncoderDescriptor,
+    GpuCompareFunction, GpuDepthStencilState, GpuDevice, GpuExtent3dDict, GpuFragmentState,
+    GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor, GpuPrimitiveState,
+    GpuPrimitiveTopology, GpuQueue, GpuRenderPassColorAttachment,
+    GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor, GpuRenderPipeline, GpuRenderPipelineDescriptor,
+    GpuShaderModuleDescriptor, GpuStoreOp, GpuTexture, GpuTextureDescriptor, GpuTextureFormat,
+    GpuTextureView, GpuVertexState,
 };
 
 pub struct GpuPickPipelines {

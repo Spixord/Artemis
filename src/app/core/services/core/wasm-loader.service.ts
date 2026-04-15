@@ -1,6 +1,6 @@
-import {Injectable} from '@angular/core';
-import {OverlayType} from '@core/domains/modeling/types/overlay.types';
-import {OVERLAY_MODE_U8} from '@core/domains/modeling/types/overlay-mode.types';
+import { Injectable } from '@angular/core';
+import { OverlayType } from '@core/domains/modeling/types/overlay.types';
+import { OVERLAY_MODE_U8 } from '@core/domains/modeling/types/overlay-mode.types';
 
 @Injectable({
   providedIn: 'root',
@@ -139,7 +139,7 @@ export class WasmLoaderService {
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
       const ctx = canvas.getContext('2d')!;
       ctx.drawImage(bitmap, 0, 0);
-      const {width, height} = bitmap;
+      const { width, height } = bitmap;
       const imageData = ctx.getImageData(0, 0, width, height);
       bitmap.close();
 
@@ -233,6 +233,14 @@ export class WasmLoaderService {
     return this.exports.get_mesh_for_node(nodeId);
   }
 
+  pinNodeMesh(nodeId: number, meshHandle: number): number {
+    if (!this.exports?.pin_node_mesh) {
+      throw new Error('WASM: pin_node_mesh not exported');
+    }
+
+    return this.exports.pin_node_mesh(nodeId, meshHandle);
+  }
+
   setOverlayMode(meshHandle: number, type: OverlayType): void {
     if (!this.exports?.set_overlay_mode) {
       throw new Error('WASM: set_overlay_mode not exported');
@@ -295,18 +303,38 @@ export class WasmLoaderService {
   }
 
   setSourceMesh(meshHandle: number): void {
-    if (!this.exports?.set_source_mesh) throw new Error('WASM: set_source_mesh not exported');
+    if (!this.exports?.set_source_mesh) {
+      throw new Error('WASM: set_source_mesh not exported');
+    }
     this.exports.set_source_mesh(meshHandle);
   }
 
-  setPendingSelection(indices: Uint32Array, mode: number): void {
-    if (!this.exports?.set_pending_selection) throw new Error('WASM: set_pending_selection not exported');
-    this.exports.set_pending_selection(indices, mode);
+  getActiveOutputHandle(): number {
+    if (!this.exports?.get_active_output_handle) {
+      throw new Error('WASM: get_active_output_handle not exported');
+    }
+    return this.exports.get_active_output_handle() as number;
   }
 
-  getActiveOutputHandle(): number {
-    if (!this.exports?.get_active_output_handle) throw new Error('WASM: get_active_output_handle not exported');
-    return this.exports.get_active_output_handle() as number;
+  setSelectionIndices(nodeId: number, indices: Uint32Array): void {
+    if (!this.exports?.set_selection_indices) {
+      throw new Error('WASM: set_selection_indices not exported');
+    }
+    this.exports.set_selection_indices(nodeId, indices);
+  }
+
+  clearSelectionIndices(nodeId: number): void {
+    if (!this.exports?.clear_selection_indices) {
+      throw new Error('WASM: clear_selection_indices not exported');
+    }
+    this.exports.clear_selection_indices(nodeId);
+  }
+
+  getSelectionIndices(nodeId: number): Uint32Array {
+    if (!this.exports?.get_selection_indices) {
+      throw new Error('WASM: get_selection_indices not exported');
+    }
+    return this.exports.get_selection_indices(nodeId) as Uint32Array;
   }
 
   private async doInit(device?: GPUDevice, queue?: GPUQueue): Promise<void> {

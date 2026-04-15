@@ -50,11 +50,81 @@ impl Topology {
         ((mn as u64) << 32) | (mx as u64)
     }
 
+    fn build_vertex_face_csr(&mut self) {
+        let v_count = self.vertices.len();
+
+        // Count faces per vertex
+        let mut offsets = vec![0u32; v_count + 1];
+        for fi in 0..self.faces.len() {
+            for v in self.face_vertices(fi as Id) {
+                offsets[v as usize + 1] += 1;
+            }
+        }
+        // Prefix sum
+        for i in 0..v_count {
+            offsets[i + 1] += offsets[i];
+        }
+
+        let total = offsets[v_count] as usize;
+        let mut faces_flat = vec![0u32; total];
+        let mut current_pos = offsets[..v_count].to_vec();
+
+        for fi in 0..self.faces.len() {
+            for v in self.face_vertices(fi as Id) {
+                let dest = current_pos[v as usize] as usize;
+                faces_flat[dest] = fi as u32;
+                current_pos[v as usize] += 1;
+            }
+        }
+
+        self.vertex_face_offsets = Some(offsets);
+        self.vertex_faces = Some(faces_flat);
+    }
+
+    fn build_edge_boundary_flags(&mut self) {
+        // Build a he_id to source_vertex map first, then iterate.
+        // Source of he[i] in face fi is the vert of the previous he in the loop.
+        let mut he_src: Vec<Id> = vec![NONE; self.halfedges.len()];
+        for (fi, face) in self.faces.iter().enumerate() {
+            if face.halfedge == NONE {
+                continue;
+            }
+            let loop_hes = self.face_halfedges(fi as Id);
+            let n = loop_hes.len();
+            for i in 0..n {
+                let he_id = loop_hes[i] as usize;
+                let prev = loop_hes[(i + n - 1) % n];
+                he_src[he_id] = self.halfedges[prev as usize].vert;
+            }
+        }
+
+        let mut edge_map: HashMap<u64, usize> = HashMap::new();
+        let mut flags = Vec::new();
+        for (hi, he) in self.halfedges.iter().enumerate() {
+            let origin = he_src[hi];
+            if origin == NONE {
+                continue;
+            }
+            let key = Self::pack_key(origin, he.vert);
+            let idx = *edge_map.entry(key).or_insert_with(|| {
+                flags.push(0u8);
+                flags.len() - 1
+            });
+            if he.twin == NONE {
+                flags[idx] = 1;
+            }
+        }
+        self.edge_boundary_flags = Some(flags);
+    }
+}
+
+#[allow(dead_code)]
+impl Topology {
     pub fn from_mesh(mesh: &Mesh) -> Self {
         let loops = mesh.loops();
         let face_counts = mesh.face_counts();
 
-        let vertex_count = loops_vertex_count(loops);
+        let vertex_count = mesh.positions().len().max(loops_vertex_count(loops));
         let he_count_est: usize = face_counts.iter().map(|&c| c as usize).sum();
 
         let mut vertices = vec![Vertex { halfedge: NONE }; vertex_count];
@@ -394,73 +464,6 @@ impl Topology {
 
         self.edge_pairs = pairs;
         self.edge_faces = faces;
-    }
-
-    fn build_vertex_face_csr(&mut self) {
-        let v_count = self.vertices.len();
-
-        // Count faces per vertex
-        let mut offsets = vec![0u32; v_count + 1];
-        for fi in 0..self.faces.len() {
-            for v in self.face_vertices(fi as Id) {
-                offsets[v as usize + 1] += 1;
-            }
-        }
-        // Prefix sum
-        for i in 0..v_count {
-            offsets[i + 1] += offsets[i];
-        }
-
-        let total = offsets[v_count] as usize;
-        let mut faces_flat = vec![0u32; total];
-        let mut current_pos = offsets[..v_count].to_vec();
-
-        for fi in 0..self.faces.len() {
-            for v in self.face_vertices(fi as Id) {
-                let dest = current_pos[v as usize] as usize;
-                faces_flat[dest] = fi as u32;
-                current_pos[v as usize] += 1;
-            }
-        }
-
-        self.vertex_face_offsets = Some(offsets);
-        self.vertex_faces = Some(faces_flat);
-    }
-
-    fn build_edge_boundary_flags(&mut self) {
-        // Build a he_id to source_vertex map first, then iterate.
-        // Source of he[i] in face fi is the vert of the previous he in the loop.
-        let mut he_src: Vec<Id> = vec![NONE; self.halfedges.len()];
-        for (fi, face) in self.faces.iter().enumerate() {
-            if face.halfedge == NONE {
-                continue;
-            }
-            let loop_hes = self.face_halfedges(fi as Id);
-            let n = loop_hes.len();
-            for i in 0..n {
-                let he_id = loop_hes[i] as usize;
-                let prev = loop_hes[(i + n - 1) % n];
-                he_src[he_id] = self.halfedges[prev as usize].vert;
-            }
-        }
-
-        let mut edge_map: HashMap<u64, usize> = HashMap::new();
-        let mut flags = Vec::new();
-        for (hi, he) in self.halfedges.iter().enumerate() {
-            let origin = he_src[hi];
-            if origin == NONE {
-                continue;
-            }
-            let key = Self::pack_key(origin, he.vert);
-            let idx = *edge_map.entry(key).or_insert_with(|| {
-                flags.push(0u8);
-                flags.len() - 1
-            });
-            if he.twin == NONE {
-                flags[idx] = 1;
-            }
-        }
-        self.edge_boundary_flags = Some(flags);
     }
 
     pub fn validate_partial(&self) -> Result<(), String> {

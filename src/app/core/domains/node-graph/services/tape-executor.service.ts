@@ -16,7 +16,6 @@ export type ExecTrigger = 'topology' | 'value' | 'selection';
 
 type CompileCache = {
   graphHash: string;
-  tapeJson: string;
 };
 
 @Injectable({providedIn: 'root'})
@@ -28,7 +27,9 @@ export class TapeExecutorService {
   private cache: CompileCache | null = null;
 
   async execute(trigger: ExecTrigger): Promise<boolean> {
-    if (!this.wasmLoaderService.isInitialized()) return false;
+    if (!this.wasmLoaderService.isInitialized()) {
+      return false;
+    }
 
     const domain = this.graphCoreService.currentDomain();
     const uuid = this.resolveObjectUuid(domain);
@@ -53,8 +54,14 @@ export class TapeExecutorService {
       return false;
     }
 
-    if (!this.compile(active, graph)) {
-      return false;
+    const graphHash = this.graphTopologyService.graphHash(graph);
+    const needsCompile = trigger === 'topology' || !this.cache || this.cache.graphHash !== graphHash;
+
+    if (needsCompile) {
+      if (!this.compile(active, graph)) {
+        return false;
+      }
+      this.cache = { graphHash };
     }
 
     this.run();
@@ -127,7 +134,9 @@ export class TapeExecutorService {
     for (const conn of graph.connections.values()) {
       const fromNode = graph.nodes.get(conn.fromNodeId);
       const toNode = graph.nodes.get(conn.toNodeId);
-      if (!fromNode || !toNode) continue;
+      if (!fromNode || !toNode) {
+        continue;
+      }
 
       const fromPort = fromNode.outputs.findIndex(o => o.id === conn.fromOutputId);
       const toPort = toNode.inputs.findIndex(i => i.id === conn.toInputId);

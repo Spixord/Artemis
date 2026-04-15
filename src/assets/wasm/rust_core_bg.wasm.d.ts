@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const clear_selection_indices: (a: number) => void;
 export const compile_graph: (a: number, b: number) => [number, number];
 export const dispatch_pick_overlay: (a: number, b: number, c: number) => [number, number];
 export const finish_pick_overlay: (a: number, b: number) => number;
@@ -10,6 +11,7 @@ export const get_node_for_mesh: (a: number) => number;
 export const get_overlay_mode: (a: number) => number;
 export const get_overlay_selection: (a: number) => any;
 export const get_registry_schema: () => [number, number];
+export const get_selection_indices: (a: number) => any;
 export const get_shader_source: (a: number) => [number, number];
 export const init_engine: (a: any, b: any) => any;
 export const list_category_names: (a: number, b: number) => [number, number];
@@ -24,17 +26,18 @@ export const set_canvas_context: (a: any, b: number, c: number, d: number) => [n
 export const set_edit_mode: (a: number) => void;
 export const set_mesh_buffers: (a: number, b: any, c: any, d: any, e: any, f: number, g: number) => void;
 export const set_overlay_mode: (a: number, b: number) => void;
-export const set_pending_selection: (a: number, b: number, c: number) => void;
+export const set_selection_indices: (a: number, b: any) => void;
 export const set_shading_mode: (a: number, b: number) => [number, number];
 export const upload_matcap: (a: any, b: number, c: number) => [number, number];
+export const pin_node_mesh: (a: number, b: number) => void;
 export const set_outline_params: (a: number, b: number, c: number, d: number, e: number) => void;
-export const set_selected_handle: (a: number) => void;
 export const remove_overlay: (a: number) => void;
+export const set_selected_handle: (a: number) => void;
 export const set_source_mesh: (a: number) => void;
 export const get_active_output_handle: () => number;
-export const wasm_bindgen__closure__destroy__h14741894c961e8de: (a: number, b: number) => void;
-export const wasm_bindgen__convert__closures_____invoke__h14f416cd9e9f3173: (a: number, b: number, c: any, d: any) => void;
-export const wasm_bindgen__convert__closures_____invoke__h4106528a76740dce: (a: number, b: number, c: any) => void;
+export const wasm_bindgen__closure__destroy__h82a0ac3efdb83529: (a: number, b: number) => void;
+export const wasm_bindgen__convert__closures_____invoke__h0af2b16fc2c7e554: (a: number, b: number, c: any, d: any) => void;
+export const wasm_bindgen__convert__closures_____invoke__h0f4651e8146ac12a: (a: number, b: number, c: any) => void;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
 export const __wbindgen_exn_store: (a: number) => void;

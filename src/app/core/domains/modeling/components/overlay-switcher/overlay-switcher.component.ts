@@ -21,7 +21,7 @@ import { OverlayControllerService } from '@core/domains/modeling/services/overla
   ],
 })
 export class OverlaySwitcherComponent {
-  private readonly overlayController = inject(OverlayControllerService);
+  private readonly overlayControllerService = inject(OverlayControllerService);
   private readonly modeManagerService = inject(ModeManagerService);
 
   readonly overlayTypes = [OverlayType.VERTEX, OverlayType.EDGE, OverlayType.FACE];
@@ -29,13 +29,13 @@ export class OverlaySwitcherComponent {
   readonly isEditMode$ = this.modeManagerService.mode$.pipe(map((mode) => mode === Mode.EDIT));
 
   setOverlayType(type: OverlayType): void {
-    this.overlayController.setOverlayType(type);
+    this.overlayControllerService.setOverlayType(type);
   }
 
   getButtonClass(type: OverlayType): string {
     const base =
       'flex flex-col items-center justify-center gap-1 p-1 rounded-md transition-all duration-200 hover:bg-neutral-700';
-    return type === this.overlayController.currentType()
+    return type === this.overlayControllerService.currentType()
       ? `${base} bg-purple-400 text-neutral-100 hover:bg-purple-500`
       : `${base} bg-neutral-700/80 text-neutral-400 hover:text-neutral-100`;
   }

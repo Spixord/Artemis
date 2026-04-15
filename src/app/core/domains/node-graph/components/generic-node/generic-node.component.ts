@@ -1,6 +1,6 @@
-import {ChangeDetectionStrategy, Component, EventEmitter, inject, Input, Output} from '@angular/core';
-import {CommonModule} from '@angular/common';
-import {FormsModule} from '@angular/forms';
+import { ChangeDetectionStrategy, Component, EventEmitter, inject, Input, Output } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import {
   GraphNode,
   HeaderAction,
@@ -10,22 +10,19 @@ import {
   NodeOutput,
   SocketEvent,
 } from '../../types/node-graph.types';
-import {DomainRegistryService} from '../../services/domain-registry.service';
-import {NgIcon, provideIcons} from '@ng-icons/core';
-import {tablerX} from '@ng-icons/tabler-icons';
-import {lucideEye} from '@ng-icons/lucide';
-import {
-  DraggableNumberInputComponent
-} from './draggable-number-input/draggable-number-input.component';
-import {isNumericInput, isIntegerInput, getNumericStep, getNumericBounds} from '../../utils/node-input.utils';
-
+import { DomainRegistryService } from '../../services/domain-registry.service';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { tablerX } from '@ng-icons/tabler-icons';
+import { lucideEye } from '@ng-icons/lucide';
+import { DraggableNumberInputComponent } from './draggable-number-input/draggable-number-input.component';
+import { getNumericBounds, getNumericStep, isIntegerInput, isNumericInput } from '../../utils/node-input.utils';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-generic-node',
   standalone: true,
   imports: [CommonModule, FormsModule, NgIcon, DraggableNumberInputComponent],
-  viewProviders: [provideIcons({tablerX, lucideEye})],
+  viewProviders: [provideIcons({ tablerX, lucideEye })],
   templateUrl: './generic-node.component.html',
 })
 export class GenericNodeComponent {
@@ -166,11 +163,11 @@ export class GenericNodeComponent {
 
   onHeaderActionClick(event: MouseEvent, actionId: string): void {
     event.stopPropagation();
-    this.customAction.emit({nodeId: this.node.nodeId, actionId});
+    this.customAction.emit({ nodeId: this.node.nodeId, actionId });
   }
 
   onSelectValueChange(inputName: string, value: any, inputType: string): void {
-    const parsed = this.parseInputValue(String(value), inputType);
+    const parsed = this.parseInputValue(value, inputType);
     this.inputValueChange.emit({
       nodeId: this.node.nodeId,
       inputName,
@@ -275,19 +272,23 @@ export class GenericNodeComponent {
     });
   }
 
-  private parseInputValue(raw: string, inputType: string): string | number | boolean | number[] | null {
+  private parseInputValue(raw: any, inputType: string): string | number | boolean | number[] | null {
+    if (raw === '' || raw === null || raw === undefined) {
+      return null;
+    }
+
     switch (inputType) {
       case 'int':
       case 'select':
-        return raw === '' ? null : parseInt(raw, 10);
+        return typeof raw === 'number' ? raw : parseInt(raw, 10);
 
       case 'float':
       case 'number':
-        return raw === '' ? null : Number(raw);
+        return typeof raw === 'number' ? raw : Number(raw);
 
       case 'bool':
       case 'boolean':
-        return raw === 'true';
+        return typeof raw === 'boolean' ? raw : raw === 'true';
 
       default:
         return raw;

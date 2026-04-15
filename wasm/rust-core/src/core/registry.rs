@@ -39,6 +39,7 @@ pub struct CoreRegistry {
     pub(crate) node_labels: HashMap<&'static str, NodeId>,
 }
 
+#[allow(dead_code)]
 impl CoreRegistry {
     pub fn from_builder(b: CoreRegistryBuilder) -> Self {
         // Build index maps

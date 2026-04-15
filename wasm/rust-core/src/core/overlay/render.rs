@@ -3,17 +3,17 @@ use crate::core::overlay::state::{OverlayHandle, OverlayMode};
 use js_sys::Array;
 use wasm_bindgen::JsValue;
 use web_sys::{
-    GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
-    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBlendComponent, GpuBlendFactor,
-    GpuBlendOperation, GpuBlendState, GpuBuffer, GpuBufferBinding, GpuBufferBindingLayout,
-    GpuBufferBindingType, GpuBufferDescriptor, GpuColorTargetState, GpuCommandEncoderDescriptor,
-    GpuCompareFunction, GpuDepthStencilState, GpuDevice, GpuFragmentState, GpuLoadOp,
-    GpuMultisampleState, GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuPrimitiveTopology,
-    GpuQueue, GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment,
-    GpuRenderPassDescriptor, GpuRenderPipeline, GpuRenderPipelineDescriptor,
-    GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat, GpuTextureView, GpuVertexAttribute,
-    GpuVertexBufferLayout, GpuVertexFormat, GpuVertexState, GpuVertexStepMode, gpu_buffer_usage,
-    gpu_shader_stage,
+    gpu_buffer_usage, gpu_shader_stage, GpuBindGroup, GpuBindGroupDescriptor,
+    GpuBindGroupEntry, GpuBindGroupLayout, GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry,
+    GpuBlendComponent, GpuBlendFactor, GpuBlendOperation, GpuBlendState, GpuBuffer,
+    GpuBufferBinding, GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor,
+    GpuColorTargetState, GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState, GpuDevice,
+    GpuFragmentState, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
+    GpuPrimitiveState, GpuPrimitiveTopology, GpuQueue,
+    GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor,
+    GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat,
+    GpuTextureView, GpuVertexAttribute, GpuVertexBufferLayout, GpuVertexFormat, GpuVertexState,
+    GpuVertexStepMode,
 };
 
 pub fn make_selection_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {
@@ -82,11 +82,8 @@ pub struct OverlayPipelines {
     /// For group(2) — shared between face and edge pipelines.
     pub topo_layout: GpuBindGroupLayout,
 
-    /// 2-group pipeline (camera + sel).  Reads positions from vertex buffer.
     pub vertex_pipeline: GpuRenderPipeline,
-    /// 3-group pipeline (camera + sel + topo).  Reads positions from storage.
     pub edge_pipeline: GpuRenderPipeline,
-    /// 3-group pipeline (camera + sel + topo).  Reads positions from storage.
     pub face_pipeline: GpuRenderPipeline,
 }
 
@@ -108,7 +105,9 @@ impl OverlayPipelines {
             VERTEX_OVERLAY_WGSL,
             GpuPrimitiveTopology::TriangleList,
             None,
-            0,
+            -2,
+            true,
+            GpuCompareFunction::LessEqual,
             true,
         )?;
 
@@ -118,10 +117,12 @@ impl OverlayPipelines {
             format,
             sample_count,
             EDGE_OVERLAY_WGSL,
-            GpuPrimitiveTopology::LineList,
+            GpuPrimitiveTopology::TriangleList,
             None,
             0,
             false,
+            GpuCompareFunction::LessEqual,
+            true,
         )?;
 
         let face_pipeline = build_pipeline(
@@ -133,6 +134,8 @@ impl OverlayPipelines {
             GpuPrimitiveTopology::TriangleList,
             None,
             -2,
+            true,
+            GpuCompareFunction::LessEqual,
             true,
         )?;
 
@@ -156,6 +159,8 @@ fn build_pipeline(
     vertex_attrs: Option<&[(u32, f64, GpuVertexFormat)]>,
     depth_bias: i32,
     use_blend: bool,
+    depth_compare: GpuCompareFunction,
+    depth_test: bool,
 ) -> Result<GpuRenderPipeline, JsValue> {
     let module = device.create_shader_module(&GpuShaderModuleDescriptor::new(wgsl));
 
@@ -191,16 +196,23 @@ fn build_pipeline(
     let fs = GpuFragmentState::new(&module, &targets);
     fs.set_entry_point("fs");
 
-    let depth = GpuDepthStencilState::new(GpuTextureFormat::Depth24plus);
-    depth.set_depth_write_enabled(false);
-    depth.set_depth_compare(GpuCompareFunction::LessEqual);
+    let depth = if depth_test {
+        let d = GpuDepthStencilState::new(GpuTextureFormat::Depth24plus);
+        d.set_depth_write_enabled(false);
+        d.set_depth_compare(depth_compare);
 
-    let is_triangle = topology == GpuPrimitiveTopology::TriangleList
-        || topology == GpuPrimitiveTopology::TriangleStrip;
-    if is_triangle {
-        depth.set_depth_bias(depth_bias);
-        depth.set_depth_bias_slope_scale(-1.0);
-    }
+        let is_triangle = topology == GpuPrimitiveTopology::TriangleList
+            || topology == GpuPrimitiveTopology::TriangleStrip;
+
+        if is_triangle {
+            d.set_depth_bias(depth_bias);
+            d.set_depth_bias_slope_scale(-1.0);
+        }
+
+        Some(d)
+    } else {
+        None
+    };
 
     let bgls = Array::new();
     for l in bind_group_layouts {
@@ -217,8 +229,11 @@ fn build_pipeline(
     let desc = GpuRenderPipelineDescriptor::new(&pl, &vs);
     desc.set_fragment(&fs);
     desc.set_primitive(&prim);
-    desc.set_depth_stencil(&depth);
     desc.set_multisample(&ms);
+
+    if let Some(d) = &depth {
+        desc.set_depth_stencil(d);
+    }
 
     device.create_render_pipeline(&desc)
 }
@@ -364,14 +379,21 @@ pub fn render_overlay(
 
     match handle.mode {
         OverlayMode::Vertex => {
+            // edges first
+            if let (Some(ep), Some(ph), Some(zero_bg)) = (
+                handle.gpu.edge_pairs_buf.as_ref(),
+                handle.gpu.placeholder_buf.as_ref(),
+                handle.gpu.zero_bind_group.as_ref(),
+            ) {
+                let topo_bg = make_topo_bind_group(device, &pipelines.topo_layout, pos_buf, ep, ph);
+                pass.set_pipeline(&pipelines.edge_pipeline);
+                pass.set_bind_group(1, Some(zero_bg));
+                pass.set_bind_group(2, Some(&topo_bg));
+                pass.draw(handle.gpu.edge_count * 6);
+            }
+
             if let Some(ph) = &handle.gpu.placeholder_buf {
-                let topo_bg = make_topo_bind_group(
-                    device,
-                    &pipelines.topo_layout,
-                    pos_buf,
-                    ph, // binding 1: unused
-                    ph, // binding 2: unused
-                );
+                let topo_bg = make_topo_bind_group(device, &pipelines.topo_layout, pos_buf, ph, ph);
                 pass.set_pipeline(&pipelines.vertex_pipeline);
                 pass.set_bind_group(1, Some(sel_bg));
                 pass.set_bind_group(2, Some(&topo_bg));
@@ -386,7 +408,7 @@ pub fn render_overlay(
                 pass.set_pipeline(&pipelines.edge_pipeline);
                 pass.set_bind_group(1, Some(sel_bg));
                 pass.set_bind_group(2, Some(&topo_bg));
-                pass.draw(handle.gpu.edge_count * 2);
+                pass.draw(handle.gpu.edge_count * 6);
             }
         }
 
@@ -411,7 +433,7 @@ pub fn render_overlay(
                 pass.set_pipeline(&pipelines.edge_pipeline);
                 pass.set_bind_group(1, Some(zero_bg)); // edges always dark in face mode
                 pass.set_bind_group(2, Some(&topo_bg));
-                pass.draw(handle.gpu.edge_count * 2);
+                pass.draw(handle.gpu.edge_count * 6);
             }
         }
     }
