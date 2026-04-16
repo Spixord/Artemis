@@ -332,13 +332,11 @@ impl GpuContext {
         self.selected_handle
     }
 
-    pub fn set_canvas_context(
-        &mut self,
-        ctx: GpuCanvasContext,
-        format: GpuTextureFormat,
-        width: u32,
-        height: u32,
-    ) -> Result<(), JsValue> {
+    fn recreate_canvas_targets(&mut self, width: u32, height: u32) -> Result<(), JsValue> {
+        if width == 0 || height == 0 {
+            return Ok(());
+        }
+
         let depth_tex = self.device.create_texture(&{
             let d = GpuTextureDescriptor::new(
                 GpuTextureFormat::Depth24plus,
@@ -352,7 +350,10 @@ impl GpuContext {
         self.depth_texture = Some(depth_tex);
 
         if self.sample_count > 1 {
-            // MSAA colour
+            let format = self
+                .swapchain_format
+                .ok_or_else(|| JsValue::from_str("swapchain format not set"))?;
+
             let mcd = GpuTextureDescriptor::new(
                 format,
                 &JsValue::from(extent2d(width, height)),
@@ -364,7 +365,6 @@ impl GpuContext {
             self.msaa_color_view = Some(mc.create_view()?);
             self.msaa_color_texture = Some(mc);
 
-            // MSAA depth
             let mdd = GpuTextureDescriptor::new(
                 GpuTextureFormat::Depth24plus,
                 &JsValue::from(extent2d(width, height)),
@@ -382,16 +382,44 @@ impl GpuContext {
             self.msaa_depth_view = None;
         }
 
+        self.canvas_width = width;
+        self.canvas_height = height;
+
+        Ok(())
+    }
+
+    pub fn set_canvas_context(
+        &mut self,
+        ctx: GpuCanvasContext,
+        format: GpuTextureFormat,
+        width: u32,
+        height: u32,
+    ) -> Result<(), JsValue> {
         self.canvas_context = Some(ctx);
         self.swapchain_format = Some(format);
+
+        self.recreate_canvas_targets(width, height)?;
         self.camera_bind_group = Some(self.make_camera_bind_group()?);
 
         if !mode_needs_group1(self.active_mode) || self.matcap_layout.is_some() {
             self.ensure_pipeline(self.active_mode)?;
         }
 
-        self.canvas_width = width;
-        self.canvas_height = height;
+        Ok(())
+    }
+
+    pub fn on_canvas_resize(&mut self, width: u32, height: u32) -> Result<(), JsValue> {
+        self.recreate_canvas_targets(width, height)?;
+
+        // Force outline resources to be recreated for the new size
+        self.mask_texture = None;
+        self.mask_view = None;
+        self.jfa_textures = [None, None];
+        self.jfa_views = [None, None];
+
+        self.jfa_init_bind_group = None;
+        self.jfa_step_bind_groups = [None, None];
+        self.composite_bind_group = None;
 
         Ok(())
     }
@@ -1296,14 +1324,24 @@ impl GpuContext {
             return Ok(());
         }
 
+        // Reuse only if both dimensions match
         if let Some(t) = &self.mask_texture {
-            let sz = t.width();
-            if sz == w {
+            let tex_w = t.width();
+            let tex_h = t.height();
+            if tex_w == w && tex_h == h {
                 return Ok(());
             }
         }
 
-        // mask rgba8unorm — render target + texture binding
+        // Recreate all outline-related textures for the new canvas size
+        self.mask_texture = None;
+        self.mask_view = None;
+        self.jfa_textures = [None, None];
+        self.jfa_views = [None, None];
+        self.jfa_init_bind_group = None;
+        self.jfa_step_bind_groups = [None, None];
+        self.composite_bind_group = None;
+
         let mask_desc = GpuTextureDescriptor::new(
             GpuTextureFormat::Rgba8unorm,
             &JsValue::from(extent2d(w, h)),
@@ -1327,7 +1365,6 @@ impl GpuContext {
             self.jfa_textures[i] = Some(jfa_tex);
         }
 
-        // Invalidate cached bind-groups
         self.jfa_init_bind_group = None;
         self.jfa_step_bind_groups = [None, None];
         self.composite_bind_group = None;

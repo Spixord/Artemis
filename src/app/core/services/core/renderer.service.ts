@@ -112,7 +112,7 @@ export class RendererService {
       alphaMode: 'premultiplied',
     });
 
-    this.wasmLoaderService.getModule().on_canvas_resize?.(pixelWidth, pixelHeight);
+    this.wasmLoaderService.onCanvasResize(pixelWidth, pixelHeight);
   }
 
   updateResolution(width: number, height: number): void {
@@ -134,7 +134,7 @@ export class RendererService {
     });
 
     try {
-      this.wasmLoaderService.getModule().on_canvas_resize?.(this.canvas.width, this.canvas.height);
+      this.wasmLoaderService.onCanvasResize(this.canvas.width, this.canvas.height);
     } catch {
       // optional hook
     }

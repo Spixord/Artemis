@@ -218,6 +218,17 @@ pub fn set_canvas_context(
 }
 
 #[wasm_bindgen]
+pub fn on_canvas_resize(width: u32, height: u32) -> Result<(), JsValue> {
+    GPU_CONTEXT.with(|g| {
+        if let Some(gpu) = g.borrow_mut().as_mut() {
+            gpu.on_canvas_resize(width, height)
+        } else {
+            Err(JsValue::from_str("GPU context not initialized"))
+        }
+    })
+}
+
+#[wasm_bindgen]
 pub fn set_mesh_buffers(
     handle: u32,
     pos: GpuBuffer,

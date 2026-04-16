@@ -110,6 +110,14 @@ export class WasmLoaderService {
     this.exports.set_canvas_context(ctx, format, width, height);
   }
 
+  onCanvasResize(width: number, height: number): void {
+    if (!this.exports.on_canvas_resize) {
+      throw new Error('WASM: on_canvas_resize not exported');
+    }
+
+    this.exports.on_canvas_resize(width, height);
+  }
+
   setMeshBuffers(
     handle: number,
     position: GPUBuffer,

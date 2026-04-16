@@ -140,6 +140,10 @@ export class SceneFacadeService {
         /* ignore */
       }
 
+      const camera = this.sceneCoreService.camera;
+      camera.aspect = width / Math.max(1, height);
+      camera.updateProjectionMatrix();
+
       setCanvasSize(wasmCanvas, width, height);
 
       try {

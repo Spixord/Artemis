@@ -11,7 +11,6 @@ import { SceneHelpersService } from '@services/scene/scene-helpers.service';
 export class KeyboardShortcutsService {
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly contextMenuService = inject(ContextMenuService);
-  private readonly meshCreationService = inject(MeshCreationService);
   private readonly sceneSaveManagerService = inject(SceneSaveManagerService);
   private readonly sceneHelpersService = inject(SceneHelpersService);
 
