@@ -329,7 +329,7 @@ pub fn compile_graph(graph_json: &str) -> Result<(), JsValue> {
 
     EXECUTION_STATE.with(|state| {
         let mut state = state.borrow_mut();
-        let (_, _, tape_slot, patch_slot, _) = state.split_mut();
+        let (_, tape_slot, patch_slot, _) = state.split_mut();
         *tape_slot = Some(tape);
         *patch_slot = patch_map;
     });
@@ -346,7 +346,7 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
 
     EXECUTION_STATE.with(|state| {
         let mut state = state.borrow_mut();
-        let (_, _, tape_slot, patch_slot, _) = state.split_mut();
+        let (_, tape_slot, patch_slot, _) = state.split_mut();
 
         let entry = match patch_slot.get(&(node_id, port)).copied() {
             Some(e) => e,
@@ -409,7 +409,7 @@ pub fn run_tape() -> Result<(), JsValue> {
     EXECUTION_STATE.with(|state| {
         let mut state = state.borrow_mut();
 
-        let (resources, mapping, tape_slot, _, runtime) = state.split_mut();
+        let (resources, tape_slot, _, runtime) = state.split_mut();
 
         let tape = match tape_slot.as_ref() {
             Some(t) => t,
@@ -418,20 +418,7 @@ pub fn run_tape() -> Result<(), JsValue> {
 
         let mut exec_ctx = ExecutionContext { gpu: Some(gpu_ref) };
 
-        tape.run(resources, mapping, runtime, &mut exec_ctx, &OP_REGISTRY);
-
-        for (reg_idx, owner_node_id) in tape.output_owner.iter().enumerate() {
-            if let Some(handle) = resources
-                .values()
-                .resolve_mesh(tape.outputs[reg_idx] as usize)
-            {
-                if runtime.pinned_mesh_for_node(*owner_node_id).is_none() {
-                    mapping.insert(*owner_node_id, handle.0);
-                }
-            }
-        }
-
-        web_sys::console::log_1(&format!("mapping: {:?}", mapping).into());
+        tape.run(resources, runtime, &mut exec_ctx, &OP_REGISTRY);
 
         resources.upload_dirty_meshes(gpu_ref);
         resources.rebuild_all_overlays(gpu_ref);
@@ -502,10 +489,11 @@ pub fn get_overlay_mode(mesh_handle: u32) -> u8 {
 #[wasm_bindgen]
 pub fn get_node_for_mesh(mesh_handle: u32) -> u32 {
     EXECUTION_STATE.with(|state| {
-        state
-            .borrow()
-            .mapping()
-            .mesh_to_node(mesh_handle)
+        let state_ref = state.borrow();
+
+        state_ref
+            .runtime()
+            .pinned_node_for_mesh(mesh_handle)
             .unwrap_or(u32::MAX)
     })
 }
@@ -518,19 +506,8 @@ pub fn get_mesh_for_node(node_id: u32) -> u32 {
         state_ref
             .runtime()
             .pinned_mesh_for_node(node_id)
-            .or_else(|| state_ref.mapping().node_to_mesh(node_id))
             .unwrap_or(u32::MAX)
     })
-}
-
-#[wasm_bindgen]
-pub fn pin_node_mesh(node_id: u32, mesh_handle: u32) {
-    EXECUTION_STATE.with(|state| {
-        state
-            .borrow_mut()
-            .runtime_mut()
-            .pin_node_mesh(node_id, mesh_handle);
-    });
 }
 
 #[wasm_bindgen]

@@ -78,7 +78,7 @@ export class ObjectSelectionService extends BaseThreeService {
       try {
         return this.wasmLoaderService.getNodeForMesh(wasmHandle);
       } catch {
-        return 0;
+        return NONE;
       }
     })();
 

@@ -6,16 +6,17 @@ import {
   inject,
   OnDestroy,
   OnInit,
-  viewChild,
+  viewChild
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { GenericNodeEditorComponent } from '@core/domains/node-graph/components/generic-node-editor/generic-node-editor.component';
+import {
+  GenericNodeEditorComponent
+} from '@core/domains/node-graph/components/generic-node-editor/generic-node-editor.component';
 import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
 import { VisibilityService } from '@services/visibility-service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronRight, lucideLayoutGrid, lucideSidebarClose, lucideSidebarOpen } from '@ng-icons/lucide';
 import { Observable, Subject, takeUntil } from 'rxjs';
-import * as THREE from 'three';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { tablerBinaryTree, tablerDragDrop, tablerListTree, tablerZoomReset } from '@ng-icons/tabler-icons';
 import {
@@ -23,7 +24,7 @@ import {
   NodeDrillDownEvent,
   NodeGraph,
   NONE,
-  ViewportState,
+  ViewportState
 } from '@core/domains/node-graph/types/node-graph.types';
 import { ContextMenuDirective } from '@directives/context-menu.directive';
 import { GraphModelService } from '@core/domains/geometry/services/graph-model.service';
@@ -50,11 +51,11 @@ import { WasmLoaderService } from '@services/core/wasm-loader.service';
       tablerListTree,
       tablerZoomReset,
       tablerDragDrop,
-      tablerBinaryTree,
+      tablerBinaryTree
       // lucideBox,
-    }),
+    })
   ],
-  templateUrl: './geometry-node-editor.component.html',
+  templateUrl: './geometry-node-editor.component.html'
 })
 export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
   readonly genericEditor = viewChild(GenericNodeEditorComponent);
@@ -69,6 +70,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
   private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
   private readonly modeManagerService = inject(ModeManagerService);
   private readonly sceneFacadeService = inject(SceneFacadeService);
+  private readonly wasmLoaderService = inject(WasmLoaderService);
 
   private readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
@@ -128,7 +130,6 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     const currentDomain = this.domainRegistryService.currentDomain();
 
     this.objectSelectionService.selectMeshForNode(event.nodeId);
-
     this.objectSelectionService.setSelectionLocked(true);
     this.sceneFacadeService.outlineEffect.setSelectedHandle(NONE);
 
@@ -136,13 +137,13 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
       this.nodeDrillDownService.push({
         label: event.nodeLabel,
         domain: currentDomain,
-        nodeId: event.nodeId,
+        nodeId: event.nodeId
       });
     }
 
     const opened = await this.modelingGraphBootstrapService.openObjectModelGraph(
       event.nodeId,
-      this.graphCoreService.currentObjectUuid!,
+      this.graphCoreService.currentObjectUuid!
     );
 
     if (!opened) {
@@ -188,7 +189,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
   handleCanvasDrop = async (
     event: DragEvent,
     worldPosition: { x: number; y: number },
-    dropData: any,
+    dropData: any
   ): Promise<void> => {
     const currentDomain = this.domainRegistryService.currentDomain();
     const nodeDefId = Number(dropData.nodeDefId);
@@ -278,7 +279,8 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     this.genericEditor()?.toggleCategory(name);
   }
 
-  onEditorClosed(): void {}
+  onEditorClosed(): void {
+  }
 
   updateConnectionPaths(): void {
     this.genericEditor()?.updateConnectionPaths();

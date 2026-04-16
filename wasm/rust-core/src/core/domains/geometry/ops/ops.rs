@@ -1,5 +1,6 @@
 use crate::core::nodes::gpu::gmesh::Aabb;
 use crate::core::nodes::types::OpCode;
+use crate::core::resources::pools::MeshHandle;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::Tape;
 use crate::request_mesh_buffers;
@@ -61,10 +62,28 @@ fn sync_mesh(
     mesh.rebuild_derived();
 }
 
+fn ensure_pinned_output_mesh(
+    frame: &mut OpFrame,
+    tape: &Tape,
+    op_idx: usize,
+    out_reg: usize,
+) -> MeshHandle {
+    let mesh_handle = frame.ensure_output_mesh(out_reg);
+
+    let output_base = tape.output_base[op_idx] as usize;
+    if let Some(&owner_node_id) = tape.output_owner.get(output_base) {
+        frame
+            .runtime_mut()
+            .pin_node_mesh(owner_node_id, mesh_handle.0);
+    }
+
+    mesh_handle
+}
+
 pub fn generate_cube_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let size = read_f32(tape, op_idx, 0, 2.0);
     let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
-    let mesh_handle = frame.ensure_output_mesh(out_reg);
+    let mesh_handle = ensure_pinned_output_mesh(frame, tape, op_idx, out_reg);
 
     request_mesh_buffers(mesh_handle.0, 24, 36);
 
@@ -151,7 +170,7 @@ pub fn generate_plane_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let y_segments = read_u32(tape, op_idx, 3, 1).max(1);
 
     let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
-    let mesh_handle = frame.ensure_output_mesh(out_reg);
+    let mesh_handle = ensure_pinned_output_mesh(frame, tape, op_idx, out_reg);
 
     let num_quads = x_segments * y_segments;
     let vertex_count = num_quads * 4;
@@ -232,7 +251,7 @@ pub fn generate_sphere_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
     let v_segments = read_u32(tape, op_idx, 2, 16).max(2);
 
     let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
-    let mesh_handle = frame.ensure_output_mesh(out_reg);
+    let mesh_handle = ensure_pinned_output_mesh(frame, tape, op_idx, out_reg);
 
     let num_quads = u_segments * v_segments;
     let vertex_count = num_quads * 4;
@@ -327,7 +346,7 @@ pub fn generate_cylinder_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame
     let segments = read_u32(tape, op_idx, 3, 24).max(3);
 
     let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
-    let mesh_handle = frame.ensure_output_mesh(out_reg);
+    let mesh_handle = ensure_pinned_output_mesh(frame, tape, op_idx, out_reg);
 
     let vertex_count = segments * 10;
     let index_count = segments * 12;
@@ -372,7 +391,7 @@ pub fn generate_cone_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let bottom_radius = radius;
 
     let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
-    let mesh_handle = frame.ensure_output_mesh(out_reg);
+    let mesh_handle = ensure_pinned_output_mesh(frame, tape, op_idx, out_reg);
 
     let vertex_count = segments * 10;
     let index_count = segments * 12;
@@ -414,7 +433,7 @@ pub fn generate_torus_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let tubular_segments = read_u32(tape, op_idx, 3, 16).max(3);
 
     let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
-    let mesh_handle = frame.ensure_output_mesh(out_reg);
+    let mesh_handle = ensure_pinned_output_mesh(frame, tape, op_idx, out_reg);
 
     let num_quads = radial_segments * tubular_segments;
     let vertex_count = num_quads * 4;

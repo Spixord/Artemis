@@ -23,16 +23,6 @@ export class ModelingGraphBootstrapService {
     this.graphCoreService.enterModelingGraph(String(sourceNodeId));
     this.ensureBaseStructure(objectUuid);
 
-    try {
-      const handle = this.wasmLoaderService.getMeshForNode(sourceNodeId);
-      if (handle !== NONE) {
-        this.wasmLoaderService.pinNodeMesh(sourceNodeId, handle);
-        this.wasmLoaderService.setSourceMesh(handle);
-      }
-    } catch {
-      /* wasm not ready yet */
-    }
-
     return true;
   }
 

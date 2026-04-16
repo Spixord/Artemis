@@ -1,10 +1,11 @@
 use crate::core::nodes::types::OpCode;
 use crate::core::resources::pools::MeshHandle;
-use crate::core::runtime::types::{ExecutionContext, ExecutionMapping, ExecutionResources, ExecutionRuntimeState, Tape, ValueStore};
+use crate::core::runtime::types::{
+    ExecutionContext, ExecutionResources, ExecutionRuntimeState, Tape, ValueStore,
+};
 
 pub struct OpFrame<'a, 'ctx> {
     resources: &'a mut ExecutionResources,
-    mapping: &'a mut ExecutionMapping,
     runtime: &'a mut ExecutionRuntimeState,
     ctx: &'a mut ExecutionContext<'ctx>,
 }
@@ -12,13 +13,11 @@ pub struct OpFrame<'a, 'ctx> {
 impl<'a, 'ctx> OpFrame<'a, 'ctx> {
     pub(crate) fn new(
         resources: &'a mut ExecutionResources,
-        mapping: &'a mut ExecutionMapping,
         runtime: &'a mut ExecutionRuntimeState,
         ctx: &'a mut ExecutionContext<'ctx>,
     ) -> Self {
         Self {
             resources,
-            mapping,
             runtime,
             ctx,
         }
@@ -42,14 +41,6 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
         self.resources.values_mut()
     }
 
-    pub fn mapping(&self) -> &ExecutionMapping {
-        &*self.mapping
-    }
-
-    pub fn mapping_mut(&mut self) -> &mut ExecutionMapping {
-        self.mapping
-    }
-
     pub fn runtime(&self) -> &ExecutionRuntimeState {
         &*self.runtime
     }
@@ -57,7 +48,7 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
     pub fn runtime_mut(&mut self) -> &mut ExecutionRuntimeState {
         self.runtime
     }
-    
+
     pub fn ctx(&self) -> &ExecutionContext<'ctx> {
         &*self.ctx
     }
@@ -71,8 +62,7 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
     }
 }
 
-pub type OpHandler =
-    for<'a, 'ctx> fn(op_idx: usize, tape: &Tape, frame: &mut OpFrame<'a, 'ctx>);
+pub type OpHandler = for<'a, 'ctx> fn(op_idx: usize, tape: &Tape, frame: &mut OpFrame<'a, 'ctx>);
 
 pub struct OpRegistry {
     handlers: Vec<Option<OpHandler>>,

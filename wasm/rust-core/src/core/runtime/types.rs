@@ -103,7 +103,6 @@ pub struct ExecutionContext<'a> {
 
 pub struct ExecutionState {
     resources: ExecutionResources,
-    mapping: ExecutionMapping,
     tape: Option<Tape>,
     patch_map: PatchMap,
     runtime: ExecutionRuntimeState,
@@ -115,6 +114,7 @@ pub struct ExecutionRuntimeState {
     selection_pool: HashMap<u32, Vec<u32>>,
     op_plan_cache: HashMap<u32, OpPlan>,
     pinned_node_mesh: HashMap<u32, u32>,
+    pinned_mesh_node: HashMap<u32, u32>,
 }
 
 pub struct ExecutionResources {
@@ -122,17 +122,10 @@ pub struct ExecutionResources {
     mesh_pool: MeshPool,
 }
 
-#[derive(Debug)]
-pub struct ExecutionMapping {
-    mesh_to_node: HashMap<u32, u32>,
-    node_to_mesh: HashMap<u32, u32>,
-}
-
 impl Default for ExecutionState {
     fn default() -> Self {
         Self {
             resources: ExecutionResources::default(),
-            mapping: ExecutionMapping::default(),
             tape: None,
             patch_map: HashMap::new(),
             runtime: ExecutionRuntimeState::default(),
@@ -148,6 +141,7 @@ impl Default for ExecutionRuntimeState {
             selection_pool: HashMap::new(),
             op_plan_cache: HashMap::new(),
             pinned_node_mesh: HashMap::new(),
+            pinned_mesh_node: HashMap::new(),
         }
     }
 }
@@ -161,29 +155,18 @@ impl Default for ExecutionResources {
     }
 }
 
-impl Default for ExecutionMapping {
-    fn default() -> Self {
-        Self {
-            mesh_to_node: HashMap::new(),
-            node_to_mesh: HashMap::new(),
-        }
-    }
-}
-
 #[allow(dead_code)]
 impl ExecutionState {
     pub fn split_mut(
         &mut self,
     ) -> (
         &mut ExecutionResources,
-        &mut ExecutionMapping,
         &mut Option<Tape>,
         &mut PatchMap,
         &mut ExecutionRuntimeState,
     ) {
         (
             &mut self.resources,
-            &mut self.mapping,
             &mut self.tape,
             &mut self.patch_map,
             &mut self.runtime,
@@ -192,10 +175,6 @@ impl ExecutionState {
 
     pub fn resources(&self) -> &ExecutionResources {
         &self.resources
-    }
-
-    pub fn mapping(&self) -> &ExecutionMapping {
-        &self.mapping
     }
 
     pub fn tape(&self) -> Option<&Tape> {
@@ -212,10 +191,6 @@ impl ExecutionState {
 
     pub fn resources_mut(&mut self) -> &mut ExecutionResources {
         &mut self.resources
-    }
-
-    pub fn mapping_mut(&mut self) -> &mut ExecutionMapping {
-        &mut self.mapping
     }
 
     pub fn tape_mut(&mut self) -> &mut Option<Tape> {
@@ -282,15 +257,27 @@ impl ExecutionRuntimeState {
     }
 
     pub fn pin_node_mesh(&mut self, node_id: u32, mesh_handle: u32) {
-        self.pinned_node_mesh.insert(node_id, mesh_handle);
+        if let Some(old_mesh) = self.pinned_node_mesh.insert(node_id, mesh_handle) {
+            self.pinned_mesh_node.remove(&old_mesh);
+        }
+
+        if let Some(old_node) = self.pinned_mesh_node.insert(mesh_handle, node_id) {
+            self.pinned_node_mesh.remove(&old_node);
+        }
     }
 
     pub fn unpin_node_mesh(&mut self, node_id: u32) {
-        self.pinned_node_mesh.remove(&node_id);
+        if let Some(mesh) = self.pinned_node_mesh.remove(&node_id) {
+            self.pinned_mesh_node.remove(&mesh);
+        }
     }
 
     pub fn pinned_mesh_for_node(&self, node_id: u32) -> Option<u32> {
         self.pinned_node_mesh.get(&node_id).copied()
+    }
+
+    pub fn pinned_node_for_mesh(&self, mesh_handle: u32) -> Option<u32> {
+        self.pinned_mesh_node.get(&mesh_handle).copied()
     }
 }
 
@@ -335,47 +322,6 @@ impl ExecutionResources {
                     }
                 }
             }
-        }
-    }
-}
-
-#[allow(dead_code)]
-impl ExecutionMapping {
-    pub fn node_to_mesh(&self, node_id: u32) -> Option<u32> {
-        self.node_to_mesh.get(&node_id).copied()
-    }
-
-    pub fn mesh_to_node(&self, mesh_handle: u32) -> Option<u32> {
-        self.mesh_to_node.get(&mesh_handle).copied()
-    }
-
-    pub fn iter_node_to_mesh(&self) -> impl Iterator<Item = (&u32, &u32)> {
-        self.node_to_mesh.iter()
-    }
-
-    pub fn iter_mesh_to_node(&self) -> impl Iterator<Item = (&u32, &u32)> {
-        self.mesh_to_node.iter()
-    }
-
-    pub fn clear(&mut self) {
-        self.mesh_to_node.clear();
-        self.node_to_mesh.clear();
-    }
-
-    pub fn insert(&mut self, node_id: u32, mesh_handle: u32) {
-        self.node_to_mesh.insert(node_id, mesh_handle);
-        self.mesh_to_node.insert(mesh_handle, node_id);
-    }
-
-    pub fn remove_by_node(&mut self, node_id: u32) {
-        if let Some(mesh) = self.node_to_mesh.remove(&node_id) {
-            self.mesh_to_node.remove(&mesh);
-        }
-    }
-
-    pub fn remove_by_mesh(&mut self, mesh_handle: u32) {
-        if let Some(node) = self.mesh_to_node.remove(&mesh_handle) {
-            self.node_to_mesh.remove(&node);
         }
     }
 }

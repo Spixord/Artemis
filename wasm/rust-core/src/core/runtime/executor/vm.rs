@@ -1,8 +1,7 @@
 use crate::core::nodes::types::OpCode;
 use crate::core::runtime::executor::handler::{OpFrame, OpRegistry};
 use crate::core::runtime::types::{
-    ExecKind, ExecutionContext, ExecutionMapping, ExecutionResources, ExecutionRuntimeState, Tape,
-    ValueStore,
+    ExecKind, ExecutionContext, ExecutionResources, ExecutionRuntimeState, Tape, ValueStore,
 };
 use wasm_bindgen::JsValue;
 
@@ -10,7 +9,6 @@ impl Tape {
     pub fn run(
         &self,
         resources: &mut ExecutionResources,
-        mapping: &mut ExecutionMapping,
         runtime: &mut ExecutionRuntimeState,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
@@ -34,7 +32,6 @@ impl Tape {
             self.run_range(
                 segment.op_range.start as usize..segment.op_range.end as usize,
                 resources,
-                mapping,
                 runtime,
                 ctx,
                 op_registry,
@@ -48,12 +45,11 @@ impl Tape {
         &self,
         range: std::ops::Range<usize>,
         resources: &mut ExecutionResources,
-        mapping: &mut ExecutionMapping,
         runtime: &mut ExecutionRuntimeState,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
     ) {
-        let mut frame = OpFrame::new(resources, mapping, runtime, ctx);
+        let mut frame = OpFrame::new(resources, runtime, ctx);
 
         for op_idx in range {
             let opcode = self.opcodes[op_idx];
