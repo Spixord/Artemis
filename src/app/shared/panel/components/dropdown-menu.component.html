@@ -12,12 +12,16 @@
           (mouseleave)="scheduleCloseSubmenu(item.id)"
         >
           <button
-            type="button"
-            role="menuitem"
             #menuItem
+            class="w-full text-left px-3 py-2 text-xs text-neutral-200 disabled:text-neutral-400 disabled:cursor-not-allowed flex items-center justify-between transition-colors"
+            role="menuitem"
+            type="button"
             [disabled]="item.disabled"
+            [ngClass]="{
+              'hover:bg-purple-800/70 hover:text-neutral-100': !!item.action && !item.disabled,
+              'cursor-default': !item.action && !item.children?.length
+            }"
             (click)="onSelect(item)"
-            class="w-full text-left px-3 py-2 text-xs text-neutral-200 hover:bg-purple-800/70 hover:text-neutral-100 disabled:text-neutral-400 disabled:cursor-not-allowed flex items-center justify-between"
           >
             <div class="flex items-center">
               <span>{{ item.label }}</span>

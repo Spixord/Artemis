@@ -1,5 +1,4 @@
-import { inject, Injectable, OnDestroy, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { effect, inject, Injectable, signal } from '@angular/core';
 import { OverlayService } from './overlay.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
@@ -12,7 +11,7 @@ import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.s
 import { MODELING_DEF } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
 
 @Injectable({ providedIn: 'root' })
-export class OverlayControllerService implements OnDestroy {
+export class OverlayControllerService {
   private readonly overlayService = inject(OverlayService);
   private readonly objectSelectionService = inject(ObjectSelectionService);
   private readonly graphNodeSelectionService = inject(GraphNodeSelectionService);
@@ -21,12 +20,10 @@ export class OverlayControllerService implements OnDestroy {
   readonly currentType = signal<OverlayType>(OverlayType.FACE);
   private persistedType: OverlayType = OverlayType.FACE;
 
-  private readonly graphSub: Subscription;
-
   constructor() {
-    // Single reactive path for both the node editor and the overlay switcher.
-    // Whenever the selection group's Element Type input changes, apply the overlay.
-    this.graphSub = this.graphCoreService.graph$.subscribe((graph) => {
+    effect(() => {
+      const graph = this.graphCoreService.graph();
+
       if (graph.type !== 'Modeling') {
         return;
       }
@@ -35,6 +32,7 @@ export class OverlayControllerService implements OnDestroy {
         if (Number(node.nodeDefId) !== MODELING_DEF.SELECTION_GROUP) {
           continue;
         }
+
         const inp = node.inputs.find((i) => i.name === 'Element Type');
         if (!inp || inp.connected) {
           break;
@@ -51,14 +49,7 @@ export class OverlayControllerService implements OnDestroy {
     });
   }
 
-  ngOnDestroy(): void {
-    this.graphSub.unsubscribe();
-  }
-
   setOverlayType(type: OverlayType): void {
-    // Mirror what the node editor does: just write the value.
-    // graphSub reacts synchronously via BehaviorSubject and calls applyOverlayType.
-    // No async, no flags, no tape execution — identical to the node path.
     this.currentType.set(type);
     this.graphNodeSelectionService.syncElementTypeToGraph(type);
   }
@@ -105,6 +96,7 @@ export class OverlayControllerService implements OnDestroy {
   private applyOverlayType(type: OverlayType): void {
     this.persistedType = type;
     this.currentType.set(type);
+
     const h = this.objectSelectionService.getSelectedWasmMesh();
     if (h !== undefined) {
       this.overlayService.setActiveType(h, type);

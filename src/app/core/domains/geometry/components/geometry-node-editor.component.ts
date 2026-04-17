@@ -3,20 +3,19 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
+  effect,
   inject,
   OnDestroy,
   OnInit,
-  viewChild
+  viewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import {
-  GenericNodeEditorComponent
-} from '@core/domains/node-graph/components/generic-node-editor/generic-node-editor.component';
+import { GenericNodeEditorComponent } from '@core/domains/node-graph/components/generic-node-editor/generic-node-editor.component';
 import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
 import { VisibilityService } from '@services/visibility-service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronRight, lucideLayoutGrid, lucideSidebarClose, lucideSidebarOpen } from '@ng-icons/lucide';
-import { Observable, Subject, takeUntil } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { tablerBinaryTree, tablerDragDrop, tablerListTree, tablerZoomReset } from '@ng-icons/tabler-icons';
 import {
@@ -24,7 +23,7 @@ import {
   NodeDrillDownEvent,
   NodeGraph,
   NONE,
-  ViewportState
+  ViewportState,
 } from '@core/domains/node-graph/types/node-graph.types';
 import { ContextMenuDirective } from '@directives/context-menu.directive';
 import { GraphModelService } from '@core/domains/geometry/services/graph-model.service';
@@ -35,13 +34,14 @@ import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/m
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { GraphStatusBarComponent } from '@core/domains/node-graph/components/generic-node/graph-status-bar/graph-status-bar.component';
+import { PanelTab } from '@shared/panel/panel.types';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-geometry-node-editor',
   standalone: true,
-  imports: [CommonModule, NgIcon, GenericNodeEditorComponent, ContextMenuDirective],
+  imports: [CommonModule, NgIcon, GenericNodeEditorComponent, ContextMenuDirective, GraphStatusBarComponent],
   viewProviders: [
     provideIcons({
       lucideSidebarClose,
@@ -51,11 +51,11 @@ import { WasmLoaderService } from '@services/core/wasm-loader.service';
       tablerListTree,
       tablerZoomReset,
       tablerDragDrop,
-      tablerBinaryTree
+      tablerBinaryTree,
       // lucideBox,
-    })
+    }),
   ],
-  templateUrl: './geometry-node-editor.component.html'
+  templateUrl: './geometry-node-editor.component.html',
 })
 export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
   readonly genericEditor = viewChild(GenericNodeEditorComponent);
@@ -70,8 +70,6 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
   private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
   private readonly modeManagerService = inject(ModeManagerService);
   private readonly sceneFacadeService = inject(SceneFacadeService);
-  private readonly wasmLoaderService = inject(WasmLoaderService);
-
   private readonly cdr = inject(ChangeDetectorRef);
   private destroy$ = new Subject<void>();
 
@@ -79,11 +77,11 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
   readonly isNested = computed(() => this.nodeDrillDownService.isNested());
 
   get graph(): NodeGraph | null | undefined {
-    return this.genericEditor()?.graph;
+    return this.genericEditor()?.graph();
   }
 
-  get viewport$(): Observable<ViewportState> | undefined {
-    return this.genericEditor()?.viewport$;
+  get viewport(): ViewportState | undefined {
+    return this.genericEditor()?.viewport();
   }
 
   get workspace(): any {
@@ -99,23 +97,31 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     return stack.length > 0 ? stack[stack.length - 1].label : 'Geometry';
   }
 
+  constructor() {
+    effect(() => {
+      this.graphCoreService.graph();
+
+      this.cdr.markForCheck();
+      queueMicrotask(() => {
+        this.genericEditor()?.updateConnectionPaths();
+        this.genericEditor()?.markForCheck?.();
+      });
+    });
+  }
+
   ngOnInit(): void {
     this.domainRegistryService.switchDomain('Geometry');
     this.graphCoreService.initializeGeometryGraph();
-
-    this.graphModelService.graph$.pipe(takeUntil(this.destroy$)).subscribe(() => {
-      this.cdr.markForCheck();
-      setTimeout(() => {
-        this.genericEditor()?.updateConnectionPaths();
-        this.genericEditor()?.markForCheck?.();
-      }, 0);
-    });
   }
 
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
     this.nodeDrillDownService.clear();
+  }
+
+  get zoomPercent(): number {
+    return Math.round((this.viewport?.zoom ?? 1) * 100);
   }
 
   isVisible$(type: string): Observable<boolean> {
@@ -137,13 +143,13 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
       this.nodeDrillDownService.push({
         label: event.nodeLabel,
         domain: currentDomain,
-        nodeId: event.nodeId
+        nodeId: event.nodeId,
       });
     }
 
     const opened = await this.modelingGraphBootstrapService.openObjectModelGraph(
       event.nodeId,
-      this.graphCoreService.currentObjectUuid!
+      this.graphCoreService.currentObjectUuid!,
     );
 
     if (!opened) {
@@ -189,7 +195,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
   handleCanvasDrop = async (
     event: DragEvent,
     worldPosition: { x: number; y: number },
-    dropData: any
+    dropData: any,
   ): Promise<void> => {
     const currentDomain = this.domainRegistryService.currentDomain();
     const nodeDefId = Number(dropData.nodeDefId);
@@ -271,20 +277,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     this.genericEditor()?.resetViewport();
   }
 
-  toggleAllCategories(): void {
-    this.genericEditor()?.toggleAllCategories();
-  }
-
-  toggleCategory(name: string): void {
-    this.genericEditor()?.toggleCategory(name);
-  }
-
-  onEditorClosed(): void {
-  }
-
-  updateConnectionPaths(): void {
-    this.genericEditor()?.updateConnectionPaths();
-  }
+  onEditorClosed(): void {}
 
   private refreshEditor(): void {
     this.cdr.markForCheck();

@@ -1,45 +1,53 @@
-import { Injectable } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import { computed, Injectable, signal } from '@angular/core';
 import {
   ConnectionPreviewInfo,
   ConnectionStartInfo,
   InteractionState,
 } from '@core/domains/node-graph/types/node-graph.types';
 
+const initialInteractionState: InteractionState = {
+  isConnecting: false,
+  isPanning: false,
+  connectionStart: null,
+  connectionPreview: null,
+  selectedConnectionId: null,
+};
+
 @Injectable({ providedIn: 'root' })
 export class InteractionService {
-  private state$ = new BehaviorSubject<InteractionState>({
-    isConnecting: false,
-    isPanning: false,
-    connectionStart: null,
-    connectionPreview: null,
-    selectedConnectionId: null,
-  });
+  private readonly _state = signal<InteractionState>(initialInteractionState);
 
-  readonly state = this.state$.asObservable();
+  readonly state = this._state.asReadonly();
+
+  readonly isConnecting = computed(() => this._state().isConnecting);
+  readonly isPanning = computed(() => this._state().isPanning);
+  readonly connectionStart = computed(() => this._state().connectionStart);
+  readonly connectionPreview = computed(() => this._state().connectionPreview);
+  readonly selectedConnectionId = computed(() => this._state().selectedConnectionId);
 
   get current(): InteractionState {
-    return this.state$.value;
+    return this._state();
+  }
+
+  private patch(patch: Partial<InteractionState>): void {
+    this._state.update((s) => ({ ...s, ...patch }));
   }
 
   startConnection(socketInfo: ConnectionStartInfo): void {
-    this.state$.next({
-      ...this.state$.value,
+    this.patch({
       isConnecting: true,
       connectionStart: socketInfo,
+      connectionPreview: null,
+      selectedConnectionId: null,
     });
   }
 
   updateConnectionPreview(preview: ConnectionPreviewInfo | null): void {
-    this.state$.next({
-      ...this.state$.value,
-      connectionPreview: preview,
-    });
+    this.patch({ connectionPreview: preview });
   }
 
   finishConnection(): void {
-    this.state$.next({
-      ...this.state$.value,
+    this.patch({
       isConnecting: false,
       connectionStart: null,
       connectionPreview: null,
@@ -51,34 +59,18 @@ export class InteractionService {
   }
 
   startPanning(): void {
-    this.state$.next({
-      ...this.state$.value,
-      isPanning: true,
-    });
+    this.patch({ isPanning: true });
   }
 
   stopPanning(): void {
-    this.state$.next({
-      ...this.state$.value,
-      isPanning: false,
-    });
+    this.patch({ isPanning: false });
   }
 
-  // click on a path
   selectConnection(connectionId: number | null): void {
-    this.state$.next({
-      ...this.state$.value,
-      selectedConnectionId: connectionId,
-    });
+    this.patch({ selectedConnectionId: connectionId });
   }
 
   reset(): void {
-    this.state$.next({
-      isConnecting: false,
-      isPanning: false,
-      connectionStart: null,
-      connectionPreview: null,
-      selectedConnectionId: null,
-    });
+    this._state.set(initialInteractionState);
   }
 }

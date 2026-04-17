@@ -3,7 +3,6 @@ use crate::core::runtime::executor::handler::{OpFrame, OpRegistry};
 use crate::core::runtime::types::{
     ExecKind, ExecutionContext, ExecutionResources, ExecutionRuntimeState, Tape, ValueStore,
 };
-use wasm_bindgen::JsValue;
 
 impl Tape {
     pub fn run(
@@ -24,9 +23,7 @@ impl Tape {
                 (Some(ExecKind::Gpu), ExecKind::Cpu) => {
                     self.handle_gpu_to_cpu(resources.values_mut(), ctx);
                 }
-                _ => {
-                    web_sys::console::log_1(&JsValue::from_str("none of above").into());
-                }
+                _ => {}
             }
 
             self.run_range(

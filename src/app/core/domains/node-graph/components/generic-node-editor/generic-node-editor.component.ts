@@ -3,6 +3,8 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
+  effect,
   ElementRef,
   EventEmitter,
   HostListener,
@@ -16,7 +18,6 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Observable, Subject, takeUntil } from 'rxjs';
 import { provideIcons } from '@ng-icons/core';
 import { tablerDragDrop, tablerDragDrop2, tablerListTree, tablerX, tablerZoomReset } from '@ng-icons/tabler-icons';
 
@@ -30,11 +31,8 @@ import {
   CategoryState,
   GraphNode,
   InputValueChangeEvent,
-  NodeConnection,
   NodeDrillDownEvent,
   NodeDropData,
-  NodeGraph,
-  ViewportState,
 } from '../../types/node-graph.types';
 import { NodeWrapperComponent } from '@core/domains/node-graph/components/node-wrapper/node-wrapper.component';
 import { ViewportService } from '@core/domains/node-graph/services/viewport.service';
@@ -66,37 +64,27 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     worldPosition: { x: number; y: number },
     dropData: NodeDropData,
   ) => void;
+
   @Output() editorClosed = new EventEmitter<void>();
   @Output() customAction = new EventEmitter<{ nodeId: number; actionId: string }>();
   @Output() inputValueChange = new EventEmitter<InputValueChangeEvent>();
-  /** Emitted when the user double-clicks a node to drill into its sub-domain graph */
   @Output() nodeDrillDown = new EventEmitter<NodeDrillDownEvent>();
 
-  graph: NodeGraph | null = null;
-  graphNodes: GraphNode[] = [];
-  connections: NodeConnection[] = [];
+  containerSize = { width: 1000, height: 600 };
   categories: CategoryState[] = [];
   allCategoriesExpanded = false;
-  containerSize = { width: 1000, height: 600 };
 
-  viewport$!: Observable<ViewportState>;
-  interaction$!: Observable<any>;
-
-  private destroy$ = new Subject<void>();
   private resizeObserver?: ResizeObserver;
   private animationFrameId?: number;
 
-  // Panning state
   private isPanning = false;
   private panStartX = 0;
   private panStartY = 0;
 
-  // Node dragging state — raw mouse, no CDK
   private draggingNodeId: number | null = null;
   private dragStartWorldPos: { x: number; y: number } | null = null;
   private dragStartMouseWorld: { x: number; y: number } | null = null;
-
-  private dragSocketOffsets = new Map<string, { dx: number; dy: number }>();
+  private needsSocketAnchorRefresh = true;
 
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly zone = inject(NgZone);
@@ -108,10 +96,24 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
   private readonly connectionRendererService = inject(ConnectionRendererService);
   private readonly domainRegistryService = inject(DomainRegistryService);
 
+  readonly viewport = this.viewportService.viewport;
+  readonly interaction = this.interactionService.state;
+  readonly graph = this.graphCoreService.graph;
+
+  readonly graphNodes = computed(() => Array.from(this.graph()?.nodes.values() ?? []));
+  readonly connections = computed(() => Array.from(this.graph()?.connections.values() ?? []));
+
+  readonly zoomLabel = computed(() => `${(this.viewport().zoom * 100).toFixed(2)}%`);
+
+  constructor() {
+    effect(() => {
+      this.graph();
+      this.needsSocketAnchorRefresh = true;
+      this.requestPathRefresh();
+    });
+  }
+
   ngOnInit(): void {
-    this.viewport$ = this.viewportService.viewport;
-    this.interaction$ = this.interactionService.state;
-    this.setupSubscriptions();
     this.updateContainerSize();
     this.setupResizeObserver();
   }
@@ -121,19 +123,9 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
       window.addEventListener('pointermove', this.onWindowPointerMove, { passive: false });
       window.addEventListener('pointerup', this.onWindowPointerUp);
     });
-  }
 
-  updateConnectionPaths(): void {
-    if (this.animationFrameId) {
-      cancelAnimationFrame(this.animationFrameId);
-    }
-    this.animationFrameId = requestAnimationFrame(() => {
-      this.connectionRendererService.updatePaths(this.connections, (nodeId, socketId, type) =>
-        this.socketPositionService.getSocketWorldPosition(nodeId, socketId, type, this.graphContainer.nativeElement),
-      );
-      // Paths changed — tell Angular to re-check
-      this.zone.run(() => this.cdr.markForCheck());
-    });
+    this.needsSocketAnchorRefresh = true;
+    this.requestPathRefresh();
   }
 
   getConnectionPath(connectionId: number): string {
@@ -169,21 +161,29 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
     if (interaction.isConnecting && interaction.connectionStart) {
       const rect = this.graphContainer.nativeElement.getBoundingClientRect();
-      const startPos = this.socketPositionService.getSocketScreenPosition(
+      const startNode = this.graphNodes().find((n) => n.nodeId === interaction.connectionStart!.nodeId);
+
+      if (!startNode) {
+        return;
+      }
+
+      const startPos = this.socketPositionService.getSocketWorldPosition(
+        startNode.position,
         interaction.connectionStart.nodeId,
         interaction.connectionStart.socketId,
         interaction.connectionStart.type,
       );
 
       if (startPos) {
-        const worldStart = this.viewportService.screenToWorld(startPos.x - rect.left, startPos.y - rect.top);
         const worldEnd = this.viewportService.screenToWorld(event.clientX - rect.left, event.clientY - rect.top);
-        const path = this.connectionRendererService.calculateBezierPath(worldStart, worldEnd);
+        const path = this.connectionRendererService.calculateBezierPath(startPos, worldEnd);
 
         this.interactionService.updateConnectionPreview({
           path,
           color: this.getConnectionColor(interaction.connectionStart.socketType),
         });
+
+        this.cdr.detectChanges();
       }
     }
   }
@@ -206,14 +206,13 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     if (event.shiftKey) {
       event.preventDefault();
 
-      const rect = this.graphContainer.nativeElement.getBoundingClientRect();
-      const mouseScreenX = event.clientX - rect.left;
-      const mouseScreenY = event.clientY - rect.top;
-
       const zoomDirection = event.deltaY > 0 ? -1 : 1;
       const factor = 1 + zoomDirection * 0.1;
 
       this.viewportService.zoom(factor);
+
+      this.needsSocketAnchorRefresh = true;
+      this.requestPathRefresh();
     }
   }
 
@@ -246,13 +245,13 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     if (event.button !== 0) {
       return;
     }
+
     const target = event.target as HTMLElement;
     if (target.closest('[data-socket-id]')) {
       return;
     }
 
     const isInteractive = !!target.closest('button, input, select, textarea, [data-socket-id], [data-no-drag]');
-
     if (isInteractive) {
       return;
     }
@@ -265,41 +264,29 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     const rect = this.graphContainer.nativeElement.getBoundingClientRect();
     this.dragStartMouseWorld = this.viewportService.screenToWorld(event.clientX - rect.left, event.clientY - rect.top);
 
-    this.dragSocketOffsets.clear();
-    const connectedConns = this.connections.filter((c) => c.fromNodeId === node.nodeId || c.toNodeId === node.nodeId);
-
-    for (const conn of connectedConns) {
-      if (conn.fromNodeId === node.nodeId) {
-        const pos = this.socketPositionService.getSocketWorldPosition(
-          node.nodeId,
-          conn.fromOutputId,
-          'output',
-          this.graphContainer.nativeElement,
-        );
-        if (pos) {
-          this.dragSocketOffsets.set(`${conn.fromOutputId}_output`, {
-            dx: pos.x - node.position.x,
-            dy: pos.y - node.position.y,
-          });
-        }
-      }
-      if (conn.toNodeId === node.nodeId) {
-        const pos = this.socketPositionService.getSocketWorldPosition(
-          node.nodeId,
-          conn.toInputId,
-          'input',
-          this.graphContainer.nativeElement,
-        );
-        if (pos) {
-          this.dragSocketOffsets.set(`${conn.toInputId}_input`, {
-            dx: pos.x - node.position.x,
-            dy: pos.y - node.position.y,
-          });
-        }
-      }
-    }
-
     this.graphCoreService.selectNode(node.nodeId);
+  }
+
+  onNodeSelect(nodeId: number): void {
+    this.graphCoreService.selectNode(nodeId);
+  }
+
+  onNodeDblClick(nodeId: number): void {
+    const node = this.graphNodes().find((n) => n.nodeId === nodeId);
+    if (!node) {
+      return;
+    }
+    this.nodeDrillDown.emit({ nodeUuid: node.uuid, nodeId: node.nodeId, nodeLabel: node.name });
+  }
+
+  onNodeDelete(nodeId: number): void {
+    this.connections()
+      .filter((conn) => conn.fromNodeId === nodeId || conn.toNodeId === nodeId)
+      .forEach((conn) => this.connectionCoreService.removeConnection(conn.connectionId));
+
+    this.graphCoreService.removeNode(nodeId);
+    this.needsSocketAnchorRefresh = true;
+    this.requestPathRefresh();
   }
 
   // Runs outside Angular zone for performance
@@ -328,7 +315,8 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
       this.zone.run(() => {
         this.graphCoreService.updateNodePosition(this.draggingNodeId!, newPosition);
-        this.schedulePathUpdate();
+        this.rebuildConnectionPaths();
+        this.cdr.detectChanges();
       });
     }
   };
@@ -346,33 +334,16 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
       this.draggingNodeId = null;
       this.dragStartWorldPos = null;
       this.dragStartMouseWorld = null;
-      this.dragSocketOffsets.clear();
-      this.zone.run(() => this.schedulePathUpdate());
+      this.zone.run((): void => {
+        this.needsSocketAnchorRefresh = true;
+        this.requestPathRefresh();
+      });
     }
   };
 
-  onNodeSelect(nodeId: number): void {
-    this.graphCoreService.selectNode(nodeId);
-  }
-
-  onNodeDblClick(nodeId: number): void {
-    const node = this.graphNodes.find((n) => n.nodeId === nodeId);
-    if (!node) {
-      return;
-    }
-    this.nodeDrillDown.emit({ nodeUuid: node.uuid, nodeId: node.nodeId, nodeLabel: node.name });
-  }
-
-  onNodeDelete(nodeId: number): void {
-    this.connections
-      .filter((conn) => conn.fromNodeId === nodeId || conn.toNodeId === nodeId)
-      .forEach((conn) => this.connectionCoreService.removeConnection(conn.connectionId));
-    this.graphCoreService.removeNode(nodeId);
-  }
-
   onSocketMouseDown(event: any): void {
     if (event.type === 'disconnect' && event.connectionId) {
-      const connection = this.connections.find((conn) => conn.connectionId === event.connectionId);
+      const connection = this.connections().find((conn) => conn.connectionId === event.connectionId);
       if (connection) {
         this.connectionCoreService.removeConnection(event.connectionId);
         this.interactionService.startConnection({
@@ -420,27 +391,36 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
   onConnectionClick(event: MouseEvent, connectionId: number): void {
     event.stopPropagation();
+
     const rect = this.graphContainer.nativeElement.getBoundingClientRect();
     const vp = this.viewportService.current;
     const clickX = (event.clientX - rect.left - vp.panX) / vp.zoom;
     const clickY = (event.clientY - rect.top - vp.panY) / vp.zoom;
 
-    const connection = this.connections.find((conn) => conn.connectionId === connectionId);
+    const connection = this.connections().find((conn) => conn.connectionId === connectionId);
     if (!connection) {
       return;
     }
 
+    const fromNode = this.graphNodes().find((n) => n.nodeId === connection.fromNodeId);
+    const toNode = this.graphNodes().find((n) => n.nodeId === connection.toNodeId);
+
+    if (!fromNode || !toNode) {
+      return;
+    }
+
     const startPos = this.socketPositionService.getSocketWorldPosition(
+      fromNode.position,
       connection.fromNodeId,
       connection.fromOutputId,
       'output',
-      this.graphContainer.nativeElement,
     );
+
     const endPos = this.socketPositionService.getSocketWorldPosition(
+      toNode.position,
       connection.toNodeId,
       connection.toInputId,
       'input',
-      this.graphContainer.nativeElement,
     );
 
     if (startPos && endPos && this.connectionRendererService.isPointNearBezier(clickX, clickY, startPos, endPos)) {
@@ -457,10 +437,47 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
   onInputValueChange(event: any): void {
     this.graphCoreService.updateNodeInputValue(event.nodeId, event.inputName, event.value);
     this.inputValueChange.emit(event);
+
+    this.needsSocketAnchorRefresh = true;
+    this.requestPathRefresh();
   }
 
   onCustomAction(event: any): void {
     this.customAction.emit(event);
+  }
+
+  private rebuildConnectionPaths(): void {
+    const nodesById = new Map(this.graphNodes().map((node) => [node.nodeId, node] as const));
+
+    this.connectionRendererService.updatePaths(this.connections(), (nodeId, socketId, type) => {
+      const node = nodesById.get(nodeId);
+      if (!node) {
+        return null;
+      }
+
+      return this.socketPositionService.getSocketWorldPosition(node.position, nodeId, socketId, type);
+    });
+  }
+
+  private requestPathRefresh(): void {
+    if (this.animationFrameId) {
+      cancelAnimationFrame(this.animationFrameId);
+    }
+
+    this.animationFrameId = requestAnimationFrame(() => {
+      if (this.needsSocketAnchorRefresh) {
+        this.socketPositionService.refreshSocketAnchors(this.graphContainer.nativeElement);
+        this.needsSocketAnchorRefresh = false;
+      }
+
+      this.rebuildConnectionPaths();
+      this.cdr.detectChanges();
+    });
+  }
+
+  updateConnectionPaths(): void {
+    this.needsSocketAnchorRefresh = true;
+    this.requestPathRefresh();
   }
 
   @HostListener('document:keydown', ['$event'])
@@ -479,18 +496,23 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
   resetViewport(): void {
     this.viewportService.reset();
-    this.schedulePathUpdate();
+    this.needsSocketAnchorRefresh = true;
+    this.requestPathRefresh();
   }
 
   toggleAllCategories(): void {
     this.allCategoriesExpanded = !this.allCategoriesExpanded;
     this.categories.forEach((cat) => (cat.expanded = this.allCategoriesExpanded));
+    this.needsSocketAnchorRefresh = true;
+    this.requestPathRefresh();
   }
 
   toggleCategory(name: string): void {
     const cat = this.categories.find((c) => c.name === name);
     if (cat) {
       cat.expanded = !cat.expanded;
+      this.needsSocketAnchorRefresh = true;
+      this.requestPathRefresh();
     }
   }
 
@@ -499,65 +521,29 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
   }
 
   ngOnDestroy(): void {
-    this.destroy$.next();
-    this.destroy$.complete();
     this.resizeObserver?.disconnect();
+
     if (this.animationFrameId) {
       cancelAnimationFrame(this.animationFrameId);
     }
+
     window.removeEventListener('pointermove', this.onWindowPointerMove);
     window.removeEventListener('pointerup', this.onWindowPointerUp);
+    this.socketPositionService.invalidate();
     this.interactionService.reset();
-  }
-
-  private schedulePathUpdate(): void {
-    if (this.animationFrameId) {
-      cancelAnimationFrame(this.animationFrameId);
-    }
-
-    this.zone.runOutsideAngular(() => {
-      this.animationFrameId = requestAnimationFrame(() => {
-        this.connectionRendererService.updatePaths(this.connections, (nodeId, socketId, type) => {
-          if (this.draggingNodeId === nodeId) {
-            const offset = this.dragSocketOffsets.get(`${socketId}_${type}`);
-            const node = this.graphNodes.find((n) => n.nodeId === nodeId);
-            if (offset && node) {
-              return {
-                x: node.position.x + offset.dx,
-                y: node.position.y + offset.dy,
-              };
-            }
-          }
-
-          return this.socketPositionService.getSocketWorldPosition(
-            nodeId,
-            socketId,
-            type,
-            this.graphContainer.nativeElement,
-          );
-        });
-        this.zone.run(() => this.cdr.markForCheck());
-      });
-    });
-  }
-
-  private setupSubscriptions(): void {
-    this.graphCoreService.graph$.pipe(takeUntil(this.destroy$)).subscribe((graph) => {
-      this.graph = graph;
-      this.graphNodes = Array.from(graph.nodes.values());
-      this.connections = Array.from(graph.connections.values());
-      this.schedulePathUpdate();
-    });
   }
 
   private setupResizeObserver(): void {
     if (typeof ResizeObserver === 'undefined') {
       return;
     }
+
     this.resizeObserver = new ResizeObserver(() => {
       this.updateContainerSize();
-      this.schedulePathUpdate();
+      this.needsSocketAnchorRefresh = true;
+      this.requestPathRefresh();
     });
+
     this.resizeObserver.observe(this.graphContainer.nativeElement);
   }
 

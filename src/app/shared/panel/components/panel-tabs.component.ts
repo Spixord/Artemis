@@ -1,11 +1,12 @@
 import {
+  ChangeDetectionStrategy,
   Component,
-  Input,
-  Output,
   EventEmitter,
-  ViewContainerRef,
-  OnDestroy,
   inject,
+  Input,
+  OnDestroy,
+  Output,
+  ViewContainerRef,
 } from '@angular/core';
 import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
@@ -14,6 +15,7 @@ import { DropdownMenuComponent } from './dropdown-menu.component';
 import { NgIcon } from '@ng-icons/core';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-panel-tabs',
   templateUrl: './panel-tabs.component.html',
   imports: [NgIcon],
@@ -40,7 +42,9 @@ export class PanelTabsComponent implements OnDestroy {
   }
 
   selectTab(tab: PanelTab): void {
-    if (tab.disabled) return;
+    if (tab.disabled) {
+      return;
+    }
 
     this.activeTab = tab.id;
     this.activeTabChange?.emit(tab.id);
@@ -49,7 +53,9 @@ export class PanelTabsComponent implements OnDestroy {
   }
 
   toggleDropdown(tab: PanelTab, trigger: HTMLElement): void {
-    if (tab.disabled || !tab.children?.length) return;
+    if (tab.disabled || !tab.children?.length) {
+      return;
+    }
 
     // If already open on same tab, close
     if (this.overlayRef && this.currentTabForDropdown?.id === tab.id) {
@@ -111,7 +117,7 @@ export class PanelTabsComponent implements OnDestroy {
     });
   }
 
-  private disposeOverlay() {
+  private disposeOverlay(): void {
     if (this.overlayRef) {
       this.overlayRef.dispose();
       this.overlayRef = null;
@@ -120,17 +126,16 @@ export class PanelTabsComponent implements OnDestroy {
   }
 
   getTabClasses(tab: PanelTab): string {
-    if (tab.noTheme) return '';
+    if (tab.noTheme) {
+      return '';
+    }
 
     const classes = [
-      this.theme?.tab?.base ||
-        'flex items-center px-3 py-1 text-xs text-neutral-200 font-medium rounded-t-md',
+      this.theme?.tab?.base || 'flex items-center px-3 py-1 text-xs text-neutral-200 font-medium rounded-t-md',
     ];
 
     if (tab.disabled) {
-      classes.push(
-        this.theme?.tab?.disabled || 'text-neutral-400 cursor-not-allowed',
-      );
+      classes.push(this.theme?.tab?.disabled || 'text-neutral-400 cursor-not-allowed');
     } else if (tab.id === this.activeTab) {
       classes.push(this.theme?.tab?.active || 'bg-neutral-700 text-white');
     } else {
@@ -151,9 +156,6 @@ export class PanelTabsComponent implements OnDestroy {
   }
 
   getBadgeClasses(): string {
-    return (
-      this.theme?.badge?.base ||
-      'ml-2 px-1.5 py-0.5 text-xs bg-red-500 text-white rounded-full'
-    );
+    return this.theme?.badge?.base || 'ml-2 px-1.5 py-0.5 text-xs bg-red-500 text-white rounded-full';
   }
 }

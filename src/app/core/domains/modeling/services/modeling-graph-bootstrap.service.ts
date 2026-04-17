@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
-import { GraphNode, NodeGraph, NONE } from '@core/domains/node-graph/types/node-graph.types';
+import { GraphNode, NodeGraph } from '@core/domains/node-graph/types/node-graph.types';
 
 export const MODELING_DEF = {
   MESH_INPUT: 200001,
@@ -12,7 +12,6 @@ export const MODELING_DEF = {
 @Injectable({ providedIn: 'root' })
 export class ModelingGraphBootstrapService {
   private readonly graphCoreService = inject(GraphCoreService);
-  private readonly wasmLoaderService = inject(WasmLoaderService);
 
   async openObjectModelGraph(sourceNodeId: number, objectUuid: string): Promise<boolean> {
     const sourceNode = this.graphCoreService.currentGraph.nodes.get(sourceNodeId);

@@ -3,21 +3,21 @@
     <ng-container>
       @if (tab.type !== "dropdown") {
         <button
-          type="button"
           role="tab"
-          [id]="'tab-' + tab.id"
-          [attr.aria-selected]="tab.id === activeTab"
+          type="button"
           [attr.aria-controls]="'panel-' + tab.id"
-          [disabled]="tab.disabled"
-          (click)="selectTab(tab)"
+          [attr.aria-selected]="tab.id === activeTab"
           [class]="getTabClasses(tab)"
+          [disabled]="tab.disabled"
+          [id]="'tab-' + tab.id"
+          (click)="selectTab(tab)"
         >
           @if (tab.iconName) {
-            <button class="cursor-pointer flex items-center justify-center">
-              <ng-icon size="24" [name]="tab.iconName" />
+            <button class="cursor-pointer flex items-center justify-center" type="button">
+              <ng-icon size="24" [name]="tab.iconName"/>
             </button>
           } @else if (tab.icon) {
-            <i [class]="tab.icon" class="mr-2"></i>
+            <i class="mr-2" [class]="tab.icon"></i>
           }
           @if (tab.label) {
             <span>{{ tab.label }}</span>
@@ -32,22 +32,22 @@
 
       @if (tab.type === "dropdown") {
         <button
-          type="button"
           #dropdownButton
-          [id]="'dropdown-' + tab.id"
-          [attr.aria-haspopup]="true"
+          type="button"
           [attr.aria-expanded]="currentTabForDropdown?.id === tab.id"
+          [attr.aria-haspopup]="true"
+          [class]="getTabClasses(tab)"
           [disabled]="tab.disabled"
+          [id]="'dropdown-' + tab.id"
           (click)="toggleDropdown(tab, dropdownButton)"
           (keydown.enter)="toggleDropdown(tab, dropdownButton)"
-          [class]="getTabClasses(tab)"
         >
           @if (tab.iconName) {
-            <button class="cursor-pointer flex items-center justify-center">
-              <ng-icon size="24" [name]="tab.iconName" />
+            <button class="cursor-pointer flex items-center justify-center" type="button">
+              <ng-icon size="24" [name]="tab.iconName"/>
             </button>
           } @else if (tab.icon) {
-            <i [class]="tab.icon" class="mr-2"></i>
+            <i class="mr-2" [class]="tab.icon"></i>
           }
           @if (tab.label) {
             <span>{{ tab.label }}</span>

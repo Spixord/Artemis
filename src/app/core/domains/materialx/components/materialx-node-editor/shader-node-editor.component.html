@@ -14,25 +14,25 @@
       >
         <div class="flex items-center space-x-8 justify-between m-2">
           <button
-            (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
-            title="Toggle sidebar"
             class="cursor-pointer flex items-center justify-center"
+            title="Toggle sidebar"
+            (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
           >
-            <ng-icon size="16" name="lucideSidebarClose" />
+            <ng-icon name="lucideSidebarClose" size="16"/>
           </button>
         </div>
       </div>
       <div class="w-full flex flex-col overflow-hidden">
         @if (showShaderBall) {
           <div class="h-[40%] min-h-[40%] max-h-[40%]">
-            <app-shader-ball></app-shader-ball>
+            <app-shader-ball/>
           </div>
         }
 
         <div class="flex-1 overflow-y-auto">
           <app-shader-node-palette
             [searchQuery]="searchQuery"
-          ></app-shader-node-palette>
+          />
         </div>
       </div>
     </div>
@@ -40,11 +40,11 @@
     <div class="p-2">
       <div class="flex items-center space-x-8 justify-between m-2">
         <button
-          (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
-          title="Toggle sidebar"
           class="cursor-pointer flex items-center justify-center"
+          title="Toggle sidebar"
+          (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
         >
-          <ng-icon size="16" name="lucideSidebarOpen" />
+          <ng-icon name="lucideSidebarOpen" size="16"/>
         </button>
       </div>
     </div>
@@ -54,69 +54,66 @@
       class="text-neutral-100 flex items-center p-4 space-x-4 justify-end"
     >
       <div class="flex items-center space-x-3">
-        <span class="text-xs">
-          Nodes: {{ graph?.nodes?.size || 0 }} | Connections:
-          {{ graph?.connections?.size || 0 }} | Zoom:
-          {{ ((viewport$ | async)?.zoom || 1 | number : '1.0-0') }}%
-        </span>
+        <app-graph-status-bar ] [connectionCount]="graph?.connections?.size || 0" [nodeCount]="graph?.nodes?.size || 0"
+                              [viewport]="viewport"/>
 
         <button
           class="cursor-pointer flex items-center justify-center"
           title="Expand all categories"
           (click)="toggleAllCategories()"
         >
-          <ng-icon name="tablerListTree" size="24" />
+          <ng-icon name="tablerListTree" size="24"/>
         </button>
 
         @if (currentId && currentId !== "shaderball_default") {
           <button
-            (click)="switchToShaderBall()"
-            title="Shader ball private graph"
             class="cursor-pointer flex items-center justify-center"
+            title="Shader ball private graph"
+            (click)="switchToShaderBall()"
           >
-            <ng-icon size="24" name="tablerSphere" />
+            <ng-icon name="tablerSphere" size="24"/>
           </button>
         }
         <button
+          class="cursor-pointer flex items-center justify-center"
           title="Toggle shader ball"
           (click)="toggleVisibility(workspace.nodeEditor.showShaderBall)"
-          class="cursor-pointer flex items-center justify-center"
         >
-          <ng-icon size="24" name="tablerCrystalBall" />
+          <ng-icon name="tablerCrystalBall" size="24"/>
         </button>
         <button
+          class="cursor-pointer flex items-center justify-center disabled:cursor-not-allowed"
           title="Auto arrange nodes"
           [disabled]="!graph || graph.nodes.size === 0"
           (click)="autoArrangeNodes()"
-          class="cursor-pointer flex items-center justify-center disabled:cursor-not-allowed"
         >
-          <ng-icon size="24" name="tablerBrandStackshare" />
+          <ng-icon name="tablerBrandStackshare" size="24"/>
         </button>
         <button
+          class="cursor-pointer flex items-center justify-center disabled:cursor-not-allowed"
+          title="Create custom node graph"
           [disabled]="isInSubgraph"
           (click)="createCustomNodeGraph()"
-          title="Create custom node graph"
-          class="cursor-pointer flex items-center justify-center disabled:cursor-not-allowed"
         >
-          <ng-icon size="24" name="tablerBinaryTree" />
+          <ng-icon name="tablerBinaryTree" size="24"/>
         </button>
         <button
-          (click)="resetViewport()"
-          title="Reset view"
           class="cursor-pointer flex items-center justify-center"
+          title="Reset view"
+          (click)="resetViewport()"
         >
-          <ng-icon size="24" name="tablerZoomReset" />
+          <ng-icon name="tablerZoomReset" size="24"/>
         </button>
-        <app-panel-tabs [tabs]="toolbarTabs"></app-panel-tabs>
+        <app-panel-tabs [tabs]="toolbarTabs"/>
       </div>
     </div>
     <!-- Generic editor -->
     <app-generic-node-editor
       class="flex-1"
       [onCanvasDropHandler]="handleCanvasDrop"
-      (editorClosed)="onEditorClosed()"
       (customAction)="onCustomAction($event)"
+      (editorClosed)="onEditorClosed()"
       (inputValueChange)="onInputValueChange($event)"
-    ></app-generic-node-editor>
+    />
   </div>
 </div>

@@ -1,55 +1,76 @@
 import { inject, Injectable } from '@angular/core';
 import { ViewportService } from './viewport.service';
 
+type SocketType = 'input' | 'output';
+
+type Point = {
+  x: number;
+  y: number;
+};
+
+type SocketAnchor = {
+  dx: number;
+  dy: number;
+};
+
+type SocketKey = `${number}:${string}:${SocketType}`;
+
 @Injectable({ providedIn: 'root' })
 export class SocketPositionService {
   private viewportService = inject(ViewportService);
+  private socketAnchors = new Map<SocketKey, SocketAnchor>();
 
-  getSocketWorldPosition(
-    nodeId: number,
-    socketId: string,
-    type: string,
-    containerEl: HTMLElement,
-  ): { x: number; y: number } | null {
-    const socketSelector = `[data-node-id="${nodeId}"] [data-socket-id="${socketId}"]`;
-    const socketEl = document.querySelector(socketSelector) as HTMLElement | null;
-    if (!socketEl || !containerEl) {
-      return null;
+  refreshSocketAnchors(containerEl: HTMLElement): void {
+    if (!containerEl) {
+      return;
     }
 
-    const socketRect = socketEl.getBoundingClientRect();
-    const containerRect = containerEl.getBoundingClientRect();
+    const zoom = Math.max(this.viewportService.current.zoom, 0.0001);
 
-    // screen coords relative to container top-left
-    const screenX = socketRect.left + socketRect.width / 2 - containerRect.left;
-    const screenY = socketRect.top + socketRect.height / 2 - containerRect.top;
+    const nodeElements = containerEl.querySelectorAll<HTMLElement>('[data-node-id]');
+    nodeElements.forEach((nodeEl) => {
+      const nodeId = Number(nodeEl.dataset['nodeId']);
+      if (Number.isNaN(nodeId)) {
+        return;
+      }
 
-    // convert to world using viewport service
-    const world = this.viewportService.screenToWorld(screenX, screenY);
-    return { x: world.x, y: world.y };
+      const nodeRect = nodeEl.getBoundingClientRect();
+      const socketElements = nodeEl.querySelectorAll<HTMLElement>('[data-socket-id][data-socket-type]');
+
+      socketElements.forEach((socketEl) => {
+        const socketId = socketEl.dataset['socketId'];
+        const type = socketEl.dataset['socketType'] as SocketType | undefined;
+
+        if (!socketId || (type !== 'input' && type !== 'output')) {
+          return;
+        }
+
+        const socketRect = socketEl.getBoundingClientRect();
+        const key = `${nodeId}:${socketId}:${type}` as SocketKey;
+
+        this.socketAnchors.set(key, {
+          dx: (socketRect.left + socketRect.width / 2 - nodeRect.left) / zoom,
+          dy: (socketRect.top + socketRect.height / 2 - nodeRect.top) / zoom,
+        });
+      });
+    });
   }
 
-  getSocketScreenPosition(nodeId: number, socketId: string, type: 'input' | 'output'): { x: number; y: number } | null {
-    const socketElement = this.findSocketElement(nodeId, socketId, type);
-    if (!socketElement) {
+  invalidate(): void {
+    this.socketAnchors.clear();
+  }
+
+  getSocketWorldPosition(nodePosition: Point, nodeId: number, socketId: string, type: SocketType): Point | null {
+    const key = `${nodeId}:${socketId}:${type}` as SocketKey;
+    const anchor = this.socketAnchors.get(key);
+
+    if (!anchor) {
       return null;
     }
 
-    const rect = socketElement.getBoundingClientRect();
     return {
-      x: rect.left + rect.width / 2,
-      y: rect.top + rect.height / 2,
+      x: nodePosition.x + anchor.dx,
+      y: nodePosition.y + anchor.dy,
     };
-  }
-
-  private findSocketElement(nodeId: number, socketId: string, type: 'input' | 'output'): HTMLElement | null {
-    const nodeElement = document.querySelector(`[data-node-id="${nodeId}"]`);
-    if (!nodeElement) {
-      return null;
-    }
-
-    return nodeElement.querySelector(
-      `[data-socket-id="${socketId}"][data-socket-type="${type}"]`,
-    ) as HTMLElement | null;
   }
 }

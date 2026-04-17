@@ -280,7 +280,7 @@ export class MaterialXNodeOperationsService {
       }
     });
 
-    this.graphCoreService['graphSubject'].next(this.graphCoreService.currentGraph);
+    // this.graphCoreService['graphSubject'].next(this.graphCoreService.currentGraph);
   }
 
   addStandaloneIO(

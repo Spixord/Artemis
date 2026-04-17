@@ -30,6 +30,7 @@ import { PanelTab } from '@shared/panel/panel.types';
 import { PanelTabsComponent } from '@shared/panel/components/panel-tabs.component';
 import { ShaderIntegrationService } from '@core/domains/materialx/services/graph/shader-integration.service';
 import { NodeGraph, ViewportState } from '@core/domains/node-graph/types/node-graph.types';
+import { GraphStatusBarComponent } from '@core/domains/node-graph/components/generic-node/graph-status-bar/graph-status-bar.component';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,6 +43,7 @@ import { NodeGraph, ViewportState } from '@core/domains/node-graph/types/node-gr
     ShaderNodePaletteComponent,
     GenericNodeEditorComponent,
     PanelTabsComponent,
+    GraphStatusBarComponent,
   ],
   viewProviders: [
     provideIcons({
@@ -79,11 +81,11 @@ export class ShaderNodeEditorComponent implements OnInit {
   private destroy$ = new Subject<void>();
 
   get graph(): NodeGraph | null {
-    return this.genericEditor?.graph;
+    return this.genericEditor?.graph() ?? null;
   }
 
-  get viewport$(): Observable<ViewportState> {
-    return this.genericEditor?.viewport$;
+  get viewport(): ViewportState | undefined {
+    return this.genericEditor?.viewport();
   }
 
   get workspace(): any {
@@ -102,8 +104,8 @@ export class ShaderNodeEditorComponent implements OnInit {
     return [
       {
         id: 'export',
-        // iconName: 'tablerFileTypeXml',
-        // noTheme: true,
+        iconName: 'tablerFileTypeXml',
+        noTheme: true,
         label: '',
         type: 'dropdown' as const,
         children: [
@@ -128,9 +130,7 @@ export class ShaderNodeEditorComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    // Register MaterialX domain with core
     this.domainRegistryService.switchDomain('Material');
-
     this.setupObjectSelection();
   }
 
@@ -143,15 +143,11 @@ export class ShaderNodeEditorComponent implements OnInit {
   }
 
   handleCanvasDrop = (event: DragEvent, worldPosition: { x: number; y: number }, dropData: any): void => {
-    // Ensure we have an active graph
     if (!this.graphModelService.currentObjectUuid) {
       this.graphModelService.switchToObjectGraph('shaderball_default');
     }
 
-    const position = {
-      x: worldPosition.x,
-      y: worldPosition.y,
-    };
+    const position = { x: worldPosition.x, y: worldPosition.y };
 
     const nodeId = this.graphModelService.addNode(
       String(dropData.nodeDefId),
@@ -162,10 +158,7 @@ export class ShaderNodeEditorComponent implements OnInit {
     );
 
     if (nodeId) {
-      // Force update connection paths
-      setTimeout(() => {
-        this.genericEditor?.updateConnectionPaths();
-      }, 0);
+      queueMicrotask(() => this.genericEditor?.updateConnectionPaths());
     } else {
       console.warn('Failed to add node:', dropData.name);
     }
@@ -193,14 +186,12 @@ export class ShaderNodeEditorComponent implements OnInit {
       return;
     }
 
-    // Use the MaterialX service to arrange nodes
     const nodes = Array.from(this.graph.nodes.values());
     this.nodeOperationsService.autoArrangeNodes(nodes);
 
-    // Update connection paths after arrangement
-    setTimeout(() => {
+    queueMicrotask(() => {
       this.updateConnectionPaths();
-    }, 0);
+    });
   }
 
   switchToShaderBall(): void {
@@ -226,7 +217,6 @@ export class ShaderNodeEditorComponent implements OnInit {
         if (importToCurrent) {
           await this.graphModelService.importMaterialXToCurrentGraph(xmlContent);
         }
-        // Add else case for full document import if needed later
       };
 
       reader.readAsText(file);
@@ -263,9 +253,7 @@ export class ShaderNodeEditorComponent implements OnInit {
     this.genericEditor?.toggleCategory(name);
   }
 
-  onEditorClosed(): void {
-    // Cleanup or close
-  }
+  onEditorClosed(): void {}
 
   updateConnectionPaths(): void {
     this.genericEditor?.updateConnectionPaths();
@@ -283,7 +271,6 @@ export class ShaderNodeEditorComponent implements OnInit {
             this.switchMaterialAtShaderBall(mesh);
           }
         } else {
-          // Initialize with shader ball default
           this.graphModelService.switchToObjectGraph('shaderball_default');
         }
       });
@@ -310,9 +297,8 @@ export class ShaderNodeEditorComponent implements OnInit {
       this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, nodeId);
     }
 
-    // Force UI update
-    setTimeout(() => {
+    queueMicrotask(() => {
       this.genericEditor?.updateConnectionPaths();
-    }, 0);
+    });
   }
 }

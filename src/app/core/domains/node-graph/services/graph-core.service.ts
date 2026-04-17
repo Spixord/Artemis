@@ -1,5 +1,4 @@
-import {inject, Injectable, signal} from '@angular/core';
-import {BehaviorSubject} from 'rxjs';
+import { inject, Injectable, signal } from '@angular/core';
 import {
   CategorySchema,
   DomainSchema,
@@ -13,23 +12,23 @@ import {
   WasmNodeDef,
   WasmSchema,
 } from '@core/domains/node-graph/types/node-graph.types';
-import {WasmLoaderService} from '@services/core/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class GraphCoreService {
-  private domainGraphsMap = new Map<NodeGraphType, Map<string, NodeGraph>>();
-  private domainStackMap = new Map<NodeGraphType, { objectUuid: string | null; graph: NodeGraph }[]>();
-
   private readonly _currentDomain = signal<NodeGraphType>('Geometry');
   readonly currentDomain = this._currentDomain.asReadonly();
 
+  private readonly _graph = signal<NodeGraph>(this.createEmptyGraph());
+  readonly graph = this._graph.asReadonly();
+
   currentObjectUuid: string | null = null;
-  private graphSubject = new BehaviorSubject<NodeGraph>(this.createEmptyGraph());
   readonly GLOBAL_GEOMETRY_ID = 'GLOBAL_GEOMETRY_INSTANCE';
 
-  graph$ = this.graphSubject.asObservable();
+  private domainGraphsMap = new Map<NodeGraphType, Map<string, NodeGraph>>();
+  private domainStackMap = new Map<NodeGraphType, { objectUuid: string | null; graph: NodeGraph }[]>();
 
   private schema: WasmSchema | null = null;
   private schemaIndexByNumericId = new Map<number, WasmNodeDef>();
@@ -69,7 +68,55 @@ export class GraphCoreService {
   }
 
   get currentGraph(): NodeGraph {
-    return this.graphSubject.value;
+    return this._graph();
+  }
+
+  private setGraph(next: NodeGraph): void {
+    this._graph.set(next);
+
+    if (this.currentObjectUuid) {
+      this.getDomainGraphsMap(this._currentDomain()).set(this.currentObjectUuid, next);
+    }
+  }
+
+  private cloneGraph(graph: NodeGraph): NodeGraph {
+    return {
+      ...graph,
+      nodes: new Map(
+        Array.from(graph.nodes.entries()).map(([id, node]) => [
+          id,
+          {
+            ...node,
+            position: { ...node.position },
+            inputs: node.inputs.map((inp) => ({
+              ...inp,
+              attributes: { ...(inp.attributes ?? {}) },
+            })),
+            outputs: node.outputs.map((out) => ({
+              ...out,
+              attributes: { ...(out.attributes ?? {}) },
+            })),
+          },
+        ]),
+      ),
+      connections: new Map(
+        Array.from(graph.connections.entries()).map(([id, conn]) => [
+          id,
+          {
+            ...conn,
+          },
+        ]),
+      ),
+      selectedNodes: new Set(graph.selectedNodes),
+      selectedConnections: new Set(graph.selectedConnections),
+    };
+  }
+
+  private persistCurrentGraph(): void {
+    if (!this.currentObjectUuid) {
+      return;
+    }
+    this.getDomainGraphsMap(this._currentDomain()).set(this.currentObjectUuid, this.cloneGraph(this.currentGraph));
   }
 
   private getDomainGraphsMap(domain: NodeGraphType): Map<string, NodeGraph> {
@@ -96,27 +143,23 @@ export class GraphCoreService {
   }
 
   saveGraphForObject(domain: NodeGraphType, objectUuid: string, graph: NodeGraph): void {
-    const map = this.getDomainGraphsMap(domain);
-    map.set(objectUuid, graph);
-    // if we are currently editing that object, update graphSubject
+    const cloned = this.cloneGraph(graph);
+    this.getDomainGraphsMap(domain).set(objectUuid, cloned);
+
     if (this.currentObjectUuid === objectUuid && this._currentDomain() === domain) {
-      this.graphSubject.next(graph);
+      this._graph.set(cloned);
     }
   }
 
   switchDomain(domain: NodeGraphType): void {
-    if (this.currentObjectUuid) {
-      const graphsMap = this.getDomainGraphsMap(this._currentDomain());
-      graphsMap.set(this.currentObjectUuid, this.graphSubject.value);
-    }
-
+    this.persistCurrentGraph();
     this._currentDomain.set(domain);
 
     if (domain === 'Geometry') {
       this.initializeGeometryGraph();
     } else {
       this.currentObjectUuid = null;
-      this.graphSubject.next(this.createEmptyGraph());
+      this._graph.set(this.createEmptyGraph());
     }
   }
 
@@ -137,7 +180,7 @@ export class GraphCoreService {
       graphsMap.set(this.GLOBAL_GEOMETRY_ID, globalGraph);
     }
 
-    this.graphSubject.next(graphsMap.get(this.GLOBAL_GEOMETRY_ID)!);
+    this._graph.set(graphsMap.get(this.GLOBAL_GEOMETRY_ID)!);
   }
 
   enterGeometryGraph(): NodeGraph {
@@ -214,27 +257,26 @@ export class GraphCoreService {
       selectedConnections: new Set(),
     };
 
-    this.graphSubject.next(subgraph);
     this.currentObjectUuid = `${nodeId}_subgraph`;
+    this.setGraph(subgraph);
     return true;
   }
 
   populateSubgraph(nodes: GraphNode[], connections: NodeConnection[]): void {
-    const graph = this.currentGraph;
+    const next = this.cloneGraph(this.currentGraph);
 
-    // Clear and populate nodes
-    graph.nodes.clear();
-    nodes.forEach((node) => {
-      graph.nodes.set(node.nodeId, node);
-    });
+    // Clear and populate nodes and connections
+    next.nodes.clear();
+    for (const node of nodes) {
+      next.nodes.set(node.nodeId, node);
+    }
 
-    // Clear and populate connections
-    graph.connections.clear();
-    connections.forEach((connection) => {
-      graph.connections.set(connection.connectionId, connection);
-    });
+    next.connections.clear();
+    for (const connection of connections) {
+      next.connections.set(connection.connectionId, connection);
+    }
 
-    this.graphSubject.next(graph);
+    this.setGraph(next);
   }
 
   exitSubgraph(): boolean {
@@ -246,7 +288,7 @@ export class GraphCoreService {
     // Pop previous state from domain-specific stack
     const previousState = stack.pop()!;
     this.currentObjectUuid = previousState.objectUuid;
-    this.graphSubject.next(previousState.graph);
+    this._graph.set(previousState.graph);
     return true;
   }
 
@@ -264,10 +306,7 @@ export class GraphCoreService {
     const stack = this.getDomainStack(this._currentDomain());
     stack.length = 0;
 
-    if (this.currentObjectUuid) {
-      const graphsMap = this.getDomainGraphsMap(this._currentDomain());
-      graphsMap.set(this.currentObjectUuid, this.graphSubject.value);
-    }
+    this.persistCurrentGraph();
 
     this.currentObjectUuid = objectUuid || 'default';
 
@@ -277,7 +316,7 @@ export class GraphCoreService {
       `nodegraph - ${this.currentObjectUuid.substring(0, 8)}`,
     );
 
-    this.graphSubject.next(objectGraph);
+    this._graph.set(objectGraph);
   }
 
   clearObjectGraph(): void {
@@ -286,7 +325,7 @@ export class GraphCoreService {
     }
 
     this.currentObjectUuid = null;
-    this.graphSubject.next(this.createEmptyGraph());
+    this._graph.set(this.createEmptyGraph());
   }
 
   enterModelingGraph(nodeId: string): NodeGraph {
@@ -375,50 +414,76 @@ export class GraphCoreService {
   }
 
   addNode(node: GraphNode): void {
-    const graph = this.currentGraph;
+    const next = this.cloneGraph(this.currentGraph);
+    next.nodes.set(node.nodeId, node);
+    this.setGraph(next);
+  }
 
-    if (this.currentObjectUuid) {
-      const graphsMap = this.getDomainGraphsMap(this._currentDomain());
-      if (!graphsMap.has(this.currentObjectUuid)) {
-        graphsMap.set(this.currentObjectUuid, graph);
-      }
+  updateNode(nodeId: number, nextNode: GraphNode): boolean {
+    const current = this.currentGraph;
+    if (!current.nodes.has(nodeId)) {
+      return false;
     }
 
-    graph.nodes.set(node.nodeId, node);
-    this.graphSubject.next(graph);
+    const nextGraph: NodeGraph = {
+      ...current,
+      nodes: new Map(current.nodes),
+    };
+
+    nextGraph.nodes.set(nodeId, nextNode);
+    this._graph.set(nextGraph);
+    return true;
   }
 
   removeNode(nodeId: number): void {
-    const graph = this.currentGraph;
-    graph.nodes.delete(nodeId);
-    graph.selectedNodes.delete(nodeId);
-    this.graphSubject.next(graph);
+    const next = this.cloneGraph(this.currentGraph);
+    next.nodes.delete(nodeId);
+    next.selectedNodes.delete(nodeId);
+    this.setGraph(next);
+  }
+
+  selectNode(nodeId: number, addToSelection = false): void {
+    const next = this.cloneGraph(this.currentGraph);
+
+    if (!addToSelection) {
+      next.selectedNodes.clear();
+      next.selectedConnections.clear();
+    }
+
+    next.selectedNodes.add(nodeId);
+    this.setGraph(next);
   }
 
   addConnection(connection: NodeConnection): void {
-    const graph = this.currentGraph;
-    graph.connections.set(connection.connectionId, connection);
-    this.graphSubject.next(graph);
+    const next = this.cloneGraph(this.currentGraph);
+    next.connections.set(connection.connectionId, connection);
+    this.setGraph(next);
   }
 
   removeConnection(connectionId: number): void {
-    const graph = this.currentGraph;
-    graph.connections.delete(connectionId);
-    this.graphSubject.next(graph);
+    const next = this.cloneGraph(this.currentGraph);
+    next.connections.delete(connectionId);
+    this.setGraph(next);
   }
 
   updateNodePosition(nodeId: number, position: NodePosition): void {
-    const graph = this.currentGraph;
-    const node = graph.nodes.get(nodeId);
-    if (node) {
-      node.position = position;
-      this.graphSubject.next(graph);
+    const current = this.currentGraph;
+    const node = current.nodes.get(nodeId);
+    if (!node) {
+      return;
+    }
+
+    const next = this.cloneGraph(current);
+    const nextNode = next.nodes.get(nodeId);
+    if (nextNode) {
+      nextNode.position = position;
+      this.setGraph(next);
     }
   }
 
   updateNodeInputValue(nodeId: number, inputName: string, value: any): boolean {
-    const graph = this.currentGraph;
-    const node = graph.nodes.get(nodeId);
+    const current = this.currentGraph;
+    const node = current.nodes.get(nodeId);
     if (!node) {
       return false;
     }
@@ -432,7 +497,6 @@ export class GraphCoreService {
       if (inp.value === value) {
         return inp;
       }
-
       changed = true;
       return { ...inp, value };
     });
@@ -442,23 +506,12 @@ export class GraphCoreService {
     }
 
     const nextNode = { ...node, inputs: nextInputs };
-    const nextNodes = new Map(graph.nodes);
+    const nextNodes = new Map(current.nodes);
     nextNodes.set(nodeId, nextNode);
 
-    const nextGraph = { ...graph, nodes: nextNodes };
-    this.graphSubject.next(nextGraph);
-
+    const nextGraph = { ...current, nodes: nextNodes };
+    this.setGraph(nextGraph);
     return true;
-  }
-
-  selectNode(nodeId: number, addToSelection = false): void {
-    const graph = this.currentGraph;
-    if (!addToSelection) {
-      graph.selectedNodes.clear();
-      graph.selectedConnections.clear();
-    }
-    graph.selectedNodes.add(nodeId);
-    this.graphSubject.next(graph);
   }
 
   private generateUuid(): string {

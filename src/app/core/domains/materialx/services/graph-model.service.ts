@@ -26,10 +26,6 @@ export class GraphModelService {
   private readonly materialXWasmService = inject(MaterialXWasmService);
   private readonly viewportShadingService = inject(ViewportShadingService);
 
-  get graph$(): Observable<NodeGraph> {
-    return this.graphCoreService.graph$;
-  }
-
   get currentGraph(): NodeGraph {
     return this.graphCoreService.currentGraph;
   }

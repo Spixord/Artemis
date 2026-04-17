@@ -1,3 +1,4 @@
+use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::gmesh::Aabb;
 use crate::core::nodes::types::OpCode;
 use crate::core::resources::pools::MeshHandle;
@@ -51,7 +52,7 @@ pub struct TorusParams {
 }
 
 fn sync_mesh(
-    mesh: &mut crate::core::mesh::Mesh,
+    mesh: &mut Mesh,
     positions: Vec<Vec3A>,
     normals: Vec<Vec3A>,
     uvs: Vec<Vec2>,
