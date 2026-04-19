@@ -103,8 +103,6 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
   readonly graphNodes = computed(() => Array.from(this.graph()?.nodes.values() ?? []));
   readonly connections = computed(() => Array.from(this.graph()?.connections.values() ?? []));
 
-  readonly zoomLabel = computed(() => `${(this.viewport().zoom * 100).toFixed(2)}%`);
-
   constructor() {
     effect(() => {
       this.graph();

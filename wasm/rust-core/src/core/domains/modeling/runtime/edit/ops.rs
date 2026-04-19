@@ -1,6 +1,6 @@
 use crate::core::domains::modeling::runtime::edit::plans::{
-    apply_plan_full, apply_plan_positions_only, build_individual_plan, build_region_plan, ExtrudePlanKey,
-    DIR_CUSTOM_AXIS, DIR_FACE_NORMAL,
+    DIR_CUSTOM_AXIS, DIR_FACE_NORMAL, ExtrudePlanKey, apply_plan_full, apply_plan_positions_only,
+    build_individual_plan, build_region_plan,
 };
 use crate::core::nodes::types::{OpPlan, SEL_CONNECTED_SENTINEL};
 use crate::core::runtime::executor::handler::OpFrame;
@@ -101,7 +101,7 @@ pub fn extrude_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     };
 
     // ── Compute desired plan key ──────────────────────────────────────────────
-    let (desired_key, src_topo_version) = {
+    let (desired_key, _) = {
         let src_mesh = match frame.resources().mesh_pool().get(src_handle) {
             Some(m) => m,
             None => return,

@@ -1,5 +1,5 @@
 use crate::core::mesh::Mesh;
-use crate::core::nodes::gpu::backend::GpuContext;
+use crate::core::nodes::gpu::context::backend::GpuContext;
 use crate::core::nodes::types::{DataType, OpPlan};
 use crate::core::resources::pools::{MeshHandle, MeshPool};
 use serde::{Deserialize, Serialize};

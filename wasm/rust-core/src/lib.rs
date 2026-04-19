@@ -1,6 +1,6 @@
 mod core;
 
-use crate::core::nodes::gpu::backend::GpuContext;
+use self::core::nodes::gpu::context::backend::GpuContext;
 use crate::core::nodes::types::DataType;
 use crate::core::registry::{CORE_REGISTRY, OP_REGISTRY};
 use crate::core::resources::pools::MeshHandle;

@@ -9,6 +9,7 @@ pub struct MeshPool {
     free_ids: VecDeque<u32>,
 }
 
+#[allow(dead_code)]
 impl MeshPool {
     pub fn new() -> Self {
         Self {

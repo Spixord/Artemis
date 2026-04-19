@@ -36,34 +36,34 @@
   <div class="h-full w-full overflow-hidden flex flex-col">
     <div class="text-neutral-100 flex items-center p-4 space-x-4 justify-between shrink-0">
       <nav class="flex items-center gap-1 text-xs text-neutral-400 min-w-0 overflow-hidden">
-        <button
-          class="cursor-pointer hover:text-neutral-100 transition-colors shrink-0"
-          title="Back to Geometry root"
-          [class.font-normal]="isNested()"
-          [class.text-neutral-100]="!isNested()"
-          (click)="navigateToRoot()"
-        >
-          Geometry
-        </button>
+        <!--        <button-->
+        <!--          class="cursor-pointer hover:text-neutral-100 transition-colors shrink-0"-->
+        <!--          title="Back to Geometry root"-->
+        <!--          [class.font-normal]="isNested()"-->
+        <!--          [class.text-neutral-100]="!isNested()"-->
+        <!--          (click)="navigateToRoot()"-->
+        <!--        >-->
+        <!--          Geometry-->
+        <!--        </button>-->
 
-        @for (entry of drillStack(); track entry.label; let i = $index) {
-          <ng-icon class="shrink-0 text-neutral-600" name="lucideChevronRight" size="12"/>
-          <button
-            class="cursor-pointer hover:text-neutral-100 transition-colors truncate max-w-[120px]"
-            [class.text-neutral-100]="i === drillStack().length - 1"
-            [title]="entry.label"
-            (click)="navigateToLevel(i)"
-          >
-            {{ entry.label }}
-          </button>
-        }
+        <!--        @for (entry of drillStack(); track entry.label; let i = $index) {-->
+        <!--          <ng-icon class="shrink-0 text-neutral-600" name="lucideChevronRight" size="12"/>-->
+        <!--          <button-->
+        <!--            class="cursor-pointer hover:text-neutral-100 transition-colors truncate max-w-[120px]"-->
+        <!--            [class.text-neutral-100]="i === drillStack().length - 1"-->
+        <!--            [title]="entry.label"-->
+        <!--            (click)="navigateToLevel(i)"-->
+        <!--          >-->
+        <!--            {{ entry.label }}-->
+        <!--          </button>-->
+        <!--        }-->
 
-        @if (isNested()) {
-          <ng-icon class="shrink-0 text-neutral-600" name="lucideChevronRight" size="12"/>
-          <span class="text-neutral-100 font-medium truncate max-w-[140px]">
-            {{ currentLevelLabel }}
-          </span>
-        }
+        <!--        @if (isNested()) {-->
+        <!--          <ng-icon class="shrink-0 text-neutral-600" name="lucideChevronRight" size="12"/>-->
+        <!--          <span class="text-neutral-100 font-medium truncate max-w-[140px]">-->
+        <!--            {{ currentLevelLabel }}-->
+        <!--          </span>-->
+        <!--        }-->
       </nav>
 
       <div class="flex items-center space-x-3 shrink-0">
