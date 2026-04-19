@@ -125,8 +125,17 @@ pub fn extrude_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
         .map(|p| p.key == desired_key)
         .unwrap_or(false);
 
-    // Ensure output mesh register exists.
-    let out_handle = frame.resources_mut().ensure_mesh_for_register(out_reg);
+    let src_handle = match frame.resources().values().resolve_mesh(src_reg) {
+        Some(h) => h,
+        None => return,
+    };
+
+    // Commit in-place to the same live mesh.
+    frame
+        .resources_mut()
+        .values_mut()
+        .set_handle(out_reg, src_handle);
+    let out_handle = src_handle;
 
     let src_positions: Vec<Vec3A> = frame
         .resources()
@@ -141,6 +150,10 @@ pub fn extrude_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
                 if let Some(out_mesh) = frame.resources_mut().mesh_pool_mut().get_mut(out_handle) {
                     apply_plan_positions_only(plan, &src_positions, out_mesh, distance);
                 }
+
+                // frame
+                //     .runtime_mut()
+                //     .set_selection(out_reg, plan.cap_face_ids.clone());
             }
             frame.runtime_mut().set_op_plan(node_id, plan);
         }
@@ -192,7 +205,6 @@ pub fn extrude_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
 
         if let Some(out_mesh) = frame.resources_mut().mesh_pool_mut().get_mut(out_handle) {
             apply_plan_full(&plan, &src_positions, out_mesh, distance);
-            out_mesh.rebuild_derived();
         }
 
         frame

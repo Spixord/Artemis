@@ -1,90 +1,91 @@
 @let isSideBarEnable = isVisible$(workspace.nodeEditor.sideBar) | async;
 <div
-  class="flex h-full w-full p-2 text-neutral-50 font-thin hide-scrollbar relative overflow-hidden"
-  [appContextMenu]="'node-graph'"
-  [menuTitle]="'Add Node'"
+    class="flex h-full w-full p-2 text-neutral-50 font-thin hide-scrollbar relative overflow-hidden"
+    [appContextMenu]="'node-graph'"
+    [menuTitle]="'Add Node'"
 >
-  @if (isSideBarEnable) {
-    <div
-      class="w-[350px] flex flex-col max-w-72 absolute top-0 bottom-0 left-0 z-50 p-2 bg-neutral-900/90 rounded-xl backdrop-blur-md">
-      <div class="p-2" [ngClass]="{ 'border-b border-neutral-700': isSideBarEnable }">
-        <div class="flex items-center space-x-8 justify-between m-2">
-          <button
-            class="cursor-pointer flex items-center justify-center"
-            title="Toggle sidebar"
-            (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
-          >
-            <ng-icon name="lucideSidebarClose" size="16"/>
-          </button>
+    @if (isSideBarEnable) {
+        <div
+            class="w-[350px] flex flex-col max-w-72 absolute top-0 bottom-0 left-0 z-50 p-2 bg-neutral-900/90 rounded-xl backdrop-blur-md">
+            <div class="p-2" [ngClass]="{ 'border-b border-neutral-700': isSideBarEnable }">
+                <div class="flex items-center space-x-8 justify-between m-2">
+                    <button
+                        class="cursor-pointer flex items-center justify-center"
+                        title="Toggle sidebar"
+                        (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
+                    >
+                        <ng-icon name="lucideSidebarClose" size="16"/>
+                    </button>
+                </div>
+            </div>
         </div>
-      </div>
-    </div>
-  } @else {
-    <div class="p-2">
-      <div class="flex items-center space-x-8 justify-between m-2">
-        <button
-          class="cursor-pointer flex items-center justify-center"
-          title="Toggle sidebar"
-          (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
-        >
-          <ng-icon name="lucideSidebarOpen" size="16"/>
-        </button>
-      </div>
-    </div>
-  }
+    } @else {
+        <div class="absolute left-2 top-2 p-2">
+            <div class="flex items-center space-x-8 justify-between m-2">
+                <button
+                    class="cursor-pointer flex items-center justify-center"
+                    title="Toggle sidebar"
+                    (click)="toggleVisibility(workspace.nodeEditor.sideBar)"
+                >
+                    <ng-icon name="lucideSidebarOpen" size="16"/>
+                </button>
+            </div>
+        </div>
+    }
 
-  <div class="h-full w-full overflow-hidden flex flex-col">
-    <div class="text-neutral-100 flex items-center p-4 space-x-4 justify-between shrink-0">
-      <nav class="flex items-center gap-1 text-xs text-neutral-400 min-w-0 overflow-hidden">
-        <!--        <button-->
-        <!--          class="cursor-pointer hover:text-neutral-100 transition-colors shrink-0"-->
-        <!--          title="Back to Geometry root"-->
-        <!--          [class.font-normal]="isNested()"-->
-        <!--          [class.text-neutral-100]="!isNested()"-->
-        <!--          (click)="navigateToRoot()"-->
-        <!--        >-->
-        <!--          Geometry-->
-        <!--        </button>-->
+    <div class="h-full w-full overflow-hidden flex flex-col">
+        <div class="text-neutral-100 flex items-center p-4 space-x-4 justify-between shrink-0">
+            <nav class="flex items-center gap-1 text-xs text-neutral-400 min-w-0 overflow-hidden">
+                <!--        <button-->
+                <!--          class="cursor-pointer hover:text-neutral-100 transition-colors shrink-0"-->
+                <!--          title="Back to Geometry root"-->
+                <!--          [class.font-normal]="isNested()"-->
+                <!--          [class.text-neutral-100]="!isNested()"-->
+                <!--          (click)="navigateToRoot()"-->
+                <!--        >-->
+                <!--          Geometry-->
+                <!--        </button>-->
 
-        <!--        @for (entry of drillStack(); track entry.label; let i = $index) {-->
-        <!--          <ng-icon class="shrink-0 text-neutral-600" name="lucideChevronRight" size="12"/>-->
-        <!--          <button-->
-        <!--            class="cursor-pointer hover:text-neutral-100 transition-colors truncate max-w-[120px]"-->
-        <!--            [class.text-neutral-100]="i === drillStack().length - 1"-->
-        <!--            [title]="entry.label"-->
-        <!--            (click)="navigateToLevel(i)"-->
-        <!--          >-->
-        <!--            {{ entry.label }}-->
-        <!--          </button>-->
-        <!--        }-->
+                <!--        @for (entry of drillStack(); track entry.label; let i = $index) {-->
+                <!--          <ng-icon class="shrink-0 text-neutral-600" name="lucideChevronRight" size="12"/>-->
+                <!--          <button-->
+                <!--            class="cursor-pointer hover:text-neutral-100 transition-colors truncate max-w-[120px]"-->
+                <!--            [class.text-neutral-100]="i === drillStack().length - 1"-->
+                <!--            [title]="entry.label"-->
+                <!--            (click)="navigateToLevel(i)"-->
+                <!--          >-->
+                <!--            {{ entry.label }}-->
+                <!--          </button>-->
+                <!--        }-->
 
-        <!--        @if (isNested()) {-->
-        <!--          <ng-icon class="shrink-0 text-neutral-600" name="lucideChevronRight" size="12"/>-->
-        <!--          <span class="text-neutral-100 font-medium truncate max-w-[140px]">-->
-        <!--            {{ currentLevelLabel }}-->
-        <!--          </span>-->
-        <!--        }-->
-      </nav>
+                <!--        @if (isNested()) {-->
+                <!--          <ng-icon class="shrink-0 text-neutral-600" name="lucideChevronRight" size="12"/>-->
+                <!--          <span class="text-neutral-100 font-medium truncate max-w-[140px]">-->
+                <!--            {{ currentLevelLabel }}-->
+                <!--          </span>-->
+                <!--        }-->
+            </nav>
 
-      <div class="flex items-center space-x-3 shrink-0">
-        <app-graph-status-bar
-          [connectionCount]="graph?.connections?.size || 0"
-          [nodeCount]="graph?.nodes?.size || 0"
-          [viewport]="viewport"
+            <div class="flex items-center space-x-3 shrink-0">
+                <app-graph-status-bar
+                    [connectionCount]="graph?.connections?.size || 0"
+                    [nodeCount]="graph?.nodes?.size || 0"
+                    [viewport]="viewport"
+                />
+                <button class="cursor-pointer flex items-center justify-center" title="Reset view"
+                        (click)="resetViewport()">
+                    <ng-icon name="tablerZoomReset" size="24"/>
+                </button>
+            </div>
+        </div>
+
+        <app-generic-node-editor
+            class="flex-1 min-h-0"
+            [onCanvasDropHandler]="handleCanvasDrop"
+            (customAction)="onCustomAction($event)"
+            (editorClosed)="onEditorClosed()"
+            (inputValueChange)="onInputValueChange($event)"
+            (nodeDrillDown)="onNodeDrillDown($event)"
         />
-        <button class="cursor-pointer flex items-center justify-center" title="Reset view" (click)="resetViewport()">
-          <ng-icon name="tablerZoomReset" size="24"/>
-        </button>
-      </div>
     </div>
-
-    <app-generic-node-editor
-      class="flex-1 min-h-0"
-      [onCanvasDropHandler]="handleCanvasDrop"
-      (customAction)="onCustomAction($event)"
-      (editorClosed)="onEditorClosed()"
-      (inputValueChange)="onInputValueChange($event)"
-      (nodeDrillDown)="onNodeDrillDown($event)"
-    />
-  </div>
 </div>
