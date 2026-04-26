@@ -1,12 +1,12 @@
 import {
-  AfterViewInit,
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  inject,
-  OnDestroy,
-  OnInit,
-  viewChild,
+    AfterViewInit,
+    ChangeDetectionStrategy,
+    Component,
+    ElementRef,
+    inject,
+    OnDestroy,
+    OnInit,
+    viewChild,
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 import * as THREE from 'three';
@@ -31,360 +31,376 @@ import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.s
 import { NONE } from '@core/domains/node-graph/types/node-graph.types';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  selector: 'app-three-canvas',
-  templateUrl: './three-canvas.component.html',
-  imports: [ContextMenuDirective],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    selector: 'app-three-canvas',
+    templateUrl: './three-canvas.component.html',
+    imports: [ContextMenuDirective],
 })
 export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
-  readonly canvasContainer = viewChild<ElementRef<HTMLDivElement>>('canvasContainer');
+    readonly canvasContainer = viewChild<ElementRef<HTMLDivElement>>('canvasContainer');
 
-  private layoutSub: Subscription | null = null;
+    private layoutSub: Subscription | null = null;
 
-  private subs: Subscription[] = [];
-  private readonly sceneFacadeService = inject(SceneFacadeService);
-  private readonly rendererService = inject(RendererService);
-  private readonly modeManagerService = inject(ModeManagerService);
-  private readonly wasmLoaderService = inject(WasmLoaderService);
-  private readonly objectSelectionService = inject(ObjectSelectionService);
-  private readonly overlayService = inject(OverlayService);
-  private readonly editModeControllerService = inject(EditModeControllerService);
-  private readonly overlayControllerService = inject(OverlayControllerService);
-  private readonly nodeDrillDownService = inject(NodeDrillDownService);
-  private readonly domainRegistryService = inject(DomainRegistryService);
-  private readonly tapeExecutorService = inject(TapeExecutorService);
-  private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
-  private readonly graphNodeSelectionService = inject(GraphNodeSelectionService);
-  private readonly graphCoreService = inject(GraphCoreService);
+    private subs: Subscription[] = [];
+    private readonly sceneFacadeService = inject(SceneFacadeService);
+    private readonly rendererService = inject(RendererService);
+    private readonly modeManagerService = inject(ModeManagerService);
+    private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly objectSelectionService = inject(ObjectSelectionService);
+    private readonly overlayService = inject(OverlayService);
+    private readonly editModeControllerService = inject(EditModeControllerService);
+    private readonly overlayControllerService = inject(OverlayControllerService);
+    private readonly nodeDrillDownService = inject(NodeDrillDownService);
+    private readonly domainRegistryService = inject(DomainRegistryService);
+    private readonly tapeExecutorService = inject(TapeExecutorService);
+    private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
+    private readonly graphNodeSelectionService = inject(GraphNodeSelectionService);
+    private readonly graphCoreService = inject(GraphCoreService);
 
-  // Pointer/drag tracking
-  private pointerDownPos: { x: number; y: number } | null = null;
-  private pointerDownId: number | null = null;
-  private isDragging = false;
-  private readonly dragThresholdPx = 5;
+    // Pointer/drag tracking
+    private pointerDownPos: { x: number; y: number } | null = null;
+    private pointerDownId: number | null = null;
+    private isDragging = false;
+    private readonly dragThresholdPx = 5;
 
-  // Gizmo dragging state
-  private isDraggingGizmo = false;
-  private gizmoRaycaster = new THREE.Raycaster();
+    // Gizmo dragging state
+    private isDraggingGizmo = false;
+    private gizmoRaycaster = new THREE.Raycaster();
 
-  // Bound handlers
-  private pointerMoveHandler = this.onPointerMove.bind(this);
-  private pointerUpHandler = this.onPointerUp.bind(this);
-  private pointerDownHandler = this.onPointerDown.bind(this);
+    private isSceneReady = false;
 
-  ngOnInit(): void {
-    this.subs.push(
-      this.modeManagerService.mode$.subscribe((mode) => {
-        this.handleModeChange(mode);
-      }),
-    );
+    // Bound handlers
+    private pointerMoveHandler = this.onPointerMove.bind(this);
+    private pointerUpHandler = this.onPointerUp.bind(this);
+    private pointerDownHandler = this.onPointerDown.bind(this);
 
-    this.modeManagerService.setModeValidator((targetMode: Mode) => {
-      if (targetMode === Mode.EDIT) {
-        return this.objectSelectionService.getSelectedWasmMesh() !== undefined;
-      }
-      return true;
-    });
-  }
+    ngOnInit(): void {
+        this.subs.push(
+            this.sceneFacadeService.sceneReady$.subscribe((ready) => {
+                this.isSceneReady = ready;
+            }),
+        );
 
-  async ngAfterViewInit(): Promise<void> {
-    await this.sceneFacadeService.initializeAll(this.canvasContainer()!.nativeElement);
+        this.subs.push(
+            this.modeManagerService.mode$.subscribe((mode) => {
+                this.handleModeChange(mode);
+            }),
+        );
 
-    this.rendererService.startLoop(this.sceneFacadeService.camera);
-
-    this.attachPointerHandlers();
-
-    if (this.isDevelopmentEnvironment()) {
-      this.setupDevelopmentGlobals();
+        this.modeManagerService.setModeValidator((targetMode: Mode) => {
+            if (targetMode === Mode.EDIT) {
+                return this.objectSelectionService.getSelectedWasmMesh() !== undefined;
+            }
+            return true;
+        });
     }
 
-    await this.animate();
-  }
+    async ngAfterViewInit(): Promise<void> {
+        await this.sceneFacadeService.initializeAll(this.canvasContainer()!.nativeElement);
 
-  disposeGizmo(): void {
-    this.layoutSub?.unsubscribe();
-    this.layoutSub = null;
-  }
+        this.rendererService.startLoop(this.sceneFacadeService.camera);
 
-  triggerResize(): void {
-    const rect = this.canvasContainer()!.nativeElement.getBoundingClientRect();
-    const width = Math.max(0, Math.floor(rect.width));
-    const height = Math.max(0, Math.floor(rect.height));
+        this.attachPointerHandlers();
 
-    this.sceneFacadeService.sceneCore.camera.aspect = width / Math.max(1, height);
-    this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
-    this.rendererService.updateResolution?.(width, height);
-    this.sceneFacadeService.render().catch(() => {
-      /* empty */
-    });
-  }
+        if (this.isDevelopmentEnvironment()) {
+            this.setupDevelopmentGlobals();
+        }
 
-  ngOnDestroy(): void {
-    this.subs.forEach((s) => s.unsubscribe());
-    this.detachPointerHandlers();
-    this.overlayService.disposeAll();
-    this.disposeGizmo();
-    this.sceneFacadeService.sceneCore.dispose();
-  }
-
-  private attachPointerHandlers(): void {
-    const canvas = this.sceneFacadeService.sceneCore?.renderer?.domElement;
-    if (!canvas) {
-      return;
+        await this.animate();
     }
-    canvas.addEventListener('pointerdown', this.pointerDownHandler, {
-      passive: false,
-    });
-    canvas.addEventListener('pointermove', this.pointerMoveHandler, {
-      passive: true,
-    });
-    canvas.addEventListener('pointerup', this.pointerUpHandler, {
-      passive: true,
-    });
-    canvas.addEventListener('pointercancel', this.pointerUpHandler, {
-      passive: true,
-    });
-  }
 
-  private detachPointerHandlers(): void {
-    const canvas = this.sceneFacadeService.sceneCore?.renderer?.domElement;
-    if (!canvas) {
-      return;
+    disposeGizmo(): void {
+        this.layoutSub?.unsubscribe();
+        this.layoutSub = null;
     }
-    canvas.removeEventListener('pointerdown', this.pointerDownHandler);
-    canvas.removeEventListener('pointermove', this.pointerMoveHandler);
-    canvas.removeEventListener('pointerup', this.pointerUpHandler);
-    canvas.removeEventListener('pointercancel', this.pointerUpHandler);
-  }
 
-  private onPointerDown(event: PointerEvent): void {
-    const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
-    const rect = canvas.getBoundingClientRect();
+    triggerResize(): void {
+        const rect = this.canvasContainer()!.nativeElement.getBoundingClientRect();
+        const width = Math.max(0, Math.floor(rect.width));
+        const height = Math.max(0, Math.floor(rect.height));
 
-    this.pointerDownPos = {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-    };
-    this.pointerDownId = event.pointerId;
-    this.isDragging = false;
-
-    if (this.modeManagerService.isMode(Mode.EDIT)) {
-      const ndc = this.getNormalizedDeviceCoordinates(event.clientX - rect.left, event.clientY - rect.top, canvas);
-
-      const gizmoObject = this.editModeControllerService.getGizmoObject();
-      if (gizmoObject) {
-        this.gizmoRaycaster.setFromCamera(ndc, this.sceneFacadeService.sceneCore.camera);
-        const intersections = this.gizmoRaycaster.intersectObject(gizmoObject, true);
-
-        if (intersections.length > 0) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.isDraggingGizmo = true;
-
-          const screenPos = new THREE.Vector2(event.clientX - rect.left, event.clientY - rect.top);
-          this.editModeControllerService.handleGizmoDragStart(screenPos);
-
-          try {
-            (event.target as Element)?.setPointerCapture?.(event.pointerId);
-          } catch (e) {
+        this.sceneFacadeService.sceneCore.camera.aspect = width / Math.max(1, height);
+        this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
+        this.rendererService.updateResolution?.(width, height);
+        this.sceneFacadeService.render().catch(() => {
             /* empty */
-          }
-          return;
+        });
+    }
+
+    ngOnDestroy(): void {
+        this.subs.forEach((s) => s.unsubscribe());
+        this.detachPointerHandlers();
+        this.overlayService.disposeAll();
+        this.disposeGizmo();
+        this.sceneFacadeService.sceneCore.dispose();
+    }
+
+    private attachPointerHandlers(): void {
+        const canvas = this.sceneFacadeService.sceneCore?.renderer?.domElement;
+        if (!canvas) {
+            return;
         }
-      }
+        canvas.addEventListener('pointerdown', this.pointerDownHandler, {
+            passive: false,
+        });
+        canvas.addEventListener('pointermove', this.pointerMoveHandler, {
+            passive: true,
+        });
+        canvas.addEventListener('pointerup', this.pointerUpHandler, {
+            passive: true,
+        });
+        canvas.addEventListener('pointercancel', this.pointerUpHandler, {
+            passive: true,
+        });
     }
 
-    try {
-      (event.target as Element)?.setPointerCapture?.(event.pointerId);
-    } catch (e) {
-      /* empty */
-    }
-  }
-
-  private onPointerMove(event: PointerEvent): void {
-    if (this.pointerDownPos === null || this.pointerDownId !== event.pointerId) {
-      return;
-    }
-
-    const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
-    const rect = canvas.getBoundingClientRect();
-    const dx = event.clientX - rect.left - this.pointerDownPos.x;
-    const dy = event.clientY - rect.top - this.pointerDownPos.y;
-    const distSq = dx * dx + dy * dy;
-
-    if (distSq > this.dragThresholdPx * this.dragThresholdPx) {
-      this.isDragging = true;
-    }
-
-    if (this.isDraggingGizmo && this.editModeControllerService.isOperationActive()) {
-      const screenPos = new THREE.Vector2(event.clientX - rect.left, event.clientY - rect.top);
-      this.editModeControllerService.handleGizmoDrag(screenPos, this.sceneFacadeService.sceneCore.camera);
-    }
-  }
-
-  private onPointerUp(event: PointerEvent): void {
-    if (this.pointerDownId !== event.pointerId) {
-      this.resetPointerState();
-      return;
-    }
-
-    const canvas = this.rendererService.getCanvas();
-    const rect = canvas.getBoundingClientRect();
-
-    if (this.isDraggingGizmo) {
-      this.editModeControllerService.finishOperation();
-      this.isDraggingGizmo = false;
-    } else if (!this.isDragging && this.modeManagerService.isMode(Mode.EDIT)) {
-      const pixelX = Math.max(
-        0,
-        Math.min(canvas.width - 1, Math.floor(((event.clientX - rect.left) * canvas.width) / rect.width)),
-      );
-      const pixelY = Math.max(
-        0,
-        Math.min(canvas.height - 1, Math.floor(((event.clientY - rect.top) * canvas.height) / rect.height)),
-      );
-
-      this.overlayControllerService
-        .pickElement(pixelX, pixelY, event.shiftKey)
-        .then((result) => {
-          if (result) {
-            this.handlePickResult(result);
-          }
-        })
-        .catch((err) => console.error('pick error', err));
-    }
-
-    try {
-      (event.target as Element)?.releasePointerCapture?.(event.pointerId);
-    } catch (e) {
-      /* empty */
-    }
-
-    this.resetPointerState();
-  }
-
-  private resetPointerState(): void {
-    this.pointerDownPos = null;
-    this.pointerDownId = null;
-    this.isDragging = false;
-    this.isDraggingGizmo = false;
-  }
-
-  private getNormalizedDeviceCoordinates(screenX: number, screenY: number, canvas: HTMLCanvasElement): THREE.Vector2 {
-    const rect = canvas.getBoundingClientRect();
-    return new THREE.Vector2(
-      ((screenX - rect.left) / rect.width) * 2 - 1,
-      -((screenY - rect.top) / rect.height) * 2 + 1,
-    );
-  }
-
-  private handlePickResult(result: SelectionResult): void {
-    const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
-    if (wasmHandle === undefined) {
-      return;
-    }
-
-    const currentSelection = this.overlayService.getSelection(wasmHandle);
-
-    this.graphNodeSelectionService
-      .applyPickResult(wasmHandle, result, currentSelection)
-      .then((success) => {
-        if (!success) {
-          console.warn('[ThreeCanvas] tape failed — selection not committed');
-          this.overlayControllerService.clearSelection();
+    private detachPointerHandlers(): void {
+        const canvas = this.sceneFacadeService.sceneCore?.renderer?.domElement;
+        if (!canvas) {
+            return;
         }
-      })
-      .catch((err) => console.error('[ThreeCanvas] applyPickResult error', err));
-  }
-
-  private handleModeChange(mode: Mode): void {
-    if (mode === Mode.EDIT) {
-      this.enterEditMode();
-    } else {
-      this.exitEditMode();
-    }
-  }
-
-  private async enterEditMode(): Promise<void> {
-    this.objectSelectionService.setSelectionLocked(true);
-    this.sceneFacadeService.outlineEffect.setSelectedHandle(NONE);
-
-    const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
-    const nodeId = this.objectSelectionService.getSelectedNodeId();
-
-    if (nodeId !== NONE) {
-      this.nodeDrillDownService.push({
-        label: 'Object',
-        domain: 'Geometry',
-        nodeId,
-      });
-
-      this.modelingGraphBootstrapService.openObjectModelGraph(nodeId, this.graphCoreService.currentObjectUuid!);
-
-      await this.tapeExecutorService.execute('topology');
+        canvas.removeEventListener('pointerdown', this.pointerDownHandler);
+        canvas.removeEventListener('pointermove', this.pointerMoveHandler);
+        canvas.removeEventListener('pointerup', this.pointerUpHandler);
+        canvas.removeEventListener('pointercancel', this.pointerUpHandler);
     }
 
-    if (wasmHandle !== NONE) {
-      await this.showTopologyOverlay(wasmHandle);
-      this.overlayControllerService.restorePersistedType(Number(wasmHandle));
+    private onPointerDown(event: PointerEvent): void {
+        const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
+        const rect = canvas.getBoundingClientRect();
+
+        this.pointerDownPos = {
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top,
+        };
+        this.pointerDownId = event.pointerId;
+        this.isDragging = false;
+
+        if (this.modeManagerService.isMode(Mode.EDIT)) {
+            const ndc = this.getNormalizedDeviceCoordinates(
+                event.clientX - rect.left,
+                event.clientY - rect.top,
+                canvas,
+            );
+
+            const gizmoObject = this.editModeControllerService.getGizmoObject();
+            if (gizmoObject) {
+                this.gizmoRaycaster.setFromCamera(ndc, this.sceneFacadeService.sceneCore.camera);
+                const intersections = this.gizmoRaycaster.intersectObject(gizmoObject, true);
+
+                if (intersections.length > 0) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    this.isDraggingGizmo = true;
+
+                    const screenPos = new THREE.Vector2(event.clientX - rect.left, event.clientY - rect.top);
+                    this.editModeControllerService.handleGizmoDragStart(screenPos);
+
+                    try {
+                        (event.target as Element)?.setPointerCapture?.(event.pointerId);
+                    } catch (e) {
+                        /* empty */
+                    }
+                    return;
+                }
+            }
+        }
+
+        try {
+            (event.target as Element)?.setPointerCapture?.(event.pointerId);
+        } catch (e) {
+            /* empty */
+        }
     }
-  }
 
-  private exitEditMode(): void {
-    this.objectSelectionService.setSelectionLocked(false);
+    private onPointerMove(event: PointerEvent): void {
+        if (this.pointerDownPos === null || this.pointerDownId !== event.pointerId) {
+            return;
+        }
 
-    if (this.nodeDrillDownService.isNested()) {
-      this.nodeDrillDownService.pop();
-      this.domainRegistryService.switchDomain('Geometry');
+        const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
+        const rect = canvas.getBoundingClientRect();
+        const dx = event.clientX - rect.left - this.pointerDownPos.x;
+        const dy = event.clientY - rect.top - this.pointerDownPos.y;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq > this.dragThresholdPx * this.dragThresholdPx) {
+            this.isDragging = true;
+        }
+
+        if (this.isDraggingGizmo && this.editModeControllerService.isOperationActive()) {
+            const screenPos = new THREE.Vector2(event.clientX - rect.left, event.clientY - rect.top);
+            this.editModeControllerService.handleGizmoDrag(screenPos, this.sceneFacadeService.sceneCore.camera);
+        }
     }
 
-    const selectedMeshHandle = this.objectSelectionService.getSelectedWasmMesh();
-    if (!selectedMeshHandle) {
-      return;
+    private onPointerUp(event: PointerEvent): void {
+        if (this.pointerDownId !== event.pointerId) {
+            this.resetPointerState();
+            return;
+        }
+
+        const canvas = this.rendererService.getCanvas();
+        const rect = canvas.getBoundingClientRect();
+
+        if (this.isDraggingGizmo) {
+            this.editModeControllerService.finishOperation();
+            this.isDraggingGizmo = false;
+        } else if (!this.isDragging && this.modeManagerService.isMode(Mode.EDIT)) {
+            const pixelX = Math.max(
+                0,
+                Math.min(canvas.width - 1, Math.floor(((event.clientX - rect.left) * canvas.width) / rect.width)),
+            );
+            const pixelY = Math.max(
+                0,
+                Math.min(canvas.height - 1, Math.floor(((event.clientY - rect.top) * canvas.height) / rect.height)),
+            );
+
+            this.overlayControllerService
+                .pickElement(pixelX, pixelY, event.shiftKey)
+                .then((result) => {
+                    if (result) {
+                        this.handlePickResult(result);
+                    }
+                })
+                .catch((err) => console.error('pick error', err));
+        }
+
+        try {
+            (event.target as Element)?.releasePointerCapture?.(event.pointerId);
+        } catch (e) {
+            /* empty */
+        }
+
+        this.resetPointerState();
     }
 
-    this.sceneFacadeService.outlineEffect.setSelectedHandle(selectedMeshHandle);
-    this.editModeControllerService.clearGizmo();
-  }
-
-  private async showTopologyOverlay(wasmHandle: number): Promise<void> {
-    this.overlayControllerService.restorePersistedType(wasmHandle);
-    requestAnimationFrame(() => {
-      this.sceneFacadeService.render();
-    });
-  }
-
-  private async animate(): Promise<void> {
-    requestAnimationFrame(() => this.animate());
-
-    if (this.editModeControllerService.isOperationActive()) {
-      const gizmoManager = (this.editModeControllerService as any).gizmoManagerService;
-      if (gizmoManager) {
-        gizmoManager.updateGizmoFacing(this.sceneFacadeService.sceneCore.camera);
-      }
+    private resetPointerState(): void {
+        this.pointerDownPos = null;
+        this.pointerDownId = null;
+        this.isDragging = false;
+        this.isDraggingGizmo = false;
     }
 
-    await this.sceneFacadeService.render();
-  }
+    private getNormalizedDeviceCoordinates(screenX: number, screenY: number, canvas: HTMLCanvasElement): THREE.Vector2 {
+        const rect = canvas.getBoundingClientRect();
+        return new THREE.Vector2(
+            ((screenX - rect.left) / rect.width) * 2 - 1,
+            -((screenY - rect.top) / rect.height) * 2 + 1,
+        );
+    }
 
-  private isDevelopmentEnvironment(): boolean {
-    return (
-      typeof window !== 'undefined' &&
-      (typeof (window as any).playwright !== 'undefined' ||
-        typeof (window as any).playwrightVersion !== 'undefined' ||
-        (location.hostname === 'localhost' && location.port === '4200'))
-    );
-  }
+    private handlePickResult(result: SelectionResult): void {
+        const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
+        if (wasmHandle === undefined) {
+            return;
+        }
 
-  private setupDevelopmentGlobals(): void {
-    Object.assign(window, {
-      sceneFacadeService: this.sceneFacadeService,
-      cameraControlsService: this.sceneFacadeService.cameraControls,
-      objectSelectionService: this.sceneFacadeService.objectSelection,
-      wasmLoaderService: this.wasmLoaderService,
-      modeManagerService: this.modeManagerService,
-      editModeControllerService: this.editModeControllerService,
-      testingServicesReady: true,
-    });
-  }
+        const currentSelection = this.overlayService.getSelection(wasmHandle);
+
+        this.graphNodeSelectionService
+            .applyPickResult(wasmHandle, result, currentSelection)
+            .then((success) => {
+                if (!success) {
+                    console.warn('[ThreeCanvas] tape failed — selection not committed');
+                    this.overlayControllerService.clearSelection();
+                }
+            })
+            .catch((err) => console.error('[ThreeCanvas] applyPickResult error', err));
+    }
+
+    private handleModeChange(mode: Mode): void {
+        if (mode === Mode.EDIT) {
+            this.enterEditMode();
+        } else {
+            this.exitEditMode();
+        }
+    }
+
+    private async enterEditMode(): Promise<void> {
+        this.objectSelectionService.setSelectionLocked(true);
+        this.sceneFacadeService.outlineEffect.setSelectedHandle(NONE);
+
+        const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
+        const nodeId = this.objectSelectionService.getSelectedNodeId();
+
+        if (nodeId !== NONE) {
+            this.nodeDrillDownService.push({
+                label: 'Object',
+                domain: 'Geometry',
+                nodeId,
+            });
+
+            this.modelingGraphBootstrapService.openObjectModelGraph(nodeId, this.graphCoreService.currentObjectUuid!);
+
+            await this.tapeExecutorService.execute('topology');
+        }
+
+        if (wasmHandle !== NONE) {
+            await this.showTopologyOverlay(wasmHandle);
+            this.overlayControllerService.restorePersistedType(Number(wasmHandle));
+        }
+    }
+
+    private exitEditMode(): void {
+        if (!this.isSceneReady) {
+            return;
+        }
+
+        this.objectSelectionService.setSelectionLocked(false);
+
+        if (this.nodeDrillDownService.isNested()) {
+            this.nodeDrillDownService.pop();
+            this.domainRegistryService.switchDomain('Geometry');
+        }
+
+        const selectedMeshHandle = this.objectSelectionService.getSelectedWasmMesh();
+        if (!selectedMeshHandle) {
+            return;
+        }
+
+        this.sceneFacadeService.outlineEffect.setSelectedHandle(selectedMeshHandle);
+        this.editModeControllerService.clearGizmo();
+    }
+
+    private async showTopologyOverlay(wasmHandle: number): Promise<void> {
+        this.overlayControllerService.restorePersistedType(wasmHandle);
+        requestAnimationFrame(() => {
+            this.sceneFacadeService.render();
+        });
+    }
+
+    private async animate(): Promise<void> {
+        requestAnimationFrame(() => this.animate());
+
+        if (this.editModeControllerService.isOperationActive()) {
+            const gizmoManager = (this.editModeControllerService as any).gizmoManagerService;
+            if (gizmoManager) {
+                gizmoManager.updateGizmoFacing(this.sceneFacadeService.sceneCore.camera);
+            }
+        }
+
+        await this.sceneFacadeService.render();
+    }
+
+    private isDevelopmentEnvironment(): boolean {
+        return (
+            typeof window !== 'undefined' &&
+            (typeof (window as any).playwright !== 'undefined' ||
+                typeof (window as any).playwrightVersion !== 'undefined' ||
+                (location.hostname === 'localhost' && location.port === '4200'))
+        );
+    }
+
+    private setupDevelopmentGlobals(): void {
+        Object.assign(window, {
+            sceneFacadeService: this.sceneFacadeService,
+            cameraControlsService: this.sceneFacadeService.cameraControls,
+            objectSelectionService: this.sceneFacadeService.objectSelection,
+            wasmLoaderService: this.wasmLoaderService,
+            modeManagerService: this.modeManagerService,
+            editModeControllerService: this.editModeControllerService,
+            testingServicesReady: true,
+        });
+    }
 }

@@ -50,6 +50,7 @@ pub struct Tape {
     pub segments: Vec<CompiledSegment>,
     pub constants: Vec<u8>,
     pub output_owner: Vec<u32>,
+    pub op_node_owner: Vec<u32>,
 }
 
 pub struct ValueStore {
@@ -111,7 +112,10 @@ pub struct ExecutionState {
 pub struct ExecutionRuntimeState {
     source_mesh_handle: Option<u32>,
     active_output_handle: Option<u32>,
+    display_node_id: Option<u32>,
+    display_revision: u64,
     selection_pool: HashMap<u32, Vec<u32>>,
+    selection_revision: u64,
     op_plan_cache: HashMap<u32, OpPlan>,
     pinned_node_mesh: HashMap<u32, u32>,
     pinned_mesh_node: HashMap<u32, u32>,
@@ -138,7 +142,10 @@ impl Default for ExecutionRuntimeState {
         Self {
             source_mesh_handle: None,
             active_output_handle: None,
+            display_node_id: None,
+            display_revision: 0,
             selection_pool: HashMap::new(),
+            selection_revision: 0,
             op_plan_cache: HashMap::new(),
             pinned_node_mesh: HashMap::new(),
             pinned_mesh_node: HashMap::new(),
@@ -224,16 +231,44 @@ impl ExecutionRuntimeState {
         self.active_output_handle
     }
 
+    pub fn clear_active_output_handle(&mut self) {
+        self.active_output_handle = None;
+    }
+
+    pub fn display_node_id(&self) -> Option<u32> {
+        self.display_node_id
+    }
+
+    pub fn display_revision(&self) -> u64 {
+        self.display_revision
+    }
+
+    pub fn set_display_node_id(&mut self, node_id: Option<u32>) {
+        self.display_node_id = node_id;
+        self.display_revision = self.display_revision.wrapping_add(1);
+        self.active_output_handle = None;
+    }
+
+    pub fn clear_display_node_id(&mut self) {
+        self.set_display_node_id(None);
+    }
+
+    pub fn selection_revision(&self) -> u64 {
+        self.selection_revision
+    }
+
     pub fn selection(&self, node_id: u32) -> Option<&Vec<u32>> {
         self.selection_pool.get(&node_id)
     }
 
     pub fn set_selection(&mut self, node_id: u32, indices: Vec<u32>) {
         self.selection_pool.insert(node_id, indices);
+        self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
     pub fn clear_selection(&mut self, node_id: u32) {
         self.selection_pool.remove(&node_id);
+        self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
     pub fn clear_all_selections(&mut self) {
@@ -324,22 +359,4 @@ impl ExecutionResources {
             }
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PreviewResult {
-    pub seq: u32,
-    pub node_id: u32,
-    pub topology_changed: bool,
-    pub vertex_count: usize,
-    pub face_count: usize,
-    pub compute_time_us: u64,
-}
-
-/// Controls whether an evaluation should commit side-effects
-/// or run as a transient preview.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreviewMode {
-    Commit,
-    Preview,
 }

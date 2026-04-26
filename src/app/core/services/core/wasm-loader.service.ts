@@ -209,6 +209,25 @@ export class WasmLoaderService {
         return this.exports.patch_node_value(nodeId, port, valueJson);
     }
 
+    setDisplayNode(nodeId: number): void {
+        if (!this.exports?.set_display_node) {
+            throw new Error('WASM: set_display_node not exported');
+        }
+        this.exports.set_display_node(nodeId);
+    }
+
+    getDisplayNode(): number | null {
+        if (!this.exports?.get_display_node) {
+            throw new Error('WASM: get_display_node not exported');
+        }
+
+        try {
+            return this.exports.get_display_node();
+        } catch (e) {
+            return null;
+        }
+    }
+
     runTape(): void {
         if (!this.exports?.run_tape) {
             throw new Error('WASM: run_tape not exported');

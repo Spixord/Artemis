@@ -11,7 +11,6 @@ use crate::core::nodes::types::{
 use crate::core::registry::CoreRegistryBuilder;
 use crate::core::runtime::executor::handler::OpRegistry;
 
-pub mod extrude;
 pub mod runtime;
 
 pub fn register_modeling_ops(reg: &mut OpRegistry) {

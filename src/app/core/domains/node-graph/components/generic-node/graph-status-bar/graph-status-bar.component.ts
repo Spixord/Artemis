@@ -7,44 +7,47 @@ import { PanelTab } from '@shared/panel/panel.types';
 import { PanelTabsComponent } from '@shared/panel/components/panel-tabs.component';
 
 @Component({
-  selector: 'app-graph-status-bar',
-  standalone: true,
-  imports: [CommonModule, PanelTabsComponent],
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './graph-status-bar.component.html',
-  viewProviders: [
-    provideIcons({
-      lucideInfo,
-    }),
-  ],
+    selector: 'app-graph-status-bar',
+    standalone: true,
+    imports: [CommonModule, PanelTabsComponent],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    templateUrl: './graph-status-bar.component.html',
+    viewProviders: [
+        provideIcons({
+            lucideInfo,
+        }),
+    ],
 })
 export class GraphStatusBarComponent {
-  readonly nodeCount = input<number>(0);
-  readonly connectionCount = input<number>(0);
-  readonly viewport = input<ViewportState | null | undefined>(null);
+    readonly nodeCount = input<number>(0);
+    readonly connectionCount = input<number>(0);
+    readonly viewport = input<ViewportState | null | undefined>(null);
 
-  readonly zoomPercent = computed(() => `${(this.viewport()?.zoom ?? 1) * 100}`);
+    readonly zoomPercent = computed(() => {
+        const zoom = this.viewport()?.zoom ?? 1;
+        return `${Math.round(zoom * 100)}`;
+    });
 
-  readonly statusbarTabs = computed<PanelTab[]>(() => [
-    {
-      id: 'graph-info',
-      iconName: 'lucideInfo',
-      noTheme: true,
-      type: 'dropdown' as const,
-      children: [
+    readonly statusbarTabs = computed<PanelTab[]>(() => [
         {
-          id: 'nodeCount',
-          label: `${this.nodeCount()} nodes`,
+            id: 'graph-info',
+            iconName: 'lucideInfo',
+            noTheme: true,
+            type: 'dropdown' as const,
+            children: [
+                {
+                    id: 'nodeCount',
+                    label: `${this.nodeCount()} nodes`,
+                },
+                {
+                    id: 'connectionCount',
+                    label: `${this.connectionCount()} connections`,
+                },
+                {
+                    id: 'zoom',
+                    label: `${this.zoomPercent()}%`,
+                },
+            ],
         },
-        {
-          id: 'connectionCount',
-          label: `${this.connectionCount()} connections`,
-        },
-        {
-          id: 'zoom',
-          label: `${this.zoomPercent()}%`,
-        },
-      ],
-    },
-  ]);
+    ]);
 }

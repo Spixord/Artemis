@@ -14,16 +14,16 @@ import * as THREE from 'three';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
 import {
-  tablerBinaryTree,
-  tablerBrandStackshare,
-  tablerCrystalBall,
-  tablerDragDrop,
-  tablerDragDrop2,
-  tablerFileTypeXml,
-  tablerListTree,
-  tablerSphere,
-  tablerX,
-  tablerZoomReset,
+    tablerBinaryTree,
+    tablerBrandStackshare,
+    tablerCrystalBall,
+    tablerDragDrop,
+    tablerDragDrop2,
+    tablerFileTypeXml,
+    tablerListTree,
+    tablerSphere,
+    tablerX,
+    tablerZoomReset,
 } from '@ng-icons/tabler-icons';
 import { MaterialXNodeOperationsService } from '@core/domains/materialx/services/graph/materialx-node-operations.service';
 import { PanelTab } from '@shared/panel/panel.types';
@@ -33,272 +33,254 @@ import { NodeGraph, ViewportState } from '@core/domains/node-graph/types/node-gr
 import { GraphStatusBarComponent } from '@core/domains/node-graph/components/generic-node/graph-status-bar/graph-status-bar.component';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  selector: 'app-shader-node-editor',
-  standalone: true,
-  imports: [
-    CommonModule,
-    ShaderBallComponent,
-    NgIcon,
-    ShaderNodePaletteComponent,
-    GenericNodeEditorComponent,
-    PanelTabsComponent,
-    GraphStatusBarComponent,
-  ],
-  viewProviders: [
-    provideIcons({
-      lucideSidebarClose,
-      lucideSidebarOpen,
-      tablerListTree,
-      tablerZoomReset,
-      tablerDragDrop,
-      tablerDragDrop2,
-      tablerX,
-      tablerFileTypeXml,
-      tablerBinaryTree,
-      tablerBrandStackshare,
-      tablerSphere,
-      tablerCrystalBall,
-    }),
-  ],
-  templateUrl: './shader-node-editor.component.html',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    selector: 'app-shader-node-editor',
+    standalone: true,
+    imports: [
+        CommonModule,
+        ShaderBallComponent,
+        NgIcon,
+        ShaderNodePaletteComponent,
+        GenericNodeEditorComponent,
+        PanelTabsComponent,
+        GraphStatusBarComponent,
+    ],
+    viewProviders: [
+        provideIcons({
+            lucideSidebarClose,
+            lucideSidebarOpen,
+            tablerListTree,
+            tablerZoomReset,
+            tablerDragDrop,
+            tablerDragDrop2,
+            tablerX,
+            tablerFileTypeXml,
+            tablerBinaryTree,
+            tablerBrandStackshare,
+            tablerSphere,
+            tablerCrystalBall,
+        }),
+    ],
+    templateUrl: './shader-node-editor.component.html',
 })
 export class ShaderNodeEditorComponent implements OnInit {
-  searchQuery = '';
-  currentObject!: THREE.Mesh;
+    searchQuery = '';
+    currentObject!: THREE.Mesh;
 
-  @ViewChild(GenericNodeEditorComponent)
-  genericEditor!: GenericNodeEditorComponent;
+    @ViewChild(GenericNodeEditorComponent)
+    genericEditor!: GenericNodeEditorComponent;
 
-  private readonly shaderIntegrationService = inject(ShaderIntegrationService);
-  private readonly domainRegistryService = inject(DomainRegistryService);
-  private readonly materialXConfigService = inject(MaterialXDomainConfigService);
-  private readonly visibilityService = inject(VisibilityService);
-  private readonly graphModelService = inject(GraphModelService);
-  private readonly objectSelectionService = inject(ObjectSelectionService);
-  private readonly materialXShaderService = inject(MaterialXShaderService);
-  private readonly nodeOperationsService = inject(MaterialXNodeOperationsService);
-  private destroy$ = new Subject<void>();
+    private readonly shaderIntegrationService = inject(ShaderIntegrationService);
+    private readonly domainRegistryService = inject(DomainRegistryService);
+    private readonly materialXConfigService = inject(MaterialXDomainConfigService);
+    private readonly visibilityService = inject(VisibilityService);
+    private readonly graphModelService = inject(GraphModelService);
+    private readonly objectSelectionService = inject(ObjectSelectionService);
+    private readonly materialXShaderService = inject(MaterialXShaderService);
+    private readonly nodeOperationsService = inject(MaterialXNodeOperationsService);
+    private destroy$ = new Subject<void>();
 
-  get graph(): NodeGraph | null {
-    return this.genericEditor?.graph() ?? null;
-  }
-
-  get viewport(): ViewportState | undefined {
-    return this.genericEditor?.viewport();
-  }
-
-  get workspace(): any {
-    return this.visibilityService.visible.workspace;
-  }
-
-  get currentId(): string | null {
-    return this.graphModelService.currentObjectUuid;
-  }
-
-  get isInSubgraph(): boolean {
-    return this.graphModelService.isInSubgraph;
-  }
-
-  get toolbarTabs(): PanelTab[] {
-    return [
-      {
-        id: 'export',
-        iconName: 'tablerFileTypeXml',
-        noTheme: true,
-        label: '',
-        type: 'dropdown' as const,
-        children: [
-          {
-            id: 'importCurrent',
-            label: 'Import xml to current graph',
-            action: () => this.importMaterialX(true),
-          },
-          {
-            id: 'exportAll',
-            label: 'Export complete xml',
-            action: () => this.exportMaterialX(true),
-          },
-          {
-            id: 'exportCurrent',
-            label: 'Export current graph xml',
-            action: () => this.exportMaterialX(false),
-          },
-        ],
-      },
-    ];
-  }
-
-  ngOnInit(): void {
-    this.domainRegistryService.switchDomain('Material');
-    this.setupObjectSelection();
-  }
-
-  isVisible$(type: string): Observable<boolean> {
-    return this.visibilityService.visibility$(type);
-  }
-
-  toggleVisibility(id: string): void {
-    this.visibilityService.toggle(id);
-  }
-
-  handleCanvasDrop = (event: DragEvent, worldPosition: { x: number; y: number }, dropData: any): void => {
-    if (!this.graphModelService.currentObjectUuid) {
-      this.graphModelService.switchToObjectGraph('shaderball_default');
+    get graph(): NodeGraph | null {
+        return this.genericEditor?.graph() ?? null;
     }
 
-    const position = { x: worldPosition.x, y: worldPosition.y };
-
-    const nodeId = this.graphModelService.addNode(
-      String(dropData.nodeDefId),
-      position,
-      String(dropData.name),
-      String(dropData.category),
-      String(dropData.type),
-    );
-
-    if (nodeId) {
-      queueMicrotask(() => this.genericEditor?.updateConnectionPaths());
-    } else {
-      console.warn('Failed to add node:', dropData.name);
-    }
-  };
-
-  onCustomAction(event: any): void {
-    if (event.actionId === 'toggle-material') {
-      this.handleMaterialToggle(event.nodeId);
-    }
-  }
-
-  createCustomNodeGraph(): void {
-    if (!this.currentObject || this.isInSubgraph) {
-      return;
+    get viewport(): ViewportState | undefined {
+        return this.genericEditor?.viewport();
     }
 
-    const nodeId = this.graphModelService.createCustomNodeGraph(this.currentObject);
-    if (nodeId) {
-      this.graphModelService.selectNode(nodeId);
-    }
-  }
-
-  autoArrangeNodes(): void {
-    if (!this.graph || this.graph.nodes.size === 0) {
-      return;
+    get workspace(): any {
+        return this.visibilityService.visible.workspace;
     }
 
-    const nodes = Array.from(this.graph.nodes.values());
-    this.nodeOperationsService.autoArrangeNodes(nodes);
+    get currentId(): string | null {
+        return this.graphModelService.currentObjectUuid;
+    }
 
-    queueMicrotask(() => {
-      this.updateConnectionPaths();
-    });
-  }
+    get isInSubgraph(): boolean {
+        return this.graphModelService.isInSubgraph;
+    }
 
-  switchToShaderBall(): void {
-    this.currentObject = this.graphModelService.createShaderBallProxy();
-    this.graphModelService.switchToObjectGraph('shaderball_default');
-  }
+    get toolbarTabs(): PanelTab[] {
+        return [
+            {
+                id: 'export',
+                iconName: 'tablerFileTypeXml',
+                noTheme: true,
+                label: '',
+                type: 'dropdown' as const,
+                children: [
+                    {
+                        id: 'importCurrent',
+                        label: 'Import xml to current graph',
+                        action: () => this.importMaterialX(true),
+                    },
+                    {
+                        id: 'exportAll',
+                        label: 'Export complete xml',
+                        action: () => this.exportMaterialX(true),
+                    },
+                    {
+                        id: 'exportCurrent',
+                        label: 'Export current graph xml',
+                        action: () => this.exportMaterialX(false),
+                    },
+                ],
+            },
+        ];
+    }
 
-  importMaterialX(importToCurrent = false): void {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.mtlx,.xml';
+    ngOnInit(): void {
+        this.domainRegistryService.switchDomain('Material');
+        this.setupObjectSelection();
+    }
 
-    input.onchange = (e: any): void => {
-      const file = e.target.files[0];
-      if (!file) {
-        return;
-      }
+    isVisible$(type: string): Observable<boolean> {
+        return this.visibilityService.visibility$(type);
+    }
 
-      const reader = new FileReader();
-      reader.onload = async (event: any): Promise<void> => {
-        const xmlContent = event.target.result;
+    toggleVisibility(id: string): void {
+        this.visibilityService.toggle(id);
+    }
 
-        if (importToCurrent) {
-          await this.graphModelService.importMaterialXToCurrentGraph(xmlContent);
+    handleCanvasDrop = (event: DragEvent, worldPosition: { x: number; y: number }, dropData: any): void => {
+        if (!this.graphModelService.currentObjectUuid) {
+            this.graphModelService.switchToObjectGraph('shaderball_default');
         }
-      };
 
-      reader.readAsText(file);
+        const position = { x: worldPosition.x, y: worldPosition.y };
+
+        const nodeId = this.graphModelService.addNode(
+            String(dropData.nodeDefId),
+            position,
+            String(dropData.name),
+            String(dropData.category),
+            String(dropData.type),
+        );
     };
 
-    input.click();
-  }
-
-  exportMaterialX(exportAll?: boolean): void {
-    this.graphModelService.exportMaterialXDocument(exportAll);
-  }
-
-  onInputValueChange(event: any): void {
-    const currentMesh = this.objectSelectionService.getLastSelectedObject() as THREE.Mesh;
-
-    this.shaderIntegrationService.updateUniformValueDirectly(
-      currentMesh || this.currentObject,
-      event.nodeId,
-      event.inputName,
-      event.value,
-      event.inputType,
-    );
-  }
-
-  resetViewport(): void {
-    this.genericEditor?.resetViewport();
-  }
-
-  toggleAllCategories(): void {
-    this.genericEditor?.toggleAllCategories();
-  }
-
-  toggleCategory(name: string): void {
-    this.genericEditor?.toggleCategory(name);
-  }
-
-  onEditorClosed(): void {}
-
-  updateConnectionPaths(): void {
-    this.genericEditor?.updateConnectionPaths();
-  }
-
-  private setupObjectSelection(): void {
-    this.objectSelectionService
-      .getLastSelectedObject$()
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((selectedObject) => {
-        if (selectedObject && !(selectedObject instanceof THREE.DirectionalLightHelper)) {
-          if (this.graphModelService.switchToObjectGraph(selectedObject.uuid)) {
-            const mesh = selectedObject as THREE.Mesh;
-            this.objectSelectionService.getMaterialRequiredAttributes(mesh);
-            this.switchMaterialAtShaderBall(mesh);
-          }
-        } else {
-          this.graphModelService.switchToObjectGraph('shaderball_default');
+    onCustomAction(event: any): void {
+        if (event.actionId === 'toggle-material') {
+            this.handleMaterialToggle(event.nodeId);
         }
-      });
-  }
-
-  private switchMaterialAtShaderBall(mesh: THREE.Mesh): void {
-    if (mesh && this.materialXShaderService.shaderBall) {
-      this.materialXShaderService.setCurrentMesh(mesh);
-    }
-  }
-
-  private handleMaterialToggle(nodeId: number): void {
-    const currentMesh = this.objectSelectionService.getLastSelectedObject() as THREE.Mesh;
-    if (!currentMesh) {
-      return;
     }
 
-    const [assignName, geomName] = this.graphModelService.createAssignNameAndGeomName(currentMesh);
-    const isActive = this.graphModelService.isNodeAssignedToGeometry(nodeId);
+    createCustomNodeGraph(): void {
+        if (!this.currentObject || this.isInSubgraph) {
+            return;
+        }
 
-    if (isActive) {
-      this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, -1);
-    } else {
-      this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, nodeId);
+        const nodeId = this.graphModelService.createCustomNodeGraph(this.currentObject);
+        if (nodeId) {
+            this.graphModelService.selectNode(nodeId);
+        }
     }
 
-    queueMicrotask(() => {
-      this.genericEditor?.updateConnectionPaths();
-    });
-  }
+    autoArrangeNodes(): void {
+        if (!this.graph || this.graph.nodes.size === 0) {
+            return;
+        }
+
+        const nodes = Array.from(this.graph.nodes.values());
+        this.nodeOperationsService.autoArrangeNodes(nodes);
+    }
+
+    switchToShaderBall(): void {
+        this.currentObject = this.graphModelService.createShaderBallProxy();
+        this.graphModelService.switchToObjectGraph('shaderball_default');
+    }
+
+    importMaterialX(importToCurrent = false): void {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.mtlx,.xml';
+
+        input.onchange = (e: any): void => {
+            const file = e.target.files[0];
+            if (!file) {
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = async (event: any): Promise<void> => {
+                const xmlContent = event.target.result;
+
+                if (importToCurrent) {
+                    await this.graphModelService.importMaterialXToCurrentGraph(xmlContent);
+                }
+            };
+
+            reader.readAsText(file);
+        };
+
+        input.click();
+    }
+
+    exportMaterialX(exportAll?: boolean): void {
+        this.graphModelService.exportMaterialXDocument(exportAll);
+    }
+
+    onInputValueChange(event: any): void {
+        const currentMesh = this.objectSelectionService.getLastSelectedObject() as THREE.Mesh;
+
+        this.shaderIntegrationService.updateUniformValueDirectly(
+            currentMesh || this.currentObject,
+            event.nodeId,
+            event.inputName,
+            event.value,
+            event.inputType,
+        );
+    }
+
+    resetViewport(): void {
+        this.genericEditor?.resetViewport();
+    }
+
+    toggleAllCategories(): void {
+        this.genericEditor?.toggleAllCategories();
+    }
+
+    toggleCategory(name: string): void {
+        this.genericEditor?.toggleCategory(name);
+    }
+
+    onEditorClosed(): void {}
+
+    private setupObjectSelection(): void {
+        this.objectSelectionService
+            .getLastSelectedObject$()
+            .pipe(takeUntil(this.destroy$))
+            .subscribe((selectedObject) => {
+                if (selectedObject && !(selectedObject instanceof THREE.DirectionalLightHelper)) {
+                    if (this.graphModelService.switchToObjectGraph(selectedObject.uuid)) {
+                        const mesh = selectedObject as THREE.Mesh;
+                        this.objectSelectionService.getMaterialRequiredAttributes(mesh);
+                        this.switchMaterialAtShaderBall(mesh);
+                    }
+                } else {
+                    this.graphModelService.switchToObjectGraph('shaderball_default');
+                }
+            });
+    }
+
+    private switchMaterialAtShaderBall(mesh: THREE.Mesh): void {
+        if (mesh && this.materialXShaderService.shaderBall) {
+            this.materialXShaderService.setCurrentMesh(mesh);
+        }
+    }
+
+    private handleMaterialToggle(nodeId: number): void {
+        const currentMesh = this.objectSelectionService.getLastSelectedObject() as THREE.Mesh;
+        if (!currentMesh) {
+            return;
+        }
+
+        const [assignName, geomName] = this.graphModelService.createAssignNameAndGeomName(currentMesh);
+        const isActive = this.graphModelService.isNodeAssignedToGeometry(nodeId);
+
+        if (isActive) {
+            this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, -1);
+        } else {
+            this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, nodeId);
+        }
+    }
 }

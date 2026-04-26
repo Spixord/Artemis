@@ -1,13 +1,12 @@
 import {
-  ChangeDetectionStrategy,
-  ChangeDetectorRef,
-  Component,
-  computed,
-  effect,
-  inject,
-  OnDestroy,
-  OnInit,
-  viewChild,
+    ChangeDetectionStrategy,
+    ChangeDetectorRef,
+    Component,
+    effect,
+    inject,
+    OnDestroy,
+    OnInit,
+    viewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GenericNodeEditorComponent } from '@core/domains/node-graph/components/generic-node-editor/generic-node-editor.component';
@@ -19,13 +18,12 @@ import { Observable, Subject } from 'rxjs';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { tablerBinaryTree, tablerDragDrop, tablerListTree, tablerZoomReset } from '@ng-icons/tabler-icons';
 import {
-  InputValueChangeEvent,
-  NodeDrillDownEvent,
-  NodeGraph,
-  NONE,
-  ViewportState,
+    InputValueChangeEvent,
+    NodeDrillDownEvent,
+    NodeGraph,
+    NONE,
+    ViewportState,
 } from '@core/domains/node-graph/types/node-graph.types';
-import { ContextMenuDirective } from '@directives/context-menu.directive';
 import { GraphModelService } from '@core/domains/geometry/services/graph-model.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
@@ -35,255 +33,228 @@ import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { GraphStatusBarComponent } from '@core/domains/node-graph/components/generic-node/graph-status-bar/graph-status-bar.component';
-import { PanelTab } from '@shared/panel/panel.types';
+import { ContextMenuService } from '@services/core/context-menu.service';
+import { CommandRegistryService } from '@services/core/command-registry.service';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  selector: 'app-geometry-node-editor',
-  standalone: true,
-  imports: [CommonModule, NgIcon, GenericNodeEditorComponent, ContextMenuDirective, GraphStatusBarComponent],
-  viewProviders: [
-    provideIcons({
-      lucideSidebarClose,
-      lucideSidebarOpen,
-      lucideChevronRight,
-      lucideLayoutGrid,
-      tablerListTree,
-      tablerZoomReset,
-      tablerDragDrop,
-      tablerBinaryTree,
-      // lucideBox,
-    }),
-  ],
-  templateUrl: './geometry-node-editor.component.html',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    selector: 'app-geometry-node-editor',
+    standalone: true,
+    imports: [CommonModule, NgIcon, GenericNodeEditorComponent, GraphStatusBarComponent],
+    viewProviders: [
+        provideIcons({
+            lucideSidebarClose,
+            lucideSidebarOpen,
+            lucideChevronRight,
+            lucideLayoutGrid,
+            tablerListTree,
+            tablerZoomReset,
+            tablerDragDrop,
+            tablerBinaryTree,
+            // lucideBox,
+        }),
+    ],
+    templateUrl: './geometry-node-editor.component.html',
 })
 export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
-  readonly genericEditor = viewChild(GenericNodeEditorComponent);
+    readonly genericEditor = viewChild(GenericNodeEditorComponent);
 
-  private readonly domainRegistryService = inject(DomainRegistryService);
-  private readonly visibilityService = inject(VisibilityService);
-  private readonly graphModelService = inject(GraphModelService);
-  private readonly graphCoreService = inject(GraphCoreService);
-  private readonly objectSelectionService = inject(ObjectSelectionService);
-  private readonly nodeDrillDownService = inject(NodeDrillDownService);
-  private readonly tapeExecutorService = inject(TapeExecutorService);
-  private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
-  private readonly modeManagerService = inject(ModeManagerService);
-  private readonly sceneFacadeService = inject(SceneFacadeService);
-  private readonly cdr = inject(ChangeDetectorRef);
-  private destroy$ = new Subject<void>();
+    private readonly domainRegistryService = inject(DomainRegistryService);
+    private readonly visibilityService = inject(VisibilityService);
+    private readonly graphModelService = inject(GraphModelService);
+    private readonly graphCoreService = inject(GraphCoreService);
+    private readonly objectSelectionService = inject(ObjectSelectionService);
+    private readonly nodeDrillDownService = inject(NodeDrillDownService);
+    private readonly tapeExecutorService = inject(TapeExecutorService);
+    private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
+    private readonly modeManagerService = inject(ModeManagerService);
+    private readonly sceneFacadeService = inject(SceneFacadeService);
+    private readonly contextMenuService = inject(ContextMenuService);
+    private readonly commandRegistryService = inject(CommandRegistryService);
 
-  readonly drillStack = computed(() => this.nodeDrillDownService.stack());
-  readonly isNested = computed(() => this.nodeDrillDownService.isNested());
+    private readonly cdr = inject(ChangeDetectorRef);
+    private destroy$ = new Subject<void>();
 
-  get graph(): NodeGraph | null | undefined {
-    return this.genericEditor()?.graph();
-  }
-
-  get viewport(): ViewportState | undefined {
-    return this.genericEditor()?.viewport();
-  }
-
-  get workspace(): any {
-    return this.visibilityService.visible.workspace;
-  }
-
-  get currentId(): string | null {
-    return this.graphModelService.currentObjectUuid;
-  }
-
-  get currentLevelLabel(): string {
-    const stack = this.nodeDrillDownService.stack();
-    return stack.length > 0 ? stack[stack.length - 1].label : 'Geometry';
-  }
-
-  constructor() {
-    effect(() => {
-      this.graphCoreService.graph();
-
-      this.cdr.markForCheck();
-      queueMicrotask(() => {
-        this.genericEditor()?.updateConnectionPaths();
-        this.genericEditor()?.markForCheck?.();
-      });
-    });
-  }
-
-  ngOnInit(): void {
-    this.domainRegistryService.switchDomain('Geometry');
-    this.graphCoreService.initializeGeometryGraph();
-  }
-
-  ngOnDestroy(): void {
-    this.destroy$.next();
-    this.destroy$.complete();
-    this.nodeDrillDownService.clear();
-  }
-
-  get zoomPercent(): number {
-    return Math.round((this.viewport?.zoom ?? 1) * 100);
-  }
-
-  isVisible$(type: string): Observable<boolean> {
-    return this.visibilityService.visibility$(type);
-  }
-
-  toggleVisibility(id: string): void {
-    this.visibilityService.toggle(id);
-  }
-
-  async onNodeDrillDown(event: NodeDrillDownEvent): Promise<void> {
-    const currentDomain = this.domainRegistryService.currentDomain();
-
-    this.objectSelectionService.selectMeshForNode(event.nodeId);
-    this.objectSelectionService.setSelectionLocked(true);
-    this.sceneFacadeService.outlineEffect.setSelectedHandle(NONE);
-
-    if (event.nodeId !== NONE) {
-      this.nodeDrillDownService.push({
-        label: event.nodeLabel,
-        domain: currentDomain,
-        nodeId: event.nodeId,
-      });
+    get graph(): NodeGraph | null | undefined {
+        return this.genericEditor()?.graph();
     }
 
-    const opened = await this.modelingGraphBootstrapService.openObjectModelGraph(
-      event.nodeId,
-      this.graphCoreService.currentObjectUuid!,
-    );
-
-    if (!opened) {
-      return;
+    get viewport(): ViewportState | undefined {
+        return this.genericEditor()?.viewport();
     }
 
-    this.tapeExecutorService.invalidate();
-    this.refreshEditor();
-    await this.modeManagerService.setMode(Mode.EDIT);
-  }
-
-  navigateToLevel(index: number): void {
-    const stack = this.nodeDrillDownService.stack();
-    if (index >= stack.length) {
-      return;
+    get workspace(): any {
+        return this.visibilityService.visible.workspace;
     }
 
-    const target = stack[index];
-
-    while (this.nodeDrillDownService.stack().length > index) {
-      this.nodeDrillDownService.pop();
+    get currentId(): string | null {
+        return this.graphModelService.currentObjectUuid;
     }
 
-    if (target.domain === 'Geometry') {
-      this.graphCoreService.enterGeometryGraph();
-    } else if (target.nodeId) {
-      this.graphCoreService.enterModelingGraph(String(target.nodeId));
+    get currentLevelLabel(): string {
+        const stack = this.nodeDrillDownService.stack();
+        return stack.length > 0 ? stack[stack.length - 1].label : 'Geometry';
     }
 
-    this.refreshEditor();
-  }
+    constructor() {
+        effect(() => {
+            this.graphCoreService.graph();
 
-  navigateToRoot(): void {
-    if (!this.nodeDrillDownService.isNested()) {
-      return;
+            this.cdr.markForCheck();
+            queueMicrotask(() => {
+                this.genericEditor()?.markForCheck?.();
+            });
+        });
     }
 
-    this.nodeDrillDownService.clear();
-    this.graphCoreService.enterGeometryGraph();
-    this.refreshEditor();
-  }
-
-  handleCanvasDrop = async (
-    event: DragEvent,
-    worldPosition: { x: number; y: number },
-    dropData: any,
-  ): Promise<void> => {
-    const currentDomain = this.domainRegistryService.currentDomain();
-    const nodeDefId = Number(dropData.nodeDefId);
-
-    if (!nodeDefId) {
-      console.warn('[GeometryNodeEditor] Drop data missing nodeDefId', dropData);
-      return;
+    ngOnInit(): void {
+        this.domainRegistryService.switchDomain('Geometry');
+        this.graphCoreService.initializeGeometryGraph();
     }
 
-    if (currentDomain === 'Modeling') {
-      const objectUuid = this.graphCoreService.currentObjectUuid;
-      if (!objectUuid) {
-        console.warn('[GeometryNodeEditor] No currentObjectUuid for Modeling drop');
-        return;
-      }
-      this.graphCoreService.createGeometryNode(objectUuid, nodeDefId, worldPosition);
-      // topology trigger: new node added to the graph
-      await this.tapeExecutorService.execute('topology');
-      this.refreshEditor();
-      return;
+    ngOnDestroy(): void {
+        this.destroy$.next();
+        this.destroy$.complete();
+        this.nodeDrillDownService.clear();
     }
 
-    // Geometry domain drop
-    this.graphCoreService.initializeGeometryGraph();
-    const objectUuid = this.graphCoreService.GLOBAL_GEOMETRY_ID;
-    this.graphCoreService.createGeometryNode(objectUuid, nodeDefId, worldPosition);
-
-    await this.tapeExecutorService.execute('topology');
-
-    this.refreshEditor();
-  };
-
-  onCustomAction(event: { nodeId: number; actionId: string }): void {
-    if (event.actionId !== 'toggle-output') {
-      return;
+    get zoomPercent(): number {
+        return Math.round((this.viewport?.zoom ?? 1) * 100);
     }
 
-    const graph = this.graphCoreService.currentGraph;
-
-    // Radio behaviour: only one MeshOutput active at a time
-    for (const node of graph.nodes.values()) {
-      if (Number(node.nodeDefId) !== 12) {
-        continue;
-      }
-      const inp = node.inputs.find((i) => i.name === 'Active');
-      if (inp && !inp.connected) {
-        inp.value = false;
-      }
+    isVisible$(type: string): Observable<boolean> {
+        return this.visibilityService.visibility$(type);
     }
 
-    const target = graph.nodes.get(event.nodeId);
-    if (target) {
-      const inp = target.inputs.find((i) => i.name === 'Active');
-      if (inp && !inp.connected) {
-        inp.value = true;
-      }
+    toggleVisibility(id: string): void {
+        this.visibilityService.toggle(id);
     }
 
-    this.tapeExecutorService.execute('topology');
-  }
+    async onNodeDrillDown(event: NodeDrillDownEvent): Promise<void> {
+        const currentDomain = this.domainRegistryService.currentDomain();
 
-  async onInputValueChange(event: InputValueChangeEvent): Promise<void> {
-    const changed = this.graphCoreService.updateNodeInputValue(event.nodeId, event.inputName, event.value);
-    // if (!changed) {
-    //   return;
-    // }
+        this.objectSelectionService.selectMeshForNode(event.nodeId);
+        this.objectSelectionService.setSelectionLocked(true);
+        this.sceneFacadeService.outlineEffect.setSelectedHandle(NONE);
 
-    const node = this.graphCoreService.currentGraph.nodes.get(event.nodeId);
-    const portIndex = node?.inputs.findIndex((i) => i.name === event.inputName) ?? -1;
-    if (portIndex < 0) {
-      return;
+        if (event.nodeId !== NONE) {
+            this.nodeDrillDownService.push({
+                label: event.nodeLabel,
+                domain: currentDomain,
+                nodeId: event.nodeId,
+            });
+        }
+
+        const opened = await this.modelingGraphBootstrapService.openObjectModelGraph(
+            event.nodeId,
+            this.graphCoreService.currentObjectUuid!,
+        );
+
+        if (!opened) {
+            return;
+        }
+
+        this.tapeExecutorService.invalidate();
+        this.refreshEditor();
+        await this.modeManagerService.setMode(Mode.EDIT);
     }
 
-    await this.tapeExecutorService.patchAndRun(event.nodeId, portIndex, event.value);
-    this.refreshEditor();
-  }
+    onCanvasContextMenu(event: { mouseEvent: MouseEvent; worldPosition: { x: number; y: number } }): void {
+        const items = this.commandRegistryService.getAvailableActions('node-graph', event.worldPosition);
+        this.contextMenuService.openContextMenu(event.mouseEvent, items, 'Add Node');
+    }
 
-  resetViewport(): void {
-    this.genericEditor()?.resetViewport();
-  }
+    handleCanvasDrop = async (
+        event: DragEvent,
+        worldPosition: { x: number; y: number },
+        dropData: any,
+    ): Promise<void> => {
+        const currentDomain = this.domainRegistryService.currentDomain();
+        const nodeDefId = Number(dropData.nodeDefId);
 
-  onEditorClosed(): void {}
+        if (!nodeDefId) {
+            console.warn('[GeometryNodeEditor] Drop data missing nodeDefId', dropData);
+            return;
+        }
 
-  private refreshEditor(): void {
-    this.cdr.markForCheck();
-    setTimeout(() => {
-      this.genericEditor()?.updateConnectionPaths();
-      this.genericEditor()?.markForCheck?.();
-    }, 0);
-  }
+        if (currentDomain === 'Modeling') {
+            const objectUuid = this.graphCoreService.currentObjectUuid;
+            if (!objectUuid) {
+                console.warn('[GeometryNodeEditor] No currentObjectUuid for Modeling drop');
+                return;
+            }
+            this.graphCoreService.createGeometryNode(objectUuid, nodeDefId, worldPosition);
+            // topology trigger: new node added to the graph
+            await this.tapeExecutorService.execute('topology');
+            this.refreshEditor();
+            return;
+        }
+
+        // Geometry domain drop
+        this.graphCoreService.initializeGeometryGraph();
+        const objectUuid = this.graphCoreService.GLOBAL_GEOMETRY_ID;
+        this.graphCoreService.createGeometryNode(objectUuid, nodeDefId, worldPosition);
+
+        await this.tapeExecutorService.execute('topology');
+
+        this.refreshEditor();
+    };
+
+    onCustomAction(event: { nodeId: number; actionId: string }): void {
+        if (event.actionId !== 'toggle-output') {
+            return;
+        }
+
+        const graph = this.graphCoreService.currentGraph;
+
+        // Radio behaviour: only one MeshOutput active at a time
+        for (const node of graph.nodes.values()) {
+            if (Number(node.nodeDefId) !== 12) {
+                continue;
+            }
+            const inp = node.inputs.find((i) => i.name === 'Active');
+            if (inp && !inp.connected) {
+                inp.value = false;
+            }
+        }
+
+        const target = graph.nodes.get(event.nodeId);
+        if (target) {
+            const inp = target.inputs.find((i) => i.name === 'Active');
+            if (inp && !inp.connected) {
+                inp.value = true;
+            }
+        }
+
+        this.tapeExecutorService.execute('topology');
+    }
+
+    async onInputValueChange(event: InputValueChangeEvent): Promise<void> {
+        const changed = this.graphCoreService.updateNodeInputValue(event.nodeId, event.inputName, event.value);
+        // if (!changed) {
+        //   return;
+        // }
+
+        const node = this.graphCoreService.currentGraph.nodes.get(event.nodeId);
+        const portIndex = node?.inputs.findIndex((i) => i.name === event.inputName) ?? -1;
+        if (portIndex < 0) {
+            return;
+        }
+
+        await this.tapeExecutorService.patchAndRun(event.nodeId, portIndex, event.value);
+        this.refreshEditor();
+    }
+
+    resetViewport(): void {
+        this.genericEditor()?.resetViewport();
+    }
+
+    onEditorClosed(): void {}
+
+    private refreshEditor(): void {
+        this.cdr.markForCheck();
+        setTimeout(() => {
+            this.genericEditor()?.markForCheck?.();
+        }, 0);
+    }
 }

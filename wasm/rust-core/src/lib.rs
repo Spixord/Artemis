@@ -402,6 +402,31 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
 }
 
 #[wasm_bindgen]
+pub fn set_display_node(node_id: u32) {
+    EXECUTION_STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state
+            .runtime_mut()
+            .set_display_node_id(if node_id == u32::MAX {
+                None
+            } else {
+                Some(node_id)
+            });
+    });
+}
+
+#[wasm_bindgen]
+pub fn get_display_node() -> Result<u32, JsValue> {
+    EXECUTION_STATE.with(|state| {
+        let state = state.borrow();
+        state
+            .runtime()
+            .display_node_id()
+            .ok_or_else(|| JsValue::from_str("No display node found"))
+    })
+}
+
+#[wasm_bindgen]
 pub fn run_tape() -> Result<(), JsValue> {
     let gpu_ptr: *mut GpuContext = GPU_CONTEXT.with(|ctx| {
         ctx.borrow_mut()

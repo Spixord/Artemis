@@ -15,7 +15,8 @@ fi
 rm -rf pkg
 rm -rf ../dist
 
-wasm-pack build --target web --out-dir pkg --release
+RUSTFLAGS="--cfg=web_sys_unstable_apis --remap-path-prefix=/mnt/d/=D:/" \
+wasm-pack build --target web --out-dir pkg --dev
 
 mkdir -p ../dist/pkg
 

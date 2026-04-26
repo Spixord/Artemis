@@ -15,7 +15,6 @@ console_error_panic_hook = "0.1"
 bytemuck = { version = "1.24.0", features = ["derive"] }
 wasm-bindgen-futures = "=0.4.58"
 js-sys = "=0.3.85"
-serde-wasm-bindgen = "0.6.5"
 glam = "=0.32.0"
 
 [dependencies.web-sys]
@@ -105,6 +104,11 @@ features = [
     "GpuTextureFormat",
 ]
 
-[profile.release]
-debug = true
+[profile.dev]
+debug = 2
+opt-level = 0
+
+[package.metadata.wasm-pack.profile.dev.wasm-bindgen]
+dwarf-debug-info = true
+
 

@@ -50,15 +50,6 @@ pub enum DataType {
     Selection,
 }
 
-impl DataType {
-    pub const fn slot_width(&self) -> usize {
-        match self {
-            DataType::Selection => 2,
-            _ => 1,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum DefaultValue {
     Bool(bool),
@@ -159,5 +150,3 @@ pub struct NodeDef {
     pub signature: NodeSignature,
     pub lowering: &'static [OpTemplate],
 }
-
-pub const SEL_CONNECTED_SENTINEL: u32 = u32::MAX;

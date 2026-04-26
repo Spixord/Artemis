@@ -1,92 +1,56 @@
 <div class="flex h-full w-full text-neutral-50 font-thin hide-scrollbar relative">
-  <div class="flex-1 flex flex-col">
-    <div
-      #graphContainer
-      class="flex-1 relative overflow-hidden"
-      (contextmenu)="onCanvasContextMenu($event)"
-      (dragover)="onCanvasDragOver($event)"
-      (drop)="onCanvasDrop($event)"
-      (mousedown)="onCanvasMouseDown($event)"
-      (mousemove)="onCanvasMouseMove($event)"
-      (mouseup)="onCanvasMouseUp($event)"
-      (wheel)="onWheel($event)"
-    >
-      <!-- SVG connections layer -->
-      <svg
-        class="absolute inset-0 z-10 pointer-events-auto"
-        overflow="visible"
-        style="transform-origin: 0 0; will-change: transform; backface-visibility: hidden;"
-        [attr.height]="containerSize.height"
-        [attr.width]="containerSize.width"
-        [style.transform]="
+    <div class="flex-1 flex flex-col">
+        <div
+            #graphContainer
+            class="flex-1 relative overflow-hidden"
+            (contextmenu)="onCanvasContextMenu($event)"
+            (dragover)="onCanvasDragOver($event)"
+            (drop)="onCanvasDrop($event)"
+            (mousedown)="onCanvasMouseDown($event)"
+            (mousemove)="onCanvasMouseMove($event)"
+            (mouseup)="onCanvasMouseUp($event)"
+            (wheel)="onWheel($event)"
+        >
+            <!-- SVG connections layer -->
+            <canvas
+                #connectionsCanvas
+                class="absolute inset-0 z-10 pointer-events-auto">
+            </canvas>
+            <!-- Nodes container -->
+            <div
+                class="absolute inset-0 z-20"
+                style="transform-origin: 0 0; will-change: transform; backface-visibility: hidden;"
+                [style.transform]="
           'translate3d(' +
           viewport().panX + 'px, ' +
           viewport().panY + 'px, 0) scale(' +
           viewport().zoom + ')'
         "
-      >
-        @for (connection of connections(); track connection.connectionId) {
-          <path
-            class="cursor-pointer hover:stroke-width-5 pointer-events-auto transition-all"
-            fill="none"
-            stroke-linecap="round"
-            [attr.d]="getConnectionPath(connection.connectionId)"
-            [attr.stroke]="getConnectionColor(connection.type)"
-            [attr.stroke-width]="interaction().selectedConnectionId === connection.connectionId ? '4' : '3'"
-            [ngClass]="{
-              'drop-shadow-lg': interaction().selectedConnectionId === connection.connectionId
-            }"
-            (click)="onConnectionClick($event, connection.connectionId)"
-          />
-        }
-
-        @if (interaction().connectionPreview) {
-          <path
-            class="pointer-events-none"
-            fill="none"
-            stroke-dasharray="5,5"
-            stroke-linecap="round"
-            stroke-width="3"
-            [attr.d]="interaction().connectionPreview?.path"
-            [attr.stroke]="interaction().connectionPreview?.color"
-          />
-        }
-      </svg>
-      <!-- Nodes container -->
-      <div
-        class="absolute inset-0 z-20"
-        style="transform-origin: 0 0; will-change: transform; backface-visibility: hidden;"
-        [style.transform]="
-          'translate3d(' +
-          viewport().panX + 'px, ' +
-          viewport().panY + 'px, 0) scale(' +
-          viewport().zoom + ')'
-        "
-      >
-        @for (node of graphNodes(); track node.nodeId) {
-          <app-node-wrapper
-            class="absolute z-20"
-            [attr.data-node-id]="node.nodeId"
-            [class.cursor-grab]="true"
-            [connectionStart]="interaction().connectionStart"
-            [isConnecting]="interaction().isConnecting"
-            [isSelected]="graph().selectedNodes.has(node.nodeId) || false"
-            [node]="node"
-            [style.left.px]="node.position.x"
-            [style.top.px]="node.position.y"
-            (customAction)="onCustomAction($event)"
-            (inputValueChange)="onInputValueChange($event)"
-            (nodeDblClick)="onNodeDblClick($event)"
-            (nodeDelete)="onNodeDelete($event)"
-            (nodeSelect)="onNodeSelect($event)"
-            (pointerdown)="onNodePointerDown($event, node)"
-            (socketMouseDown)="onSocketMouseDown($event)"
-            (socketMouseEnter)="onSocketMouseEnter($event)"
-            (socketMouseLeave)="onSocketMouseLeave($event)"
-            (socketMouseUp)="onSocketMouseUp($event)"
-          />
-        }
-      </div>
+            >
+                @for (node of graphNodes(); track node.nodeId) {
+                    <app-node-wrapper
+                        class="absolute z-20"
+                        [attr.data-node-id]="node.nodeId"
+                        [class.cursor-grab]="true"
+                        [connectionStart]="interaction().connectionStart"
+                        [isConnecting]="interaction().isConnecting"
+                        [isSelected]="graph().selectedNodes.has(node.nodeId) || false"
+                        [node]="node"
+                        [style.left.px]="node.position.x"
+                        [style.top.px]="node.position.y"
+                        (customAction)="onCustomAction($event)"
+                        (inputValueChange)="onInputValueChange($event)"
+                        (nodeDblClick)="onNodeDblClick($event)"
+                        (nodeDelete)="onNodeDelete($event)"
+                        (nodeSelect)="onNodeSelect($event)"
+                        (pointerdown)="onNodePointerDown($event, node)"
+                        (socketMouseDown)="onSocketMouseDown($event)"
+                        (socketMouseEnter)="onSocketMouseEnter($event)"
+                        (socketMouseLeave)="onSocketMouseLeave($event)"
+                        (socketMouseUp)="onSocketMouseUp($event)"
+                    />
+                }
+            </div>
+        </div>
     </div>
-  </div>
 </div>

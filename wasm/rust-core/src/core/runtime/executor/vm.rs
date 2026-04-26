@@ -14,8 +14,16 @@ impl Tape {
     ) {
         let mut last_kind: Option<ExecKind> = None;
 
+        runtime.clear_active_output_handle();
+
+        let cutoff = self.cutoff_op_exclusive(runtime.display_node_id());
+
         for segment in &self.segments {
-            web_sys::console::log_1(&format!("segment {:?}", &segment).into());
+            // Segment starts at or past the cutoff; nothing left to run.
+            if segment.op_range.start as usize >= cutoff {
+                break;
+            }
+
             match (last_kind, segment.kind) {
                 (Some(ExecKind::Cpu), ExecKind::Gpu) => {
                     self.handle_cpu_to_gpu(resources.values_mut(), ctx);
@@ -26,8 +34,9 @@ impl Tape {
                 _ => {}
             }
 
+            let end = (segment.op_range.end as usize).min(cutoff);
             self.run_range(
-                segment.op_range.start as usize..segment.op_range.end as usize,
+                segment.op_range.start as usize..end,
                 resources,
                 runtime,
                 ctx,
@@ -35,6 +44,58 @@ impl Tape {
             );
 
             last_kind = Some(segment.kind);
+        }
+
+        self.publish_preview_output(resources, runtime);
+    }
+
+    fn cutoff_op_exclusive(&self, display_node_id: Option<u32>) -> usize {
+        let Some(id) = display_node_id else {
+            return self.opcodes.len();
+        };
+        self.op_node_owner
+            .iter()
+            .rposition(|&owner| owner == id)
+            .map(|pos| pos + 1)
+            // Node not found in tape; run all
+            .unwrap_or(self.opcodes.len())
+    }
+
+    fn publish_preview_output(
+        &self,
+        resources: &mut ExecutionResources,
+        runtime: &mut ExecutionRuntimeState,
+    ) {
+        runtime.clear_active_output_handle();
+
+        let Some(display_id) = runtime.display_node_id() else {
+            return;
+        };
+
+        // Primary: look for a Mesh-typed output register owned by this node
+        let mesh_from_output = self
+            .outputs
+            .iter()
+            .copied()
+            .zip(self.output_owner.iter().copied())
+            .find(|(_, owner)| *owner == display_id)
+            .and_then(|(reg, _)| resources.values().resolve_mesh(reg as usize));
+
+        if let Some(handle) = mesh_from_output {
+            runtime.set_active_output_handle(Some(handle.0));
+            return;
+        }
+
+        if let Some(op_idx) = self
+            .op_node_owner
+            .iter()
+            .position(|&owner| owner == display_id)
+        {
+            let input_base = self.input_base[op_idx] as usize;
+            let mesh_reg = self.inputs.get(input_base).copied().unwrap_or(0) as usize;
+            if let Some(handle) = resources.values().resolve_mesh(mesh_reg) {
+                runtime.set_active_output_handle(Some(handle.0));
+            }
         }
     }
 

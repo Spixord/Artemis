@@ -237,12 +237,6 @@ impl GeometryState {
 
         mesh.compute_flat_normals();
 
-        // After compute_smooth_normals, indices are guaranteed to exist
-        // (ensure_topology_and_caches was called inside it for new topologies,
-        //  or pre-existing valid topology was used for the fast path).
-        // But for the full path, rebuild_derived() already built indices —
-        // for the fast path, indices from the previous full-path build are still valid.
-        // If indices are somehow empty, triangulate now.
         if mesh.indices().is_empty() && !mesh.face_counts().is_empty() {
             let new_indices = mesh.triangulate_loops();
             *mesh.indices_mut() = new_indices;

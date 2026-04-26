@@ -10,99 +10,93 @@ import { NodeEditorStateService } from '@core/domains/materialx/services/node-ed
 import { ShaderNodeEditorComponent } from '@core/domains/materialx/components/materialx-node-editor/shader-node-editor.component';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  selector: 'app-shader-editor-workspace',
-  standalone: true,
-  imports: [CommonModule, BaseWorkspaceComponent, ShaderNodeEditorComponent],
-  templateUrl: './shader-editor-workspace.component.html',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    selector: 'app-shader-editor-workspace',
+    standalone: true,
+    imports: [CommonModule, BaseWorkspaceComponent, ShaderNodeEditorComponent],
+    templateUrl: './shader-editor-workspace.component.html',
 })
 export class ShaderEditorWorkspaceComponent implements OnInit, OnDestroy {
-  @ViewChild('nodeEditor') nodeEditor!: ShaderNodeEditorComponent;
+    @ViewChild('nodeEditor') nodeEditor!: ShaderNodeEditorComponent;
 
-  isInitialized = false;
-  private destroy$ = new Subject<void>();
-  private readonly materialXWasmService = inject(MaterialXWasmService);
-  private readonly materialXShaderService = inject(MaterialXShaderService);
-  private readonly nodeEditorStateService = inject(NodeEditorStateService);
-  private readonly visibilityService = inject(VisibilityService);
-  readonly container = input.required<WorkspaceContainer>();
-  readonly active = input<boolean>(false);
+    isInitialized = false;
+    private destroy$ = new Subject<void>();
+    private readonly materialXWasmService = inject(MaterialXWasmService);
+    private readonly materialXShaderService = inject(MaterialXShaderService);
+    private readonly nodeEditorStateService = inject(NodeEditorStateService);
+    private readonly visibilityService = inject(VisibilityService);
+    readonly container = input.required<WorkspaceContainer>();
+    readonly active = input<boolean>(false);
 
-  async ngOnInit(): Promise<void> {
-    if (!this.materialXWasmService.module) {
-      // await this.materialXWasmService.initialize();
-      // await this.materialXShaderService.initDefaultConfig();
-    }
-    this.isInitialized = true;
-
-    // Setup subscriptions after initialization
-    setTimeout(() => this.setupSubscriptions(), 0);
-  }
-
-  private setupSubscriptions(): void {
-    // Watch for visibility changes to trigger connection path updates
-    this.visibilityService
-      .visibility$(this.workspace.nodeEditor.editor)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(() => {
-        this.triggerConnectionPathUpdate();
-      });
-
-    this.visibilityService
-      .visibility$(this.workspace.nodeEditor.dock)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((isDocked: boolean) => {
-        if (isDocked) {
-          this.resetCdkDragPosition();
+    async ngOnInit(): Promise<void> {
+        if (!this.materialXWasmService.module) {
+            // await this.materialXWasmService.initialize();
+            // await this.materialXShaderService.initDefaultConfig();
         }
-        this.triggerConnectionPathUpdate();
-      });
-  }
+        this.isInitialized = true;
 
-  private triggerConnectionPathUpdate(): void {
-    if (this.nodeEditor) {
-      requestAnimationFrame(() => {
-        this.nodeEditor.updateConnectionPaths();
-      });
+        // Setup subscriptions after initialization
+        setTimeout(() => this.setupSubscriptions(), 0);
     }
-  }
 
-  private resetCdkDragPosition(): void {
-    const dragElements = document.querySelectorAll('[cdkDrag]');
-    dragElements.forEach((element) => {
-      const htmlElement = element as HTMLElement;
+    private setupSubscriptions(): void {
+        // Watch for visibility changes to trigger connection path updates
+        this.visibilityService
+            .visibility$(this.workspace.nodeEditor.editor)
+            .pipe(takeUntil(this.destroy$))
+            .subscribe(() => {
+                this.triggerConnectionPathUpdate();
+            });
 
-      htmlElement.style.transform = '';
-      htmlElement.style.position = '';
-      htmlElement.style.left = '';
-      htmlElement.style.top = '';
-      htmlElement.style.zIndex = '';
+        this.visibilityService
+            .visibility$(this.workspace.nodeEditor.dock)
+            .pipe(takeUntil(this.destroy$))
+            .subscribe((isDocked: boolean) => {
+                if (isDocked) {
+                    this.resetCdkDragPosition();
+                }
+                this.triggerConnectionPathUpdate();
+            });
+    }
 
-      const dragRef = (htmlElement as any)._dragRef;
-      if (dragRef) {
-        dragRef.reset();
-        dragRef._initialTransform = '';
-        dragRef._pickupPositionInElement = { x: 0, y: 0 };
-        dragRef._pickupPositionOnPage = { x: 0, y: 0 };
-        dragRef._activeTransform = { x: 0, y: 0 };
+    private triggerConnectionPathUpdate(): void {}
 
-        dragRef.disabled = true;
-        setTimeout(() => {
-          if (dragRef) {
-            dragRef.disabled = false;
-          }
-        }, 0);
-      }
-    });
-  }
+    private resetCdkDragPosition(): void {
+        const dragElements = document.querySelectorAll('[cdkDrag]');
+        dragElements.forEach((element) => {
+            const htmlElement = element as HTMLElement;
 
-  private get workspace(): any {
-    return this.visibilityService.visible.workspace;
-  }
+            htmlElement.style.transform = '';
+            htmlElement.style.position = '';
+            htmlElement.style.left = '';
+            htmlElement.style.top = '';
+            htmlElement.style.zIndex = '';
 
-  ngOnDestroy(): void {
-    this.destroy$.next();
-    this.destroy$.complete();
-    this.nodeEditorStateService.resetViewState();
-  }
+            const dragRef = (htmlElement as any)._dragRef;
+            if (dragRef) {
+                dragRef.reset();
+                dragRef._initialTransform = '';
+                dragRef._pickupPositionInElement = { x: 0, y: 0 };
+                dragRef._pickupPositionOnPage = { x: 0, y: 0 };
+                dragRef._activeTransform = { x: 0, y: 0 };
+
+                dragRef.disabled = true;
+                setTimeout(() => {
+                    if (dragRef) {
+                        dragRef.disabled = false;
+                    }
+                }, 0);
+            }
+        });
+    }
+
+    private get workspace(): any {
+        return this.visibilityService.visible.workspace;
+    }
+
+    ngOnDestroy(): void {
+        this.destroy$.next();
+        this.destroy$.complete();
+        this.nodeEditorStateService.resetViewState();
+    }
 }

@@ -1,4 +1,4 @@
-use crate::core::nodes::types::{DataType, DefaultValue, SEL_CONNECTED_SENTINEL};
+use crate::core::nodes::types::{DataType, DefaultValue};
 use crate::core::registry::CORE_REGISTRY;
 use crate::core::runtime::graph::types::{Compiler, Graph, NodeInstance};
 use crate::core::runtime::types::{
@@ -20,6 +20,7 @@ impl Compiler {
             segments: Vec::new(),
             constants: Vec::new(),
             output_owner: Vec::new(),
+            op_node_owner: Vec::new(),
         };
 
         let mut patch_map: PatchMap = HashMap::new();
@@ -75,6 +76,7 @@ impl Compiler {
                 }
 
                 tape.opcodes.push(op_template.op as u32);
+                tape.op_node_owner.push(node.id);
                 tape.input_base.push(tape.inputs.len() as u32);
                 tape.output_base.push(tape.outputs.len() as u32);
 
@@ -164,7 +166,6 @@ impl Compiler {
                                 node.id,
                                 port_idx,
                             ) {
-                                tape.inputs.push(SEL_CONNECTED_SENTINEL);
                                 tape.inputs.push(src_reg);
                             } else {
                                 let indices = extract_selection_indices(node, port_idx);

@@ -1,169 +1,169 @@
 <div [ngClass]="nodeClasses" (click)="onNodeClick($event)" (dblclick)="onNodeDblClick($event)">
-  <div class="w-full flex justify-between items-start gap-4 rounded-t-lg overflow-hidden">
-    <div class="flex px-2 py-1 gap-1">
-      @for (action of headerActions; track action.id) {
-        <button
-          class="p-1 flex items-center justify-center rounded-full duration-200 cursor-pointer hover:bg-purple-500/20"
-          [disabled]="action.disabled"
-          [title]="action.title"
-          (click)="onHeaderActionClick($event, action.id)"
-        >
-          @if (action.icon) {
-            <ng-icon class="w-4 h-4" [name]="action.icon" />
-          } @else {
-            <span class="text-xs">{{ action.label }}</span>
-          }
-        </button>
-      }
+    <div class="w-full flex justify-between items-start gap-4 rounded-t-lg overflow-hidden">
+        <div class="flex px-2 py-1 gap-1">
+            @for (action of headerActions; track action.id) {
+                <button
+                    class="p-1 flex items-center justify-center rounded-full duration-200 cursor-pointer hover:bg-purple-500/20"
+                    [disabled]="action.disabled"
+                    [title]="action.title"
+                    (click)="onHeaderActionClick($event, action)"
+                >
+                    @if (action.icon) {
+                        <ng-icon class="w-4 h-4" [name]="action.icon"/>
+                    } @else {
+                        <span class="text-xs">{{ action.label }}</span>
+                    }
+                </button>
+            }
 
-      <button
-        class="p-1 flex items-center justify-center rounded-full cursor-pointer hover:bg-red-500/20"
-        title="Delete node"
-        (click)="onDeleteClick($event)"
-      >
-        <ng-icon class="stroke-red-600" name="tablerX" size="16" />
-      </button>
+            <button
+                class="p-1 flex items-center justify-center rounded-full cursor-pointer hover:bg-red-500/20"
+                title="Delete node"
+                (click)="onDeleteClick($event)"
+            >
+                <ng-icon class="stroke-red-600" name="tablerX" size="16"/>
+            </button>
+        </div>
+        @if (customHeader) {
+            <div class="flex grow" [innerHTML]="customHeader"></div>
+        }
     </div>
-    @if (customHeader) {
-      <div class="flex grow" [innerHTML]="customHeader"></div>
-    }
-  </div>
-  <div class="rounded-t-lg px-3 relative">
-    <div class="flex flex-col gap-2 py-2 mb-2">
-      <div class="flex justify-end">
+    <div class="rounded-t-lg px-3 relative">
+        <div class="flex flex-col gap-2 py-2 mb-2">
+            <div class="flex justify-end">
                 <span class="px-2 py-1 text-xs rounded-full bg-neutral-500 border border-neutral-300">
-                  {{ formatName(node.category) }}
+                  {{ formatName(node().category) }}
                 </span>
-      </div>
-    </div>
-
-    @if (node.outputs.length) {
-      <div class="py-3">
-        <div class="flex flex-col items-end min-h-6 gap-2">
-          @for (output of node.outputs; track output.id) {
-            <div class="flex items-center gap-2">
-              <span class="text-xs text-right">{{ formatName(output.name) }}</span>
-              <div
-                class="w-4 h-4 rounded-full border-2 border-white cursor-pointer hover:scale-110 flex items-center justify-center"
-                [attr.data-node-id]="node.nodeId"
-                [attr.data-socket-id]="output.id"
-                [attr.data-socket-type]="'output'"
-                [ngClass]="{ 'ring-2': output.connections.length > 0 }"
-                [style.--tw-ring-color]="getSocketColor(output.type)"
-                [style.backgroundColor]="getSocketColor(output.type)"
-                [title]="output.name + ' (' + output.type + ')'"
-                (mousedown)="onSocketMouseDown('output', output, $event)"
-                (mouseenter)="onSocketMouseEnter('output', output, $event)"
-                (mouseleave)="onSocketMouseLeave('output', output, $event)"
-                (mouseup)="onSocketMouseUp('output', output, $event)"
-              ></div>
             </div>
-          }
         </div>
-      </div>
-    }
-  </div>
 
-  @if (node.inputs.length || customBody) {
-    <div class="px-3 pb-3 space-y-2">
-      @for (input of getOrderedScalarInputs(); track input.id) {
-        <div class="flex items-center justify-between min-h-6 gap-2">
-          @if (!isDropdownInput(input)) {
-            <div
-              class="w-4 h-4 rounded-full border-2 border-white cursor-pointer hover:scale-110 flex items-center justify-center flex-shrink-0"
-              [attr.data-node-id]="node.nodeId"
-              [attr.data-socket-id]="input.id"
-              [attr.data-socket-type]="'input'"
-              [ngClass]="{ 'ring-2': input.connected }"
-              [style.--tw-ring-color]="getSocketColor(input.type)"
-              [style.backgroundColor]="getSocketColor(input.type)"
-              [title]="input.name + ' (' + input.type + ')'"
-              (mousedown)="onSocketMouseDown('input', input, $event)"
-              (mouseenter)="onSocketMouseEnter('input', input, $event)"
-              (mouseleave)="onSocketMouseLeave('input', input, $event)"
-              (mouseup)="onSocketMouseUp('input', input, $event)"
-            ></div>
-          }
-          <!-- Input label & value -->
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center justify-between gap-1">
-              @if (!isDropdownInput(input)) {
-                <span class="text-xs truncate shrink-0">{{ formatName(input.name) }}</span>
-              }
-
-              @if (!input.connected) {
-                <div class="ml-2 flex-1">
-                  <ng-container [ngSwitch]="input.type">
-                    <ng-container *ngSwitchDefault>
-                      @if (isDropdownInput(input)) {
-                        <select
-                          class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
-                          [ngModel]="input.value"
-                          (ngModelChange)="onSelectValueChange(input.name, $event, input.type)"
-                        >
-                          @for (option of input.options ?? []; track option.value) {
-                              <option [ngValue]="option.value">{{ option.label }}</option>
-                          }
-                        </select>
-                      } @else if (isNumericInput(input)) {
-                        <app-draggable-number-input
-                          [inputType]="['int', 'Int', 'integer'].includes(input.type) ? 'integer' : 'float'"
-                          [max]="getNumericBounds(input).max"
-                          [min]="getNumericBounds(input).min"
-                          [softmax]="getNumericBounds(input).softmax"
-                          [softmin]="getNumericBounds(input).softmin"
-                          [step]="getNumericStep(input)"
-                          [value]="input.value ?? 0"
-                          (click)="$event.stopPropagation()"
-                          (mousedown)="$event.stopPropagation()"
-                          (pointerdown)="$event.stopPropagation()"
-                          (valueChange)="onDraggableValueChange(input.name, $event, input.type)"
-                        />
-                      } @else {
-                        <input
-                          class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
-                          type="text"
-                          [value]="input.value ?? ''"
-                          (blur)="onInputValueChange(input.name, $event, input.type)"
-                          (keydown.enter)="onInputValueChange(input.name, $event, input.type)"
-                        />
-                      }
-                    </ng-container>
-                  </ng-container>
+        @if (node().outputs.length) {
+            <div class="py-3">
+                <div class="flex flex-col items-end min-h-6 gap-2">
+                    @for (output of node().outputs; track output.id) {
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs text-right">{{ formatName(output.name) }}</span>
+                            <div
+                                class="w-4 h-4 rounded-full border-2 border-white cursor-pointer hover:scale-110 flex items-center justify-center"
+                                [attr.data-node-id]="node().nodeId"
+                                [attr.data-socket-id]="output.id"
+                                [attr.data-socket-type]="'output'"
+                                [ngClass]="{ 'ring-2': output.connections.length > 0 }"
+                                [style.--tw-ring-color]="getSocketColor(output.type)"
+                                [style.backgroundColor]="getSocketColor(output.type)"
+                                [title]="output.name + ' (' + output.type + ')'"
+                                (mousedown)="onSocketMouseDown('output', output, $event)"
+                                (mouseenter)="onSocketMouseEnter('output', output, $event)"
+                                (mouseleave)="onSocketMouseLeave('output', output, $event)"
+                                (mouseup)="onSocketMouseUp('output', output, $event)"
+                            ></div>
+                        </div>
+                    }
                 </div>
-              }
             </div>
-          </div>
-        </div>
-      }
-
-      <!-- Vector inputs -->
-      @for (input of getVectorInputs(); track input.id) {
-        <div class="flex items-center justify-between min-h-[24px] gap-2 p-2 bg-neutral-700/30 rounded">
-          <!-- Input socket -->
-          <div
-            class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center flex-shrink-0"
-            [attr.data-node-id]="node.nodeId"
-            [attr.data-socket-id]="input.id"
-            [attr.data-socket-type]="'input'"
-            [ngClass]="{ 'ring-2': input.connected }"
-            [style.--tw-ring-color]="getSocketColor(input.type)"
-            [style.backgroundColor]="getSocketColor(input.type)"
-            [title]="input.name + ' (' + input.type + ')'"
-            (mousedown)="onSocketMouseDown('input', input, $event)"
-            (mouseenter)="onSocketMouseEnter('input', input, $event)"
-            (mouseleave)="onSocketMouseLeave('input', input, $event)"
-            (mouseup)="onSocketMouseUp('input', input, $event)"
-          ></div>
-
-          <!-- Vector label -->
-          <span class="text-xs shrink-0">{{ formatName(input.name) }}</span>
-        </div>
-      }
-
-      @if (customBody) {
-        <div class="border-t border-purple-500/30 pt-2" [innerHTML]="customBody"></div>
-      }
+        }
     </div>
-  }
+
+    @if (node().inputs.length || customBody) {
+        <div class="px-3 pb-3 space-y-2">
+            @for (input of getOrderedScalarInputs(); track input.id) {
+                <div class="flex items-center justify-between min-h-6 gap-2">
+                    @if (!isDropdownInput(input)) {
+                        <div
+                            class="w-4 h-4 rounded-full border-2 border-white cursor-pointer hover:scale-110 flex items-center justify-center flex-shrink-0"
+                            [attr.data-node-id]="node().nodeId"
+                            [attr.data-socket-id]="input.id"
+                            [attr.data-socket-type]="'input'"
+                            [ngClass]="{ 'ring-2': input.connected }"
+                            [style.--tw-ring-color]="getSocketColor(input.type)"
+                            [style.backgroundColor]="getSocketColor(input.type)"
+                            [title]="input.name + ' (' + input.type + ')'"
+                            (mousedown)="onSocketMouseDown('input', input, $event)"
+                            (mouseenter)="onSocketMouseEnter('input', input, $event)"
+                            (mouseleave)="onSocketMouseLeave('input', input, $event)"
+                            (mouseup)="onSocketMouseUp('input', input, $event)"
+                        ></div>
+                    }
+                    <!-- Input label & value -->
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-1">
+                            @if (!isDropdownInput(input)) {
+                                <span class="text-xs truncate shrink-0">{{ formatName(input.name) }}</span>
+                            }
+
+                            @if (!input.connected) {
+                                <div class="ml-2 flex-1">
+                                    <ng-container [ngSwitch]="input.type">
+                                        <ng-container *ngSwitchDefault>
+                                            @if (isDropdownInput(input)) {
+                                                <select
+                                                    class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
+                                                    [ngModel]="input.value"
+                                                    (ngModelChange)="onSelectValueChange(input.name, $event, input.type)"
+                                                >
+                                                    @for (option of input.options ?? []; track option.value) {
+                                                        <option [ngValue]="option.value">{{ option.label }}</option>
+                                                    }
+                                                </select>
+                                            } @else if (isNumericInput(input)) {
+                                                <app-draggable-number-input
+                                                    [inputType]="['int', 'Int', 'integer'].includes(input.type) ? 'integer' : 'float'"
+                                                    [max]="getNumericBounds(input).max"
+                                                    [min]="getNumericBounds(input).min"
+                                                    [softmax]="getNumericBounds(input).softmax"
+                                                    [softmin]="getNumericBounds(input).softmin"
+                                                    [step]="getNumericStep(input)"
+                                                    [value]="input.value ?? 0"
+                                                    (click)="$event.stopPropagation()"
+                                                    (mousedown)="$event.stopPropagation()"
+                                                    (pointerdown)="$event.stopPropagation()"
+                                                    (valueChange)="onDraggableValueChange(input.name, $event, input.type)"
+                                                />
+                                            } @else {
+                                                <input
+                                                    class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
+                                                    type="text"
+                                                    [value]="input.value ?? ''"
+                                                    (blur)="onInputValueChange(input.name, $event, input.type)"
+                                                    (keydown.enter)="onInputValueChange(input.name, $event, input.type)"
+                                                />
+                                            }
+                                        </ng-container>
+                                    </ng-container>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <!-- Vector inputs -->
+            @for (input of getVectorInputs(); track input.id) {
+                <div class="flex items-center justify-between min-h-6 gap-2 p-2 bg-neutral-700/30 rounded">
+                    <!-- Input socket -->
+                    <div
+                        class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center flex-shrink-0"
+                        [attr.data-node-id]="node().nodeId"
+                        [attr.data-socket-id]="input.id"
+                        [attr.data-socket-type]="'input'"
+                        [ngClass]="{ 'ring-2': input.connected }"
+                        [style.--tw-ring-color]="getSocketColor(input.type)"
+                        [style.backgroundColor]="getSocketColor(input.type)"
+                        [title]="input.name + ' (' + input.type + ')'"
+                        (mousedown)="onSocketMouseDown('input', input, $event)"
+                        (mouseenter)="onSocketMouseEnter('input', input, $event)"
+                        (mouseleave)="onSocketMouseLeave('input', input, $event)"
+                        (mouseup)="onSocketMouseUp('input', input, $event)"
+                    ></div>
+
+                    <!-- Vector label -->
+                    <span class="text-xs shrink-0">{{ formatName(input.name) }}</span>
+                </div>
+            }
+
+            @if (customBody) {
+                <div class="border-t border-purple-500/30 pt-2" [innerHTML]="customBody"></div>
+            }
+        </div>
+    }
 </div>

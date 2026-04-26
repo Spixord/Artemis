@@ -2,7 +2,7 @@ use crate::core::domains::modeling::runtime::edit::plans::{
     DIR_CUSTOM_AXIS, DIR_FACE_NORMAL, ExtrudePlanKey, apply_plan_full, apply_plan_positions_only,
     build_individual_plan, build_region_plan,
 };
-use crate::core::nodes::types::{OpPlan, SEL_CONNECTED_SENTINEL};
+use crate::core::nodes::types::OpPlan;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::Tape;
 use glam::Vec3A;
@@ -69,24 +69,25 @@ pub fn extrude_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let create_caps = tape.inputs.get(ib + 8).copied().unwrap_or(1) != 0;
     let individual_faces = tape.inputs.get(ib + 9).copied().unwrap_or(0) != 0;
 
-    let selected_faces: Vec<u32> = if sel_marker == SEL_CONNECTED_SENTINEL {
+    let selected_faces: Vec<u32> = {
         frame
             .runtime()
             .selection(sel_ref)
             .cloned()
             .unwrap_or_default()
-    } else {
-        let byte_offset = sel_marker as usize;
-        let count = sel_ref as usize;
-        if byte_offset + count * 4 <= tape.constants.len() {
-            tape.constants[byte_offset..byte_offset + count * 4]
-                .chunks_exact(4)
-                .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
-                .collect()
-        } else {
-            vec![]
-        }
     };
+    // } else {
+    //     let byte_offset = sel_marker as usize;
+    //     let count = sel_ref as usize;
+    //     if byte_offset + count * 4 <= tape.constants.len() {
+    //         tape.constants[byte_offset..byte_offset + count * 4]
+    //             .chunks_exact(4)
+    //             .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+    //             .collect()
+    //     } else {
+    //         vec![]
+    //     }
+    // };
 
     if selected_faces.is_empty() {
         if let Some(h) = frame.resources().values().resolve_mesh(src_reg) {

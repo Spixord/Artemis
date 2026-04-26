@@ -5,38 +5,38 @@ import { ShaderNodeComponent } from '@core/domains/materialx/components/material
 
 @Injectable({ providedIn: 'root' })
 export class MaterialXNodeRendererService implements INodeRenderer {
-  private graphModelService = inject(GraphModelService);
+    private graphModelService = inject(GraphModelService);
 
-  renderNodeHeader(node: GraphNode): any {
-    return null;
-  }
-
-  renderNodeBody(node: GraphNode): any {
-    return null;
-  }
-
-  getNodeCSSClasses(node: GraphNode): string {
-    return node.category === 'material' ? 'materialx-material-node' : '';
-  }
-
-  getHeaderActions(node: GraphNode): HeaderAction[] {
-    if (node.category !== 'material') {
-      return [];
+    renderNodeHeader(node: GraphNode): any {
+        return null;
     }
 
-    return [
-      {
-        id: 'toggle-material',
-        label: 'Toggle',
-        title: 'Toggle material active',
-        handler: (nodeId: string): void => {
-          // Handled by parent component via customAction output
-        },
-      },
-    ];
-  }
+    renderNodeBody(node: GraphNode): any {
+        return null;
+    }
 
-  getNodeComponent(category: string): any {
-    return ShaderNodeComponent;
-  }
+    getNodeCSSClasses(node: GraphNode): string {
+        return node.category === 'material' ? 'materialx-material-node' : '';
+    }
+
+    getHeaderActions(node: GraphNode): HeaderAction[] {
+        if (node.category !== 'material') {
+            return [];
+        }
+
+        return [
+            {
+                id: 'toggle-material',
+                label: 'Toggle',
+                title: 'Toggle material active',
+                handler: (currentNode): void => {
+                    // Handled by parent component via customAction output
+                },
+            },
+        ];
+    }
+
+    getNodeComponent(category: string): any {
+        return ShaderNodeComponent;
+    }
 }
