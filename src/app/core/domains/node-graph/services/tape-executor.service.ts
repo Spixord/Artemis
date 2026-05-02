@@ -6,6 +6,7 @@ import {
     GraphNode,
     NodeGraph,
     NodeGraphType,
+    NONE,
     WasmConnection,
     WasmDataType,
     WasmNodeInputValue,
@@ -149,7 +150,12 @@ export class TapeExecutorService {
                 }
             }
 
-            wasmNodes.push({ id: node.nodeId, def_id: defNumeric, inputs });
+            wasmNodes.push({
+                id: node.nodeId,
+                def_id: defNumeric,
+                object_handle: this.wasmLoaderService.getObjectForNode(node.nodeId) ?? NONE,
+                inputs,
+            });
         }
 
         const wasmConns: WasmConnection[] = [];

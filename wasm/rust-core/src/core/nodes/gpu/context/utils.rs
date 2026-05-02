@@ -1,9 +1,14 @@
-use crate::core::nodes::gpu::gmesh::Aabb;
 use glam::{Mat4, Vec3A, Vec4Swizzles};
 use js_sys::Array;
 use web_sys::{
     GpuExtent3dDict, GpuVertexAttribute, GpuVertexBufferLayout, GpuVertexFormat, GpuVertexStepMode,
 };
+
+#[derive(Clone)]
+pub struct Aabb {
+    pub min: Vec3A,
+    pub max: Vec3A,
+}
 
 pub(super) fn unproject_ray(ndc_x: f32, ndc_y: f32, inv_view_proj: &Mat4) -> (Vec3A, Vec3A) {
     let get_world_point = |ndc_z: f32| -> Vec3A {

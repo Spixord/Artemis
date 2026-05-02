@@ -36,15 +36,17 @@ pub fn selection_group_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
         _ => {}
     }
 
-    web_sys::console::log_1(&format!("selection group: {:?}", indices).into());
-
     frame.runtime_mut().set_selection(out_reg, indices.clone());
 
-    if let (Some(handle), Some(gpu)) = (mesh_handle, frame.ctx_mut().gpu.as_mut()) {
-        gpu.apply_overlay_selection(
-            handle.0 as usize,
-            OverlayMode::from_u8(elem_type_baked),
-            &indices,
-        );
+    let is_display = frame.runtime().display_node_id() == Some(node_id);
+    if is_display {
+        // frame.runtime_mut().set_display_node_accepts_picks(true);
+        if let (Some(handle), Some(gpu)) = (mesh_handle, frame.ctx_mut().gpu.as_mut()) {
+            gpu.apply_overlay_selection(
+                handle.0 as usize,
+                OverlayMode::from_u8(elem_type_baked),
+                &indices,
+            );
+        }
     }
 }

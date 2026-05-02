@@ -1,7 +1,8 @@
 pub mod backend;
-pub mod canvas;
-pub mod geometry;
-pub mod outline;
-pub mod overlay;
-pub mod shading;
+mod canvas;
+mod geometry;
+mod grid;
+mod outline;
+mod overlay;
+mod shading;
 pub mod utils;

@@ -89,7 +89,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
         this.modeManagerService.setModeValidator((targetMode: Mode) => {
             if (targetMode === Mode.EDIT) {
-                return this.objectSelectionService.getSelectedWasmMesh() !== undefined;
+                return this.objectSelectionService.getSelectedObject() !== undefined;
             }
             return true;
         });
@@ -291,15 +291,15 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     private handlePickResult(result: SelectionResult): void {
-        const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
-        if (wasmHandle === undefined) {
+        const objectHandle = this.objectSelectionService.getSelectedObject();
+        if (objectHandle === undefined) {
             return;
         }
 
-        const currentSelection = this.overlayService.getSelection(wasmHandle);
+        const currentSelection = this.overlayService.getSelection(objectHandle);
 
         this.graphNodeSelectionService
-            .applyPickResult(wasmHandle, result, currentSelection)
+            .applyPickResult(objectHandle, result, currentSelection)
             .then((success) => {
                 if (!success) {
                     console.warn('[ThreeCanvas] tape failed — selection not committed');
@@ -321,7 +321,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         this.objectSelectionService.setSelectionLocked(true);
         this.sceneFacadeService.outlineEffect.setSelectedHandle(NONE);
 
-        const wasmHandle = this.objectSelectionService.getSelectedWasmMesh();
+        const objectHandle = this.objectSelectionService.getSelectedObject();
         const nodeId = this.objectSelectionService.getSelectedNodeId();
 
         if (nodeId !== NONE) {
@@ -331,14 +331,17 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
                 nodeId,
             });
 
-            this.modelingGraphBootstrapService.openObjectModelGraph(nodeId, this.graphCoreService.currentObjectUuid!);
+            await this.modelingGraphBootstrapService.openObjectModelGraph(
+                nodeId,
+                this.graphCoreService.currentObjectUuid!,
+            );
 
             await this.tapeExecutorService.execute('topology');
         }
 
-        if (wasmHandle !== NONE) {
-            await this.showTopologyOverlay(wasmHandle);
-            this.overlayControllerService.restorePersistedType(Number(wasmHandle));
+        if (objectHandle !== NONE) {
+            await this.showTopologyOverlay(objectHandle);
+            this.overlayControllerService.restorePersistedType(Number(objectHandle));
         }
     }
 
@@ -354,17 +357,17 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
             this.domainRegistryService.switchDomain('Geometry');
         }
 
-        const selectedMeshHandle = this.objectSelectionService.getSelectedWasmMesh();
-        if (!selectedMeshHandle) {
+        const selectedObjectHandle = this.objectSelectionService.getSelectedObject();
+        if (selectedObjectHandle === NONE) {
             return;
         }
 
-        this.sceneFacadeService.outlineEffect.setSelectedHandle(selectedMeshHandle);
+        this.sceneFacadeService.outlineEffect.setSelectedHandle(selectedObjectHandle);
         this.editModeControllerService.clearGizmo();
     }
 
-    private async showTopologyOverlay(wasmHandle: number): Promise<void> {
-        this.overlayControllerService.restorePersistedType(wasmHandle);
+    private async showTopologyOverlay(objectHandle: number): Promise<void> {
+        this.overlayControllerService.restorePersistedType(objectHandle);
         requestAnimationFrame(() => {
             this.sceneFacadeService.render();
         });

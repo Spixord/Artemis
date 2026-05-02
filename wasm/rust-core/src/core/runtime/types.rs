@@ -55,11 +55,26 @@ pub struct Tape {
 
 pub struct ValueStore {
     meshes: Vec<Option<MeshHandle>>,
+    object_handles: Vec<Option<u32>>,
 }
 
 impl ValueStore {
     pub fn new() -> Self {
-        Self { meshes: Vec::new() }
+        Self {
+            meshes: Vec::new(),
+            object_handles: Vec::new(),
+        }
+    }
+
+    pub fn set_object_handle(&mut self, reg_index: usize, object_handle: u32) {
+        if self.object_handles.len() <= reg_index {
+            self.object_handles.resize(reg_index + 1, None);
+        }
+        self.object_handles[reg_index] = Some(object_handle);
+    }
+
+    pub fn object_handle(&self, reg_index: usize) -> Option<u32> {
+        self.object_handles.get(reg_index).copied().flatten()
     }
 
     pub fn get_or_create_mesh(&mut self, reg_index: usize, mesh_pool: &mut MeshPool) -> MeshHandle {
@@ -80,15 +95,22 @@ impl ValueStore {
         self.meshes.get(reg_index)?.as_ref().copied()
     }
 
-    pub fn set_handle(&mut self, reg_index: usize, handle: MeshHandle) {
+    pub fn set_mesh_handle(&mut self, reg_index: usize, handle: MeshHandle) {
         if self.meshes.len() <= reg_index {
             self.meshes.resize(reg_index + 1, None);
         }
         self.meshes[reg_index] = Some(handle);
     }
 
-    pub fn iter_handles(&self) -> impl Iterator<Item = MeshHandle> + '_ {
+    pub fn iter_mesh_handles(&self) -> impl Iterator<Item = MeshHandle> + '_ {
         self.meshes.iter().filter_map(|m| *m)
+    }
+
+    pub fn iter_mesh_handles_with_reg(&self) -> impl Iterator<Item = (usize, MeshHandle)> + '_ {
+        self.meshes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, m)| m.map(|h| (i, h)))
     }
 }
 
@@ -117,8 +139,9 @@ pub struct ExecutionRuntimeState {
     selection_pool: HashMap<u32, Vec<u32>>,
     selection_revision: u64,
     op_plan_cache: HashMap<u32, OpPlan>,
-    pinned_node_mesh: HashMap<u32, u32>,
-    pinned_mesh_node: HashMap<u32, u32>,
+    node_to_object: HashMap<u32, u32>,
+    object_to_node: HashMap<u32, u32>,
+    next_object_handle: u32,
 }
 
 pub struct ExecutionResources {
@@ -147,8 +170,9 @@ impl Default for ExecutionRuntimeState {
             selection_pool: HashMap::new(),
             selection_revision: 0,
             op_plan_cache: HashMap::new(),
-            pinned_node_mesh: HashMap::new(),
-            pinned_mesh_node: HashMap::new(),
+            node_to_object: HashMap::new(),
+            object_to_node: HashMap::new(),
+            next_object_handle: 1,
         }
     }
 }
@@ -291,28 +315,28 @@ impl ExecutionRuntimeState {
         self.op_plan_cache.remove(&node_id);
     }
 
-    pub fn pin_node_mesh(&mut self, node_id: u32, mesh_handle: u32) {
-        if let Some(old_mesh) = self.pinned_node_mesh.insert(node_id, mesh_handle) {
-            self.pinned_mesh_node.remove(&old_mesh);
+    pub fn ensure_object_handle_for_node(&mut self, node_id: u32) -> u32 {
+        if let Some(h) = self.node_to_object.get(&node_id).copied() {
+            return h;
         }
 
-        if let Some(old_node) = self.pinned_mesh_node.insert(mesh_handle, node_id) {
-            self.pinned_node_mesh.remove(&old_node);
+        let h = self.next_object_handle;
+        self.next_object_handle = self.next_object_handle.wrapping_add(1);
+        if self.next_object_handle == 0 {
+            self.next_object_handle = 1;
         }
+
+        self.node_to_object.insert(node_id, h);
+        self.object_to_node.insert(h, node_id);
+        h
     }
 
-    pub fn unpin_node_mesh(&mut self, node_id: u32) {
-        if let Some(mesh) = self.pinned_node_mesh.remove(&node_id) {
-            self.pinned_mesh_node.remove(&mesh);
-        }
+    pub fn node_for_object(&self, object_handle: u32) -> Option<u32> {
+        self.object_to_node.get(&object_handle).copied()
     }
 
-    pub fn pinned_mesh_for_node(&self, node_id: u32) -> Option<u32> {
-        self.pinned_node_mesh.get(&node_id).copied()
-    }
-
-    pub fn pinned_node_for_mesh(&self, mesh_handle: u32) -> Option<u32> {
-        self.pinned_mesh_node.get(&mesh_handle).copied()
+    pub fn object_for_node(&self, node_id: u32) -> Option<u32> {
+        self.node_to_object.get(&node_id).copied()
     }
 }
 
@@ -341,7 +365,7 @@ impl ExecutionResources {
     }
 
     pub fn rebuild_all_overlays(&mut self, gpu: &mut GpuContext) {
-        for handle in self.values.iter_handles() {
+        for handle in self.values.iter_mesh_handles() {
             if let Some(mesh) = self.mesh_pool.get_mut(handle) {
                 gpu.rebuild_overlay(handle.0, mesh);
             }
@@ -349,10 +373,15 @@ impl ExecutionResources {
     }
 
     pub fn upload_dirty_meshes(&mut self, gpu: &mut GpuContext) {
-        for handle in self.values.iter_handles() {
+        let pairs: Vec<(usize, MeshHandle)> = self.values.iter_mesh_handles_with_reg().collect();
+        for (reg, handle) in pairs {
+            let object_handle = match self.values.object_handle(reg) {
+                Some(h) => h,
+                None => continue,
+            };
             if let Some(mesh) = self.mesh_pool.get_mut(handle) {
                 if !mesh.positions().is_empty() {
-                    if let Err(e) = gpu.upload_cpu_mesh(handle, mesh) {
+                    if let Err(e) = gpu.upload_cpu_mesh(handle, object_handle, mesh) {
                         web_sys::console::error_1(&e);
                     }
                 }

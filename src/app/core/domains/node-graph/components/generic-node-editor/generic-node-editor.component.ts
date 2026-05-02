@@ -405,11 +405,21 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     }
 
     onNodeDblClick(nodeId: number): void {
+        const currentDomain = this.domainRegistryService.currentDomain();
+        if (currentDomain !== 'Geometry') {
+            return;
+        }
+
         const node = this.graphNodes().find((n) => n.nodeId === nodeId);
         if (!node) {
             return;
         }
-        this.nodeDrillDown.emit({ nodeUuid: node.uuid, nodeId: node.nodeId, nodeLabel: node.name });
+
+        this.nodeDrillDown.emit({
+            nodeUuid: node.uuid,
+            nodeId: node.nodeId,
+            nodeLabel: node.name,
+        });
     }
 
     onNodeDelete(nodeId: number): void {

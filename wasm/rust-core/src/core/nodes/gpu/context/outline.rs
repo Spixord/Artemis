@@ -428,13 +428,12 @@ impl OutlineState {
         swapchain_format: Option<&GpuTextureFormat>,
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
-        selected_handle: Option<usize>,
+        selected_mesh_indices: &[usize],
         gpu_meshes: &[Option<GMesh>],
     ) -> Result<(), JsValue> {
-        let selected_idx = match selected_handle {
-            Some(i) => i,
-            None => return Ok(()),
-        };
+        if selected_mesh_indices.is_empty() {
+            return Ok(());
+        }
 
         self.ensure_jfa_textures(device, canvas_width, canvas_height)?;
         self.ensure_jfa_pipelines(device, swapchain_format, camera_layout)?;
@@ -472,23 +471,26 @@ impl OutlineState {
             pass.set_pipeline(mask_pipeline);
             pass.set_bind_group(0, Some(camera_bind_group));
 
-            if let Some(Some(gm)) = gpu_meshes.get(selected_idx) {
-                if let (Some(pos), Some(norm), Some(uv)) =
-                    (&gm.position_buffer, &gm.normal_buffer, &gm.uv_buffer)
-                {
-                    pass.set_vertex_buffer(0, Some(pos));
-                    pass.set_vertex_buffer(1, Some(norm));
-                    pass.set_vertex_buffer(2, Some(uv));
-                    if let Some(idx_buf) = &gm.index_buffer {
-                        pass.set_index_buffer_with_f64_and_f64(
-                            idx_buf,
-                            GpuIndexFormat::Uint32,
-                            0.0,
-                            (gm.index_count * 4) as f64,
-                        );
-                        pass.draw_indexed(gm.index_count);
-                    } else {
-                        pass.draw(gm.vertex_count);
+            for &selected_idx in selected_mesh_indices {
+                if let Some(Some(gm)) = gpu_meshes.get(selected_idx) {
+                    if let (Some(pos), Some(norm), Some(uv)) =
+                        (&gm.position_buffer, &gm.normal_buffer, &gm.uv_buffer)
+                    {
+                        pass.set_vertex_buffer(0, Some(pos));
+                        pass.set_vertex_buffer(1, Some(norm));
+                        pass.set_vertex_buffer(2, Some(uv));
+
+                        if let Some(idx_buf) = &gm.index_buffer {
+                            pass.set_index_buffer_with_f64_and_f64(
+                                idx_buf,
+                                GpuIndexFormat::Uint32,
+                                0.0,
+                                (gm.index_count * 4) as f64,
+                            );
+                            pass.draw_indexed(gm.index_count);
+                        } else {
+                            pass.draw(gm.vertex_count);
+                        }
                     }
                 }
             }

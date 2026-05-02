@@ -1,5 +1,5 @@
 use crate::core::mesh::Mesh;
-use crate::core::nodes::gpu::gmesh::Aabb;
+use crate::core::nodes::gpu::context::utils::Aabb;
 use crate::core::nodes::types::OpCode;
 use crate::core::resources::pools::MeshHandle;
 use crate::core::runtime::executor::handler::OpFrame;
@@ -73,9 +73,12 @@ fn ensure_pinned_output_mesh(
 
     let output_base = tape.output_base[op_idx] as usize;
     if let Some(&owner_node_id) = tape.output_owner.get(output_base) {
-        frame
-            .runtime_mut()
-            .pin_node_mesh(owner_node_id, mesh_handle.0);
+        let (resources, runtime) = frame.resources_runtime_mut();
+        if let Some(object_handle) = runtime.object_for_node(owner_node_id) {
+            resources
+                .values_mut()
+                .set_object_handle(out_reg, object_handle);
+        }
     }
 
     mesh_handle

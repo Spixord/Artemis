@@ -1,44 +1,45 @@
 <button
-  #trigger
-  aria-haspopup="true"
-  class="flex items-center gap-1 px-3 py-1 rounded-md text-sm bg-neutral-700/80 hover:bg-neutral-600/40 border border-neutral-500/30 text-neutral-100 backdrop-blur-lg"
-  title="Mode"
-  type="button"
-  [attr.aria-expanded]="!!(overlayRef?.hasAttached())"
-  (click)="toggle()"
+    #trigger
+    aria-haspopup="true"
+    class="flex items-center gap-1 px-3 py-1 rounded-md text-sm outline-none bg-neutral-700/80 hover:bg-neutral-600/40 border border-neutral-500/30 text-neutral-100 backdrop-blur-lg"
+    title="Mode"
+    type="button"
+    [attr.aria-disabled]="!canOpen()"
+    [attr.aria-expanded]="!!(overlayRef?.hasAttached())"
+    (click)="toggle()"
 >
-  {{ currentMode === modes.OBJECT ? 'Object' : 'Edit' }}
-  <ng-icon class="w-4 h-4 transition-transform duration-200 flex-shrink-0"
-           name="lucideChevronDown"
-           [class.rotate-180]="!!(overlayRef?.hasAttached())"
-  />
+    {{ currentMode === modes.OBJECT ? 'Object' : 'Edit' }}
+    <ng-icon class="w-4 h-4 transition-transform duration-200 shrink-0"
+             name="lucideChevronDown"
+             [class.rotate-180]="!!(overlayRef?.hasAttached())"
+    />
 </button>
 
 <ng-template #menuTpl>
-  <ul class="mode-menu w-[80px] text-sm text-neutral-100 mt-2 rounded-md bg-neutral-800/80 border border-neutral-600/50"
-      role="menu">
-    <li
-      class="px-2 py-1"
-      data-mode-item
-      role="menuitemradio"
-      tabindex="0"
-      [attr.aria-checked]="currentMode === modes.OBJECT"
-      [attr.data-mode]="modes.OBJECT"
-      (click)="select(modes.OBJECT)"
-    >
-      Object
-    </li>
+    <ul class="mode-menu w-[80px] text-sm text-neutral-100 mt-2 py-1 rounded-md bg-neutral-800/80 border border-neutral-600/50"
+        role="menu">
+        <li
+            class="p-1 mx-1 rounded-sm hover:bg-neutral-700/50"
+            data-mode-item
+            role="menuitemradio"
+            tabindex="0"
+            [attr.aria-checked]="currentMode === modes.OBJECT"
+            [attr.data-mode]="modes.OBJECT"
+            (click)="select(modes.OBJECT)"
+        >
+            Object
+        </li>
 
-    <li
-      class="px-2 py-1"
-      data-mode-item
-      role="menuitemradio"
-      tabindex="-1"
-      [attr.aria-checked]="currentMode === modes.EDIT"
-      [attr.data-mode]="modes.EDIT"
-      (click)="select(modes.EDIT)"
-    >
-      Edit
-    </li>
-  </ul>
+        <li
+            class="p-1 mx-1 rounded-sm hover:bg-neutral-700/50"
+            data-mode-item
+            role="menuitemradio"
+            tabindex="-1"
+            [attr.aria-checked]="currentMode === modes.EDIT"
+            [attr.data-mode]="modes.EDIT"
+            (click)="select(modes.EDIT)"
+        >
+            Edit
+        </li>
+    </ul>
 </ng-template>

@@ -133,7 +133,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     async onNodeDrillDown(event: NodeDrillDownEvent): Promise<void> {
         const currentDomain = this.domainRegistryService.currentDomain();
 
-        this.objectSelectionService.selectMeshForNode(event.nodeId);
+        this.objectSelectionService.selectObjectForNode(event.nodeId);
         this.objectSelectionService.setSelectionLocked(true);
         this.sceneFacadeService.outlineEffect.setSelectedHandle(NONE);
 

@@ -10,121 +10,122 @@ import { ObjectSelectionService } from '@services/selection/object-selection.ser
 
 @Injectable({ providedIn: 'root' })
 export class EditModeControllerService {
-  private readonly overlayControllerService = inject(OverlayControllerService);
-  private readonly gizmoManagerService = inject(EditModeGizmoManagerService);
-  private readonly sceneFacadeService = inject(SceneFacadeService);
-  private readonly cameraControlsService = inject(CameraControlsService);
-  private readonly overlayService = inject(OverlayService);
-  private readonly objectSelectionService = inject(ObjectSelectionService);
+    private readonly overlayControllerService = inject(OverlayControllerService);
+    private readonly gizmoManagerService = inject(EditModeGizmoManagerService);
+    private readonly sceneFacadeService = inject(SceneFacadeService);
+    private readonly cameraControlsService = inject(CameraControlsService);
+    private readonly objectSelectionService = inject(ObjectSelectionService);
 
-  private activeWasmHandle: number | null = null;
-  private selectedIndices: number[] = [];
-  private currentOperation: EditOperation | null = null;
-  private lastPointerPos: THREE.Vector2 | null = null;
-  private accumulatedDelta = 0;
+    private activeWasmHandle: number | null = null;
+    private selectedIndices: number[] = [];
+    private currentOperation: EditOperation | null = null;
+    private lastPointerPos: THREE.Vector2 | null = null;
+    private accumulatedDelta = 0;
 
-  async startOperation(operation: EditOperation, wasmHandle: number, selectionIndices: number[]): Promise<void> {
-    if (selectionIndices.length === 0) {
-      console.warn('Cannot start operation: empty selection');
-      return;
+    async startOperation(operation: EditOperation, wasmHandle: number, selectionIndices: number[]): Promise<void> {
+        if (selectionIndices.length === 0) {
+            console.warn('Cannot start operation: empty selection');
+            return;
+        }
+
+        this.activeWasmHandle = wasmHandle;
+        this.selectedIndices = selectionIndices.slice();
+        this.currentOperation = operation;
+        this.accumulatedDelta = 0;
+
+        const overlayType = this.overlayControllerService.currentType();
+
+        await this.gizmoManagerService.initializeOperation(operation, wasmHandle, this.selectedIndices, overlayType);
+
+        this.gizmoManagerService.addGizmoToScene(this.sceneFacadeService.sceneCore.scene);
+        await this.sceneFacadeService.render();
     }
 
-    this.activeWasmHandle = wasmHandle;
-    this.selectedIndices = selectionIndices.slice();
-    this.currentOperation = operation;
-    this.accumulatedDelta = 0;
-
-    const overlayType = this.overlayControllerService.currentType();
-
-    await this.gizmoManagerService.initializeOperation(operation, wasmHandle, this.selectedIndices, overlayType);
-
-    this.gizmoManagerService.addGizmoToScene(this.sceneFacadeService.sceneCore.scene);
-    await this.sceneFacadeService.render();
-  }
-
-  handleGizmoDragStart(screenPos: THREE.Vector2): void {
-    this.lastPointerPos = screenPos.clone();
-    this.accumulatedDelta = 0;
-    this.cameraControlsService.controls.enabled = false;
-  }
-
-  async handleGizmoDrag(screenPos: THREE.Vector2, camera: THREE.Camera): Promise<void> {
-    if (!this.gizmoManagerService.isGizmoActive || !this.lastPointerPos) {
-      return;
+    handleGizmoDragStart(screenPos: THREE.Vector2): void {
+        this.lastPointerPos = screenPos.clone();
+        this.accumulatedDelta = 0;
+        this.cameraControlsService.controls.enabled = false;
     }
 
-    const delta = new THREE.Vector2(screenPos.x - this.lastPointerPos.x, screenPos.y - this.lastPointerPos.y);
+    async handleGizmoDrag(screenPos: THREE.Vector2, camera: THREE.Camera): Promise<void> {
+        if (!this.gizmoManagerService.isGizmoActive || !this.lastPointerPos) {
+            return;
+        }
 
-    this.accumulatedDelta += this.screenToWorldDelta(delta, camera);
+        const delta = new THREE.Vector2(screenPos.x - this.lastPointerPos.x, screenPos.y - this.lastPointerPos.y);
 
-    try {
-      await this.gizmoManagerService.updatePreview(this.accumulatedDelta);
-    } catch (err) {
-      console.error('Error during gizmo preview update', err);
+        this.accumulatedDelta += this.screenToWorldDelta(delta, camera);
+
+        try {
+            await this.gizmoManagerService.updatePreview(this.accumulatedDelta);
+        } catch (err) {
+            console.error('Error during gizmo preview update', err);
+        }
+
+        this.lastPointerPos.copy(screenPos);
+        await this.sceneFacadeService.render();
     }
 
-    this.lastPointerPos.copy(screenPos);
-    await this.sceneFacadeService.render();
-  }
+    async finishOperation(): Promise<void> {
+        if (this.gizmoManagerService.isGizmoActive && this.currentOperation && this.activeWasmHandle !== null) {
+            try {
+                await this.gizmoManagerService.commitOperation();
 
-  async finishOperation(): Promise<void> {
-    if (this.gizmoManagerService.isGizmoActive && this.currentOperation && this.activeWasmHandle !== null) {
-      try {
-        await this.gizmoManagerService.commitOperation();
+                // WASM has rebuilt the overlay after the commit; restore the mode.
+                this.overlayControllerService.restorePersistedType(this.activeWasmHandle);
+                this.objectSelectionService.clearSubElementSelection();
+            } catch (err) {
+                console.error('Error committing operation', err);
+            }
+        }
 
-        // WASM has rebuilt the overlay after the commit; restore the mode.
-        this.overlayControllerService.restorePersistedType(this.activeWasmHandle);
-        this.objectSelectionService.clearSubElementSelection();
-      } catch (err) {
-        console.error('Error committing operation', err);
-      }
+        this.cleanup();
+        await this.sceneFacadeService.render();
     }
 
-    this.cleanup();
-    await this.sceneFacadeService.render();
-  }
+    async cancelOperation(): Promise<void> {
+        if (this.gizmoManagerService.isGizmoActive) {
+            try {
+                await this.gizmoManagerService.cancelOperation();
+            } catch (err) {
+                console.error('Error cancelling operation', err);
+            }
+        }
 
-  async cancelOperation(): Promise<void> {
-    if (this.gizmoManagerService.isGizmoActive) {
-      try {
-        await this.gizmoManagerService.cancelOperation();
-      } catch (err) {
-        console.error('Error cancelling operation', err);
-      }
+        this.cleanup();
+        await this.sceneFacadeService.render();
     }
 
-    this.cleanup();
-    await this.sceneFacadeService.render();
-  }
+    clearGizmo(): void {
+        this.gizmoManagerService.clearGizmo();
+        this.cleanup();
+    }
 
-  clearGizmo(): void {
-    this.gizmoManagerService.clearGizmo();
-    this.cleanup();
-  }
+    getCurrentOperation(): EditOperation | null {
+        return this.currentOperation;
+    }
 
-  getCurrentOperation(): EditOperation | null {
-    return this.currentOperation;
-  }
-  isOperationActive(): boolean {
-    return this.gizmoManagerService.isGizmoActive;
-  }
-  getGizmoObject(): THREE.Object3D | null {
-    return this.gizmoManagerService.getGizmoObject();
-  }
+    isOperationActive(): boolean {
+        return this.gizmoManagerService.isGizmoActive;
+    }
 
-  private cleanup(): void {
-    this.currentOperation = null;
-    this.activeWasmHandle = null;
-    this.selectedIndices = [];
-    this.lastPointerPos = null;
-    this.accumulatedDelta = 0;
-    this.cameraControlsService.controls.enabled = true;
-  }
+    getGizmoObject(): THREE.Object3D | null {
+        return this.gizmoManagerService.getGizmoObject();
+    }
 
-  private screenToWorldDelta(screenDelta: THREE.Vector2, camera: THREE.Camera): number {
-    const distance = 5;
-    const vFOV = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
-    const height = 2 * Math.tan(vFOV / 2) * distance;
-    return -(screenDelta.y / window.innerHeight) * height;
-  }
+    private cleanup(): void {
+        this.currentOperation = null;
+        this.activeWasmHandle = null;
+        this.selectedIndices = [];
+        this.lastPointerPos = null;
+        this.accumulatedDelta = 0;
+        this.cameraControlsService.controls.enabled = true;
+    }
+
+    private screenToWorldDelta(screenDelta: THREE.Vector2, camera: THREE.Camera): number {
+        const distance = 5;
+        const vFOV = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
+        const height = 2 * Math.tan(vFOV / 2) * distance;
+        return -(screenDelta.y / window.innerHeight) * height;
+    }
 }

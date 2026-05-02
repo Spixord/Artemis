@@ -167,6 +167,7 @@ impl Compiler {
                                 port_idx,
                             ) {
                                 tape.inputs.push(src_reg);
+                                tape.inputs.push(0);
                             } else {
                                 let indices = extract_selection_indices(node, port_idx);
                                 let byte_offset = tape.constants.len() as u32;

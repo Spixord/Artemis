@@ -3,17 +3,17 @@ use crate::core::overlay::state::{OverlayHandle, OverlayMode};
 use js_sys::Array;
 use wasm_bindgen::JsValue;
 use web_sys::{
-    gpu_buffer_usage, gpu_shader_stage, GpuBindGroup, GpuBindGroupDescriptor,
-    GpuBindGroupEntry, GpuBindGroupLayout, GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry,
-    GpuBlendComponent, GpuBlendFactor, GpuBlendOperation, GpuBlendState, GpuBuffer,
-    GpuBufferBinding, GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor,
-    GpuColorTargetState, GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState, GpuDevice,
-    GpuFragmentState, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
-    GpuPrimitiveState, GpuPrimitiveTopology, GpuQueue,
-    GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor,
-    GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat,
-    GpuTextureView, GpuVertexAttribute, GpuVertexBufferLayout, GpuVertexFormat, GpuVertexState,
-    GpuVertexStepMode,
+    GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
+    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBlendComponent, GpuBlendFactor,
+    GpuBlendOperation, GpuBlendState, GpuBuffer, GpuBufferBinding, GpuBufferBindingLayout,
+    GpuBufferBindingType, GpuBufferDescriptor, GpuColorTargetState, GpuCommandEncoderDescriptor,
+    GpuCompareFunction, GpuDepthStencilState, GpuDevice, GpuFragmentState, GpuLoadOp,
+    GpuMultisampleState, GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuPrimitiveTopology,
+    GpuQueue, GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment,
+    GpuRenderPassDescriptor, GpuRenderPipeline, GpuRenderPipelineDescriptor,
+    GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat, GpuTextureView, GpuVertexAttribute,
+    GpuVertexBufferLayout, GpuVertexFormat, GpuVertexState, GpuVertexStepMode, gpu_buffer_usage,
+    gpu_shader_stage,
 };
 
 pub fn make_selection_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {
@@ -287,7 +287,6 @@ pub fn write_selection(
     selected: &[u32],
 ) {
     let mut data = vec![0u32; element_count as usize];
-    web_sys::console::log_1(&format!("selected buffer: {:?}", selected).into());
     for &idx in selected {
         if (idx as usize) < data.len() {
             data[idx as usize] = 1;

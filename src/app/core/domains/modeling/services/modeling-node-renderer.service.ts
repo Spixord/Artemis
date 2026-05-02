@@ -4,7 +4,12 @@ import { TapeExecutorService } from '@core/domains/node-graph/services/tape-exec
 
 @Injectable({ providedIn: 'root' })
 export class ModelingNodeRendererService implements INodeRenderer {
-    private readonly categoryColors = new Map<string, string>([['Selection', 'bg-rose-800']]);
+    private readonly categoryColors = new Map<string, string>([
+        ['Edit', 'bg-orange-500'],
+        ['Input', 'bg-lime-800'],
+        ['Output', 'bg-mauve-500'],
+        ['Selection', 'bg-rose-800'],
+    ]);
     private readonly tapeExecutorService = inject(TapeExecutorService);
 
     private isDisplayNode(node: GraphNode): boolean {

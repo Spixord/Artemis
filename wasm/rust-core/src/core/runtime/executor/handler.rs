@@ -57,6 +57,15 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
         self.ctx
     }
 
+    pub fn resources_runtime_mut(
+        &mut self,
+    ) -> (&mut ExecutionResources, &mut ExecutionRuntimeState) {
+        let Self {
+            resources, runtime, ..
+        } = self;
+        (resources, runtime)
+    }
+
     pub fn ensure_output_mesh(&mut self, reg: usize) -> MeshHandle {
         self.resources.ensure_mesh_for_register(reg)
     }

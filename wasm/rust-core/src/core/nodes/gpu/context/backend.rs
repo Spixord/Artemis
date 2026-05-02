@@ -1,7 +1,8 @@
 use crate::core::mesh::Mesh;
-use crate::core::nodes::gpu::context::utils::{make_vertex_buffer_layouts, pack_camera_uniform};
-use crate::core::nodes::gpu::context::{canvas, geometry, outline, overlay, shading};
-use crate::core::nodes::gpu::gmesh::Aabb;
+use crate::core::nodes::gpu::context::utils::{
+    Aabb, make_vertex_buffer_layouts, pack_camera_uniform,
+};
+use crate::core::nodes::gpu::context::{canvas, geometry, grid, outline, overlay, shading};
 use crate::core::nodes::types::OpCode;
 use crate::core::overlay::render::render_overlay;
 use crate::core::overlay::state::OverlayMode;
@@ -13,12 +14,12 @@ use js_sys::{Array, Promise, Uint8Array};
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
 use web_sys::{
-    GpuBindGroup, GpuBuffer, GpuCanvasContext, GpuColorDict, GpuColorTargetState,
-    GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState, GpuDevice,
-    GpuFragmentState, GpuIndexFormat, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
-    GpuPrimitiveState, GpuQueue, GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment,
-    GpuRenderPassDescriptor, GpuRenderPipeline, GpuRenderPipelineDescriptor,
-    GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat, GpuTextureView, GpuVertexState,
+    GpuBuffer, GpuCanvasContext, GpuColorDict, GpuColorTargetState, GpuCommandEncoderDescriptor,
+    GpuCompareFunction, GpuDepthStencilState, GpuDevice, GpuFragmentState, GpuIndexFormat,
+    GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuQueue,
+    GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor,
+    GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp,
+    GpuTextureFormat, GpuTextureView, GpuVertexState,
 };
 
 pub struct GpuContext {
@@ -27,6 +28,7 @@ pub struct GpuContext {
 
     geometry: geometry::GeometryState,
     camera: canvas::CameraState,
+    grid: grid::GridState,
     canvas: canvas::CanvasState,
     shading: shading::ShadingState,
     overlay: overlay::OverlayState,
@@ -34,8 +36,8 @@ pub struct GpuContext {
 
     render_pipelines: HashMap<ShadingMode, GpuRenderPipeline>,
 
-    selected_handle: Option<usize>,
-
+    selected_handle: Option<u32>,
+    object_overlay_modes: HashMap<u32, u8>,
     edit_mode: bool,
 }
 
@@ -44,6 +46,7 @@ impl GpuContext {
         Ok(Self {
             geometry: geometry::GeometryState::new(&device)?,
             camera: canvas::CameraState::new(&device)?,
+            grid: grid::GridState::new(&device)?,
             canvas: canvas::CanvasState::new(),
             overlay: overlay::OverlayState::new(),
             outline: outline::OutlineState::new(),
@@ -52,6 +55,7 @@ impl GpuContext {
             queue,
             render_pipelines: HashMap::new(),
             selected_handle: None,
+            object_overlay_modes: HashMap::new(),
             edit_mode: false,
         })
     }
@@ -86,10 +90,11 @@ impl GpuContext {
         self.geometry.pick_object(ndc_x, ndc_y, proj, view)
     }
 
-    pub fn set_selected_handle(&mut self, handle: Option<usize>) {
+    pub fn set_selected_handle(&mut self, handle: Option<u32>) {
         self.selected_handle = handle;
     }
-    pub fn get_selected_handle(&self) -> Option<usize> {
+
+    pub fn get_selected_handle(&self) -> Option<u32> {
         self.selected_handle
     }
 
@@ -105,12 +110,23 @@ impl GpuContext {
 
         self.camera.rebuild_bind_group(&self.device)?;
 
+        self.grid
+            .rebuild_pipeline(&self.device, format, self.canvas.sample_count())?;
+
         if !mode_needs_group1(self.shading.active_mode()) || self.shading.matcap_layout().is_some()
         {
             self.ensure_pipeline(self.shading.active_mode())?;
         }
 
         Ok(())
+    }
+
+    pub fn set_grid_visible(&mut self, visible: bool) {
+        self.grid.set_visible(visible);
+    }
+
+    pub fn get_grid_visible(&self) -> bool {
+        self.grid.visible()
     }
 
     pub fn on_canvas_resize(&mut self, width: u32, height: u32) -> Result<(), JsValue> {
@@ -131,7 +147,12 @@ impl GpuContext {
         self.edit_mode = active;
     }
 
-    pub fn render_frame(&mut self, proj: &[f32; 16], view: &[f32; 16]) -> Result<(), JsValue> {
+    pub fn render_frame(
+        &mut self,
+        proj: &[f32; 16],
+        view: &[f32; 16],
+        active_output_handle: Option<u32>,
+    ) -> Result<(), JsValue> {
         let active_mode = self.shading.active_mode();
         self.ensure_pipeline(active_mode)?;
 
@@ -174,22 +195,50 @@ impl GpuContext {
                 .create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
 
             let sample_count = self.canvas.sample_count();
+
+            // Grid pass
+            let inv_vp = (Mat4::from_cols_array(proj) * Mat4::from_cols_array(view))
+                .inverse()
+                .to_cols_array();
+            self.grid.write_uniform(&self.queue, &inv_vp, 1.0)?;
+
+            let grid_target = if sample_count > 1 {
+                self.canvas
+                    .msaa_color_view()
+                    .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?
+            } else {
+                &swap_view
+            };
+
+            let grid_att =
+                GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, grid_target);
+            grid_att.set_clear_value(&GpuColorDict::new(0.0, 0.0, 0.0, 1.0));
+
+            let grid_atts = Array::new();
+            grid_atts.push(&grid_att);
+
+            let grid_pass = encoder.begin_render_pass(&GpuRenderPassDescriptor::new(&grid_atts))?;
+            grid_pass.set_pipeline(self.grid.pipeline()?);
+            grid_pass.set_bind_group(0, Some(self.grid.bind_group()));
+            grid_pass.draw(3u32);
+            grid_pass.end();
+
+            // Load color, clear depth so objects occlude the grid.
             let color_att = if sample_count > 1 {
                 let msaa_view = self
                     .canvas
                     .msaa_color_view()
                     .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?;
                 let att = GpuRenderPassColorAttachment::new(
-                    GpuLoadOp::Clear,
+                    GpuLoadOp::Load,
                     GpuStoreOp::Store,
                     msaa_view,
                 );
                 att.set_resolve_target(&swap_view);
                 att
             } else {
-                GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, &swap_view)
+                GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, &swap_view)
             };
-            color_att.set_clear_value(&GpuColorDict::new(0.0, 0.0, 0.0, 0.0));
 
             let color_atts = Array::new();
             color_atts.push(&color_att);
@@ -225,7 +274,13 @@ impl GpuContext {
                 }
             }
 
-            for slot in gpu_meshes {
+            for (idx, slot) in gpu_meshes.iter().enumerate() {
+                if let Some(h) = active_output_handle {
+                    if h != idx as u32 {
+                        continue;
+                    }
+                }
+
                 let Some(gm) = slot else { continue };
                 let (Some(pos), Some(norm), Some(uv)) =
                     (&gm.position_buffer, &gm.normal_buffer, &gm.uv_buffer)
@@ -394,6 +449,10 @@ impl GpuContext {
         self.device.create_render_pipeline(&desc)
     }
 
+    pub fn mesh_indices_for_object(&self, object_handle: u32) -> Vec<usize> {
+        self.geometry.mesh_indices_for_object(object_handle)
+    }
+
     pub fn rebuild_overlay(&mut self, mesh_handle: u32, mesh: &mut Mesh) {
         let camera_layout = self.camera.camera_layout();
         let sample_count = self.canvas.sample_count();
@@ -410,21 +469,32 @@ impl GpuContext {
         );
     }
 
-    pub fn set_overlay_mode(&mut self, mesh_handle: u32, mode: u8) {
-        self.overlay
-            .set_overlay_mode(&self.queue, mesh_handle, mode);
+    pub fn set_overlay_mode(&mut self, object_handle: u32, mode: u8) {
+        self.object_overlay_modes.insert(object_handle, mode);
+        let mesh_indices = self.geometry.mesh_indices_for_object(object_handle);
+
+        for idx in mesh_indices {
+            self.overlay.set_overlay_mode(&self.queue, idx as u32, mode);
+        }
     }
 
-    pub fn get_overlay_mode(&self, mesh_handle: u32) -> u8 {
-        self.overlay.get_overlay_mode(mesh_handle)
+    pub fn get_overlay_mode(&self, object_handle: u32) -> u8 {
+        self.object_overlay_modes
+            .get(&object_handle)
+            .copied()
+            .unwrap_or(OverlayMode::Face as u8)
     }
 
     pub fn get_overlay_selection(&self, mesh_handle: u32) -> Vec<u32> {
         self.overlay.get_overlay_selection(mesh_handle)
     }
 
-    pub fn remove_overlay(&mut self, mesh_handle: u32) {
-        self.overlay.remove_overlay(mesh_handle);
+    pub fn remove_overlay(&mut self, object_handle: u32) {
+        let mesh_indices = self.geometry.mesh_indices_for_object(object_handle);
+
+        for idx in mesh_indices {
+            self.overlay.remove_overlay(idx as u32);
+        }
     }
 
     pub fn dispatch_pick_overlay(
@@ -486,9 +556,14 @@ impl GpuContext {
             .apply_overlay_selection(&self.queue, mesh_handle, mode, indices);
     }
 
-    pub fn upload_cpu_mesh(&mut self, handle: MeshHandle, mesh: &mut Mesh) -> Result<(), JsValue> {
+    pub fn upload_cpu_mesh(
+        &mut self,
+        handle: MeshHandle,
+        object_handle: u32,
+        mesh: &mut Mesh,
+    ) -> Result<(), JsValue> {
         self.geometry
-            .upload_cpu_mesh(&self.device, &self.queue, handle, mesh)
+            .upload_cpu_mesh(&self.device, &self.queue, handle, object_handle, mesh)
     }
 
     fn render_jfa_outline(&mut self, swap_view: &GpuTextureView) -> Result<(), JsValue> {
@@ -499,7 +574,15 @@ impl GpuContext {
         let camera_bind_group = self.camera.camera_bind_group()?;
         let camera_layout = self.camera.camera_layout();
 
-        let gpu_meshes = self.geometry.meshes();
+        let selected_object = match self.selected_handle {
+            Some(h) => h,
+            None => return Ok(()),
+        };
+
+        let mesh_indices = self.geometry.mesh_indices_for_object(selected_object);
+        if mesh_indices.is_empty() {
+            return Ok(());
+        }
 
         self.outline.render_jfa_outline(
             &self.device,
@@ -510,8 +593,8 @@ impl GpuContext {
             swapchain_format,
             camera_bind_group,
             camera_layout,
-            self.selected_handle,
-            gpu_meshes,
+            &mesh_indices,
+            self.geometry.meshes(),
         )
     }
 
@@ -524,10 +607,6 @@ impl GpuContext {
         a: f32,
     ) -> Result<(), JsValue> {
         self.outline.set_outline_params(outline_px, r, g, b, a)
-    }
-
-    fn make_camera_bind_group(&self) -> Result<GpuBindGroup, JsValue> {
-        self.camera.make_camera_bind_group(&self.device)
     }
 
     pub fn dispatch_geometry(&self, opcode: OpCode, params: &[u8], handle: MeshHandle) {

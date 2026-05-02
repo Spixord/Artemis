@@ -26,7 +26,6 @@ type NodeComponentContract = {
     isConnecting: boolean;
     connectionStart: any | null;
 
-    // Outputs (using EventEmitter or OutputEmitterRef)
     nodeSelect: EventEmitter<number>;
     nodeDelete: EventEmitter<number>;
     nodeDblClick: EventEmitter<number>;

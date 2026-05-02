@@ -244,42 +244,32 @@ export class WasmLoaderService {
         this.exports.render_frame(proj, view);
     }
 
-    getNodeForMesh(meshHandle: number): number {
-        if (!this.exports?.get_node_for_mesh) {
-            throw new Error('WASM: get_node_for_mesh not exported');
+    getNodeForObject(objectHandle: number): number {
+        if (!this.exports?.get_node_for_object) {
+            throw new Error('WASM: get_node_for_object not exported');
         }
-
-        return this.exports.get_node_for_mesh(meshHandle);
+        return this.exports.get_node_for_object(objectHandle) as number;
     }
 
-    getMeshForNode(nodeId: number): number {
-        if (!this.exports?.get_mesh_for_node) {
-            throw new Error('WASM: get_mesh_for_node not exported');
+    getObjectForNode(nodeId: number): number {
+        if (!this.exports?.get_object_for_node) {
+            throw new Error('WASM: get_object_for_node not exported');
         }
-
-        return this.exports.get_mesh_for_node(nodeId);
+        return this.exports.get_object_for_node(nodeId) as number;
     }
 
-    pinNodeMesh(nodeId: number, meshHandle: number): number {
-        if (!this.exports?.pin_node_mesh) {
-            throw new Error('WASM: pin_node_mesh not exported');
-        }
-
-        return this.exports.pin_node_mesh(nodeId, meshHandle);
-    }
-
-    setOverlayMode(meshHandle: number, type: OverlayType): void {
+    setOverlayMode(objectHandle: number, type: OverlayType): void {
         if (!this.exports?.set_overlay_mode) {
             throw new Error('WASM: set_overlay_mode not exported');
         }
-        this.exports.set_overlay_mode(meshHandle, OVERLAY_MODE_U8[type]);
+        this.exports.set_overlay_mode(objectHandle, OVERLAY_MODE_U8[type]);
     }
 
-    getOverlayMode(meshHandle: number): OverlayType {
+    getOverlayMode(objectHandle: number): OverlayType {
         if (!this.exports?.get_overlay_mode) {
             throw new Error('WASM: get_overlay_mode not exported');
         }
-        const u8: number = this.exports.get_overlay_mode(meshHandle);
+        const u8: number = this.exports.get_overlay_mode(objectHandle);
         const map: Record<number, OverlayType> = {
             0: OverlayType.VERTEX,
             1: OverlayType.EDGE,
@@ -288,11 +278,11 @@ export class WasmLoaderService {
         return map[u8] ?? OverlayType.FACE;
     }
 
-    removeOverlay(meshHandle: number): void {
+    removeOverlay(objectHandle: number): void {
         if (!this.exports?.remove_overlay) {
             return;
         }
-        this.exports.remove_overlay(meshHandle);
+        this.exports.remove_overlay(objectHandle);
     }
 
     dispatchPickOverlay(meshHandle: number, pixelX: number, pixelY: number): void {
@@ -362,6 +352,20 @@ export class WasmLoaderService {
             throw new Error('WASM: get_selection_indices not exported');
         }
         return this.exports.get_selection_indices(nodeId) as Uint32Array;
+    }
+
+    setGridVisible(visible: boolean): void {
+        if (!this.exports?.get_grid_visible) {
+            throw new Error('WASM: set_grid_visible not exported');
+        }
+        return this.exports.set_grid_visible(visible);
+    }
+
+    getGridVisible(): boolean {
+        if (!this.exports?.get_grid_visible) {
+            throw new Error('WASM: get_grid_visible not exported');
+        }
+        return this.exports.get_grid_visible();
     }
 
     private async doInit(device?: GPUDevice, queue?: GPUQueue): Promise<void> {

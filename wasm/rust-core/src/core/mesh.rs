@@ -120,16 +120,16 @@ impl Mesh {
         self.dirty
     }
 
-    pub fn notify_gpu_write(&mut self) {
-        self.geom_version = self.geom_version.wrapping_add(1);
-    }
-
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
         self.topology_version = self.topology_version.wrapping_add(1);
         *self.topology.get_mut() = None;
         self.triangle_face_id.clear();
         self.face_ids.clear();
+    }
+
+    pub fn mark_positions_dirty(&mut self) {
+        self.dirty = true;
     }
 
     pub fn mark_clean(&mut self) {

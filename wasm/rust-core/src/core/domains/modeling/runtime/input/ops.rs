@@ -9,6 +9,6 @@ pub fn mesh_input_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
         frame
             .resources_mut()
             .values_mut()
-            .set_handle(out_reg as usize, MeshHandle(handle));
+            .set_mesh_handle(out_reg as usize, MeshHandle(handle));
     }
 }

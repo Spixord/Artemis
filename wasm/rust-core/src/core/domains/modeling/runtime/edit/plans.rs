@@ -365,11 +365,15 @@ pub fn apply_plan_positions_only(
     distance: f32,
 ) {
     let copy_len = plan.src_vert_count.min(src_positions.len());
-    mesh.positions_mut()[..copy_len].copy_from_slice(&src_positions[..copy_len]);
 
-    apply_cap_positions(plan, src_positions, mesh.positions_update_mut(), distance);
+    // Use positions_update_mut for BOTH writes — this never calls mark_dirty(),
+    // so triangle_face_id / face_ids / indices survive intact for the overlay.
+    let out_positions = mesh.positions_update_mut();
+    out_positions[..copy_len].copy_from_slice(&src_positions[..copy_len]);
+    apply_cap_positions(plan, src_positions, out_positions, distance);
 
-    mesh.mark_dirty();
+    // Signal GPU re-upload without destroying topology-derived arrays.
+    mesh.mark_positions_dirty();
 }
 
 #[inline]

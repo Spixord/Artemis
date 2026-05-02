@@ -150,14 +150,6 @@ impl OverlayState {
         }
     }
 
-    pub(super) fn get_overlay_mode(&self, mesh_handle: u32) -> u8 {
-        self.overlay_handles
-            .get(mesh_handle as usize)
-            .and_then(|o| o.as_ref())
-            .map(|h| h.mode as u8)
-            .unwrap_or(2)
-    }
-
     pub(super) fn get_overlay_selection(&self, mesh_handle: u32) -> Vec<u32> {
         self.overlay_handles
             .get(mesh_handle as usize)

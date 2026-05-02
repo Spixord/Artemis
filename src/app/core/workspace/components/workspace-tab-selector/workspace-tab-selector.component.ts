@@ -1,51 +1,66 @@
-import { Component, EventEmitter, HostListener, inject, Input, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, OnInit, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus, lucideWorkflow } from '@ng-icons/lucide';
-import { WorkspaceManagerService } from '../../services/workspace-manager.service';
 import { WorkspaceContainer, WorkspaceDef } from '../../models/workspace';
+import { WorkspaceManagerService } from '@core/workspace/services/workspace-manager.service';
 
 @Component({
-  selector: 'app-workspace-tab-selector',
-  templateUrl: './workspace-tab-selector.component.html',
-  standalone: true,
-  imports: [CommonModule, NgIcon],
-  viewProviders: [
-    provideIcons({
-      lucidePlus,
-      lucideWorkflow,
-    }),
-  ],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    selector: 'app-workspace-tab-selector',
+    templateUrl: './workspace-tab-selector.component.html',
+    standalone: true,
+    imports: [CommonModule, OverlayModule, NgIcon],
+    viewProviders: [
+        provideIcons({
+            lucidePlus,
+            lucideWorkflow,
+        }),
+    ],
 })
-export class WorkspaceTabSelectorComponent {
-  private readonly workspaceManagerService = inject(WorkspaceManagerService);
+export class WorkspaceTabSelectorComponent implements OnInit {
+    readonly container = input.required<WorkspaceContainer>();
+    readonly variant = input<string>('icon');
 
-  @Input({ required: true }) container!: WorkspaceContainer;
-  @Output() workspaceSelected = new EventEmitter<string>();
+    readonly workspaceSelected = output<string>();
 
-  isDropdownOpen = false;
-  availableWorkspaces: WorkspaceDef[] = [];
+    isDropdownOpen = false;
+    availableWorkspaces: WorkspaceDef[] = [];
 
-  constructor(private workspaceManager: WorkspaceManagerService) {}
+    private readonly workspaceManagerService = inject(WorkspaceManagerService);
 
-  ngOnInit(): void {
-    this.availableWorkspaces = this.workspaceManager.getByContainer(this.container);
-  }
+    readonly overlayPositions: ConnectedPosition[] = [
+        {
+            originX: 'end',
+            originY: 'bottom',
+            overlayX: 'end',
+            overlayY: 'top',
+            offsetY: 8,
+        },
+        {
+            originX: 'end',
+            originY: 'top',
+            overlayX: 'end',
+            overlayY: 'bottom',
+            offsetY: -8,
+        },
+    ];
 
-  toggleDropdown(): void {
-    this.isDropdownOpen = !this.isDropdownOpen;
-  }
-
-  selectWorkspace(workspace: WorkspaceDef): void {
-    this.workspaceSelected.emit(workspace.id);
-    this.isDropdownOpen = false;
-  }
-
-  @HostListener('document:click', ['$event'])
-  onDocumentClick(event: Event): void {
-    const target = event.target as Element;
-    if (!target.closest('.workspace-tab-selector')) {
-      this.isDropdownOpen = false;
+    ngOnInit(): void {
+        this.availableWorkspaces = this.workspaceManagerService.getByContainer(this.container());
     }
-  }
+
+    toggleDropdown(): void {
+        this.isDropdownOpen = !this.isDropdownOpen;
+    }
+
+    closeDropdown(): void {
+        this.isDropdownOpen = false;
+    }
+
+    selectWorkspace(workspace: WorkspaceDef): void {
+        this.workspaceSelected.emit(workspace.id);
+        this.closeDropdown();
+    }
 }
