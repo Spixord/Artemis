@@ -3,7 +3,7 @@
   "version": 1,
   "newProjectRoot": "projects",
   "projects": {
-    "Playground": {
+    "Artemis": {
       "projectType": "application",
       "schematics": {},
       "root": "",
@@ -15,7 +15,7 @@
           "options": {
             "baseHref": "/editor/",
             "deployUrl": "/editor/",
-            "outputPath": "dist/playground",
+            "outputPath": "dist/artemis",
             "index": "src/index.html",
             "browser": "src/main.ts",
             "polyfills": [
@@ -32,35 +32,69 @@
                 "input": "src/assets/shaders",
                 "output": "/assets/shaders"
               },
+              {
+                "glob": "**/*.wasm",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
+              },
+              {
+                "glob": "**/*.data",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
+              },
+              {
+                "glob": "**/*.js",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
+              },
+              {
+                "glob": "**/*.glb",
+                "input": "src/assets/geometry",
+                "output": "/assets/geometry"
+              },
               "src/favicon.ico",
               "src/assets"
             ],
             "styles": [
-              "src/custom-theme.scss",
               "src/styles.css"
             ],
-            "scripts": []
+            "scripts": [],
+            "allowedCommonJsDependencies": [
+              "lodash",
+              "uuid",
+              "xml-js",
+              "fast-xml-parser",
+              "jszip"
+            ],
+            "webWorkerTsConfig": "tsconfig.worker.json"
           },
           "configurations": {
             "production": {
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "500kB",
-                  "maximumError": "1MB"
+                  "maximumWarning": "2MB",
+                  "maximumError": "3MB"
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "4kB",
-                  "maximumError": "8kB"
+                  "maximumWarning": "8kB",
+                  "maximumError": "16kB"
                 }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": true,
+                "fonts": true
+              },
+              "fileReplacements": []
             },
             "development": {
               "optimization": false,
               "extractLicenses": false,
-              "sourceMap": true
+              "sourceMap": true,
+              "namedChunks": true
             }
           },
           "defaultConfiguration": "production"
@@ -74,17 +108,24 @@
             "watch": true,
             "poll": 1000,
             "servePath": "/editor/",
-            "publicHost": "localhost",
-            "allowedHosts": ["localhost", "127.0.0.1", "nginx-proxy"],
-            "disableHostCheck": true,
-            "hmr": true
+            "allowedHosts": [
+              "localhost",
+              "127.0.0.1",
+              "nginx-reverse-proxy"
+            ],
+            "hmr": true,
+            "headers": {
+              "Cross-Origin-Embedder-Policy": "credentialless",
+              "Cross-Origin-Opener-Policy": "same-origin",
+              "Cross-Origin-Resource-Policy": "cross-origin"
+            }
           },
           "configurations": {
             "production": {
-              "buildTarget": "Playground:build:production"
+              "buildTarget": "Artemis:build:production"
             },
             "development": {
-              "buildTarget": "Playground:build:development"
+              "buildTarget": "Artemis:build:development"
             }
           },
           "defaultConfiguration": "development"
@@ -93,7 +134,7 @@
           "builder": "@angular-devkit/build-angular:extract-i18n"
         },
         "test": {
-          "builder": "@angular-devkit/build-angular:karma",
+          "builder": "@angular-devkit/build-angular:jest",
           "options": {
             "polyfills": [
               "zone.js",
@@ -110,19 +151,78 @@
                 "input": "src/assets/shaders",
                 "output": "/assets/shaders"
               },
+              {
+                "glob": "**/*.wasm",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
+              },
+              {
+                "glob": "**/*.data",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
+              },
+              {
+                "glob": "**/*.js",
+                "input": "src/assets/wasm",
+                "output": "/assets/wasm"
+              },
+              {
+                "glob": "**/*.glb",
+                "input": "src/assets/geometry",
+                "output": "/assets/geometry"
+              },
               "src/favicon.ico",
               "src/assets"
             ],
             "styles": [
               "src/styles.css"
             ],
-            "scripts": []
+            "scripts": [],
+            "webWorkerTsConfig": "tsconfig.worker.json"
+          }
+        },
+        "lint": {
+          "builder": "@angular-eslint/builder:lint",
+          "options": {
+            "lintFilePatterns": [
+              "src/**/*.ts",
+              "src/**/*.html"
+            ]
           }
         }
       }
     }
   },
   "cli": {
-    "analytics": false
+    "analytics": false,
+    "schematicCollections": [
+      "angular-eslint"
+    ]
+  },
+  "schematics": {
+    "@schematics/angular:component": {
+      "type": "component"
+    },
+    "@schematics/angular:directive": {
+      "type": "directive"
+    },
+    "@schematics/angular:service": {
+      "type": "service"
+    },
+    "@schematics/angular:guard": {
+      "typeSeparator": "."
+    },
+    "@schematics/angular:interceptor": {
+      "typeSeparator": "."
+    },
+    "@schematics/angular:module": {
+      "typeSeparator": "."
+    },
+    "@schematics/angular:pipe": {
+      "typeSeparator": "."
+    },
+    "@schematics/angular:resolver": {
+      "typeSeparator": "."
+    }
   }
 }

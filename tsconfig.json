@@ -3,7 +3,7 @@
 {
   "compileOnSave": false,
   "compilerOptions": {
-    "baseUrl": "./src",
+    "baseUrl": "./",
     "outDir": "./dist/out-tsc",
     "strict": true,
     "noImplicitOverride": true,
@@ -14,27 +14,30 @@
     "isolatedModules": true,
     "esModuleInterop": true,
     "experimentalDecorators": true,
+    "allowJs": true,
+    "resolveJsonModule": true,
+    "incremental": true,
     "moduleResolution": "bundler",
     "importHelpers": true,
     "target": "ES2022",
     "module": "ES2022",
+    "lib": ["esnext", "dom"],
     "paths": {
-      "@app/*":                   ["app/*"],
-
-      "@components/*":            ["app/components/*"],
-      "@directives/*":            ["app/directives/*"],
-      "@extensions/*":            ["app/extensions/*"],
-      "@features/*":              ["app/features/*"],
-      "@interfaces/*":            ["app/interfaces/*"],
-      "@services/*":              ["app/services/*"],
-      "@services/export/*":       ["app/services/export/*"],
-
-      "@shared/*":                ["app/shared/*"],
-      "@three-canvas/*":          ["app/three-canvas/*"],
-
-      "@assets/*":                ["assets/*"],
-      "@shaders/grid/*":          ["assets/shaders/grid/*"],
-      "@shaders/outline/*":       ["assets/shaders/outline/*"]
+      "@app/*": ["src/app/*"],
+      "@core/*": ["src/app/core/*"],
+      "@components/*": ["src/app/core/components/*"],
+      "@directives/*": ["src/app/core/directives/*"],
+      "@features/*": ["src/app/features/*"],
+      "@interfaces/*": ["src/app/interfaces/*"],
+      "@services/*": ["src/app/core/services/*"],
+      "@shared/*": ["src/app/shared/*"],
+      "@three-canvas/*": ["src/app/features/three-canvas/*"],
+      "@assets/*": ["src/assets/*"],
+      "@shaders/grid/*": ["src/assets/shaders/grid/*"],
+      "@shaders/outline/*": ["src/assets/shaders/outline/*"],
+      "@workers/*": ["src/workers/*"],
+      "@helpers/*": ["e2e/helpers/*"],
+      "@fixtures/*": ["e2e/fixtures/*"],
     }
   },
   "angularCompilerOptions": {

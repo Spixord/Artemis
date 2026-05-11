@@ -1,22 +1,23 @@
 import {
+  ChangeDetectionStrategy,
   Component,
-  Input,
-  Output,
   EventEmitter,
+  inject,
+  Input,
   OnDestroy,
+  Output,
   ViewContainerRef,
 } from '@angular/core';
 import { PanelTab, PanelTabDropdownItem } from '../panel.types';
-import {
-  FlexibleConnectedPositionStrategy,
-  Overlay,
-  OverlayRef,
-} from '@angular/cdk/overlay';
+import { FlexibleConnectedPositionStrategy, Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
+import { NgClass } from '@angular/common';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-dropdown-menu',
   templateUrl: './dropdown-menu.component.html',
+  imports: [NgClass],
 })
 export class DropdownMenuComponent implements OnDestroy {
   @Input() items!: PanelTabDropdownItem[];
@@ -26,30 +27,34 @@ export class DropdownMenuComponent implements OnDestroy {
   private submenus = new Map<string, OverlayRef>();
   private submenuTimers = new Map<string, any>();
 
-  constructor(
-    private overlay: Overlay,
-    private vcr: ViewContainerRef,
-  ) {}
+  private readonly overlay = inject(Overlay);
+  private readonly vcr = inject(ViewContainerRef);
 
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.closeAllSubmenus();
     this.clearAllTimers();
   }
 
-  onSelect(item: PanelTabDropdownItem) {
-    if (item.disabled || item.children?.length) return;
+  onSelect(item: PanelTabDropdownItem): void {
+    if (item.disabled || item.children?.length) {
+      return;
+    }
     item.action?.();
     this.itemClick.emit(item);
   }
 
-  openSubmenu(item: PanelTabDropdownItem, trigger: HTMLElement) {
-    if (!item.children?.length || item.disabled) return;
+  openSubmenu(item: PanelTabDropdownItem, trigger: HTMLElement): void {
+    if (!item.children?.length || item.disabled) {
+      return;
+    }
 
     // Clear any pending close timer for this item
     this.clearTimer(item.id);
 
     // If already open, do nothing
-    if (this.submenus.has(item.id)) return;
+    if (this.submenus.has(item.id)) {
+      return;
+    }
 
     // Close other submenus at the same level
     this.closeOtherSubmenus(item.id);
@@ -94,17 +99,13 @@ export class DropdownMenuComponent implements OnDestroy {
 
     // Handle mouse events on the submenu overlay
     const submenuElement = overlayRef.overlayElement;
-    submenuElement.addEventListener('mouseenter', () =>
-      this.clearTimer(item.id),
-    );
-    submenuElement.addEventListener('mouseleave', () =>
-      this.scheduleCloseSubmenu(item.id),
-    );
+    submenuElement.addEventListener('mouseenter', () => this.clearTimer(item.id));
+    submenuElement.addEventListener('mouseleave', () => this.scheduleCloseSubmenu(item.id));
 
     this.submenus.set(item.id, overlayRef);
   }
 
-  scheduleCloseSubmenu(itemId: string) {
+  scheduleCloseSubmenu(itemId: string): void {
     // Delay closing to allow mouse movement between elements
     const timer = setTimeout(() => {
       const ref = this.submenus.get(itemId);
@@ -118,7 +119,7 @@ export class DropdownMenuComponent implements OnDestroy {
     this.submenuTimers.set(itemId, timer);
   }
 
-  private closeOtherSubmenus(exceptId: string) {
+  private closeOtherSubmenus(exceptId: string): void {
     this.submenus.forEach((ref, id) => {
       if (id !== exceptId) {
         ref.dispose();
@@ -128,12 +129,12 @@ export class DropdownMenuComponent implements OnDestroy {
     });
   }
 
-  private closeAllSubmenus() {
+  private closeAllSubmenus(): void {
     this.submenus.forEach((ref) => ref.dispose());
     this.submenus.clear();
   }
 
-  private clearTimer(itemId: string) {
+  private clearTimer(itemId: string): void {
     const timer = this.submenuTimers.get(itemId);
     if (timer) {
       clearTimeout(timer);
@@ -141,7 +142,7 @@ export class DropdownMenuComponent implements OnDestroy {
     }
   }
 
-  private clearAllTimers() {
+  private clearAllTimers(): void {
     this.submenuTimers.forEach((timer) => clearTimeout(timer));
     this.submenuTimers.clear();
   }

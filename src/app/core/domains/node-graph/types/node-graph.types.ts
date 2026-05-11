@@ -1,0 +1,312 @@
+import { IConnectionHandler } from '@core/domains/node-graph/interfaces/connection-handler.interface';
+
+// eslint-disable-next-line no-bitwise
+export const NONE = 0xffffffff >>> 0;
+
+export type DomainDef = {
+    id: number;
+    name: string;
+    description: string;
+};
+
+export type CategoryDef = {
+    id: number;
+    domain: number;
+    parents: number[];
+    name: string;
+    description: string;
+};
+
+export type WasmNodeDef = {
+    id: number;
+    metadata: WasmNodeMetadata;
+    signature: WasmNodeSignature;
+    lowering: WasmOpTemplate[];
+};
+
+export type WasmNodeMetadata = {
+    label: string;
+    description: string;
+    category: number;
+};
+
+export type WasmNodeSignature = {
+    inputs: WasmInputPort[];
+    outputs: WasmOutputPort[];
+};
+
+export type WasmOpTemplate = {
+    op: WasmOpCode;
+    inputs: number[];
+    outputs: number[];
+};
+
+export enum WasmOpCode {
+    GenerateCube = 0,
+    SelectElements = 1,
+    CopyMeshHandle = 2,
+}
+
+export type WasmInputPort = {
+    name: string;
+    data_type: WasmDataType;
+    default?: WasmDefaultValue;
+    widget?: InputWidget | null;
+    options?: SelectOption[] | null;
+};
+
+export type WasmOutputPort = {
+    name: string;
+    data_type: WasmDataType;
+};
+
+export enum WasmDataType {
+    Bool = 'Bool',
+    Int = 'Int',
+    Float = 'Float',
+    Vec3 = 'Vec3',
+    Mesh = 'Mesh',
+    Selection = 'Selection',
+}
+
+export type WasmDefaultValue =
+    | { kind: 'Bool'; value: boolean }
+    | { kind: 'Int'; value: number }
+    | { kind: 'Float'; value: number }
+    | { kind: 'Vec3'; value: [number, number, number] };
+
+export type DomainSchema = {
+    domain: DomainDef;
+    categories: CategorySchema[];
+};
+
+export type CategorySchema = {
+    category: CategoryDef;
+    nodes: WasmNodeDef[];
+};
+
+export type WasmSchema = {
+    domains: DomainSchema[];
+};
+
+export type WasmNodeInstance = {
+    id: number;
+    def_id: number;
+    metadata?: Record<string, any> | null;
+    inputs: WasmNodeInputValue[];
+};
+
+export type WasmNodeInputValue = {
+    port: number;
+    value: unknown;
+};
+
+export type WasmConnection = {
+    from_node: number;
+    from_port: number;
+    to_node: number;
+    to_port: number;
+};
+
+export type NodeGraphType = 'Geometry' | 'Material' | 'Modeling';
+
+export type InputWidget = 'text' | 'select';
+
+export type SelectOption = {
+    value: number;
+    label: string;
+};
+
+export type NodePosition = {
+    x: number;
+    y: number;
+};
+
+export type NodeInput = {
+    id: string;
+    name: string;
+    type: string;
+    value?: any;
+    connected: boolean;
+    connectionId?: number;
+    attributes?: Record<string, any>;
+    widget?: InputWidget;
+    options?: SelectOption[];
+};
+
+export type NodeOutput = {
+    id: string;
+    name: string;
+    type: string;
+    connections: string[];
+    attributes?: Record<string, any>;
+};
+
+export type NodeConnection = {
+    uuid: string;
+    connectionId: number;
+
+    fromNodeUuid: string;
+    fromNodeId: number;
+
+    toNodeUuid: string;
+    toNodeId: number;
+
+    fromOutputId: string;
+    toInputId: string;
+
+    type: string;
+};
+
+export type GraphNode = {
+    uuid: string;
+    nodeId: number;
+    nodeDefId: string;
+    name: string;
+    category: string;
+    position: NodePosition;
+    inputs: NodeInput[];
+    outputs: NodeOutput[];
+    collapsed?: boolean;
+    attributes?: Record<string, any>;
+};
+
+export type SubgraphData = {
+    nodes: GraphNode[];
+    connections: NodeConnection[];
+};
+
+export type NodeGraph = {
+    id: string;
+    name: string;
+    type: NodeGraphType;
+    nodes: Map<number, GraphNode>;
+    connections: Map<number, NodeConnection>;
+    selectedNodes: Set<number>;
+    selectedConnections: Set<number>;
+};
+
+export type NodeDefinition = {
+    id: string;
+    numericId?: number;
+    name: string;
+    category: string;
+    type: string;
+    description: string;
+};
+
+export type NodeDropData = {
+    id: string;
+    name: string;
+    category: string;
+    type: string;
+    nodeDefId: string;
+};
+
+export abstract class ITypeResolver {
+    abstract isCompatible(fromType: string, toType: string): boolean;
+
+    abstract getGraphType(): NodeGraphType;
+}
+
+export type INodeRenderer = {
+    /**Renders custom node header - Material only returns null for default*/
+    renderNodeHeader?(node: GraphNode): any;
+    renderNodeBody?(node: GraphNode): any;
+    /**CSS classes applied to node wrapper*/
+    getNodeCSSClasses?(node: GraphNode): string;
+    /**Custom header buttons/controls*/
+    getHeaderActions?(node: GraphNode): HeaderAction[];
+    /**Get domain-specific node component - returns component class or null*/
+    getNodeComponent?(category: string): any;
+};
+
+export type HeaderAction = {
+    id: string;
+    icon?: string;
+    label: string;
+    title: string;
+    disabled?: boolean;
+    handler: (node: GraphNode) => void | Promise<void>;
+};
+
+export type IInputControlRenderer = {
+    canHandle(inputType: string): boolean;
+    getComponent(): any;
+    getDefaultValue(input: NodeInput): any;
+};
+
+export type IDomainConfig = {
+    typeResolver: ITypeResolver;
+    connectionHandler: IConnectionHandler;
+    nodeRenderer?: INodeRenderer;
+    inputControlRenderers?: Map<string, IInputControlRenderer>;
+    socketColorMap?: Map<string, string>;
+    allowSubgraphs?: boolean;
+};
+
+export type ConnectionStartInfo = {
+    nodeId: number;
+    socketId: string;
+    socketType: string;
+    type: 'input' | 'output';
+};
+
+export type ConnectionPreviewInfo = {
+    path: string;
+    color: string;
+};
+
+export type InteractionState = {
+    isConnecting: boolean;
+    isPanning: boolean;
+    connectionStart: ConnectionStartInfo | null;
+    connectionPreview: ConnectionPreviewInfo | null;
+    selectedConnectionId: number | null;
+    snapTarget: ConnectionSnapTarget | null;
+};
+
+export type CategoryState = {
+    name: string;
+    expanded: boolean;
+    nodes: NodeDefinition[];
+};
+
+export type ViewportState = {
+    zoom: number;
+    panX: number;
+    panY: number;
+};
+
+export type SocketEvent = {
+    nodeId: number;
+    socketId: string;
+    socketType: string;
+    type: 'input' | 'output' | 'disconnect';
+    event: MouseEvent;
+    socketPos?: { x: number; y: number };
+    connectionId?: number;
+};
+
+export type InputValueChangeEvent = {
+    nodeId: number;
+    inputName: string;
+    value: any;
+    inputType: string;
+};
+
+export type NodeDrillDownEvent = {
+    nodeUuid: string;
+    nodeId: number;
+    nodeLabel: string;
+};
+
+export type SocketType = 'input' | 'output';
+
+export type ConnectionSnapTarget = {
+    nodeId: number;
+    socketId: string;
+    socketType: SocketType;
+    worldPosition: { x: number; y: number };
+    distance: number;
+};

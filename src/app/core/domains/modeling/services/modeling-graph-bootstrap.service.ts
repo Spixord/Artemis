@@ -1,0 +1,45 @@
+import { inject, Injectable } from '@angular/core';
+import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
+
+@Injectable({ providedIn: 'root' })
+export class ModelingGraphBootstrapService {
+    private readonly graphCoreService = inject(GraphCoreService);
+    private readonly wasmLoaderService = inject(WasmLoaderService);
+
+    private readonly NODES = {
+        SOURCE_PROXY: 'Source',
+    };
+
+    async openObjectModelGraph(sourceNodeId: number): Promise<boolean> {
+        const sourceNode = this.graphCoreService.currentGraph.nodes.get(sourceNodeId);
+        if (!sourceNode) {
+            return false;
+        }
+
+        this.graphCoreService.enterModelingGraph(String(sourceNodeId));
+        this.ensureBaseStructure(sourceNodeId);
+
+        return true;
+    }
+
+    private ensureBaseStructure(sourceNodeId: number): void {
+        const graph = this.graphCoreService.currentGraph;
+        if (graph.nodes.size > 0) {
+            return;
+        }
+
+        const sourceDef = this.graphCoreService.findNodeDefByName('Modeling', this.NODES.SOURCE_PROXY);
+        if (!sourceDef) {
+            console.error('[Bootstrap] Failed to find required Modeling nodes in Registry');
+            return;
+        }
+
+        const objectHandle = this.wasmLoaderService.getObjectForNode(sourceNodeId);
+        const attributes = {
+            objectHandle: objectHandle,
+        };
+
+        this.graphCoreService.createGeometryNode(sourceDef.id, { x: 50, y: 50 }, attributes);
+    }
+}

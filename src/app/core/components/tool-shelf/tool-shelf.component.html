@@ -1,0 +1,33 @@
+<div class="flex justify-center items-center">
+    <div
+        class="flex gap-3 items-center justify-center p-2 bottom-12 z-40 absolute text-neutral-100 rounded-xl bg-neutral-950/50 backdrop-blur-xs border border-white/10"
+        style="transition: transform 150ms ease;"
+    >
+        @for (tool of tools(); track tool.id) {
+            <button
+                class="border bg-white/10 w-10 h-10 flex justify-center items-center rounded-md backdrop-blur-xs transition-colors hover:bg-white/20 focus:outline-none"
+                type="button"
+                [attr.aria-label]="tool.title"
+                [attr.data-tool-id]="tool.id"
+                [ngClass]="{
+          'border-purple-400': isToolActive(tool),
+          'border-neutral-600': !isToolActive(tool)
+        }"
+                [title]="tool.title"
+                (click)="onToolClick(tool)"
+            >
+                <ng-icon
+                    class="w-8 h-8"
+                    [name]="tool.iconName"
+                    [style.color]="isToolActive(tool) ? '#c084fc' : '#a3a3a3'"
+                />
+            </button>
+        }
+
+        @if (tools().length === 0) {
+            <div class="text-neutral-400 text-sm px-4 py-2">
+                No tools available
+            </div>
+        }
+    </div>
+</div>

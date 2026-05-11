@@ -1,0 +1,46 @@
+<div
+        class="context-menu min-w-52 text-neutral-50 text-xs">
+
+    @if (title()) {
+        <div
+                class="context-menu-title bg-neutral-900/70 rounded-md p-2 backdrop-blur-3xl text-neutral-100 mb-1">
+            {{ title() }}
+        </div>
+    }
+
+    <div class="bg-neutral-800/90 border border-neutral-700 backdrop-blur-3xl rounded-lg p-2 ml-2">
+        @for (item of items(); track $index; let isLast = $last) {
+
+            @if (item.separator) {
+                <div class="context-menu-separator border-t border-neutral-700 my-1"></div>
+            } @else {
+                <button
+                        class="context-menu-item w-full text-left flex items-center gap-3 hover:cursor-pointer hover:bg-neutral-700/50 px-3 py-2 rounded-md transition-colors duration-150 focus:outline-none focus:bg-neutral-700/50"
+                        type="button"
+                        [attr.tabindex]="item.disabled ? -1 : 0"
+                        [class.cursor-not-allowed]="item.disabled"
+                        [class.opacity-50]="item.disabled"
+                        [disabled]="item.disabled"
+                        (click)="onClick(item)"
+                        (keydown)="onKeyDown($event, item)"
+                        (mouseenter)="onMouseEnter(item, $event)"
+                >
+                    @if (item.icon) {
+                        <span class="context-menu-icon flex items-center justify-center w-4 h-4 shrink-0">
+                            <ng-icon name="{{ item.icon }}"></ng-icon>
+                        </span>
+                    }
+
+                    <span class="context-menu-label flex-1">{{ item.label }}</span>
+
+                    @if (item.submenu) {
+                        <span class="context-menu-arrow flex items-center justify-center w-4 h-4 shrink-0">
+                            <ng-icon name="lucideChevronRight"/>
+                        </span>
+                    }
+                </button>
+            }
+
+        }
+    </div>
+</div>

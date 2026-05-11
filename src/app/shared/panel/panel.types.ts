@@ -2,17 +2,19 @@ export type PanelPosition = 'top' | 'bottom' | 'left' | 'right' | 'static';
 export type PanelVariant = 'toolbar' | 'statusbar' | 'sidebar' | 'floating';
 export type PanelSize = 'sm' | 'md' | 'lg';
 
-export interface PanelTab {
+export type PanelTab = {
   id: string;
-  label: string;
+  label?: string;
   icon?: string;
   disabled?: boolean;
+  noTheme?: boolean;
+  iconName?: string;
   badge?: string | number;
   type?: 'tab' | 'dropdown';
   children?: PanelTabDropdownItem[];
-}
+};
 
-export interface PanelTabDropdownItem {
+export type PanelTabDropdownItem = {
   id: string;
   label: string;
   icon?: string;
@@ -21,27 +23,27 @@ export interface PanelTabDropdownItem {
   shortcut?: string;
   separator?: boolean;
   children?: PanelTabDropdownItem[];
-}
+};
 
-export interface PanelConfig {
+export type PanelConfig = {
   position: PanelPosition;
   variant?: PanelVariant;
   size?: PanelSize;
   collapsible?: boolean;
   resizable?: boolean;
   zIndex?: number;
-}
+};
 
-export interface PanelActionItem {
-  id: string;
+export type PanelActionItem = {
+  id?: string;
   label: string;
   icon?: string;
   action: () => void;
   disabled?: boolean;
   shortcut?: string;
-}
+};
 
-export interface PanelTabsTheme {
+export type PanelTabsTheme = {
   tab?: {
     base?: string;
     active?: string;
@@ -52,4 +54,4 @@ export interface PanelTabsTheme {
   badge?: {
     base?: string;
   };
-}
+};

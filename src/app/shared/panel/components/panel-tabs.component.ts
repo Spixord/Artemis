@@ -1,28 +1,30 @@
 import {
+  ChangeDetectionStrategy,
   Component,
-  Input,
-  Output,
   EventEmitter,
-  ViewContainerRef,
+  inject,
+  Input,
   OnDestroy,
+  Output,
+  ViewContainerRef,
 } from '@angular/core';
-import {
-  Overlay,
-  OverlayRef,
-  FlexibleConnectedPositionStrategy,
-} from '@angular/cdk/overlay';
+import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
 import { PanelTab, PanelTabDropdownItem, PanelTabsTheme } from '../panel.types';
 import { DropdownMenuComponent } from './dropdown-menu.component';
+import { NgIcon } from '@ng-icons/core';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-panel-tabs',
   templateUrl: './panel-tabs.component.html',
+  imports: [NgIcon],
+  standalone: true,
 })
 export class PanelTabsComponent implements OnDestroy {
   @Input() theme?: PanelTabsTheme;
   @Input() tabs: PanelTab[] = [];
-  @Input() activeTab!: string;
+  @Input() activeTab?: string;
   @Output() activeTabChange = new EventEmitter<string>();
   @Output() tabClick = new EventEmitter<PanelTab>();
   @Output() dropdownItemClick = new EventEmitter<{
@@ -32,27 +34,28 @@ export class PanelTabsComponent implements OnDestroy {
 
   private overlayRef: OverlayRef | null = null;
   protected currentTabForDropdown: PanelTab | null = null;
-
-  constructor(
-    private overlay: Overlay,
-    private vcr: ViewContainerRef,
-  ) {}
+  private overlay = inject(Overlay);
+  private vcr = inject(ViewContainerRef);
 
   ngOnDestroy() {
     this.disposeOverlay();
   }
 
   selectTab(tab: PanelTab): void {
-    if (tab.disabled) return;
+    if (tab.disabled) {
+      return;
+    }
 
     this.activeTab = tab.id;
-    this.activeTabChange.emit(tab.id);
-    this.tabClick.emit(tab);
+    this.activeTabChange?.emit(tab.id);
+    this.tabClick?.emit(tab);
     this.disposeOverlay();
   }
 
   toggleDropdown(tab: PanelTab, trigger: HTMLElement): void {
-    if (tab.disabled || !tab.children?.length) return;
+    if (tab.disabled || !tab.children?.length) {
+      return;
+    }
 
     // If already open on same tab, close
     if (this.overlayRef && this.currentTabForDropdown?.id === tab.id) {
@@ -109,12 +112,12 @@ export class PanelTabsComponent implements OnDestroy {
 
     // Handle item selection
     cmpRef.instance.itemClick.subscribe((item) => {
-      this.dropdownItemClick.emit({ tab, item });
+      this.dropdownItemClick?.emit({ tab, item });
       this.disposeOverlay();
     });
   }
 
-  private disposeOverlay() {
+  private disposeOverlay(): void {
     if (this.overlayRef) {
       this.overlayRef.dispose();
       this.overlayRef = null;
@@ -123,15 +126,16 @@ export class PanelTabsComponent implements OnDestroy {
   }
 
   getTabClasses(tab: PanelTab): string {
+    if (tab.noTheme) {
+      return '';
+    }
+
     const classes = [
-      this.theme?.tab?.base ||
-        'flex items-center px-3 py-1 text-xs text-neutral-200 font-medium rounded-t-md',
+      this.theme?.tab?.base || 'flex items-center px-3 py-1 text-xs text-neutral-200 font-medium rounded-t-md',
     ];
 
     if (tab.disabled) {
-      classes.push(
-        this.theme?.tab?.disabled || 'text-neutral-400 cursor-not-allowed',
-      );
+      classes.push(this.theme?.tab?.disabled || 'text-neutral-400 cursor-not-allowed');
     } else if (tab.id === this.activeTab) {
       classes.push(this.theme?.tab?.active || 'bg-neutral-700 text-white');
     } else {
@@ -152,9 +156,6 @@ export class PanelTabsComponent implements OnDestroy {
   }
 
   getBadgeClasses(): string {
-    return (
-      this.theme?.badge?.base ||
-      'ml-2 px-1.5 py-0.5 text-xs bg-red-500 text-white rounded-full'
-    );
+    return this.theme?.badge?.base || 'ml-2 px-1.5 py-0.5 text-xs bg-red-500 text-white rounded-full';
   }
 }

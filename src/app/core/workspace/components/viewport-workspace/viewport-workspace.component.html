@@ -1,0 +1,25 @@
+<app-base-workspace class="flex-1" [container]="container()">
+    <div class="relative w-full h-full flex flex-col overflow-hidden">
+        <div class="absolute top-4 left-0 right-0 z-50 px-4
+                    grid grid-cols-[1fr_auto_1fr] items-start
+                    pointer-events-none">
+            <div class="flex items-center justify-self-start">
+                <div
+                    class="flex items-center px-2 py-1 rounded-xl bg-neutral-950/40 backdrop-blur-md border border-white/5 pointer-events-auto">
+                    <app-workspace-switcher [container]="container()"/>
+                    <div class="w-px h-4 bg-white/10 mx-1"></div>
+                    <app-mode-switcher/>
+                    <app-overlay-switcher/>
+                </div>
+            </div>
+            <div class="flex items-center justify-self-center shrink-0 pointer-events-auto">
+                <app-viewport-shading/>
+            </div>
+            <div class="flex items-center justify-self-end pointer-events-auto">
+            </div>
+        </div>
+
+        <app-three-canvas class="w-full h-full block"/>
+        <app-tool-shelf class="z-10"/>
+    </div>
+</app-base-workspace>
