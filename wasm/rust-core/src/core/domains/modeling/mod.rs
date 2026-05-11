@@ -1,12 +1,12 @@
 use crate::core::domains::ids::{
-    CATEGORY_MODELING_EDIT, CATEGORY_MODELING_INPUT, CATEGORY_MODELING_OUTPUT,
-    CATEGORY_MODELING_SELECTION, DOMAIN_MODELING, NODE_MODELING_EDIT_EXTRUDE,
-    NODE_MODELING_INPUT_MESH_INPUT, NODE_MODELING_OUTPUT_MESH_OUTPUT,
-    NODE_MODELING_SELECTION_SELECTION_GROUP,
+    CATEGORY_MODELING_EDIT, CATEGORY_MODELING_INPUT, CATEGORY_MODELING_SELECTION, DOMAIN_MODELING,
+    NODE_MODELING_EDIT_EXTRUDE, NODE_MODELING_SELECTION_SELECTION_GROUP,
+    NODE_MODELING_SOURCE_PROXY,
 };
 use crate::core::nodes::types::{
-    CategoryDef, DataType, DefaultValue, DomainDef, InputPort, InputWidget, NodeDef, NodeMetadata,
-    NodeSignature, OpCode, OpTemplate, OutputPort, SelectOption,
+    CategoryDef, DataType, DefaultValue, DisplayBinding, DomainDef, InputPort, InputWidget,
+    NodeDef, NodeMetadata, NodeSignature, OpCode, OpTemplate, OutputPort, SelectOption,
+    ViewSemantics,
 };
 use crate::core::registry::CoreRegistryBuilder;
 use crate::core::runtime::executor::handler::OpRegistry;
@@ -35,14 +35,6 @@ pub fn register_modeling_categories(builder: &mut CoreRegistryBuilder) {
     });
 
     builder.register_category(CategoryDef {
-        id: CATEGORY_MODELING_OUTPUT,
-        domain: DOMAIN_MODELING,
-        parents: vec![],
-        name: "Output",
-        description: "Graph output nodes",
-    });
-
-    builder.register_category(CategoryDef {
         id: CATEGORY_MODELING_SELECTION,
         domain: DOMAIN_MODELING,
         parents: vec![],
@@ -60,6 +52,37 @@ pub fn register_modeling_categories(builder: &mut CoreRegistryBuilder) {
 }
 
 pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
+    {
+        static SOURCE_PROXY_LOWERING: [OpTemplate; 1] = [OpTemplate {
+            op: OpCode::SourceProxy,
+            inputs: &[],
+            outputs: &[0],
+        }];
+
+        builder.register_node(NodeDef {
+            id: NODE_MODELING_SOURCE_PROXY,
+            metadata: NodeMetadata {
+                label: "Source",
+                description: "Hidden source proxy for the opened geometry node",
+                category: CATEGORY_MODELING_INPUT,
+                visible: Some(false),
+            },
+            signature: NodeSignature {
+                inputs: vec![],
+                outputs: vec![OutputPort {
+                    name: "Mesh",
+                    data_type: DataType::Mesh,
+                }],
+            },
+            lowering: &SOURCE_PROXY_LOWERING,
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
+            },
+        });
+    }
+
     {
         const QUERY_OPTIONS: [SelectOption; 4] = [
             SelectOption {
@@ -105,6 +128,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 label: "Selection Group",
                 description: "Filters mesh elements via viewport pick or other queries",
                 category: CATEGORY_MODELING_SELECTION,
+                visible: None,
             },
             signature: NodeSignature {
                 inputs: vec![
@@ -136,64 +160,15 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 }],
             },
             lowering: &SG_LOWERING,
+            view: ViewSemantics {
+                display: DisplayBinding::Input { port: 0 },
+                overlay: DisplayBinding::Input { port: 0 },
+                pickable: true,
+            },
         });
+    }
 
-        static MI_LOWERING: [OpTemplate; 1] = [OpTemplate {
-            op: OpCode::MeshInput,
-            inputs: &[],
-            outputs: &[0],
-        }];
-        builder.register_node(NodeDef {
-            id: NODE_MODELING_INPUT_MESH_INPUT,
-            metadata: NodeMetadata {
-                label: "Mesh Input",
-                description: "Source mesh from the geometry graph",
-                category: CATEGORY_MODELING_INPUT,
-            },
-            signature: NodeSignature {
-                inputs: vec![],
-                outputs: vec![OutputPort {
-                    name: "Mesh",
-                    data_type: DataType::Mesh,
-                }],
-            },
-            lowering: &MI_LOWERING,
-        });
-
-        static MO_LOWERING: [OpTemplate; 1] = [OpTemplate {
-            op: OpCode::MeshOutput,
-            inputs: &[0, 1],
-            outputs: &[],
-        }];
-        builder.register_node(NodeDef {
-            id: NODE_MODELING_OUTPUT_MESH_OUTPUT,
-            metadata: NodeMetadata {
-                label: "Mesh Output",
-                description: "Active display output for this modeling graph",
-                category: CATEGORY_MODELING_OUTPUT,
-            },
-            signature: NodeSignature {
-                inputs: vec![
-                    InputPort {
-                        name: "Mesh",
-                        data_type: DataType::Mesh,
-                        default: None,
-                        widget: None,
-                        options: None,
-                    },
-                    InputPort {
-                        name: "Active",
-                        data_type: DataType::Bool,
-                        default: Some(DefaultValue::Bool(true)),
-                        widget: None,
-                        options: None,
-                    },
-                ],
-                outputs: vec![],
-            },
-            lowering: &MO_LOWERING,
-        });
-
+    {
         const EXTRUDE_DIR_OPTIONS: [SelectOption; 6] = [
             SelectOption {
                 value: 0,
@@ -223,8 +198,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
 
         static EXTRUDE_LOWERING: [OpTemplate; 1] = [OpTemplate {
             op: OpCode::Extrude,
-            // port indices into NodeSignature.inputs
-            inputs: &[0, 1, 2, 3, 4, 5, 6],
+            inputs: &[0, 1, 2, 3, 4, 5],
             outputs: &[0],
         }];
 
@@ -234,16 +208,10 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 label: "Extrude",
                 description: "Extrude selected faces along a direction",
                 category: CATEGORY_MODELING_EDIT,
+                visible: None,
             },
             signature: NodeSignature {
                 inputs: vec![
-                    InputPort {
-                        name: "Mesh",
-                        data_type: DataType::Mesh,
-                        default: None,
-                        widget: None,
-                        options: None,
-                    },
                     InputPort {
                         name: "Selection",
                         data_type: DataType::Selection,
@@ -293,6 +261,11 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 }],
             },
             lowering: &EXTRUDE_LOWERING,
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
+            },
         });
     }
 }

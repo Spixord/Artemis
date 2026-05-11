@@ -92,7 +92,7 @@ export type WasmSchema = {
 export type WasmNodeInstance = {
     id: number;
     def_id: number;
-    object_handle: number;
+    metadata?: Record<string, any> | null;
     inputs: WasmNodeInputValue[];
 };
 

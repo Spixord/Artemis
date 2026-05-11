@@ -4,11 +4,15 @@ use crate::core::domains::geometry::shaders::cylinder::CYLINDER_WGSL;
 use crate::core::domains::geometry::shaders::plane::PLANE_WGSL;
 use crate::core::domains::geometry::shaders::sphere::SPHERE_WGSL;
 use crate::core::domains::geometry::shaders::torus::TORUS_WGSL;
-use crate::core::domains::ids::{CATEGORY_GEOMETRY_PRIMITIVE, DOMAIN_GEOMETRY, NODE_GEOMETRY_PRIMITIVE_CONE, NODE_GEOMETRY_PRIMITIVE_CUBE, NODE_GEOMETRY_PRIMITIVE_CYLINDER, NODE_GEOMETRY_PRIMITIVE_PLANE, NODE_GEOMETRY_PRIMITIVE_SPHERE, NODE_GEOMETRY_PRIMITIVE_TORUS};
+use crate::core::domains::ids::{
+    CATEGORY_GEOMETRY_PRIMITIVE, DOMAIN_GEOMETRY, NODE_GEOMETRY_PRIMITIVE_CONE,
+    NODE_GEOMETRY_PRIMITIVE_CUBE, NODE_GEOMETRY_PRIMITIVE_CYLINDER, NODE_GEOMETRY_PRIMITIVE_PLANE,
+    NODE_GEOMETRY_PRIMITIVE_SPHERE, NODE_GEOMETRY_PRIMITIVE_TORUS,
+};
 use crate::core::nodes::gpu::shader::{ShaderDefinition, ShaderLayoutType};
 use crate::core::nodes::types::{
-    CategoryDef, DataType, DefaultValue, DomainDef, InputPort, NodeDef, NodeMetadata,
-    NodeSignature, OpCode, OpTemplate, OutputPort,
+    CategoryDef, DataType, DefaultValue, DisplayBinding, DomainDef, InputPort, NodeDef,
+    NodeMetadata, NodeSignature, OpCode, OpTemplate, OutputPort, ViewSemantics,
 };
 use crate::core::registry::CoreRegistryBuilder;
 use crate::core::runtime::executor::handler::OpRegistry;
@@ -52,6 +56,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 label: "Cube",
                 description: "Generate a cube primitive",
                 category: CATEGORY_GEOMETRY_PRIMITIVE,
+                visible: None,
             },
             signature: NodeSignature {
                 inputs: vec![InputPort {
@@ -67,6 +72,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 }],
             },
             lowering: &LO,
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
+            },
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateCube,
@@ -89,6 +99,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 label: "Plane",
                 description: "Generate a subdivided plane",
                 category: CATEGORY_GEOMETRY_PRIMITIVE,
+                visible: None,
             },
             signature: NodeSignature {
                 inputs: vec![
@@ -127,6 +138,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 }],
             },
             lowering: &LO,
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
+            },
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GeneratePlane,
@@ -149,6 +165,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 label: "Sphere",
                 description: "Generate a UV sphere",
                 category: CATEGORY_GEOMETRY_PRIMITIVE,
+                visible: None,
             },
             signature: NodeSignature {
                 inputs: vec![
@@ -180,6 +197,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 }],
             },
             lowering: &LO,
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
+            },
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateSphere,
@@ -202,6 +224,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 label: "Cylinder",
                 description: "Generate a cylinder",
                 category: CATEGORY_GEOMETRY_PRIMITIVE,
+                visible: None,
             },
             signature: NodeSignature {
                 inputs: vec![
@@ -254,6 +277,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 }],
             },
             lowering: &LO,
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
+            },
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateCylinder,
@@ -276,6 +304,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 label: "Cone",
                 description: "Generate a cone",
                 category: CATEGORY_GEOMETRY_PRIMITIVE,
+                visible: None,
             },
             signature: NodeSignature {
                 inputs: vec![
@@ -321,6 +350,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 }],
             },
             lowering: &LO,
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
+            },
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateCone,
@@ -343,6 +377,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 label: "Torus",
                 description: "Generate a torus",
                 category: CATEGORY_GEOMETRY_PRIMITIVE,
+                visible: None,
             },
             signature: NodeSignature {
                 inputs: vec![
@@ -381,6 +416,11 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 }],
             },
             lowering: &LO,
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
+            },
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateTorus,

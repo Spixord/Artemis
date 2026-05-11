@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { GraphTopologyService } from '@core/domains/node-graph/services/graph-topology.service';
@@ -27,12 +27,36 @@ export class TapeExecutorService {
     private readonly graphTopologyService = inject(GraphTopologyService);
 
     private cache: CompileCache | null = null;
-    private displayNodeId: number | null = null;
+
+    readonly displayNodeId = signal<number | null>(null);
+
+    setDisplayNode(nodeId: number | null): void {
+        this.displayNodeId.set(nodeId);
+        this.cache = null;
+
+        if (this.wasmLoaderService.isInitialized()) {
+            this.wasmLoaderService.setDisplayNode(nodeId ?? NONE);
+        }
+    }
+
+    clearDisplayNode(): void {
+        this.setDisplayNode(null);
+    }
+
+    isDisplayNode(nodeId: number): boolean {
+        return this.displayNodeId() === nodeId;
+    }
+
+    getDisplayNode(): number | null {
+        return this.displayNodeId();
+    }
 
     async execute(trigger: ExecTrigger): Promise<boolean> {
         if (!this.wasmLoaderService.isInitialized()) {
             return false;
         }
+
+        this.syncDisplayNode();
 
         const domain = this.graphCoreService.currentDomain();
         const uuid = this.resolveObjectUuid(domain);
@@ -51,9 +75,11 @@ export class TapeExecutorService {
             return false;
         }
 
+        const currentDisplayNodeId = this.displayNodeId();
+
         const reachable =
-            this.displayNodeId !== null
-                ? this.graphTopologyService.treeShakeToDisplayNode(graph, this.displayNodeId)
+            currentDisplayNodeId !== null
+                ? this.graphTopologyService.treeShakeToDisplayNode(graph, currentDisplayNodeId)
                 : this.graphTopologyService.treeShake(graph, null);
 
         const active = sorted.filter((n) => reachable.has(n.nodeId));
@@ -67,13 +93,13 @@ export class TapeExecutorService {
             trigger === 'topology' ||
             !this.cache ||
             this.cache.graphHash !== graphHash ||
-            this.cache.displayNodeId !== this.displayNodeId;
+            this.cache.displayNodeId !== currentDisplayNodeId;
 
         if (needsCompile) {
             if (!this.compile(active, graph)) {
                 return false;
             }
-            this.cache = { graphHash, displayNodeId: this.displayNodeId };
+            this.cache = { graphHash, displayNodeId: currentDisplayNodeId };
         }
 
         this.run();
@@ -84,6 +110,8 @@ export class TapeExecutorService {
         if (!this.wasmLoaderService.isInitialized()) {
             return;
         }
+
+        this.syncDisplayNode();
 
         const node = this.graphCoreService.currentGraph.nodes.get(nodeId);
         const inputType = node?.inputs[port]?.type as WasmDataType | undefined;
@@ -103,19 +131,15 @@ export class TapeExecutorService {
         }
     }
 
-    setDisplayNode(nodeId: number): void {
-        this.displayNodeId = nodeId;
-        this.wasmLoaderService.setDisplayNode(nodeId);
-        this.invalidate();
-        void this.execute('topology');
-    }
-
-    getDisplayNodeId(): number | null {
-        return this.displayNodeId;
-    }
-
     invalidate(): void {
         this.cache = null;
+    }
+
+    private syncDisplayNode(): void {
+        if (!this.wasmLoaderService.isInitialized()) {
+            return;
+        }
+        this.wasmLoaderService.setDisplayNode(this.displayNodeId() ?? NONE);
     }
 
     private compile(active: GraphNode[], graph: NodeGraph): boolean {
@@ -153,7 +177,7 @@ export class TapeExecutorService {
             wasmNodes.push({
                 id: node.nodeId,
                 def_id: defNumeric,
-                object_handle: this.wasmLoaderService.getObjectForNode(node.nodeId) ?? NONE,
+                metadata: node.attributes ?? null,
                 inputs,
             });
         }

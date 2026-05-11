@@ -175,6 +175,23 @@ impl Mesh {
         self.mark_clean();
     }
 
+    pub fn copy_from(&mut self, other: &Mesh) {
+        self.positions = other.positions.clone();
+        self.normals = other.normals.clone();
+        self.uvs = other.uvs.clone();
+        self.indices = other.indices.clone();
+        self.loops = other.loops.clone();
+        self.face_counts = other.face_counts.clone();
+        self.triangle_face_id = other.triangle_face_id.clone();
+        self.face_ids = other.face_ids.clone();
+
+        self.topology_version = other.topology_version;
+        self.geom_version = other.geom_version;
+        self.dirty = other.dirty;
+
+        *self.topology.get_mut() = None;
+    }
+
     pub fn replace_geometry(
         &mut self,
         positions: Vec<Vec3A>,
@@ -230,37 +247,42 @@ impl Mesh {
 
     pub fn positions_update_mut(&mut self) -> &mut Vec<Vec3A> {
         self.dirty = true;
-        // topology intentionally NOT cleared — structure didn't change
+        // Topology intentionally not cleared; structure didn't change
         &mut self.positions
     }
 
-    pub fn compute_flat_normals(&mut self) {
-        if self.topology.borrow().is_none() {
-            *self.topology.get_mut() = Some(Topology::from_mesh(self));
+    pub fn triangulated_indices(&self) -> Vec<u32> {
+        if self.indices.is_empty() && !self.face_counts.is_empty() {
+            self.triangulate_loops()
+        } else {
+            self.indices.clone()
         }
+    }
 
-        let topo = self.topology.get_mut().as_mut().unwrap();
-        topo.ensure_topology_caches();
-        topo.ensure_geom_caches(&self.positions);
-
+    pub fn flat_normals(&self) -> Vec<Vec3A> {
         let mut out = vec![Vec3A::ZERO; self.positions.len()];
 
-        if let Some(face_normals) = topo.face_normals() {
-            let mut offset = 0usize;
-            for (fi, &count) in self.face_counts.iter().enumerate() {
-                let n = count as usize;
-                let fn_ = face_normals.get(fi).copied().unwrap_or(Vec3A::Y);
-                for i in 0..n {
-                    let vid = self.loops[offset + i] as usize;
-                    if vid < out.len() {
-                        out[vid] = fn_;
-                    }
-                }
-                offset += n;
-            }
-        }
+        self.with_topology_mut(|topo| {
+            topo.ensure_topology_caches();
+            topo.ensure_geom_caches(&self.positions);
 
-        self.normals = out;
+            if let Some(face_normals) = topo.face_normals() {
+                let mut offset = 0usize;
+                for (fi, &count) in self.face_counts.iter().enumerate() {
+                    let n = count as usize;
+                    let fn_ = face_normals.get(fi).copied().unwrap_or(Vec3A::Y);
+                    for i in 0..n {
+                        let vid = self.loops[offset + i] as usize;
+                        if let Some(slot) = out.get_mut(vid) {
+                            *slot = fn_;
+                        }
+                    }
+                    offset += n;
+                }
+            }
+        });
+
+        out
     }
 
     fn rebuild_face_metadata(&mut self) {

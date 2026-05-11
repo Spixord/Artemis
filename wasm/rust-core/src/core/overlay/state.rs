@@ -56,7 +56,6 @@ pub struct OverlayGpuData {
 }
 
 pub struct OverlayHandle {
-    pub mesh_handle: u32,
     pub cpu: OverlayCpuData,
     pub gpu: OverlayGpuData,
     pub mode: OverlayMode,
@@ -65,9 +64,8 @@ pub struct OverlayHandle {
 }
 
 impl OverlayHandle {
-    pub fn new(mesh_handle: u32, cpu: OverlayCpuData) -> Self {
+    pub fn new(cpu: OverlayCpuData) -> Self {
         Self {
-            mesh_handle,
             cpu,
             gpu: OverlayGpuData::default(),
             mode: OverlayMode::Face,

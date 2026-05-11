@@ -111,7 +111,7 @@ impl OverlayState {
             .map(|h| (h.mode, h.selected.clone()))
             .unwrap_or((OverlayMode::Face, Vec::new()));
 
-        let mut new_handle = OverlayHandle::new(mesh_handle, cpu);
+        let mut new_handle = OverlayHandle::new(cpu);
         new_handle.mode = prev_mode;
         new_handle.selected = prev_selected;
         new_handle.pick_state = prev_pick;

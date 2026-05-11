@@ -5,7 +5,7 @@ use crate::core::runtime::types::{
     CompiledSegment, ExecKind, InputBindingKind, PatchEntry, PatchMap, Tape,
 };
 use serde_json::Value as JValue;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 impl Compiler {
     pub fn compile(graph: &Graph) -> (Tape, PatchMap) {
@@ -19,8 +19,13 @@ impl Compiler {
             outputs: Vec::new(),
             segments: Vec::new(),
             constants: Vec::new(),
+            metadata: Vec::new(),
             output_owner: Vec::new(),
             op_node_owner: Vec::new(),
+            node_op_ranges: BTreeMap::new(),
+            view_semantics: BTreeMap::new(),
+            input_slots: BTreeMap::new(),
+            output_slots: BTreeMap::new(),
         };
 
         let mut patch_map: PatchMap = HashMap::new();
@@ -47,7 +52,12 @@ impl Compiler {
                 }
             };
 
+            let node_start = tape.opcodes.len() as u32;
+            let mut node_had_ops = false;
+
             for op_template in node_def.lowering.iter() {
+                node_had_ops = true;
+
                 let kind = if registry.get_shader(op_template.op).is_some() {
                     ExecKind::Gpu
                 } else {
@@ -76,15 +86,19 @@ impl Compiler {
                 }
 
                 tape.opcodes.push(op_template.op as u32);
+                tape.metadata.push(node.metadata.clone());
                 tape.op_node_owner.push(node.id);
                 tape.input_base.push(tape.inputs.len() as u32);
                 tape.output_base.push(tape.outputs.len() as u32);
+                tape.view_semantics.insert(node.id, node_def.view);
 
                 let op_base_slot = tape.inputs.len();
                 let mut port_slot_offset: usize = 0;
 
                 for &port_idx in op_template.inputs.iter() {
                     let current_slot = op_base_slot + port_slot_offset;
+                    tape.input_slots
+                        .insert(pack_node_port(node.id, port_idx), current_slot as u32);
 
                     let Some(port_def) = node_def.signature.inputs.get(port_idx as usize) else {
                         tape.inputs.push(0);
@@ -153,7 +167,7 @@ impl Compiler {
                                 node.id,
                                 port_idx,
                             )
-                            .unwrap_or(0);
+                            .unwrap_or(u32::MAX);
 
                             tape.inputs.push(src_reg);
                             port_slot_offset += 1;
@@ -186,6 +200,10 @@ impl Compiler {
                 }
 
                 for (ordinal, _) in op_template.outputs.iter().enumerate() {
+                    let out_slot = tape.outputs.len() as u32;
+                    tape.output_slots
+                        .insert(pack_node_port(node.id, ordinal as u32), out_slot);
+
                     let reg = *output_reg_map
                         .entry((node.id, ordinal as u32))
                         .or_insert_with(|| {
@@ -197,6 +215,11 @@ impl Compiler {
                     tape.outputs.push(reg);
                     tape.output_owner.push(node.id);
                 }
+            }
+
+            if node_had_ops {
+                tape.node_op_ranges
+                    .insert(node.id, node_start..tape.opcodes.len() as u32);
             }
         }
 
@@ -210,6 +233,10 @@ impl Compiler {
 
         (tape, patch_map)
     }
+}
+
+fn pack_node_port(node_id: u32, port: u32) -> u64 {
+    ((node_id as u64) << 32) | port as u64
 }
 
 fn resolve_connection_reg(

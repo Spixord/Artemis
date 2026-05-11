@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { OverlayType } from '@core/domains/modeling/types/overlay.types';
 import { OVERLAY_MODE_U8 } from '@core/domains/modeling/types/overlay-mode.types';
+import { NONE } from '@core/domains/node-graph/types/node-graph.types';
 
 @Injectable({
     providedIn: 'root',
@@ -209,25 +210,6 @@ export class WasmLoaderService {
         return this.exports.patch_node_value(nodeId, port, valueJson);
     }
 
-    setDisplayNode(nodeId: number): void {
-        if (!this.exports?.set_display_node) {
-            throw new Error('WASM: set_display_node not exported');
-        }
-        this.exports.set_display_node(nodeId);
-    }
-
-    getDisplayNode(): number | null {
-        if (!this.exports?.get_display_node) {
-            throw new Error('WASM: get_display_node not exported');
-        }
-
-        try {
-            return this.exports.get_display_node();
-        } catch (e) {
-            return null;
-        }
-    }
-
     runTape(): void {
         if (!this.exports?.run_tape) {
             throw new Error('WASM: run_tape not exported');
@@ -258,6 +240,24 @@ export class WasmLoaderService {
         return this.exports.get_object_for_node(nodeId) as number;
     }
 
+    setDisplayNode(nodeId: number): void {
+        if (!this.exports?.set_display_node) {
+            throw new Error('WASM: set_display_node not exported');
+        }
+        this.exports.set_display_node(nodeId >>> 0);
+    }
+
+    getDisplayNode(): number {
+        if (!this.exports?.get_display_node) {
+            throw new Error('WASM: get_display_node not exported');
+        }
+        return this.exports.get_display_node() as number;
+    }
+
+    clearDisplayNode(): void {
+        this.setDisplayNode(NONE);
+    }
+
     setOverlayMode(objectHandle: number, type: OverlayType): void {
         if (!this.exports?.set_overlay_mode) {
             throw new Error('WASM: set_overlay_mode not exported');
@@ -285,33 +285,6 @@ export class WasmLoaderService {
         this.exports.remove_overlay(objectHandle);
     }
 
-    dispatchPickOverlay(meshHandle: number, pixelX: number, pixelY: number): void {
-        if (!this.exports?.dispatch_pick_overlay) {
-            throw new Error('WASM: dispatch_pick_overlay not exported');
-        }
-        this.exports.dispatch_pick_overlay(meshHandle, pixelX, pixelY);
-    }
-
-    /**
-     * Returns a Promise that resolves when the GPU readback buffer has been mapped.
-     * Await this after dispatchPickOverlay before calling finishPickOverlay.
-     */
-    mapPickReadback(meshHandle: number): Promise<void> {
-        if (!this.exports?.map_pick_readback) {
-            throw new Error('WASM: map_pick_readback not exported');
-        }
-        // The WASM export returns a JS Promise directly (wasm-bindgen maps it).
-        return this.exports.map_pick_readback(meshHandle) as Promise<void>;
-    }
-
-    finishPickOverlay(meshHandle: number, additive: boolean): number | undefined {
-        if (!this.exports?.finish_pick_overlay) {
-            throw new Error('WASM: finish_pick_overlay not exported');
-        }
-        const result: number = this.exports.finish_pick_overlay(meshHandle, additive);
-        return result === 0xffffffff ? undefined : result;
-    }
-
     getOverlaySelection(meshHandle: number): Uint32Array {
         if (!this.exports?.get_overlay_selection) {
             throw new Error('WASM: get_overlay_selection not exported');
@@ -319,39 +292,11 @@ export class WasmLoaderService {
         return this.exports.get_overlay_selection(meshHandle) as Uint32Array;
     }
 
-    setSourceMesh(meshHandle: number): void {
-        if (!this.exports?.set_source_mesh) {
-            throw new Error('WASM: set_source_mesh not exported');
+    queueSelectionPick(pixelX: number, pixelY: number, additive: boolean): void {
+        if (!this.exports?.queue_selection_pick) {
+            throw new Error('WASM: queue_selection_pick not exported');
         }
-        this.exports.set_source_mesh(meshHandle);
-    }
-
-    getActiveOutputHandle(): number {
-        if (!this.exports?.get_active_output_handle) {
-            throw new Error('WASM: get_active_output_handle not exported');
-        }
-        return this.exports.get_active_output_handle() as number;
-    }
-
-    setSelectionIndices(nodeId: number, indices: Uint32Array): void {
-        if (!this.exports?.set_selection_indices) {
-            throw new Error('WASM: set_selection_indices not exported');
-        }
-        this.exports.set_selection_indices(nodeId, indices);
-    }
-
-    clearSelectionIndices(nodeId: number): void {
-        if (!this.exports?.clear_selection_indices) {
-            throw new Error('WASM: clear_selection_indices not exported');
-        }
-        this.exports.clear_selection_indices(nodeId);
-    }
-
-    getSelectionIndices(nodeId: number): Uint32Array {
-        if (!this.exports?.get_selection_indices) {
-            throw new Error('WASM: get_selection_indices not exported');
-        }
-        return this.exports.get_selection_indices(nodeId) as Uint32Array;
+        this.exports.queue_selection_pick(pixelX, pixelY, additive);
     }
 
     setGridVisible(visible: boolean): void {

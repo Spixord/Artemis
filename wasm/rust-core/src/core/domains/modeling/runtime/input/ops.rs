@@ -2,13 +2,29 @@ use crate::core::resources::pools::MeshHandle;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::Tape;
 
-pub fn mesh_input_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+pub fn source_proxy_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let output_base = tape.output_base[op_idx] as usize;
     let out_reg = tape.outputs.get(output_base).copied().unwrap_or(0);
-    if let Some(handle) = frame.runtime().source_mesh_handle() {
-        frame
-            .resources_mut()
-            .values_mut()
-            .set_mesh_handle(out_reg as usize, MeshHandle(handle));
+
+    let object_handle = tape
+        .metadata
+        .get(op_idx)
+        .and_then(|m| m.as_ref())
+        .and_then(|u| u.get("objectHandle"))
+        .and_then(|h| h.as_u64())
+        .unwrap_or(0) as u32;
+
+    frame
+        .runtime_mut()
+        .set_current_object_handle(Some(object_handle));
+
+    if let Some(gpu) = frame.ctx().gpu.as_ref() {
+        let mut mesh_indices = gpu.mesh_indices_for_object(object_handle);
+        mesh_indices.sort_unstable();
+        if let Some(&mesh_idx) = mesh_indices.first() {
+            frame
+                .values_mut()
+                .set_mesh_handle(out_reg as usize, MeshHandle(mesh_idx as u32));
+        }
     }
 }

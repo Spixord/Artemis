@@ -5,7 +5,7 @@ use crate::core::nodes::gpu::shader::ShaderLayoutType;
 use crate::core::nodes::types::OpCode;
 use crate::core::registry::CORE_REGISTRY;
 use crate::core::resources::pools::MeshHandle;
-use glam::{Mat4, Vec4Swizzles};
+use glam::{Mat4, Vec3A, Vec4Swizzles};
 use js_sys::{Array, Uint8Array};
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
@@ -27,6 +27,7 @@ pub(super) struct GeometryState {
     param_buffer: GpuBuffer,
 }
 
+#[allow(dead_code)]
 impl GeometryState {
     pub(super) fn new(device: &GpuDevice) -> Result<Self, JsValue> {
         let geometry_layout = Self::make_geometry_layout(&device)?;
@@ -245,42 +246,48 @@ impl GeometryState {
         device: &GpuDevice,
         queue: &GpuQueue,
         mesh_handle: MeshHandle,
-        object_handle: u32,
-        mesh: &mut Mesh,
+        mesh: &Mesh,
     ) -> Result<(), JsValue> {
-        self.mesh_to_object.insert(mesh_handle.0, object_handle);
-
-        let vertex_count = mesh.positions().len() as u32;
+        let vertex_count = mesh.positions().len();
         if vertex_count == 0 {
             return Ok(());
         }
 
-        mesh.compute_flat_normals();
+        let positions = mesh.positions();
 
-        if mesh.indices().is_empty() && !mesh.face_counts().is_empty() {
-            let new_indices = mesh.triangulate_loops();
-            *mesh.indices_mut() = new_indices;
-        }
+        let normals_owned;
+        let normals: &[Vec3A] = if mesh.normals().len() == vertex_count {
+            mesh.normals()
+        } else {
+            normals_owned = mesh.flat_normals();
+            normals_owned.as_slice()
+        };
 
-        let index_count = mesh.indices().len() as u32;
+        let indices_owned;
+        let indices: &[u32] = if mesh.indices().is_empty() && !mesh.face_counts().is_empty() {
+            indices_owned = mesh.triangulated_indices();
+            indices_owned.as_slice()
+        } else {
+            mesh.indices()
+        };
+
+        let index_count = indices.len();
         if index_count == 0 {
             return Ok(());
         }
 
         let idx = mesh_handle.0 as usize;
-
         if idx >= self.gpu_meshes.len() {
             self.gpu_meshes.resize_with(idx + 1, || None);
         }
 
-        // Determine if we need to (re)create GPU buffers.
         let existing_counts = self
             .gpu_meshes
             .get(idx)
             .and_then(|o| o.as_ref())
             .map(|gm| (gm.vertex_count, gm.index_count));
 
-        let needs_new_buffers = existing_counts != Some((vertex_count, index_count));
+        let needs_new_buffers = existing_counts != Some((vertex_count as u32, index_count as u32));
 
         if needs_new_buffers {
             let uv_usage =
@@ -316,9 +323,9 @@ impl GeometryState {
                 Some(pos_buf.clone()),
                 Some(norm_buf.clone()),
                 Some(uv_buf.clone()),
-                vertex_count,
+                vertex_count as u32,
             );
-            gm.set_index_buffer(Some(idx_buf.clone()), index_count);
+            gm.set_index_buffer(Some(idx_buf.clone()), index_count as u32);
 
             let entries = Array::new();
             entries.push(&GpuBindGroupEntry::new(
@@ -335,41 +342,29 @@ impl GeometryState {
 
             let desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout);
             desc.set_label(&format!("cpu_geo_bg_{}", mesh_handle.0));
-            self.gpu_meshes[idx].as_mut().unwrap().bind_group =
-                Some(device.create_bind_group(&desc));
+            gm.bind_group = Some(device.create_bind_group(&desc));
         }
 
         let gm = self.gpu_meshes[idx].as_ref().unwrap();
 
-        // Positions
-        let pos_flat: Vec<f32> = mesh
-            .positions()
-            .iter()
-            .flat_map(|p| [p.x, p.y, p.z])
-            .collect();
+        let pos_flat: Vec<f32> = positions.iter().flat_map(|p| [p.x, p.y, p.z]).collect();
         queue.write_buffer_with_f64_and_u8_array(
             gm.position_buffer.as_ref().unwrap(),
             0.0,
             &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&pos_flat)),
         )?;
 
-        // Normals
-        let norm_flat: Vec<f32> = mesh
-            .normals()
-            .iter()
-            .flat_map(|n| [n.x, n.y, n.z])
-            .collect();
+        let norm_flat: Vec<f32> = normals.iter().flat_map(|n| [n.x, n.y, n.z]).collect();
         queue.write_buffer_with_f64_and_u8_array(
             gm.normal_buffer.as_ref().unwrap(),
             0.0,
             &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&norm_flat)),
         )?;
 
-        // UVs
-        let uv_flat: Vec<f32> = if mesh.uvs().len() == mesh.positions().len() {
+        let uv_flat: Vec<f32> = if mesh.uvs().len() == vertex_count {
             mesh.uvs().iter().flat_map(|uv| [uv.x, uv.y]).collect()
         } else {
-            vec![0.0f32; vertex_count as usize * 2]
+            vec![0.0f32; vertex_count * 2]
         };
         queue.write_buffer_with_f64_and_u8_array(
             gm.uv_buffer.as_ref().unwrap(),
@@ -377,22 +372,30 @@ impl GeometryState {
             &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&uv_flat)),
         )?;
 
-        // Indices
         queue.write_buffer_with_f64_and_u8_array(
             gm.index_buffer.as_ref().unwrap(),
             0.0,
-            &Uint8Array::from(bytemuck::cast_slice::<u32, u8>(mesh.indices())),
+            &Uint8Array::from(bytemuck::cast_slice::<u32, u8>(indices)),
         )?;
 
-        // AABB for picking stays tied to the persistent object handle.
-        if !mesh.positions().is_empty() {
-            let (mut mn, mut mx) = (mesh.positions()[0], mesh.positions()[0]);
-            for &p in mesh.positions() {
+        if !positions.is_empty() {
+            let (mut mn, mut mx) = (positions[0], positions[0]);
+            for &p in positions {
                 mn = mn.min(p);
                 mx = mx.max(p);
             }
             self.object_aabbs
-                .insert(object_handle, Aabb { min: mn, max: mx });
+                .entry(
+                    self.mesh_to_object
+                        .get(&mesh_handle.0)
+                        .copied()
+                        .unwrap_or(mesh_handle.0),
+                )
+                .and_modify(|b| {
+                    b.min = b.min.min(mn);
+                    b.max = b.max.max(mx);
+                })
+                .or_insert(Aabb { min: mn, max: mx });
         }
 
         Ok(())
@@ -420,6 +423,10 @@ impl GeometryState {
 
     pub(super) fn param_buffer(&self) -> &GpuBuffer {
         &self.param_buffer
+    }
+
+    pub(super) fn set_mesh_to_object(&mut self, mesh_handle: MeshHandle, object_handle: u32) {
+        self.mesh_to_object.insert(mesh_handle.0, object_handle);
     }
 
     pub(super) fn mesh_indices_for_object(&self, object_handle: u32) -> Vec<usize> {

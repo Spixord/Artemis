@@ -12,6 +12,8 @@ pub struct Graph {
 pub struct NodeInstance {
     pub id: u32,
     pub def_id: NodeId,
+    #[serde(default)]
+    pub metadata: Option<serde_json::Value>,
     pub inputs: Vec<NodeInputValue>,
 }
 

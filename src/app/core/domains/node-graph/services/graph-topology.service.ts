@@ -91,7 +91,6 @@ export class GraphTopologyService {
             }
         }
 
-        console.log(reachable);
         return reachable;
     }
 

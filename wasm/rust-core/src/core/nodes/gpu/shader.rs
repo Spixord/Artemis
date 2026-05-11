@@ -2,7 +2,6 @@ use crate::core::nodes::types::OpCode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShaderLayoutType {
-    Math,
     Geometry,
 }
 

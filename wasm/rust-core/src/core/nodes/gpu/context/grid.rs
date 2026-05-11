@@ -102,9 +102,6 @@ impl GridState {
             .ok_or_else(|| JsValue::from_str("grid pipeline not ready"))
     }
 
-    pub(super) fn layout(&self) -> &GpuBindGroupLayout {
-        &self.layout
-    }
     pub(super) fn bind_group(&self) -> &GpuBindGroup {
         &self.bind_group
     }

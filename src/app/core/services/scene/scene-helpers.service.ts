@@ -22,8 +22,6 @@ export class SceneHelpersService {
         this.sceneCoreService.render();
     }
 
-    updateGridPosition(target: THREE.Vector3): void {}
-
     updateGridForNewModel(model: THREE.Object3D): void {
         const boundingBox = new THREE.Box3().setFromObject(model);
         const size = boundingBox.getSize(new THREE.Vector3());

@@ -1,5 +1,6 @@
 use web_sys::{GpuBindGroup, GpuBuffer};
 
+#[derive(Debug)]
 pub struct GMesh {
     pub position_buffer: Option<GpuBuffer>,
     pub normal_buffer: Option<GpuBuffer>,
@@ -10,6 +11,7 @@ pub struct GMesh {
     pub vertex_count: u32,
 }
 
+#[allow(dead_code)]
 impl GMesh {
     pub fn new() -> Self {
         Self {

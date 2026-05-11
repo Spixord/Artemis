@@ -3,25 +3,33 @@ use crate::core::runtime::executor::handler::{OpFrame, OpRegistry};
 use crate::core::runtime::types::{
     ExecKind, ExecutionContext, ExecutionResources, ExecutionRuntimeState, Tape, ValueStore,
 };
+use std::cell::RefCell;
+use std::rc::Rc;
 
 impl Tape {
     pub fn run(
         &self,
         resources: &mut ExecutionResources,
-        runtime: &mut ExecutionRuntimeState,
+        runtime: Rc<RefCell<ExecutionRuntimeState>>,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
     ) {
+        let cutoff = {
+            let rt = runtime.borrow();
+            rt.display_node()
+                .and_then(|node_id| self.node_op_end(node_id))
+        };
+
         let mut last_kind: Option<ExecKind> = None;
 
-        runtime.clear_active_output_handle();
-
-        let cutoff = self.cutoff_op_exclusive(runtime.display_node_id());
-
         for segment in &self.segments {
-            // Segment starts at or past the cutoff; nothing left to run.
-            if segment.op_range.start as usize >= cutoff {
-                break;
+            let seg_start = segment.op_range.start as usize;
+            let seg_end = segment.op_range.end as usize;
+
+            if let Some(limit) = cutoff {
+                if seg_start >= limit {
+                    break;
+                }
             }
 
             match (last_kind, segment.kind) {
@@ -34,68 +42,12 @@ impl Tape {
                 _ => {}
             }
 
-            let end = (segment.op_range.end as usize).min(cutoff);
-            self.run_range(
-                segment.op_range.start as usize..end,
-                resources,
-                runtime,
-                ctx,
-                op_registry,
-            );
+            let end = cutoff.map_or(seg_end, |limit| seg_end.min(limit));
+            if seg_start < end {
+                self.run_range(seg_start..end, resources, runtime.clone(), ctx, op_registry);
+            }
 
             last_kind = Some(segment.kind);
-        }
-
-        self.publish_preview_output(resources, runtime);
-    }
-
-    fn cutoff_op_exclusive(&self, display_node_id: Option<u32>) -> usize {
-        let Some(id) = display_node_id else {
-            return self.opcodes.len();
-        };
-        self.op_node_owner
-            .iter()
-            .rposition(|&owner| owner == id)
-            .map(|pos| pos + 1)
-            // Node not found in tape; run all
-            .unwrap_or(self.opcodes.len())
-    }
-
-    fn publish_preview_output(
-        &self,
-        resources: &mut ExecutionResources,
-        runtime: &mut ExecutionRuntimeState,
-    ) {
-        runtime.clear_active_output_handle();
-
-        let Some(display_id) = runtime.display_node_id() else {
-            return;
-        };
-
-        // Primary: look for a Mesh-typed output register owned by this node
-        let mesh_from_output = self
-            .outputs
-            .iter()
-            .copied()
-            .zip(self.output_owner.iter().copied())
-            .find(|(_, owner)| *owner == display_id)
-            .and_then(|(reg, _)| resources.values().resolve_mesh(reg as usize));
-
-        if let Some(handle) = mesh_from_output {
-            runtime.set_active_output_handle(Some(handle.0));
-            return;
-        }
-
-        if let Some(op_idx) = self
-            .op_node_owner
-            .iter()
-            .position(|&owner| owner == display_id)
-        {
-            let input_base = self.input_base[op_idx] as usize;
-            let mesh_reg = self.inputs.get(input_base).copied().unwrap_or(0) as usize;
-            if let Some(handle) = resources.values().resolve_mesh(mesh_reg) {
-                runtime.set_active_output_handle(Some(handle.0));
-            }
         }
     }
 
@@ -103,11 +55,11 @@ impl Tape {
         &self,
         range: std::ops::Range<usize>,
         resources: &mut ExecutionResources,
-        runtime: &mut ExecutionRuntimeState,
+        runtime: Rc<RefCell<ExecutionRuntimeState>>,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
     ) {
-        let mut frame = OpFrame::new(resources, runtime, ctx);
+        let mut frame = OpFrame::new(resources, runtime.clone(), ctx);
 
         for op_idx in range {
             let opcode = self.opcodes[op_idx];
@@ -120,6 +72,10 @@ impl Tape {
 
             handler(op_idx, self, &mut frame);
         }
+    }
+
+    pub fn node_op_end(&self, node_id: u32) -> Option<usize> {
+        self.node_op_ranges.get(&node_id).map(|r| r.end as usize)
     }
 
     fn handle_gpu_to_cpu(&self, _values: &mut ValueStore, _ctx: &mut ExecutionContext) {

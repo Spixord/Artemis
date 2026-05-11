@@ -16,7 +16,6 @@ import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
-import { SelectionResult } from '@core/domains/modeling/types/overlay.types';
 import { EditModeControllerService } from '@core/tools/services/edit-mode-controller.service';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
 import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
@@ -24,10 +23,8 @@ import { ContextMenuDirective } from '@directives/context-menu.directive';
 import { RendererService } from '@services/core/renderer.service';
 import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
 import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
-import { GraphNodeSelectionService } from '@core/domains/node-graph/services/graph-node-selection.service';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
-import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { NONE } from '@core/domains/node-graph/types/node-graph.types';
 
 @Component({
@@ -54,8 +51,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     private readonly domainRegistryService = inject(DomainRegistryService);
     private readonly tapeExecutorService = inject(TapeExecutorService);
     private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
-    private readonly graphNodeSelectionService = inject(GraphNodeSelectionService);
-    private readonly graphCoreService = inject(GraphCoreService);
 
     // Pointer/drag tracking
     private pointerDownPos: { x: number; y: number } | null = null;
@@ -256,19 +251,13 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
                 Math.min(canvas.height - 1, Math.floor(((event.clientY - rect.top) * canvas.height) / rect.height)),
             );
 
-            this.overlayControllerService
-                .pickElement(pixelX, pixelY, event.shiftKey)
-                .then((result) => {
-                    if (result) {
-                        this.handlePickResult(result);
-                    }
-                })
-                .catch((err) => console.error('pick error', err));
+            this.wasmLoaderService.queueSelectionPick(pixelX, pixelY, event.shiftKey);
+            this.tapeExecutorService.execute('topology').catch((err) => console.error('tape execute failed', err));
         }
 
         try {
             (event.target as Element)?.releasePointerCapture?.(event.pointerId);
-        } catch (e) {
+        } catch {
             /* empty */
         }
 
@@ -288,25 +277,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
             ((screenX - rect.left) / rect.width) * 2 - 1,
             -((screenY - rect.top) / rect.height) * 2 + 1,
         );
-    }
-
-    private handlePickResult(result: SelectionResult): void {
-        const objectHandle = this.objectSelectionService.getSelectedObject();
-        if (objectHandle === undefined) {
-            return;
-        }
-
-        const currentSelection = this.overlayService.getSelection(objectHandle);
-
-        this.graphNodeSelectionService
-            .applyPickResult(objectHandle, result, currentSelection)
-            .then((success) => {
-                if (!success) {
-                    console.warn('[ThreeCanvas] tape failed — selection not committed');
-                    this.overlayControllerService.clearSelection();
-                }
-            })
-            .catch((err) => console.error('[ThreeCanvas] applyPickResult error', err));
     }
 
     private handleModeChange(mode: Mode): void {
@@ -331,10 +301,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
                 nodeId,
             });
 
-            await this.modelingGraphBootstrapService.openObjectModelGraph(
-                nodeId,
-                this.graphCoreService.currentObjectUuid!,
-            );
+            await this.modelingGraphBootstrapService.openObjectModelGraph(nodeId);
 
             await this.tapeExecutorService.execute('topology');
         }

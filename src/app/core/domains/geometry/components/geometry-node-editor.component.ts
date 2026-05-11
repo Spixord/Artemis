@@ -145,10 +145,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
             });
         }
 
-        const opened = await this.modelingGraphBootstrapService.openObjectModelGraph(
-            event.nodeId,
-            this.graphCoreService.currentObjectUuid!,
-        );
+        const opened = await this.modelingGraphBootstrapService.openObjectModelGraph(event.nodeId);
 
         if (!opened) {
             return;
@@ -183,7 +180,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
                 console.warn('[GeometryNodeEditor] No currentObjectUuid for Modeling drop');
                 return;
             }
-            this.graphCoreService.createGeometryNode(objectUuid, nodeDefId, worldPosition);
+            this.graphCoreService.createGeometryNode(nodeDefId, worldPosition);
             // topology trigger: new node added to the graph
             await this.tapeExecutorService.execute('topology');
             this.refreshEditor();
@@ -192,8 +189,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
 
         // Geometry domain drop
         this.graphCoreService.initializeGeometryGraph();
-        const objectUuid = this.graphCoreService.GLOBAL_GEOMETRY_ID;
-        this.graphCoreService.createGeometryNode(objectUuid, nodeDefId, worldPosition);
+        this.graphCoreService.createGeometryNode(nodeDefId, worldPosition);
 
         await this.tapeExecutorService.execute('topology');
 
@@ -227,6 +223,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
         }
 
         this.tapeExecutorService.execute('topology');
+        this.refreshEditor();
     }
 
     async onInputValueChange(event: InputValueChangeEvent): Promise<void> {

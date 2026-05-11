@@ -1,52 +1,123 @@
 use crate::core::overlay::state::OverlayMode;
 use crate::core::runtime::executor::handler::OpFrame;
-use crate::core::runtime::types::Tape;
+use crate::core::runtime::types::{SelectionValue, Tape};
+use wasm_bindgen_futures::{JsFuture, spawn_local};
 
 pub fn selection_group_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let input_base = tape.input_base[op_idx] as usize;
     let output_base = tape.output_base[op_idx] as usize;
 
-    let mesh_reg = tape.inputs.get(input_base).copied().unwrap_or(0) as usize;
+    let node_id = tape.output_owner.get(output_base).copied().unwrap_or(0);
+
+    let view = match tape.view_semantics.get(&node_id).copied() {
+        Some(v) => v,
+        None => return,
+    };
+
+    if frame.runtime().display_node() != Some(node_id) {
+        return;
+    }
+
+    let mesh_reg = tape.inputs.get(input_base).copied().unwrap_or(u32::MAX) as usize;
     let query_mode = tape.inputs.get(input_base + 1).copied().unwrap_or(0);
     let elem_type_baked = tape.inputs.get(input_base + 2).copied().unwrap_or(2) as u8;
-
-    let node_id = tape.output_owner.get(output_base).copied().unwrap_or(0);
     let out_reg = tape.outputs.get(output_base).copied().unwrap_or(0);
-    let mesh_handle = frame.resources().values().resolve_mesh(mesh_reg);
+
+    let mesh_handle = match frame.resources().values().resolve_mesh(mesh_reg) {
+        Some(h) => h,
+        None => return,
+    };
+
+    let topo_version = frame
+        .resources()
+        .mesh_pool()
+        .get(mesh_handle)
+        .map(|m| m.topology_version())
+        .unwrap_or(0);
 
     let mut indices = frame
         .runtime()
-        .selection(node_id)
-        .cloned()
+        .selection(out_reg)
+        .map(|s| s.indices.clone())
         .unwrap_or_default();
 
     match query_mode {
         0 => {
-            // Viewport-driven selection: use the node-owned runtime state as-is.
+            if !view.pickable {
+                return;
+            }
+
+            let pick = match frame.runtime_mut().take_pending_selection_pick() {
+                Some(p) => p,
+                None => return,
+            };
+
+            let display_revision = frame.runtime().display_revision();
+
+            let promise = match crate::with_gpu_context(|gpu| {
+                gpu.dispatch_pick_overlay(mesh_handle.0, pick.pixel_x, pick.pixel_y)
+                    .ok()?;
+                gpu.map_pick_readback(mesh_handle.0).ok()
+            })
+            .flatten()
+            {
+                Some(p) => p,
+                None => return,
+            };
+
+            let runtime = frame.runtime_handle();
+            spawn_local(async move {
+                if JsFuture::from(promise).await.is_err() {
+                    return;
+                }
+
+                let selected = crate::with_gpu_context(|gpu| {
+                    let _ = gpu.finish_pick_overlay(mesh_handle.0, pick.additive);
+                    gpu.get_overlay_selection(mesh_handle.0)
+                })
+                .unwrap_or_default();
+
+                let mut rt = runtime.borrow_mut();
+
+                if rt.display_revision() != display_revision || rt.display_node() != Some(node_id) {
+                    return;
+                }
+
+                rt.set_selection(
+                    out_reg,
+                    SelectionValue {
+                        owner_mesh: mesh_handle,
+                        element_type: elem_type_baked,
+                        topo_version,
+                        indices: selected,
+                    },
+                );
+            });
+
+            return;
         }
-        1 => {
-            // Bounding box: future.
-        }
-        2 => {
-            // All: future.
-        }
+        2 => {}
         3 => {
             indices.clear();
         }
         _ => {}
     }
 
-    frame.runtime_mut().set_selection(out_reg, indices.clone());
+    let ctx = frame.ctx_mut();
+    if let Some(gpu) = ctx.gpu.as_deref_mut() {
+        let mode = OverlayMode::from_u8(elem_type_baked);
 
-    let is_display = frame.runtime().display_node_id() == Some(node_id);
-    if is_display {
-        // frame.runtime_mut().set_display_node_accepts_picks(true);
-        if let (Some(handle), Some(gpu)) = (mesh_handle, frame.ctx_mut().gpu.as_mut()) {
-            gpu.apply_overlay_selection(
-                handle.0 as usize,
-                OverlayMode::from_u8(elem_type_baked),
-                &indices,
-            );
-        }
+        gpu.apply_overlay_selection(mesh_handle.0 as usize, mode, &[]);
+        gpu.apply_overlay_selection(mesh_handle.0 as usize, mode, &indices);
     }
+
+    frame.runtime_mut().set_selection(
+        out_reg,
+        SelectionValue {
+            owner_mesh: mesh_handle,
+            element_type: elem_type_baked,
+            topo_version,
+            indices,
+        },
+    );
 }

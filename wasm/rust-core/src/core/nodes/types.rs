@@ -32,6 +32,8 @@ pub struct NodeMetadata {
     pub label: &'static str,
     pub description: &'static str,
     pub category: CategoryId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -88,6 +90,43 @@ pub struct OutputPort {
     pub data_type: DataType,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DisplayBinding {
+    Input { port: u32 },
+    Output { port: u32 },
+    None,
+}
+
+impl Default for DisplayBinding {
+    fn default() -> Self {
+        DisplayBinding::None
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ViewSemantics {
+    #[serde(default)]
+    pub display: DisplayBinding,
+    #[serde(default)]
+    pub overlay: DisplayBinding,
+    #[serde(default = "default_true")]
+    pub pickable: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for ViewSemantics {
+    fn default() -> Self {
+        Self {
+            display: DisplayBinding::None,
+            overlay: DisplayBinding::None,
+            pickable: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Hash)]
 #[repr(u32)]
 pub enum OpCode {
@@ -98,8 +137,7 @@ pub enum OpCode {
     GenerateCone = 4,
     GenerateTorus = 5,
     SelectElements = 10,
-    MeshInput = 11,
-    MeshOutput = 12,
+    SourceProxy = 11,
     Extrude = 20,
 }
 
@@ -115,8 +153,7 @@ impl TryFrom<u32> for OpCode {
             4 => Ok(OpCode::GenerateCone),
             5 => Ok(OpCode::GenerateTorus),
             10 => Ok(OpCode::SelectElements),
-            11 => Ok(OpCode::MeshInput),
-            12 => Ok(OpCode::MeshOutput),
+            11 => Ok(OpCode::SourceProxy),
             20 => Ok(OpCode::Extrude),
             _ => Err(()),
         }
@@ -138,7 +175,6 @@ impl OpPlan {
     pub fn as_extrude(&self) -> Option<&ExtrudePlan> {
         match self {
             OpPlan::Extrude(plan) => Some(plan),
-            _ => None,
         }
     }
 }
@@ -149,4 +185,5 @@ pub struct NodeDef {
     pub metadata: NodeMetadata,
     pub signature: NodeSignature,
     pub lowering: &'static [OpTemplate],
+    pub view: ViewSemantics,
 }

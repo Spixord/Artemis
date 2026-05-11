@@ -1,11 +1,11 @@
 mod core;
 
 use self::core::nodes::gpu::context::backend::GpuContext;
-use crate::core::nodes::types::{CategoryId, DataType, DomainId, NodeDef};
-use crate::core::registry::{CORE_REGISTRY, CoreRegistry, OP_REGISTRY};
+use crate::core::nodes::types::{CategoryId, DataType, DomainId};
+use crate::core::registry::{CORE_REGISTRY, OP_REGISTRY};
 use crate::core::resources::pools::MeshHandle;
 use crate::core::runtime::graph::types::{Compiler, Graph};
-use crate::core::runtime::types::{ExecutionContext, ExecutionState};
+use crate::core::runtime::types::{ExecutionContext, ExecutionState, PendingSelectionPick};
 use crate::core::shading::shading::ShadingMode;
 use js_sys::{Float32Array, Uint8Array, Uint32Array};
 use serde_json::Value;
@@ -16,6 +16,10 @@ use web_sys::{GpuBuffer, GpuCanvasContext, GpuDevice, GpuQueue, GpuTextureFormat
 thread_local! {
     static GPU_CONTEXT: RefCell<Option<GpuContext>> = RefCell::new(None);
     static EXECUTION_STATE: RefCell<ExecutionState> = RefCell::new(ExecutionState::default());
+}
+
+pub(crate) fn with_gpu_context<R>(f: impl FnOnce(&mut GpuContext) -> R) -> Option<R> {
+    GPU_CONTEXT.with(|ctx| ctx.borrow_mut().as_mut().map(f))
 }
 
 #[wasm_bindgen]
@@ -330,61 +334,10 @@ pub fn set_outline_params(outline_px: f32, red: f32, green: f32, blue: f32, alph
     });
 }
 
-fn is_geometry_node(node_def: &NodeDef) -> bool {
-    let reg = &*CORE_REGISTRY;
-
-    let Some(&geometry_domain_id) = reg.domain_labels.get("Geometry") else {
-        return false;
-    };
-
-    category_belongs_to_domain(reg, node_def.metadata.category, geometry_domain_id)
-}
-
-fn category_belongs_to_domain(
-    reg: &CoreRegistry,
-    start_category: CategoryId,
-    target_domain: DomainId,
-) -> bool {
-    let mut stack = vec![start_category];
-    let mut visited = std::collections::HashSet::new();
-
-    while let Some(cat_id) = stack.pop() {
-        if !visited.insert(cat_id) {
-            continue;
-        }
-
-        let Some(cat) = reg.get_category(cat_id) else {
-            continue;
-        };
-
-        if cat.domain == target_domain {
-            return true;
-        }
-
-        stack.extend(cat.parents.iter().copied());
-    }
-
-    false
-}
-
 #[wasm_bindgen]
 pub fn compile_graph(graph_json: &str) -> Result<(), JsValue> {
     let graph: Graph = serde_json::from_str(graph_json)
         .map_err(|e| JsValue::from_str(&format!("parse graph: {}", e)))?;
-
-    // allocate persistent object handles once
-    EXECUTION_STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        let (_, _, _, runtime) = state.split_mut();
-
-        for node in &graph.nodes {
-            if let Some(def) = CORE_REGISTRY.get_node(node.def_id) {
-                if is_geometry_node(def) {
-                    runtime.ensure_object_handle_for_node(node.id);
-                }
-            }
-        }
-    });
 
     let (tape, patch_map) = Compiler::compile(&graph);
 
@@ -452,31 +405,6 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
 }
 
 #[wasm_bindgen]
-pub fn set_display_node(node_id: u32) {
-    EXECUTION_STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        state
-            .runtime_mut()
-            .set_display_node_id(if node_id == u32::MAX {
-                None
-            } else {
-                Some(node_id)
-            });
-    });
-}
-
-#[wasm_bindgen]
-pub fn get_display_node() -> Result<u32, JsValue> {
-    EXECUTION_STATE.with(|state| {
-        let state = state.borrow();
-        state
-            .runtime()
-            .display_node_id()
-            .ok_or_else(|| JsValue::from_str("No display node found"))
-    })
-}
-
-#[wasm_bindgen]
 pub fn run_tape() -> Result<(), JsValue> {
     let gpu_ptr: *mut GpuContext = GPU_CONTEXT.with(|ctx| {
         ctx.borrow_mut()
@@ -534,16 +462,13 @@ pub fn render_frame(proj: &Float32Array, view: &Float32Array) -> Result<(), JsVa
     proj.copy_to(&mut proj_arr);
     view.copy_to(&mut view_arr);
 
-    let active_output_handle =
-        EXECUTION_STATE.with(|state| state.borrow().runtime().active_output_handle());
-
     GPU_CONTEXT.with(|g| {
         let mut g = g.borrow_mut();
         let gpu = g
             .as_mut()
             .ok_or_else(|| JsValue::from_str("GPU context missing"))?;
 
-        gpu.render_frame(&proj_arr, &view_arr, active_output_handle)
+        gpu.render_frame(&proj_arr, &view_arr)
     })
 }
 
@@ -581,6 +506,7 @@ pub fn get_node_for_object(object_handle: u32) -> u32 {
         state
             .borrow()
             .runtime()
+            .borrow()
             .node_for_object(object_handle)
             .unwrap_or(u32::MAX)
     })
@@ -592,96 +518,56 @@ pub fn get_object_for_node(node_id: u32) -> u32 {
         state
             .borrow()
             .runtime()
+            .borrow()
             .object_for_node(node_id)
             .unwrap_or(u32::MAX)
     })
 }
 
 #[wasm_bindgen]
-pub fn set_source_mesh(handle: u32) {
-    EXECUTION_STATE.with(|state| {
-        state
-            .borrow_mut()
-            .runtime_mut()
-            .set_source_mesh_handle(Some(handle));
-    });
-}
-
-#[wasm_bindgen]
-pub fn get_active_output_handle() -> u32 {
+pub fn set_display_node(node_id: u32) {
     EXECUTION_STATE.with(|state| {
         state
             .borrow()
             .runtime()
-            .active_output_handle()
+            .borrow_mut()
+            .set_display_node(if node_id == u32::MAX {
+                None
+            } else {
+                Some(node_id)
+            });
+    });
+}
+
+#[wasm_bindgen]
+pub fn get_display_node() -> u32 {
+    EXECUTION_STATE.with(|state| {
+        state
+            .borrow()
+            .runtime()
+            .borrow()
+            .display_node()
             .unwrap_or(u32::MAX)
     })
 }
 
-#[wasm_bindgen]
-pub fn set_selection_indices(node_id: u32, indices: &Uint32Array) {
-    EXECUTION_STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        state.runtime_mut().set_selection(node_id, indices.to_vec());
-    });
+pub fn display_mesh_handle() -> Option<u32> {
+    EXECUTION_STATE.with(|state| state.borrow().display_mesh_handle().map(|h| h.0))
 }
 
 #[wasm_bindgen]
-pub fn clear_selection_indices(node_id: u32) {
-    EXECUTION_STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        state.runtime_mut().clear_selection(node_id);
-    });
-}
-
-#[wasm_bindgen]
-pub fn get_selection_indices(node_id: u32) -> Uint32Array {
+pub fn queue_selection_pick(pixel_x: u32, pixel_y: u32, additive: bool) {
     EXECUTION_STATE.with(|state| {
         let state = state.borrow();
-        let data = state
+        state
             .runtime()
-            .selection(node_id)
-            .cloned()
-            .unwrap_or_default();
-        let arr = Uint32Array::new_with_length(data.len() as u32);
-        arr.copy_from(&data);
-        arr
-    })
-}
-
-#[wasm_bindgen]
-pub fn dispatch_pick_overlay(
-    object_handle: u32,
-    pixel_x: u32,
-    pixel_y: u32,
-) -> Result<(), JsValue> {
-    GPU_CONTEXT.with(|g| {
-        g.borrow_mut()
-            .as_mut()
-            .ok_or_else(|| JsValue::from_str("GPU context not initialized"))?
-            .dispatch_pick_overlay(object_handle, pixel_x, pixel_y)
-    })
-}
-
-#[wasm_bindgen]
-pub fn map_pick_readback(mesh_handle: u32) -> Result<js_sys::Promise, JsValue> {
-    GPU_CONTEXT.with(|g| {
-        g.borrow()
-            .as_ref()
-            .ok_or_else(|| JsValue::from_str("GPU context not initialized"))?
-            .map_pick_readback(mesh_handle)
-    })
-}
-
-#[wasm_bindgen]
-pub fn finish_pick_overlay(mesh_handle: u32, additive: bool) -> u32 {
-    GPU_CONTEXT.with(|g| {
-        g.borrow_mut()
-            .as_mut()
-            .and_then(|gpu| gpu.finish_pick_overlay(mesh_handle, additive))
-            .map(|(id, _mode)| id)
-            .unwrap_or(u32::MAX)
-    })
+            .borrow_mut()
+            .set_pending_selection_pick(PendingSelectionPick {
+                pixel_x,
+                pixel_y,
+                additive,
+            });
+    });
 }
 
 /// Returns the current selection as a Uint32Array of element indices for the given mesh.

@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
-import { OverlayType, SelectionResult } from '@core/domains/modeling/types/overlay.types';
+import { OverlayType } from '@core/domains/modeling/types/overlay.types';
 
 @Injectable({ providedIn: 'root' })
 export class OverlayService {
@@ -66,26 +66,6 @@ export class OverlayService {
         this.selectedSet.set(objectHandle, new Set());
         // Re-applying the current mode resets the WASM selection buffer.
         this.wasmLoaderService.setOverlayMode(objectHandle, this.activeType.get(objectHandle)!);
-    }
-
-    async pick(wasmHandle: number, pixelX: number, pixelY: number, additive: boolean): Promise<SelectionResult | null> {
-        if (!this.activeType.has(wasmHandle)) {
-            console.warn(`OverlayService.pick: handle ${wasmHandle} not registered`);
-            return null;
-        }
-
-        this.wasmLoaderService.dispatchPickOverlay(wasmHandle, pixelX, pixelY);
-        await this.wasmLoaderService.mapPickReadback(wasmHandle);
-
-        const hitId = this.wasmLoaderService.finishPickOverlay(wasmHandle, additive);
-        if (hitId === undefined) {
-            return null;
-        }
-
-        const raw = this.wasmLoaderService.getOverlaySelection(wasmHandle) as Uint32Array;
-        this.selectedSet.set(wasmHandle, new Set(raw));
-
-        return { type: this.activeType.get(wasmHandle)!, index: hitId };
     }
 
     disposeAll(): void {

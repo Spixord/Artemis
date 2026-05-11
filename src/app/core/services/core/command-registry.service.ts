@@ -50,7 +50,7 @@ export class CommandRegistryService {
             return;
         }
 
-        this.graphCoreService.createGeometryNode(objectUuid, ctx.nodeId, ctx.position);
+        this.graphCoreService.createGeometryNode(ctx.nodeId, ctx.position);
         await this.tapeExecutorService.execute('topology');
         await this.sceneFacadeService.render();
     }

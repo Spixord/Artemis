@@ -1,10 +1,12 @@
 use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::context::backend::GpuContext;
-use crate::core::nodes::types::{DataType, OpPlan};
+use crate::core::nodes::types::{DataType, DisplayBinding, OpPlan, ViewSemantics};
 use crate::core::resources::pools::{MeshHandle, MeshPool};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
+use std::rc::Rc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputBindingKind {
@@ -49,75 +51,17 @@ pub struct Tape {
     pub outputs: Vec<u32>,
     pub segments: Vec<CompiledSegment>,
     pub constants: Vec<u8>,
+    pub metadata: Vec<Option<serde_json::Value>>,
     pub output_owner: Vec<u32>,
     pub op_node_owner: Vec<u32>,
+    pub node_op_ranges: BTreeMap<u32, Range<u32>>,
+    pub view_semantics: BTreeMap<u32, ViewSemantics>,
+    pub input_slots: BTreeMap<u64, u32>,
+    pub output_slots: BTreeMap<u64, u32>,
 }
 
 pub struct ValueStore {
-    meshes: Vec<Option<MeshHandle>>,
-    object_handles: Vec<Option<u32>>,
-}
-
-impl ValueStore {
-    pub fn new() -> Self {
-        Self {
-            meshes: Vec::new(),
-            object_handles: Vec::new(),
-        }
-    }
-
-    pub fn set_object_handle(&mut self, reg_index: usize, object_handle: u32) {
-        if self.object_handles.len() <= reg_index {
-            self.object_handles.resize(reg_index + 1, None);
-        }
-        self.object_handles[reg_index] = Some(object_handle);
-    }
-
-    pub fn object_handle(&self, reg_index: usize) -> Option<u32> {
-        self.object_handles.get(reg_index).copied().flatten()
-    }
-
-    pub fn get_or_create_mesh(&mut self, reg_index: usize, mesh_pool: &mut MeshPool) -> MeshHandle {
-        if self.meshes.len() <= reg_index {
-            self.meshes.resize(reg_index + 1, None);
-        }
-
-        if let Some(handle) = self.meshes[reg_index] {
-            handle
-        } else {
-            let handle = mesh_pool.insert(Mesh::new());
-            self.meshes[reg_index] = Some(handle);
-            handle
-        }
-    }
-
-    pub fn resolve_mesh(&self, reg_index: usize) -> Option<MeshHandle> {
-        self.meshes.get(reg_index)?.as_ref().copied()
-    }
-
-    pub fn set_mesh_handle(&mut self, reg_index: usize, handle: MeshHandle) {
-        if self.meshes.len() <= reg_index {
-            self.meshes.resize(reg_index + 1, None);
-        }
-        self.meshes[reg_index] = Some(handle);
-    }
-
-    pub fn iter_mesh_handles(&self) -> impl Iterator<Item = MeshHandle> + '_ {
-        self.meshes.iter().filter_map(|m| *m)
-    }
-
-    pub fn iter_mesh_handles_with_reg(&self) -> impl Iterator<Item = (usize, MeshHandle)> + '_ {
-        self.meshes
-            .iter()
-            .enumerate()
-            .filter_map(|(i, m)| m.map(|h| (i, h)))
-    }
-}
-
-impl Default for ValueStore {
-    fn default() -> Self {
-        Self::new()
-    }
+    mesh_handles: Vec<Option<MeshHandle>>,
 }
 
 pub struct ExecutionContext<'a> {
@@ -128,25 +72,45 @@ pub struct ExecutionState {
     resources: ExecutionResources,
     tape: Option<Tape>,
     patch_map: PatchMap,
-    runtime: ExecutionRuntimeState,
+    runtime: Rc<RefCell<ExecutionRuntimeState>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PendingSelectionPick {
+    pub pixel_x: u32,
+    pub pixel_y: u32,
+    pub additive: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct SelectionValue {
+    pub owner_mesh: MeshHandle,
+    pub element_type: u8,
+    pub topo_version: u32,
+    pub indices: Vec<u32>,
 }
 
 pub struct ExecutionRuntimeState {
-    source_mesh_handle: Option<u32>,
-    active_output_handle: Option<u32>,
-    display_node_id: Option<u32>,
-    display_revision: u64,
-    selection_pool: HashMap<u32, Vec<u32>>,
-    selection_revision: u64,
+    selection_pool: HashMap<u32, SelectionValue>,
     op_plan_cache: HashMap<u32, OpPlan>,
     node_to_object: HashMap<u32, u32>,
     object_to_node: HashMap<u32, u32>,
     next_object_handle: u32,
+    current_object_handle: Option<u32>,
+    display_node: Option<u32>,
+    display_revision: u64,
+    pending_selection_pick: Option<PendingSelectionPick>,
 }
 
 pub struct ExecutionResources {
     values: ValueStore,
     mesh_pool: MeshPool,
+}
+
+impl Default for ValueStore {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Default for ExecutionState {
@@ -155,7 +119,7 @@ impl Default for ExecutionState {
             resources: ExecutionResources::default(),
             tape: None,
             patch_map: HashMap::new(),
-            runtime: ExecutionRuntimeState::default(),
+            runtime: Rc::new(RefCell::new(ExecutionRuntimeState::default())),
         }
     }
 }
@@ -163,16 +127,15 @@ impl Default for ExecutionState {
 impl Default for ExecutionRuntimeState {
     fn default() -> Self {
         Self {
-            source_mesh_handle: None,
-            active_output_handle: None,
-            display_node_id: None,
-            display_revision: 0,
             selection_pool: HashMap::new(),
-            selection_revision: 0,
             op_plan_cache: HashMap::new(),
             node_to_object: HashMap::new(),
             object_to_node: HashMap::new(),
             next_object_handle: 1,
+            current_object_handle: Some(u32::MAX),
+            display_node: None,
+            display_revision: 0,
+            pending_selection_pick: None,
         }
     }
 }
@@ -186,6 +149,47 @@ impl Default for ExecutionResources {
     }
 }
 
+impl ValueStore {
+    pub fn new() -> Self {
+        Self {
+            mesh_handles: Vec::new(),
+        }
+    }
+
+    pub fn get_or_create_mesh(&mut self, reg_index: usize, mesh_pool: &mut MeshPool) -> MeshHandle {
+        if self.mesh_handles.len() <= reg_index {
+            self.mesh_handles.resize(reg_index + 1, None);
+        }
+
+        if let Some(handle) = self.mesh_handles[reg_index] {
+            handle
+        } else {
+            let handle = mesh_pool.insert(Mesh::new());
+            self.mesh_handles[reg_index] = Some(handle);
+            handle
+        }
+    }
+
+    pub fn resolve_mesh(&self, reg_index: usize) -> Option<MeshHandle> {
+        self.mesh_handles.get(reg_index)?.as_ref().copied()
+    }
+
+    pub fn set_mesh_handle(&mut self, reg_index: usize, handle: MeshHandle) {
+        if self.mesh_handles.len() <= reg_index {
+            self.mesh_handles.resize(reg_index + 1, None);
+        }
+        self.mesh_handles[reg_index] = Some(handle);
+    }
+
+    pub fn iter_mesh_handles(&self) -> impl Iterator<Item = MeshHandle> + '_ {
+        self.mesh_handles.iter().filter_map(|m| *m)
+    }
+}
+
+fn pack_node_port(node_id: u32, port: u32) -> u64 {
+    ((node_id as u64) << 32) | port as u64
+}
+
 #[allow(dead_code)]
 impl ExecutionState {
     pub fn split_mut(
@@ -194,13 +198,13 @@ impl ExecutionState {
         &mut ExecutionResources,
         &mut Option<Tape>,
         &mut PatchMap,
-        &mut ExecutionRuntimeState,
+        Rc<RefCell<ExecutionRuntimeState>>,
     ) {
         (
             &mut self.resources,
             &mut self.tape,
             &mut self.patch_map,
-            &mut self.runtime,
+            self.runtime.clone(),
         )
     }
 
@@ -216,8 +220,8 @@ impl ExecutionState {
         &self.patch_map
     }
 
-    pub fn runtime(&self) -> &ExecutionRuntimeState {
-        &self.runtime
+    pub fn runtime(&self) -> Rc<RefCell<ExecutionRuntimeState>> {
+        self.runtime.clone()
     }
 
     pub fn resources_mut(&mut self) -> &mut ExecutionResources {
@@ -232,67 +236,68 @@ impl ExecutionState {
         &mut self.patch_map
     }
 
-    pub fn runtime_mut(&mut self) -> &mut ExecutionRuntimeState {
-        &mut self.runtime
+    fn resolve_binding(
+        &self,
+        tape: &Tape,
+        node_id: u32,
+        binding: DisplayBinding,
+    ) -> Option<MeshHandle> {
+        match binding {
+            DisplayBinding::None => None,
+
+            DisplayBinding::Input { port } => {
+                let slot = *tape.input_slots.get(&pack_node_port(node_id, port))? as usize;
+                let reg = *tape.inputs.get(slot)? as usize;
+                self.resources.values().resolve_mesh(reg)
+            }
+
+            DisplayBinding::Output { port } => {
+                let slot = *tape.output_slots.get(&pack_node_port(node_id, port))? as usize;
+                let reg = *tape.outputs.get(slot)? as usize;
+                self.resources.values().resolve_mesh(reg)
+            }
+        }
+    }
+
+    pub fn display_mesh_handle(&self) -> Option<MeshHandle> {
+        let node_id = self.runtime.borrow().display_node()?;
+        let tape = self.tape.as_ref()?;
+        let view = tape.view_semantics.get(&node_id)?;
+        self.resolve_binding(tape, node_id, view.display)
+    }
+
+    pub fn overlay_mesh_handle(&self) -> Option<MeshHandle> {
+        let node_id = self.runtime.borrow().display_node()?;
+        let tape = self.tape.as_ref()?;
+        let view = tape.view_semantics.get(&node_id)?;
+        self.resolve_binding(tape, node_id, view.overlay)
+    }
+
+    pub fn is_display_node_pickable(&self) -> bool {
+        let node_id = match self.runtime.borrow().display_node() {
+            Some(id) => id,
+            None => return false,
+        };
+        self.tape
+            .as_ref()
+            .and_then(|t| t.view_semantics.get(&node_id))
+            .map(|v| v.pickable)
+            .unwrap_or(false)
     }
 }
 
 #[allow(dead_code)]
 impl ExecutionRuntimeState {
-    pub fn set_source_mesh_handle(&mut self, handle: Option<u32>) {
-        self.source_mesh_handle = handle;
+    pub fn selection(&self, reg_index: u32) -> Option<&SelectionValue> {
+        self.selection_pool.get(&reg_index)
     }
 
-    pub fn source_mesh_handle(&self) -> Option<u32> {
-        self.source_mesh_handle
+    pub fn set_selection(&mut self, reg_index: u32, selection: SelectionValue) {
+        self.selection_pool.insert(reg_index, selection);
     }
 
-    pub fn set_active_output_handle(&mut self, handle: Option<u32>) {
-        self.active_output_handle = handle;
-    }
-
-    pub fn active_output_handle(&self) -> Option<u32> {
-        self.active_output_handle
-    }
-
-    pub fn clear_active_output_handle(&mut self) {
-        self.active_output_handle = None;
-    }
-
-    pub fn display_node_id(&self) -> Option<u32> {
-        self.display_node_id
-    }
-
-    pub fn display_revision(&self) -> u64 {
-        self.display_revision
-    }
-
-    pub fn set_display_node_id(&mut self, node_id: Option<u32>) {
-        self.display_node_id = node_id;
-        self.display_revision = self.display_revision.wrapping_add(1);
-        self.active_output_handle = None;
-    }
-
-    pub fn clear_display_node_id(&mut self) {
-        self.set_display_node_id(None);
-    }
-
-    pub fn selection_revision(&self) -> u64 {
-        self.selection_revision
-    }
-
-    pub fn selection(&self, node_id: u32) -> Option<&Vec<u32>> {
-        self.selection_pool.get(&node_id)
-    }
-
-    pub fn set_selection(&mut self, node_id: u32, indices: Vec<u32>) {
-        self.selection_pool.insert(node_id, indices);
-        self.selection_revision = self.selection_revision.wrapping_add(1);
-    }
-
-    pub fn clear_selection(&mut self, node_id: u32) {
-        self.selection_pool.remove(&node_id);
-        self.selection_revision = self.selection_revision.wrapping_add(1);
+    pub fn clear_selection(&mut self, reg_index: u32) {
+        self.selection_pool.remove(&reg_index);
     }
 
     pub fn clear_all_selections(&mut self) {
@@ -331,12 +336,45 @@ impl ExecutionRuntimeState {
         h
     }
 
+    pub fn set_current_object_handle(&mut self, object_handle: Option<u32>) {
+        self.current_object_handle = object_handle;
+    }
+
+    pub fn current_object_handle(&self) -> Option<u32> {
+        self.current_object_handle
+    }
+
     pub fn node_for_object(&self, object_handle: u32) -> Option<u32> {
         self.object_to_node.get(&object_handle).copied()
     }
 
     pub fn object_for_node(&self, node_id: u32) -> Option<u32> {
         self.node_to_object.get(&node_id).copied()
+    }
+
+    pub fn set_display_node(&mut self, node_id: Option<u32>) {
+        self.display_node = node_id;
+        self.display_revision = self.display_revision.wrapping_add(1);
+    }
+
+    pub fn display_node(&self) -> Option<u32> {
+        self.display_node
+    }
+
+    pub fn clear_display_node(&mut self) {
+        self.display_node = None;
+    }
+
+    pub fn display_revision(&self) -> u64 {
+        self.display_revision
+    }
+
+    pub fn set_pending_selection_pick(&mut self, pick: PendingSelectionPick) {
+        self.pending_selection_pick = Some(pick);
+    }
+
+    pub fn take_pending_selection_pick(&mut self) -> Option<PendingSelectionPick> {
+        self.pending_selection_pick.take()
     }
 }
 
@@ -373,15 +411,10 @@ impl ExecutionResources {
     }
 
     pub fn upload_dirty_meshes(&mut self, gpu: &mut GpuContext) {
-        let pairs: Vec<(usize, MeshHandle)> = self.values.iter_mesh_handles_with_reg().collect();
-        for (reg, handle) in pairs {
-            let object_handle = match self.values.object_handle(reg) {
-                Some(h) => h,
-                None => continue,
-            };
+        for handle in self.values.iter_mesh_handles() {
             if let Some(mesh) = self.mesh_pool.get_mut(handle) {
                 if !mesh.positions().is_empty() {
-                    if let Err(e) = gpu.upload_cpu_mesh(handle, object_handle, mesh) {
+                    if let Err(e) = gpu.upload_cpu_mesh(handle, mesh) {
                         web_sys::console::error_1(&e);
                     }
                 }

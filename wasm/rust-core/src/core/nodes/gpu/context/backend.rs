@@ -94,10 +94,6 @@ impl GpuContext {
         self.selected_handle = handle;
     }
 
-    pub fn get_selected_handle(&self) -> Option<u32> {
-        self.selected_handle
-    }
-
     pub fn set_canvas_context(
         &mut self,
         ctx: GpuCanvasContext,
@@ -147,12 +143,7 @@ impl GpuContext {
         self.edit_mode = active;
     }
 
-    pub fn render_frame(
-        &mut self,
-        proj: &[f32; 16],
-        view: &[f32; 16],
-        active_output_handle: Option<u32>,
-    ) -> Result<(), JsValue> {
+    pub fn render_frame(&mut self, proj: &[f32; 16], view: &[f32; 16]) -> Result<(), JsValue> {
         let active_mode = self.shading.active_mode();
         self.ensure_pipeline(active_mode)?;
 
@@ -200,7 +191,7 @@ impl GpuContext {
             let inv_vp = (Mat4::from_cols_array(proj) * Mat4::from_cols_array(view))
                 .inverse()
                 .to_cols_array();
-            self.grid.write_uniform(&self.queue, &inv_vp, 1.0)?;
+            self.grid.write_uniform(&self.queue, &inv_vp, 0.5)?;
 
             let grid_target = if sample_count > 1 {
                 self.canvas
@@ -266,7 +257,9 @@ impl GpuContext {
             pass.set_bind_group(0, Some(camera_bg));
 
             let matcap_bind_group = self.shading.matcap_bind_group();
+
             let gpu_meshes = self.geometry.meshes();
+            let visible_mesh = crate::display_mesh_handle().map(|h| h as usize);
 
             if mode_needs_group1(active_mode) {
                 if let Some(bg1) = matcap_bind_group {
@@ -275,8 +268,8 @@ impl GpuContext {
             }
 
             for (idx, slot) in gpu_meshes.iter().enumerate() {
-                if let Some(h) = active_output_handle {
-                    if h != idx as u32 {
+                if let Some(visible) = visible_mesh {
+                    if idx != visible {
                         continue;
                     }
                 }
@@ -314,8 +307,10 @@ impl GpuContext {
 
         if self.edit_mode {
             if let Some(pipelines) = self.overlay.overlay_pipelines() {
-                let handle_indices: Vec<usize> = match self.overlay.active_overlay_handle() {
-                    Some(sel) if self.overlay.overlay_handle(sel).is_some() => vec![sel],
+                let handle_indices: Vec<usize> = match crate::display_mesh_handle() {
+                    Some(sel) if self.overlay.overlay_handle(sel as usize).is_some() => {
+                        vec![sel as usize]
+                    }
                     _ => vec![],
                 };
 
@@ -355,8 +350,6 @@ impl GpuContext {
                         None => continue,
                     };
 
-                    let vert_count = gm.vertex_count;
-
                     let resolve = if self.canvas.sample_count() > 1 {
                         Some(&swap_view)
                     } else {
@@ -372,7 +365,7 @@ impl GpuContext {
                         overlay_depth_view,
                         camera_bg,
                         pos_buf,
-                        vert_count,
+                        gm.vertex_count,
                         resolve,
                     );
                 }
@@ -451,6 +444,10 @@ impl GpuContext {
 
     pub fn mesh_indices_for_object(&self, object_handle: u32) -> Vec<usize> {
         self.geometry.mesh_indices_for_object(object_handle)
+    }
+
+    pub fn set_mesh_to_object(&mut self, mesh_handle: MeshHandle, object_handle: u32) {
+        self.geometry.set_mesh_to_object(mesh_handle, object_handle);
     }
 
     pub fn rebuild_overlay(&mut self, mesh_handle: u32, mesh: &mut Mesh) {
@@ -556,14 +553,9 @@ impl GpuContext {
             .apply_overlay_selection(&self.queue, mesh_handle, mode, indices);
     }
 
-    pub fn upload_cpu_mesh(
-        &mut self,
-        handle: MeshHandle,
-        object_handle: u32,
-        mesh: &mut Mesh,
-    ) -> Result<(), JsValue> {
+    pub fn upload_cpu_mesh(&mut self, mesh_handle: MeshHandle, mesh: &Mesh) -> Result<(), JsValue> {
         self.geometry
-            .upload_cpu_mesh(&self.device, &self.queue, handle, object_handle, mesh)
+            .upload_cpu_mesh(&self.device, &self.queue, mesh_handle, mesh)
     }
 
     fn render_jfa_outline(&mut self, swap_view: &GpuTextureView) -> Result<(), JsValue> {

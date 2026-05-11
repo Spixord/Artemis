@@ -3,17 +3,19 @@ use crate::core::resources::pools::MeshHandle;
 use crate::core::runtime::types::{
     ExecutionContext, ExecutionResources, ExecutionRuntimeState, Tape, ValueStore,
 };
+use std::cell::{Ref, RefCell, RefMut};
+use std::rc::Rc;
 
 pub struct OpFrame<'a, 'ctx> {
     resources: &'a mut ExecutionResources,
-    runtime: &'a mut ExecutionRuntimeState,
+    runtime: Rc<RefCell<ExecutionRuntimeState>>,
     ctx: &'a mut ExecutionContext<'ctx>,
 }
 
 impl<'a, 'ctx> OpFrame<'a, 'ctx> {
     pub(crate) fn new(
         resources: &'a mut ExecutionResources,
-        runtime: &'a mut ExecutionRuntimeState,
+        runtime: Rc<RefCell<ExecutionRuntimeState>>,
         ctx: &'a mut ExecutionContext<'ctx>,
     ) -> Self {
         Self {
@@ -41,12 +43,16 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
         self.resources.values_mut()
     }
 
-    pub fn runtime(&self) -> &ExecutionRuntimeState {
-        &*self.runtime
+    pub fn runtime(&self) -> Ref<'_, ExecutionRuntimeState> {
+        self.runtime.borrow()
     }
 
-    pub fn runtime_mut(&mut self) -> &mut ExecutionRuntimeState {
-        self.runtime
+    pub fn runtime_mut(&self) -> RefMut<'_, ExecutionRuntimeState> {
+        self.runtime.borrow_mut()
+    }
+
+    pub fn runtime_handle(&self) -> Rc<RefCell<ExecutionRuntimeState>> {
+        self.runtime.clone()
     }
 
     pub fn ctx(&self) -> &ExecutionContext<'ctx> {
@@ -57,17 +63,25 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
         self.ctx
     }
 
-    pub fn resources_runtime_mut(
-        &mut self,
-    ) -> (&mut ExecutionResources, &mut ExecutionRuntimeState) {
-        let Self {
-            resources, runtime, ..
-        } = self;
-        (resources, runtime)
-    }
-
     pub fn ensure_output_mesh(&mut self, reg: usize) -> MeshHandle {
         self.resources.ensure_mesh_for_register(reg)
+    }
+
+    pub fn bind_output_mesh(&mut self, op_idx: usize, tape: &Tape) -> MeshHandle {
+        let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
+        let mesh_handle = self.resources.ensure_mesh_for_register(out_reg);
+
+        let node_id = tape.op_node_owner[op_idx];
+        let object_handle = self
+            .runtime
+            .borrow_mut()
+            .ensure_object_handle_for_node(node_id);
+
+        if let Some(gpu) = self.ctx.gpu.as_mut() {
+            gpu.set_mesh_to_object(mesh_handle, object_handle);
+        }
+
+        mesh_handle
     }
 }
 

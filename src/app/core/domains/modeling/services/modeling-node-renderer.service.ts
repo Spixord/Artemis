@@ -12,10 +12,6 @@ export class ModelingNodeRendererService implements INodeRenderer {
     ]);
     private readonly tapeExecutorService = inject(TapeExecutorService);
 
-    private isDisplayNode(node: GraphNode): boolean {
-        return Number(node.nodeId) === this.tapeExecutorService.getDisplayNodeId();
-    }
-
     private getCategoryBgClass(node: GraphNode): string {
         return this.categoryColors.get(node.category) ?? 'bg-neutral-600';
     }
@@ -37,7 +33,7 @@ export class ModelingNodeRendererService implements INodeRenderer {
     }
 
     getNodeCSSClasses(node: GraphNode): string {
-        const activeClass = this.isDisplayNode(node) ? 'modeling-node--active' : '';
+        const activeClass = 'modeling-node--active';
         return ['modeling-node', activeClass].filter(Boolean).join(' ');
     }
 
@@ -46,16 +42,18 @@ export class ModelingNodeRendererService implements INodeRenderer {
             return [];
         }
 
-        const active = this.isDisplayNode(node);
+        const nodeId = Number(node.nodeId);
+        const active = this.tapeExecutorService.isDisplayNode(nodeId);
 
         return [
             {
-                id: 'execute',
-                icon: active ? 'lucideEyeOff' : 'lucideEye',
-                label: active ? 'Active' : 'Execute',
-                title: active ? 'Current display node' : 'Set as display node',
-                handler: (currentNode): void => {
-                    this.tapeExecutorService.setDisplayNode(Number(currentNode.nodeId));
+                id: active ? 'clear-display' : 'set-display',
+                icon: active ? 'lucideEye' : 'lucideEyeOff',
+                label: active ? 'Displayed' : 'Display',
+                title: active ? 'Clear display node' : 'Set as display node',
+                handler: (): void => {
+                    this.tapeExecutorService.setDisplayNode(nodeId);
+                    void this.tapeExecutorService.execute('topology');
                 },
             },
         ];
