@@ -2,6 +2,8 @@ mod core;
 
 use self::core::nodes::gpu::context::backend::GpuContext;
 use crate::core::nodes::types::{CategoryId, DataType, DomainId};
+use crate::core::plugin::host::PluginHost;
+use crate::core::plugin::schema::PluginSchema;
 use crate::core::registry::{CORE_REGISTRY, OP_REGISTRY};
 use crate::core::resources::pools::MeshHandle;
 use crate::core::runtime::graph::types::{Compiler, Graph};
@@ -16,6 +18,7 @@ use web_sys::{GpuBuffer, GpuCanvasContext, GpuDevice, GpuQueue, GpuTextureFormat
 thread_local! {
     static GPU_CONTEXT: RefCell<Option<GpuContext>> = RefCell::new(None);
     static EXECUTION_STATE: RefCell<ExecutionState> = RefCell::new(ExecutionState::default());
+    static PLUGIN_HOST: RefCell<PluginHost> = RefCell::new(PluginHost::new());
 }
 
 pub(crate) fn with_gpu_context<R>(f: impl FnOnce(&mut GpuContext) -> R) -> Option<R> {
@@ -65,9 +68,11 @@ pub fn get_registry_schema() -> String {
     #[derive(Serialize)]
     struct RegistrySchema {
         domains: Vec<DomainSchema>,
+        plugins: PluginSchema,
     }
 
     let reg = &*CORE_REGISTRY;
+    let plugins = PLUGIN_HOST.with(|h| h.borrow().schema());
 
     let mut category_nodes: HashMap<CategoryId, Vec<NodeDef>> = HashMap::new();
     for node in &reg.nodes {
@@ -116,7 +121,7 @@ pub fn get_registry_schema() -> String {
     // Sort domains by ID
     domains.sort_by_key(|d| d.domain.id.0);
 
-    let schema = RegistrySchema { domains };
+    let schema = RegistrySchema { domains, plugins };
 
     serde_json::to_string(&schema)
         .unwrap_or_else(|e| format!(r#"{{"error": "Failed to serialize schema: {}"}}"#, e))

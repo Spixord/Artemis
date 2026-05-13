@@ -2,6 +2,7 @@ pub mod domains;
 pub mod mesh;
 pub mod nodes;
 mod overlay;
+pub mod plugin;
 pub mod registry;
 pub mod resources;
 pub mod runtime;

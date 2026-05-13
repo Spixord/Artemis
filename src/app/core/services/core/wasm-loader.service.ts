@@ -315,7 +315,7 @@ export class WasmLoaderService {
 
     private async doInit(device?: GPUDevice, queue?: GPUQueue): Promise<void> {
         try {
-            const wasmPath = '/editor/assets/wasm/rust_core.js';
+            const wasmPath = '/editor/assets/wasm/artemis_core.js';
             const mod = await import(/* @vite-ignore */ wasmPath);
 
             if (typeof mod.default === 'function') {
