@@ -1,4 +1,5 @@
 pub mod domains;
+pub mod error;
 pub mod mesh;
 pub mod nodes;
 mod overlay;

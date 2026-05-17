@@ -7,105 +7,19 @@ edition = "2024"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-serde.workspace = true
-serde_json.workspace = true
-once_cell.workspace = true
 bytemuck.workspace = true
 glam.workspace = true
-wasm-bindgen = { version = "0.2.103", features = ["serde-serialize"] }
+inventory.workspace = true
+js-sys.workspace = true
+once_cell.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys.workspace = true
+
 console_error_panic_hook = "0.1"
-wasm-bindgen-futures = "=0.4.58"
-js-sys = "=0.3.85"
 artemis-plugin-api = { path = "../artemis-plugin-api" }
-
-[dependencies.web-sys]
-version = "=0.3.85"
-features = [
-    "console",
-    "Gpu",
-    "GpuAdapter",
-    "GpuBindGroup",
-    "GpuBindGroupDescriptor",
-    "GpuBindGroupEntry",
-    "GpuBindGroupLayout",
-    "GpuBindGroupLayoutEntry",
-    "GpuBindGroupLayoutDescriptor",
-    "GpuBlendComponent",
-    "GpuBlendFactor",
-    "GpuBlendOperation",
-    "GpuBlendState",
-    "GpuBuffer",
-    "GpuBufferBinding",
-    "GpuBufferBindingType",
-    "GpuBufferBindingLayout",
-    "GpuBufferDescriptor",
-    "gpu_buffer_usage",
-    "GpuCanvasContext",
-    "GpuColorDict",
-    "GpuColorTargetState",
-    "GpuCommandBuffer",
-    "GpuCommandBufferDescriptor",
-    "GpuCommandEncoder",
-    "GpuCommandEncoderDescriptor",
-    "GpuCompareFunction",
-    "GpuComputePassEncoder",
-    "GpuComputePassDescriptor",
-    "GpuComputePipeline",
-    "GpuComputePipelineDescriptor",
-    "GpuCullMode",
-    "GpuDevice",
-    "GpuDepthStencilState",
-    "GpuExtent3dDict",
-    "GpuFilterMode",
-    "GpuFragmentState",
-    "GpuIndexFormat",
-    "GpuLoadOp",
-    "gpu_map_mode",
-    "GpuMipmapFilterMode",
-    "GpuMultisampleState",
-    "GpuPipelineLayout",
-    "GpuPipelineLayoutDescriptor",
-    "GpuPrimitiveState",
-    "GpuPrimitiveTopology",
-    "GpuProgrammableStage",
-    "GpuRenderPassColorAttachment",
-    "GpuRenderPassDepthStencilAttachment",
-    "GpuRenderPassDescriptor",
-    "GpuRenderPassEncoder",
-    "GpuRenderPipeline",
-    "GpuRenderPipelineDescriptor",
-    "GpuQueue",
-    "gpu_shader_stage",
-    "GpuSampler",
-    "GpuSamplerBindingLayout",
-    "GpuSamplerBindingType",
-    "GpuSamplerDescriptor",
-    "GpuShaderModule",
-    "GpuShaderModuleDescriptor",
-    "GpuStoreOp",
-    "GpuStorageTextureAccess",
-    "GpuStorageTextureBindingLayout",
-    "gpu_texture_usage",
-    "GpuTexelCopyBufferInfo",
-    "GpuTexelCopyBufferLayout",
-    "GpuTexelCopyTextureInfo",
-    "GpuTexture",
-    "GpuTextureAspect",
-    "GpuTextureBindingLayout",
-    "GpuTextureDescriptor",
-    "GpuTextureSampleType",
-    "GpuTextureView",
-    "GpuTextureViewDescriptor",
-    "GpuTextureViewDimension",
-    "GpuVertexAttribute",
-    "GpuVertexBufferLayout",
-    "GpuVertexFormat",
-    "GpuVertexState",
-    "GpuVertexStepMode",
-    "GpuTextureFormat",
-]
-
-[package.metadata.wasm-pack.profile.dev.wasm-bindgen]
-dwarf-debug-info = true
 
 

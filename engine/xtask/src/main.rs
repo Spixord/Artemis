@@ -40,7 +40,7 @@ fn build() -> Result<()> {
 }
 
 fn check() -> Result<()> {
-    run(Command::new("cargo").args(["check", "--workspace", "--exclude", "artemis-core"]))?;
+    run(Command::new("cargo").args(["check", "--workspace", "--exclude", "artemis-runtime"]))?;
 
     Ok(())
 }
@@ -71,7 +71,7 @@ fn build_wasm() -> Result<()> {
 
     let repo = repo_root();
 
-    let core_manifest = repo.join("artemis-core");
+    let core_manifest = repo.join("artemis-runtime");
 
     let pkg_dir = repo.join("dist/pkg");
     let angular_dir = angular_assets_dir();

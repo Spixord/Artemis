@@ -1,0 +1,19 @@
+[package]
+name = "artemis-runtime"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+web-sys.workspace = true
+wasm-bindgen-futures.workspace = true
+
+artemis-core = { path = "../artemis-core" }
+artemis-plugin-import-step = { path = "../artemis-plugin-import-step" }
+
+[package.metadata.wasm-pack.profile.dev.wasm-bindgen]
+dwarf-debug-info = true

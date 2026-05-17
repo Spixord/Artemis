@@ -1,9 +1,10 @@
 mod core;
 
 use self::core::nodes::gpu::context::backend::GpuContext;
+use crate::core::error::WasmError;
 use crate::core::nodes::types::{CategoryId, DataType, DomainId};
-use crate::core::plugin::host::PluginHost;
-use crate::core::plugin::schema::PluginSchema;
+use crate::core::plugin::event_bus::NO_OP_BUS;
+use crate::core::plugin::registry::PluginRegistry;
 use crate::core::registry::{CORE_REGISTRY, OP_REGISTRY};
 use crate::core::resources::pools::MeshHandle;
 use crate::core::runtime::graph::types::{Compiler, Graph};
@@ -18,19 +19,34 @@ use web_sys::{GpuBuffer, GpuCanvasContext, GpuDevice, GpuQueue, GpuTextureFormat
 thread_local! {
     static GPU_CONTEXT: RefCell<Option<GpuContext>> = RefCell::new(None);
     static EXECUTION_STATE: RefCell<ExecutionState> = RefCell::new(ExecutionState::default());
-    static PLUGIN_HOST: RefCell<PluginHost> = RefCell::new(PluginHost::new());
+    static PLUGIN_REGISTRY: RefCell<Option<PluginRegistry>> = RefCell::new(None);
 }
 
 pub(crate) fn with_gpu_context<R>(f: impl FnOnce(&mut GpuContext) -> R) -> Option<R> {
     GPU_CONTEXT.with(|ctx| ctx.borrow_mut().as_mut().map(f))
 }
 
-#[wasm_bindgen]
 pub async fn init_engine(device: GpuDevice, queue: GpuQueue) {
     console_error_panic_hook::set_once();
 
     let _ = &*CORE_REGISTRY;
     let _ = &*OP_REGISTRY;
+
+    match PluginRegistry::initialize(&NO_OP_BUS) {
+        Ok(registry) => {
+            PLUGIN_REGISTRY.with(|r| {
+                *r.borrow_mut() = Some(registry);
+            });
+        }
+        Err(e) => {
+            web_sys::console::error_1(&JsValue::from_str(&format!(
+                "Plugin registry init failed: {:?}",
+                e
+            )));
+            // don't proceed — opcode map is broken if this fails
+            return;
+        }
+    }
 
     match GpuContext::new(device, queue) {
         Ok(gpu) => {
@@ -47,7 +63,6 @@ pub async fn init_engine(device: GpuDevice, queue: GpuQueue) {
     }
 }
 
-#[wasm_bindgen]
 pub fn get_registry_schema() -> String {
     use crate::core::nodes::types::{CategoryDef, DomainDef, NodeDef};
     use serde::Serialize;
@@ -68,11 +83,9 @@ pub fn get_registry_schema() -> String {
     #[derive(Serialize)]
     struct RegistrySchema {
         domains: Vec<DomainSchema>,
-        plugins: PluginSchema,
     }
 
     let reg = &*CORE_REGISTRY;
-    let plugins = PLUGIN_HOST.with(|h| h.borrow().schema());
 
     let mut category_nodes: HashMap<CategoryId, Vec<NodeDef>> = HashMap::new();
     for node in &reg.nodes {
@@ -121,13 +134,12 @@ pub fn get_registry_schema() -> String {
     // Sort domains by ID
     domains.sort_by_key(|d| d.domain.id.0);
 
-    let schema = RegistrySchema { domains, plugins };
+    let schema = RegistrySchema { domains };
 
     serde_json::to_string(&schema)
         .unwrap_or_else(|e| format!(r#"{{"error": "Failed to serialize schema: {}"}}"#, e))
 }
 
-#[wasm_bindgen]
 pub fn get_node_by_label(label: &str) -> String {
     let reg = &*CORE_REGISTRY;
 
@@ -141,7 +153,6 @@ pub fn get_node_by_label(label: &str) -> String {
     format!(r#"{{"error": "Node '{}' not found"}}"#, label)
 }
 
-#[wasm_bindgen]
 pub fn get_shader_source(opcode: u32) -> String {
     use crate::core::nodes::types::OpCode;
 
@@ -156,14 +167,12 @@ pub fn get_shader_source(opcode: u32) -> String {
     String::new()
 }
 
-#[wasm_bindgen]
 pub fn list_domain_names() -> String {
     let reg = &*CORE_REGISTRY;
     let names: Vec<&str> = reg.domains.iter().map(|d| d.name).collect();
     serde_json::to_string(&names).unwrap_or_else(|_| "[]".to_string())
 }
 
-#[wasm_bindgen]
 pub fn list_category_names(domain_name: &str) -> String {
     let reg = &*CORE_REGISTRY;
 
@@ -181,7 +190,6 @@ pub fn list_category_names(domain_name: &str) -> String {
     "[]".to_string()
 }
 
-#[wasm_bindgen]
 pub fn list_node_names(category_name: &str) -> String {
     let reg = &*CORE_REGISTRY;
 
@@ -205,7 +213,6 @@ extern "C" {
     fn request_mesh_buffers(mesh_handle: u32, vertex_count: u32, index_count: u32);
 }
 
-#[wasm_bindgen]
 pub fn set_canvas_context(
     ctx: GpuCanvasContext,
     format: GpuTextureFormat,
@@ -223,7 +230,6 @@ pub fn set_canvas_context(
     })
 }
 
-#[wasm_bindgen]
 pub fn on_canvas_resize(width: u32, height: u32) -> Result<(), JsValue> {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
@@ -234,7 +240,6 @@ pub fn on_canvas_resize(width: u32, height: u32) -> Result<(), JsValue> {
     })
 }
 
-#[wasm_bindgen]
 pub fn set_mesh_buffers(
     handle: u32,
     pos: GpuBuffer,
@@ -261,7 +266,6 @@ pub fn set_mesh_buffers(
     });
 }
 
-#[wasm_bindgen]
 pub fn upload_matcap(rgba: &Uint8Array, width: u32, height: u32) -> Result<(), JsValue> {
     let bytes = rgba.to_vec();
     GPU_CONTEXT.with(|g| {
@@ -273,7 +277,6 @@ pub fn upload_matcap(rgba: &Uint8Array, width: u32, height: u32) -> Result<(), J
     })
 }
 
-#[wasm_bindgen]
 pub fn set_shading_mode(mode: &str) -> Result<(), JsValue> {
     let shading_mode = match mode {
         "matcap" => ShadingMode::Matcap,
@@ -294,7 +297,6 @@ pub fn set_shading_mode(mode: &str) -> Result<(), JsValue> {
     })
 }
 
-#[wasm_bindgen]
 pub fn pick_object(ndc_x: f32, ndc_y: f32, proj: &Float32Array, view: &Float32Array) -> u32 {
     if proj.length() != 16 || view.length() != 16 {
         return u32::MAX;
@@ -312,7 +314,6 @@ pub fn pick_object(ndc_x: f32, ndc_y: f32, proj: &Float32Array, view: &Float32Ar
     })
 }
 
-#[wasm_bindgen]
 pub fn set_selected_handle(handle: u32) {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
@@ -325,7 +326,6 @@ pub fn set_selected_handle(handle: u32) {
     });
 }
 
-#[wasm_bindgen]
 pub fn set_outline_params(outline_px: f32, red: f32, green: f32, blue: f32, alpha: f32) {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
@@ -339,7 +339,6 @@ pub fn set_outline_params(outline_px: f32, red: f32, green: f32, blue: f32, alph
     });
 }
 
-#[wasm_bindgen]
 pub fn compile_graph(graph_json: &str) -> Result<(), JsValue> {
     let graph: Graph = serde_json::from_str(graph_json)
         .map_err(|e| JsValue::from_str(&format!("parse graph: {}", e)))?;
@@ -356,7 +355,6 @@ pub fn compile_graph(graph_json: &str) -> Result<(), JsValue> {
     Ok(())
 }
 
-#[wasm_bindgen]
 pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
     let jv: Value = match serde_json::from_str(value_json) {
         Ok(v) => v,
@@ -409,7 +407,6 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
     })
 }
 
-#[wasm_bindgen]
 pub fn run_tape() -> Result<(), JsValue> {
     let gpu_ptr: *mut GpuContext = GPU_CONTEXT.with(|ctx| {
         ctx.borrow_mut()
@@ -446,7 +443,6 @@ pub fn run_tape() -> Result<(), JsValue> {
     })
 }
 
-#[wasm_bindgen]
 pub fn set_edit_mode(active: bool) {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
@@ -455,7 +451,6 @@ pub fn set_edit_mode(active: bool) {
     });
 }
 
-#[wasm_bindgen]
 pub fn render_frame(proj: &Float32Array, view: &Float32Array) -> Result<(), JsValue> {
     let mut proj_arr = [0f32; 16];
     let mut view_arr = [0f32; 16];
@@ -477,7 +472,6 @@ pub fn render_frame(proj: &Float32Array, view: &Float32Array) -> Result<(), JsVa
     })
 }
 
-#[wasm_bindgen]
 pub fn remove_overlay(object_handle: u32) {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
@@ -486,7 +480,6 @@ pub fn remove_overlay(object_handle: u32) {
     });
 }
 
-#[wasm_bindgen]
 pub fn set_overlay_mode(object_handle: u32, mode: u8) {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
@@ -495,7 +488,6 @@ pub fn set_overlay_mode(object_handle: u32, mode: u8) {
     });
 }
 
-#[wasm_bindgen]
 pub fn get_overlay_mode(object_handle: u32) -> u8 {
     GPU_CONTEXT.with(|g| {
         g.borrow()
@@ -505,7 +497,6 @@ pub fn get_overlay_mode(object_handle: u32) -> u8 {
     })
 }
 
-#[wasm_bindgen]
 pub fn get_node_for_object(object_handle: u32) -> u32 {
     EXECUTION_STATE.with(|state| {
         state
@@ -517,7 +508,6 @@ pub fn get_node_for_object(object_handle: u32) -> u32 {
     })
 }
 
-#[wasm_bindgen]
 pub fn get_object_for_node(node_id: u32) -> u32 {
     EXECUTION_STATE.with(|state| {
         state
@@ -529,7 +519,6 @@ pub fn get_object_for_node(node_id: u32) -> u32 {
     })
 }
 
-#[wasm_bindgen]
 pub fn set_display_node(node_id: u32) {
     EXECUTION_STATE.with(|state| {
         state
@@ -544,7 +533,6 @@ pub fn set_display_node(node_id: u32) {
     });
 }
 
-#[wasm_bindgen]
 pub fn get_display_node() -> u32 {
     EXECUTION_STATE.with(|state| {
         state
@@ -560,7 +548,6 @@ pub fn display_mesh_handle() -> Option<u32> {
     EXECUTION_STATE.with(|state| state.borrow().display_mesh_handle().map(|h| h.0))
 }
 
-#[wasm_bindgen]
 pub fn queue_selection_pick(pixel_x: u32, pixel_y: u32, additive: bool) {
     EXECUTION_STATE.with(|state| {
         let state = state.borrow();
@@ -576,7 +563,6 @@ pub fn queue_selection_pick(pixel_x: u32, pixel_y: u32, additive: bool) {
 }
 
 /// Returns the current selection as a Uint32Array of element indices for the given mesh.
-#[wasm_bindgen]
 pub fn get_overlay_selection(mesh_handle: u32) -> Uint32Array {
     GPU_CONTEXT.with(|g| {
         let selection = g
@@ -590,7 +576,6 @@ pub fn get_overlay_selection(mesh_handle: u32) -> Uint32Array {
     })
 }
 
-#[wasm_bindgen]
 pub fn set_grid_visible(visible: bool) -> Result<(), JsValue> {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
@@ -602,7 +587,6 @@ pub fn set_grid_visible(visible: bool) -> Result<(), JsValue> {
     })
 }
 
-#[wasm_bindgen]
 pub fn get_grid_visible() -> bool {
     GPU_CONTEXT.with(|g| {
         g.borrow()
@@ -610,4 +594,36 @@ pub fn get_grid_visible() -> bool {
             .map(|gpu| gpu.get_grid_visible())
             .unwrap_or(true)
     })
+}
+
+#[wasm_bindgen]
+pub fn dispatch_plugin_command(
+    plugin_id: &str,
+    command: &str,
+    payload_json: &str,
+) -> Result<String, JsValue> {
+    let payload = payload_json.as_bytes();
+
+    let result = PLUGIN_REGISTRY.with(|r| -> Result<Vec<u8>, JsValue> {
+        let mut guard = r.borrow_mut();
+
+        let registry = guard
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("Plugin registry not initialized"))?;
+
+        registry
+            .dispatch_command(plugin_id, command, payload)
+            .map_err(|err| {
+                let wasm_error = WasmError::from(&err);
+
+                JsValue::from_str(&serde_json::to_string(&wasm_error).unwrap_or_else(|_| {
+                    r#"{"code":"CORE_ERROR","message":"plugin command failed"}"#.to_string()
+                }))
+            })
+    });
+
+    let bytes = result?;
+
+    String::from_utf8(bytes)
+        .map_err(|e| JsValue::from_str(&format!("plugin returned non-utf8: {}", e)))
 }

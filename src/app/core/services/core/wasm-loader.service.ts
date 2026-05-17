@@ -313,9 +313,17 @@ export class WasmLoaderService {
         return this.exports.get_grid_visible();
     }
 
+    dispatchPluginCommand(pluginId: string, command: string, payload: unknown): string {
+        if (!this.exports?.dispatch_plugin_command) {
+            throw new Error('WASM: dispatch_plugin_command not exported');
+        }
+
+        return this.exports.dispatch_plugin_command(pluginId, command, JSON.stringify(payload)) as string;
+    }
+
     private async doInit(device?: GPUDevice, queue?: GPUQueue): Promise<void> {
         try {
-            const wasmPath = '/editor/assets/wasm/artemis_core.js';
+            const wasmPath = '/editor/assets/wasm/artemis_runtime.js';
             const mod = await import(/* @vite-ignore */ wasmPath);
 
             if (typeof mod.default === 'function') {

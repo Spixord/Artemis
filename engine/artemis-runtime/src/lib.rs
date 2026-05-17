@@ -1,0 +1,188 @@
+mod builtins;
+
+use artemis_core as core;
+
+use js_sys::{Float32Array, Uint8Array, Uint32Array};
+use wasm_bindgen::prelude::*;
+use web_sys::{GpuBuffer, GpuCanvasContext, GpuDevice, GpuQueue, GpuTextureFormat};
+
+pub use artemis_core::*;
+
+#[wasm_bindgen]
+pub async fn init_engine(device: GpuDevice, queue: GpuQueue) {
+    builtins::link();
+
+    core::init_engine(device, queue).await;
+}
+
+#[wasm_bindgen]
+pub fn get_registry_schema() -> String {
+    core::get_registry_schema()
+}
+
+#[wasm_bindgen]
+pub fn get_node_by_label(label: &str) -> String {
+    core::get_node_by_label(label)
+}
+
+#[wasm_bindgen]
+pub fn get_shader_source(opcode: u32) -> String {
+    core::get_shader_source(opcode)
+}
+
+#[wasm_bindgen]
+pub fn list_domain_names() -> String {
+    core::list_domain_names()
+}
+
+#[wasm_bindgen]
+pub fn list_category_names(domain_name: &str) -> String {
+    core::list_category_names(domain_name)
+}
+
+#[wasm_bindgen]
+pub fn list_node_names(category_name: &str) -> String {
+    core::list_node_names(category_name)
+}
+
+#[wasm_bindgen]
+pub fn set_canvas_context(
+    ctx: GpuCanvasContext,
+    format: GpuTextureFormat,
+    width: u32,
+    height: u32,
+) -> Result<(), JsValue> {
+    core::set_canvas_context(ctx, format, width, height)
+}
+
+#[wasm_bindgen]
+pub fn on_canvas_resize(width: u32, height: u32) -> Result<(), JsValue> {
+    core::on_canvas_resize(width, height)
+}
+
+#[wasm_bindgen]
+pub fn set_mesh_buffers(
+    handle: u32,
+    pos: GpuBuffer,
+    norm: GpuBuffer,
+    uv: GpuBuffer,
+    index: GpuBuffer,
+    vertex_count: u32,
+    index_count: u32,
+) {
+    core::set_mesh_buffers(handle, pos, norm, uv, index, vertex_count, index_count);
+}
+
+#[wasm_bindgen]
+pub fn upload_matcap(rgba: &Uint8Array, width: u32, height: u32) -> Result<(), JsValue> {
+    core::upload_matcap(rgba, width, height)
+}
+
+#[wasm_bindgen]
+pub fn render_frame(proj: &Float32Array, view: &Float32Array) -> Result<(), JsValue> {
+    core::render_frame(proj, view)
+}
+
+#[wasm_bindgen]
+pub fn set_shading_mode(mode: &str) -> Result<(), JsValue> {
+    core::set_shading_mode(mode)
+}
+
+#[wasm_bindgen]
+pub fn set_edit_mode(active: bool) {
+    core::set_edit_mode(active);
+}
+
+#[wasm_bindgen]
+pub fn set_grid_visible(visible: bool) -> Result<(), JsValue> {
+    core::set_grid_visible(visible)
+}
+
+#[wasm_bindgen]
+pub fn get_grid_visible() -> bool {
+    core::get_grid_visible()
+}
+
+#[wasm_bindgen]
+pub fn pick_object(ndc_x: f32, ndc_y: f32, proj: &Float32Array, view: &Float32Array) -> u32 {
+    core::pick_object(ndc_x, ndc_y, proj, view)
+}
+
+#[wasm_bindgen]
+pub fn queue_selection_pick(pixel_x: u32, pixel_y: u32, additive: bool) {
+    core::queue_selection_pick(pixel_x, pixel_y, additive);
+}
+
+#[wasm_bindgen]
+pub fn get_overlay_selection(mesh_handle: u32) -> Uint32Array {
+    core::get_overlay_selection(mesh_handle)
+}
+
+#[wasm_bindgen]
+pub fn set_selected_handle(handle: u32) {
+    core::set_selected_handle(handle);
+}
+
+#[wasm_bindgen]
+pub fn set_outline_params(outline_px: f32, red: f32, green: f32, blue: f32, alpha: f32) {
+    core::set_outline_params(outline_px, red, green, blue, alpha);
+}
+
+#[wasm_bindgen]
+pub fn remove_overlay(object_handle: u32) {
+    core::remove_overlay(object_handle);
+}
+
+#[wasm_bindgen]
+pub fn set_overlay_mode(object_handle: u32, mode: u8) {
+    core::set_overlay_mode(object_handle, mode);
+}
+
+#[wasm_bindgen]
+pub fn get_overlay_mode(object_handle: u32) -> u8 {
+    core::get_overlay_mode(object_handle)
+}
+
+#[wasm_bindgen]
+pub fn compile_graph(graph_json: &str) -> Result<(), JsValue> {
+    core::compile_graph(graph_json)
+}
+
+#[wasm_bindgen]
+pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
+    core::patch_node_value(node_id, port, value_json)
+}
+
+#[wasm_bindgen]
+pub fn run_tape() -> Result<(), JsValue> {
+    core::run_tape()
+}
+
+#[wasm_bindgen]
+pub fn get_node_for_object(object_handle: u32) -> u32 {
+    core::get_node_for_object(object_handle)
+}
+
+#[wasm_bindgen]
+pub fn get_object_for_node(node_id: u32) -> u32 {
+    core::get_object_for_node(node_id)
+}
+
+#[wasm_bindgen]
+pub fn set_display_node(node_id: u32) {
+    core::set_display_node(node_id);
+}
+
+#[wasm_bindgen]
+pub fn get_display_node() -> u32 {
+    core::get_display_node()
+}
+
+#[wasm_bindgen]
+pub fn dispatch_plugin_command(
+    plugin_id: &str,
+    command: &str,
+    payload_json: &str,
+) -> Result<String, JsValue> {
+    core::dispatch_plugin_command(plugin_id, command, payload_json)
+}

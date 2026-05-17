@@ -1,3 +1,2 @@
-mod context;
-pub mod host;
-pub mod schema;
+pub mod event_bus;
+pub mod registry;
