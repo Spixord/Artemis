@@ -69,3 +69,6 @@ Cargo.lock
 .env
 
 #.idea/
+
+engine/third_party/occt/build/
+engine/third_party/occt/install/
