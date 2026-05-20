@@ -141,7 +141,7 @@ fn repo_root() -> PathBuf {
 }
 
 fn angular_assets_dir() -> PathBuf {
-    repo_root().join("../src/assets/wasm")
+    repo_root().join("../client/src/assets/wasm")
 }
 
 fn copy_dir_all(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> Result<()> {

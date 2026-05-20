@@ -596,7 +596,6 @@ pub fn get_grid_visible() -> bool {
     })
 }
 
-#[wasm_bindgen]
 pub fn dispatch_plugin_command(
     plugin_id: &str,
     command: &str,
