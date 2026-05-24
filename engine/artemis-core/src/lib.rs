@@ -214,6 +214,7 @@ extern "C" {
 }
 
 pub fn set_canvas_context(
+    viewport_id: u32,
     ctx: GpuCanvasContext,
     format: GpuTextureFormat,
     width: u32,
@@ -221,7 +222,7 @@ pub fn set_canvas_context(
 ) -> Result<(), JsValue> {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
-            gpu.set_canvas_context(ctx, format, width, height)
+            gpu.set_canvas_context(viewport_id, ctx, format, width, height)
         } else {
             Err(JsValue::from_str(
                 "GPU context not initialized (call init_engine first)",
@@ -230,10 +231,10 @@ pub fn set_canvas_context(
     })
 }
 
-pub fn on_canvas_resize(width: u32, height: u32) -> Result<(), JsValue> {
+pub fn on_canvas_resize(viewport_id: u32, width: u32, height: u32) -> Result<(), JsValue> {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
-            gpu.on_canvas_resize(width, height)
+            gpu.on_canvas_resize(viewport_id, width, height)
         } else {
             Err(JsValue::from_str("GPU context not initialized"))
         }
@@ -407,7 +408,7 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
     })
 }
 
-pub fn run_tape() -> Result<(), JsValue> {
+pub fn run_tape(viewport_id: u32) -> Result<(), JsValue> {
     let gpu_ptr: *mut GpuContext = GPU_CONTEXT.with(|ctx| {
         ctx.borrow_mut()
             .as_mut()
@@ -434,10 +435,10 @@ pub fn run_tape() -> Result<(), JsValue> {
 
         let mut exec_ctx = ExecutionContext { gpu: Some(gpu_ref) };
 
-        tape.run(resources, runtime, &mut exec_ctx, &OP_REGISTRY);
+        tape.run(viewport_id, resources, runtime, &mut exec_ctx, &OP_REGISTRY);
 
         resources.upload_dirty_meshes(gpu_ref);
-        resources.rebuild_all_overlays(gpu_ref);
+        resources.rebuild_all_overlays(viewport_id, gpu_ref)?;
 
         Ok(())
     })
@@ -451,7 +452,11 @@ pub fn set_edit_mode(active: bool) {
     });
 }
 
-pub fn render_frame(proj: &Float32Array, view: &Float32Array) -> Result<(), JsValue> {
+pub fn render_frame(
+    viewport_id: u32,
+    proj: &Float32Array,
+    view: &Float32Array,
+) -> Result<(), JsValue> {
     let mut proj_arr = [0f32; 16];
     let mut view_arr = [0f32; 16];
 
@@ -468,7 +473,7 @@ pub fn render_frame(proj: &Float32Array, view: &Float32Array) -> Result<(), JsVa
             .as_mut()
             .ok_or_else(|| JsValue::from_str("GPU context missing"))?;
 
-        gpu.render_frame(&proj_arr, &view_arr)
+        gpu.render_frame(viewport_id, &proj_arr, &view_arr)
     })
 }
 
@@ -576,10 +581,10 @@ pub fn get_overlay_selection(mesh_handle: u32) -> Uint32Array {
     })
 }
 
-pub fn set_grid_visible(visible: bool) -> Result<(), JsValue> {
+pub fn set_grid_visible(viewport_id: u32, visible: bool) -> Result<(), JsValue> {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
-            gpu.set_grid_visible(visible);
+            gpu.set_grid_visible(viewport_id, visible)?;
             Ok(())
         } else {
             Err(JsValue::from_str("GPU context not initialized"))
@@ -587,11 +592,11 @@ pub fn set_grid_visible(visible: bool) -> Result<(), JsValue> {
     })
 }
 
-pub fn get_grid_visible() -> bool {
+pub fn get_grid_visible(viewport_id: u32) -> bool {
     GPU_CONTEXT.with(|g| {
         g.borrow()
             .as_ref()
-            .map(|gpu| gpu.get_grid_visible())
+            .map(|gpu| gpu.get_grid_visible(viewport_id))
             .unwrap_or(true)
     })
 }

@@ -6,69 +6,71 @@ import { SceneSaveManagerService } from '@services/scene/scene-save-manager.serv
 import { SceneHelpersService } from '@services/scene/scene-helpers.service';
 
 @Injectable({
-  providedIn: 'root',
+    providedIn: 'root',
 })
 export class KeyboardShortcutsService {
-  private readonly objectSelectionService = inject(ObjectSelectionService);
-  private readonly contextMenuService = inject(ContextMenuService);
-  private readonly sceneSaveManagerService = inject(SceneSaveManagerService);
-  private readonly sceneHelpersService = inject(SceneHelpersService);
+    private readonly objectSelectionService = inject(ObjectSelectionService);
+    private readonly contextMenuService = inject(ContextMenuService);
+    private readonly sceneSaveManagerService = inject(SceneSaveManagerService);
+    private readonly sceneHelpersService = inject(SceneHelpersService);
 
-  initializeKeyboardListeners(): void {
-    document.addEventListener('keydown', (event) => this.onKeyDown(event));
-  }
+    private initialized = false;
 
-  private onKeyDown(event: KeyboardEvent): void {
-    if ((event.key === 'g' || event.key === 'G') && event.ctrlKey && event.shiftKey) {
-      event.preventDefault();
-      this.sceneHelpersService.toggleGrid();
+    initializeKeyboardListeners(viewportId: number): void {
+        if (this.initialized) {
+            return;
+        }
+        this.initialized = true;
+        document.addEventListener('keydown', (event) => this.onKeyDown(event, viewportId));
     }
 
-    // Ctrl+S or Cmd+S to save
-    if ((event.ctrlKey || event.metaKey) && (event.key === 's' || event.key === 'S')) {
-      event.preventDefault();
-      this.handleSave();
-      return;
+    private onKeyDown(event: KeyboardEvent, viewportId: number): void {
+        if ((event.key === 'g' || event.key === 'G') && event.ctrlKey && event.shiftKey) {
+            event.preventDefault();
+            this.sceneHelpersService.toggleGrid(viewportId);
+        }
+
+        if ((event.ctrlKey || event.metaKey) && (event.key === 's' || event.key === 'S')) {
+            event.preventDefault();
+            this.handleSave();
+            return;
+        }
+
+        if (event.key === 'a' || event.key === 'A') {
+            if (!event.shiftKey) {
+                this.objectSelectionService.selectAllMeshes();
+            }
+        }
+
+        if ((event.key === 'a' || event.key === 'A') && event.shiftKey) {
+            event.preventDefault();
+            this.openAddMenu(event);
+        }
+
+        if (event.key === 'Escape') {
+            this.contextMenuService.closeAll();
+        }
     }
 
-    // Select All
-    if (event.key === 'a' || event.key === 'A') {
-      if (!event.shiftKey) {
-        this.objectSelectionService.selectAllMeshes();
-      }
+    private async handleSave(): Promise<void> {
+        try {
+            await this.sceneSaveManagerService.save('Keyboard shortcut save (Ctrl+S)');
+        } catch (error) {
+            console.error('[KeyboardShortcuts] Save failed:', error);
+        }
     }
 
-    // Shift+A to open Add menu
-    if ((event.key === 'a' || event.key === 'A') && event.shiftKey) {
-      event.preventDefault();
-      this.openAddMenu(event);
+    private openAddMenu(event: KeyboardEvent): void {
+        const centerX = window.innerWidth / 2;
+        const centerY = window.innerHeight / 2;
+
+        const mockMouseEvent = new MouseEvent('contextmenu', {
+            clientX: centerX,
+            clientY: centerY,
+            bubbles: true,
+            cancelable: true,
+        });
+
+        /* TODO: implement domain-specific context menu event */
     }
-
-    // Escape key to close any open menus
-    if (event.key === 'Escape') {
-      this.contextMenuService.closeAll();
-    }
-  }
-
-  private async handleSave(): Promise<void> {
-    try {
-      await this.sceneSaveManagerService.save('Keyboard shortcut save (Ctrl+S)');
-    } catch (error) {
-      console.error('[KeyboardShortcuts] Save failed:', error);
-    }
-  }
-
-  private openAddMenu(event: KeyboardEvent): void {
-    const centerX = window.innerWidth / 2;
-    const centerY = window.innerHeight / 2;
-
-    const mockMouseEvent = new MouseEvent('contextmenu', {
-      clientX: centerX,
-      clientY: centerY,
-      bubbles: true,
-      cancelable: true,
-    });
-
-    /* TODO: implement domain-specific context menu event */
-  }
 }

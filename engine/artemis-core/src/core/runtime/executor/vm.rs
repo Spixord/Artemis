@@ -9,6 +9,7 @@ use std::rc::Rc;
 impl Tape {
     pub fn run(
         &self,
+        viewport_id: u32,
         resources: &mut ExecutionResources,
         runtime: Rc<RefCell<ExecutionRuntimeState>>,
         ctx: &mut ExecutionContext,
@@ -44,7 +45,14 @@ impl Tape {
 
             let end = cutoff.map_or(seg_end, |limit| seg_end.min(limit));
             if seg_start < end {
-                self.run_range(seg_start..end, resources, runtime.clone(), ctx, op_registry);
+                self.run_range(
+                    viewport_id,
+                    seg_start..end,
+                    resources,
+                    runtime.clone(),
+                    ctx,
+                    op_registry,
+                );
             }
 
             last_kind = Some(segment.kind);
@@ -53,6 +61,7 @@ impl Tape {
 
     fn run_range(
         &self,
+        viewport_id: u32,
         range: std::ops::Range<usize>,
         resources: &mut ExecutionResources,
         runtime: Rc<RefCell<ExecutionRuntimeState>>,
@@ -70,7 +79,7 @@ impl Tape {
                 .get(op)
                 .unwrap_or_else(|| panic!("no handler for opcode {:?}", op));
 
-            handler(op_idx, self, &mut frame);
+            handler(viewport_id, op_idx, self, &mut frame);
         }
     }
 

@@ -3,7 +3,7 @@ use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::{SelectionValue, Tape};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 
-pub fn selection_group_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let input_base = tape.input_base[op_idx] as usize;
     let output_base = tape.output_base[op_idx] as usize;
 
@@ -55,9 +55,40 @@ pub fn selection_group_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
             let display_revision = frame.runtime().display_revision();
 
             let promise = match crate::with_gpu_context(|gpu| {
-                gpu.dispatch_pick_overlay(mesh_handle.0, pick.pixel_x, pick.pixel_y)
-                    .ok()?;
-                gpu.map_pick_readback(mesh_handle.0).ok()
+                let (
+                    swapchain_format,
+                    camera_bind_group,
+                    camera_layout,
+                    sample_count,
+                    canvas_width,
+                    canvas_height,
+                ) = {
+                    let viewport = gpu.viewport_ref(viewport_id).ok()?;
+                    (
+                        viewport.swapchain_format().cloned()?,
+                        viewport.camera_bind_group().ok()?.clone(),
+                        viewport.camera_layout().clone(),
+                        viewport.sample_count(),
+                        viewport.canvas_width(),
+                        viewport.canvas_height(),
+                    )
+                };
+
+                gpu.dispatch_pick_overlay(
+                    viewport_id,
+                    camera_bind_group,
+                    camera_layout,
+                    sample_count,
+                    swapchain_format,
+                    canvas_width,
+                    canvas_height,
+                    mesh_handle.0,
+                    pick.pixel_x,
+                    pick.pixel_y,
+                )
+                .ok()?;
+
+                gpu.map_pick_readback(viewport_id).ok()
             })
             .flatten()
             {
@@ -72,7 +103,7 @@ pub fn selection_group_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
                 }
 
                 let selected = crate::with_gpu_context(|gpu| {
-                    let _ = gpu.finish_pick_overlay(mesh_handle.0, pick.additive);
+                    let _ = gpu.finish_pick_overlay(mesh_handle.0, viewport_id, pick.additive);
                     gpu.get_overlay_selection(mesh_handle.0)
                 })
                 .unwrap_or_default();

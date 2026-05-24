@@ -62,7 +62,7 @@ fn sync_mesh(
     mesh.rebuild_derived();
 }
 
-pub fn generate_cube_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+pub fn generate_cube_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let size = read_f32(tape, op_idx, 0, 2.0);
     let mesh_handle = frame.bind_output_mesh(op_idx, tape);
 
@@ -144,7 +144,7 @@ pub fn generate_cube_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     }
 }
 
-pub fn generate_plane_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+pub fn generate_plane_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let width = read_f32(tape, op_idx, 0, 2.0);
     let height = read_f32(tape, op_idx, 1, 2.0);
     let x_segments = read_u32(tape, op_idx, 2, 1).max(1);
@@ -225,7 +225,7 @@ pub fn generate_plane_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     }
 }
 
-pub fn generate_sphere_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+pub fn generate_sphere_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let radius = read_f32(tape, op_idx, 0, 1.0);
     let u_segments = read_u32(tape, op_idx, 1, 24).max(3);
     let v_segments = read_u32(tape, op_idx, 2, 16).max(2);
@@ -318,7 +318,7 @@ pub fn generate_sphere_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
     }
 }
 
-pub fn generate_cylinder_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+pub fn generate_cylinder_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let top_radius = read_f32(tape, op_idx, 0, 1.0);
     let bottom_radius = read_f32(tape, op_idx, 1, 1.0);
     let height = read_f32(tape, op_idx, 2, 2.0);
@@ -360,7 +360,7 @@ pub fn generate_cylinder_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame
     }
 }
 
-pub fn generate_cone_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+pub fn generate_cone_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let radius = read_f32(tape, op_idx, 0, 1.0);
     let height = read_f32(tape, op_idx, 1, 2.0);
     let segments = read_u32(tape, op_idx, 2, 24).max(3);
@@ -403,7 +403,7 @@ pub fn generate_cone_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     }
 }
 
-pub fn generate_torus_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+pub fn generate_torus_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let major_radius = read_f32(tape, op_idx, 0, 1.0);
     let minor_radius = read_f32(tape, op_idx, 1, 0.25);
     let radial_segments = read_u32(tape, op_idx, 2, 24).max(3);

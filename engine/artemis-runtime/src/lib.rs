@@ -47,17 +47,18 @@ pub fn list_node_names(category_name: &str) -> String {
 
 #[wasm_bindgen]
 pub fn set_canvas_context(
+    viewport_id: u32,
     ctx: GpuCanvasContext,
     format: GpuTextureFormat,
     width: u32,
     height: u32,
 ) -> Result<(), JsValue> {
-    core::set_canvas_context(ctx, format, width, height)
+    core::set_canvas_context(viewport_id, ctx, format, width, height)
 }
 
 #[wasm_bindgen]
-pub fn on_canvas_resize(width: u32, height: u32) -> Result<(), JsValue> {
-    core::on_canvas_resize(width, height)
+pub fn on_canvas_resize(viewport_id: u32, width: u32, height: u32) -> Result<(), JsValue> {
+    core::on_canvas_resize(viewport_id, width, height)
 }
 
 #[wasm_bindgen]
@@ -79,8 +80,12 @@ pub fn upload_matcap(rgba: &Uint8Array, width: u32, height: u32) -> Result<(), J
 }
 
 #[wasm_bindgen]
-pub fn render_frame(proj: &Float32Array, view: &Float32Array) -> Result<(), JsValue> {
-    core::render_frame(proj, view)
+pub fn render_frame(
+    viewport_id: u32,
+    proj: &Float32Array,
+    view: &Float32Array,
+) -> Result<(), JsValue> {
+    core::render_frame(viewport_id, proj, view)
 }
 
 #[wasm_bindgen]
@@ -94,13 +99,13 @@ pub fn set_edit_mode(active: bool) {
 }
 
 #[wasm_bindgen]
-pub fn set_grid_visible(visible: bool) -> Result<(), JsValue> {
-    core::set_grid_visible(visible)
+pub fn set_grid_visible(viewport_id: u32, visible: bool) -> Result<(), JsValue> {
+    core::set_grid_visible(viewport_id, visible)
 }
 
 #[wasm_bindgen]
-pub fn get_grid_visible() -> bool {
-    core::get_grid_visible()
+pub fn get_grid_visible(viewport_id: u32) -> bool {
+    core::get_grid_visible(viewport_id)
 }
 
 #[wasm_bindgen]
@@ -154,8 +159,8 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
 }
 
 #[wasm_bindgen]
-pub fn run_tape() -> Result<(), JsValue> {
-    core::run_tape()
+pub fn run_tape(viewport_id: u32) -> Result<(), JsValue> {
+    core::run_tape(viewport_id)
 }
 
 #[wasm_bindgen]

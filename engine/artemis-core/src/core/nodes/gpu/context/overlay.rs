@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::gmesh::GMesh;
 use crate::core::overlay::pick_state::{GpuPickPipelines, GpuPickState};
@@ -13,7 +14,7 @@ pub(super) struct OverlayState {
     overlay_pipelines: Option<OverlayPipelines>,
     overlay_handles: Vec<Option<OverlayHandle>>,
     gpu_pick_pipelines: Option<GpuPickPipelines>,
-
+    pick_states: HashMap<u32, GpuPickState>,
     active_overlay_handle: Option<usize>,
 }
 
@@ -23,6 +24,7 @@ impl OverlayState {
             overlay_pipelines: None,
             overlay_handles: Vec::new(),
             gpu_pick_pipelines: None,
+            pick_states: HashMap::new(),
             active_overlay_handle: None,
         }
     }
@@ -91,18 +93,6 @@ impl OverlayState {
             self.overlay_handles.resize_with(idx + 1, || None);
         }
 
-        let prev_pick = self
-            .overlay_handles
-            .get_mut(idx)
-            .and_then(|o| o.as_mut())
-            .and_then(|h| {
-                if h.cpu.topology_version == topo_version {
-                    h.pick_state.take()
-                } else {
-                    None
-                }
-            });
-
         let (prev_mode, prev_selected) = self
             .overlay_handles
             .get(idx)
@@ -114,7 +104,6 @@ impl OverlayState {
         let mut new_handle = OverlayHandle::new(cpu);
         new_handle.mode = prev_mode;
         new_handle.selected = prev_selected;
-        new_handle.pick_state = prev_pick;
         self.overlay_handles[idx] = Some(new_handle);
 
         let _ =
@@ -195,6 +184,7 @@ impl OverlayState {
         &mut self,
         device: &GpuDevice,
         queue: &GpuQueue,
+        viewport_id: u32,
         mesh_handle: u32,
         pixel_x: u32,
         pixel_y: u32,
@@ -212,18 +202,11 @@ impl OverlayState {
         let idx = mesh_handle as usize;
 
         {
-            let h = self
-                .overlay_handles
-                .get_mut(idx)
-                .and_then(|o| o.as_mut())
-                .ok_or_else(|| JsValue::from_str("dispatch_pick: overlay handle not found"))?;
-
-            if h.pick_state.is_none() {
-                h.pick_state = Some(GpuPickState::new(device)?);
+            if !self.pick_states.contains_key(&viewport_id) {
+                self.pick_states.insert(viewport_id, GpuPickState::new(device)?);
             }
-
-            h.pick_state
-                .as_mut()
+            self.pick_states
+                .get_mut(&viewport_id)
                 .unwrap()
                 .ensure_textures(device, canvas_width, canvas_height)?;
         }
@@ -294,38 +277,32 @@ impl OverlayState {
             .ok_or_else(|| JsValue::from_str("dispatch_pick: zero_bind_group missing"))?
             .clone();
 
-        let pick_state = self.overlay_handles[idx]
-            .as_mut()
-            .unwrap()
-            .pick_state
-            .as_ref()
-            .unwrap();
-
         let pick_pipelines = self.gpu_pick_pipelines.as_ref().unwrap();
 
-        pick_state.dispatch(
-            mode,
-            pick_pipelines,
-            device,
-            queue,
-            &camera_bg,
-            &zero_sel_bg,
-            &topo_bg,
-            draw_count,
-            pixel_x,
-            pixel_y,
-        )
+        self.pick_states
+            .get(&viewport_id)
+            .unwrap()
+            .dispatch(
+                mode,
+                pick_pipelines,
+                device,
+                queue,
+                &camera_bg,
+                &zero_sel_bg,
+                &topo_bg,
+                draw_count,
+                pixel_x,
+                pixel_y,
+            )
     }
 
     /// Returns a JS Promise that resolves once the readback buffer is mapped.
     /// Await this before calling `finish_pick_overlay`.
-    pub(super) fn map_pick_readback(&self, mesh_handle: u32) -> Result<Promise, JsValue> {
+    pub(super) fn map_pick_readback(&self, viewport_id: u32) -> Result<Promise, JsValue> {
         Ok(self
-            .overlay_handles
-            .get(mesh_handle as usize)
-            .and_then(|o| o.as_ref())
-            .and_then(|h| h.pick_state.as_ref())
-            .ok_or_else(|| JsValue::from_str("map_pick_readback: no pick state"))?
+            .pick_states
+            .get(&viewport_id)
+            .ok_or_else(|| JsValue::from_str("map_pick_readback: no pick state for viewport"))?
             .map_readback_async())
     }
 
@@ -335,11 +312,13 @@ impl OverlayState {
         &mut self,
         queue: &GpuQueue,
         mesh_handle: u32,
+        viewport_id: u32,
         additive: bool,
     ) -> Option<(u32, OverlayMode)> {
+        let hit_id = self.pick_states.get(&viewport_id)?.finish_map_read()?;
+
         let idx = mesh_handle as usize;
         let handle = self.overlay_handles.get_mut(idx)?.as_mut()?;
-        let hit_id = handle.pick_state.as_ref()?.finish_map_read()?;
         let mode = handle.mode;
 
         if additive {
@@ -353,7 +332,7 @@ impl OverlayState {
         }
 
         if let Some(sel_buf) = &handle.gpu.selection_buf {
-            write_selection(&queue, sel_buf, handle.gpu.element_count, &handle.selected);
+            write_selection(queue, sel_buf, handle.gpu.element_count, &handle.selected);
         }
 
         Some((hit_id, mode))
@@ -386,5 +365,9 @@ impl OverlayState {
 
     pub(super) fn active_overlay_handle(&self) -> Option<usize> {
         self.active_overlay_handle
+    }
+
+    pub(super) fn remove_viewport_pick_state(&mut self, viewport_id: u32) {
+        self.pick_states.remove(&viewport_id);
     }
 }

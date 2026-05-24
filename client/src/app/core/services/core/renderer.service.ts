@@ -1,98 +1,200 @@
-import { inject, Injectable, NgZone, signal } from '@angular/core';
+import { inject, Injectable, NgZone } from '@angular/core';
 import * as THREE from 'three';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { setCanvasSize } from '@core/utils/canvas-utils';
 
+type ViewportRuntimeState = {
+    canvas: HTMLCanvasElement;
+    running: boolean;
+    knownHandles: Set<number>;
+    rafId: number | null;
+};
+
 @Injectable({ providedIn: 'root' })
 export class RendererService {
     private device: GPUDevice | null = null;
-    private canvas: HTMLCanvasElement | null = null;
-    private running = false;
-
-    private readonly _knownHandles = new Set<number>();
-    readonly meshRegistered = signal<Set<number>>(new Set());
-
+    private readonly viewports = new Map<number, ViewportRuntimeState>();
     private readonly ngZone = inject(NgZone);
     private readonly wasmLoaderService = inject(WasmLoaderService);
 
-    async initWithDevice(device: GPUDevice, canvas: HTMLCanvasElement, container?: HTMLElement): Promise<void> {
+    async initWithDevice(
+        viewportId: number,
+        device: GPUDevice,
+        canvas: HTMLCanvasElement,
+        container?: HTMLElement,
+    ): Promise<void> {
         this.device = device;
-        this.canvas = canvas;
+
+        this.viewports.set(viewportId, {
+            canvas,
+            running: false,
+            knownHandles: new Set<number>(),
+            rafId: null,
+        });
 
         await this.wasmLoaderService.init(device, device.queue);
 
-        const { ctx, format } = this.setupSurface();
-        this.updateResolutionFromElement(container ?? canvas);
+        const { ctx, format } = this.setupSurface(viewportId);
+        this.updateResolutionFromElement(viewportId, container ?? canvas);
 
-        this.wasmLoaderService.setCanvasContext(ctx, format, this.canvas.width, this.canvas.height);
-        this.wasmLoaderService.onCanvasResize(this.canvas.width, this.canvas.height);
+        this.wasmLoaderService.setCanvasContext(viewportId, ctx, format, canvas.width, canvas.height);
+        this.wasmLoaderService.onCanvasResize(viewportId, canvas.width, canvas.height);
 
-        this.registerMeshBufferCallback();
+        this.installGlobalMeshBufferDispatcher();
     }
 
-    private registerMeshBufferCallback(): void {
+    updateResolution(viewportId: number, width: number, height: number): void {
+        const state = this.viewports.get(viewportId);
+        if (!state) {
+            return;
+        }
+
+        setCanvasSize(state.canvas, Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height)));
+        this.wasmLoaderService.onCanvasResize(viewportId, state.canvas.width, state.canvas.height);
+    }
+
+    getCanvas(viewportId: number): HTMLCanvasElement {
+        const state = this.viewports.get(viewportId);
+        if (!state) {
+            throw new Error(`RendererService: canvas not initialized for viewport ${viewportId}`);
+        }
+        return state.canvas;
+    }
+
+    renderFrame(viewportId: number, camera: THREE.PerspectiveCamera): void {
+        if (!this.viewports.has(viewportId)) {
+            return;
+        }
+
+        camera.updateMatrixWorld();
+        camera.updateProjectionMatrix();
+
+        this.wasmLoaderService.renderFrame(
+            viewportId,
+            new Float32Array(camera.projectionMatrix.elements),
+            new Float32Array(camera.matrixWorldInverse.elements),
+        );
+    }
+
+    startLoop(viewportId: number, camera: THREE.PerspectiveCamera): void {
+        const state = this.viewports.get(viewportId);
+        if (!state || state.running) {
+            return;
+        }
+
+        state.running = true;
+
+        this.ngZone.runOutsideAngular(() => {
+            const tick = (): void => {
+                const current = this.viewports.get(viewportId);
+                if (!current?.running) {
+                    return;
+                }
+
+                try {
+                    this.renderFrame(viewportId, camera);
+                } catch {
+                    // ignore one-frame render failures
+                }
+
+                current.rafId = requestAnimationFrame(tick);
+            };
+
+            state.rafId = requestAnimationFrame(tick);
+        });
+    }
+
+    stopLoop(viewportId: number): void {
+        const state = this.viewports.get(viewportId);
+        if (!state) {
+            return;
+        }
+
+        state.running = false;
+
+        if (state.rafId !== null) {
+            cancelAnimationFrame(state.rafId);
+            state.rafId = null;
+        }
+    }
+
+    disposeViewport(viewportId: number): void {
+        const state = this.viewports.get(viewportId);
+        if (state) {
+            state.running = false;
+            if (state.rafId !== null) {
+                cancelAnimationFrame(state.rafId);
+            }
+            state.knownHandles.clear();
+        }
+
+        this.viewports.delete(viewportId);
+    }
+
+    private installGlobalMeshBufferDispatcher(): void {
+        if ((window as any).request_mesh_buffers) {
+            return;
+        }
+
         (window as any).request_mesh_buffers = (
             mesh_handle: number,
             vertex_count: number,
             index_count: number,
         ): void => {
-            if (!this.device) {
-                console.error('request_mesh_buffers: device/wasm not ready');
+            const device = this.device;
+            if (!device) {
+                console.error('request_mesh_buffers: device not ready');
                 return;
             }
 
             const vcount = Math.max(1, Math.floor(vertex_count));
             const icount = Math.max(0, Math.floor(index_count));
 
-            const posBuf = this.device.createBuffer({
+            const commonUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST; // eslint-disable-line no-bitwise
+
+            const posBuf = device.createBuffer({
                 size: vcount * 3 * 4,
-                // eslint-disable-next-line no-bitwise
-                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+                usage: commonUsage,
             });
-            const normBuf = this.device.createBuffer({
+
+            const normBuf = device.createBuffer({
                 size: vcount * 3 * 4,
-                // eslint-disable-next-line no-bitwise
-                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+                usage: commonUsage,
             });
-            const uvBuf = this.device.createBuffer({
+
+            const uvBuf = device.createBuffer({
                 size: vcount * 2 * 4,
-                // eslint-disable-next-line no-bitwise
-                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+                usage: commonUsage,
             });
-            const indexBuf = this.device.createBuffer({
+
+            const indexBuf = device.createBuffer({
                 size: Math.max(4, icount * 4),
-                // eslint-disable-next-line no-bitwise
-                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
+                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST, // eslint-disable-line no-bitwise
             });
 
             try {
                 this.wasmLoaderService.setMeshBuffers(mesh_handle, posBuf, normBuf, uvBuf, indexBuf, vcount, icount);
             } catch (e) {
-                console.error('wasm.set_mesh_buffers threw', e);
-            }
-
-            if (!this._knownHandles.has(mesh_handle)) {
-                this._knownHandles.add(mesh_handle);
-                this.meshRegistered.update((prev) => {
-                    const next = new Set(prev);
-                    next.add(mesh_handle);
-                    return next;
-                });
+                console.error('set_mesh_buffers threw', e);
             }
         };
     }
 
-    private setupSurface(): { ctx: GPUCanvasContext; format: GPUTextureFormat } {
-        if (!this.canvas || !this.device) {
-            throw new Error('Renderer not initialized');
+    private setupSurface(viewportId: number): { ctx: GPUCanvasContext; format: GPUTextureFormat } {
+        const state = this.viewports.get(viewportId);
+        if (!state) {
+            throw new Error(`RendererService: viewport ${viewportId} not initialized`);
         }
 
-        const ctx = this.canvas.getContext('webgpu') as GPUCanvasContext | null;
+        const ctx = state.canvas.getContext('webgpu') as GPUCanvasContext | null;
         if (!ctx) {
-            throw new Error('WebGPU context not available');
+            throw new Error(`RendererService: WebGPU context not available for viewport ${viewportId}`);
         }
 
         const format = navigator.gpu.getPreferredCanvasFormat();
+        if (!this.device) {
+            throw new Error('RendererService: device not initialized');
+        }
 
         ctx.configure({
             device: this.device,
@@ -103,8 +205,9 @@ export class RendererService {
         return { ctx, format };
     }
 
-    private updateResolutionFromElement(element: HTMLElement): void {
-        if (!this.canvas || !this.device) {
+    private updateResolutionFromElement(viewportId: number, element: HTMLElement): void {
+        const state = this.viewports.get(viewportId);
+        if (!state) {
             return;
         }
 
@@ -112,71 +215,11 @@ export class RendererService {
         const pixelWidth = Math.max(1, Math.floor(rect.width));
         const pixelHeight = Math.max(1, Math.floor(rect.height));
 
-        if (this.canvas.width === pixelWidth && this.canvas.height === pixelHeight) {
+        if (state.canvas.width === pixelWidth && state.canvas.height === pixelHeight) {
             return;
         }
 
-        this.canvas.width = pixelWidth;
-        this.canvas.height = pixelHeight;
-    }
-
-    updateResolution(width: number, height: number): void {
-        if (!this.canvas || !this.device) {
-            return;
-        }
-
-        setCanvasSize(this.canvas, Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height)));
-
-        this.wasmLoaderService.onCanvasResize(this.canvas.width, this.canvas.height);
-    }
-
-    getCanvas(): HTMLCanvasElement {
-        if (!this.canvas) {
-            throw new Error('RendererService: canvas not initialized');
-        }
-        return this.canvas;
-    }
-
-    renderFrame(camera: THREE.PerspectiveCamera): void {
-        camera.updateMatrixWorld();
-        camera.updateProjectionMatrix();
-
-        this.wasmLoaderService.renderFrame(
-            new Float32Array(camera.projectionMatrix.elements),
-            new Float32Array(camera.matrixWorldInverse.elements),
-        );
-    }
-
-    startLoop(camera: THREE.PerspectiveCamera): void {
-        if (this.running) {
-            return;
-        }
-        this.running = true;
-        this.ngZone.runOutsideAngular(() => {
-            const tick = (): void => {
-                if (!this.running) {
-                    return;
-                }
-                try {
-                    this.renderFrame(camera);
-                } catch {
-                    /* swallow */
-                }
-                requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
-        });
-    }
-
-    stopLoop(): void {
-        this.running = false;
-    }
-
-    dispose(): void {
-        this.stopLoop();
-        this._knownHandles.clear();
-        this.meshRegistered.set(new Set());
-        this.canvas = null;
-        this.device = null;
+        state.canvas.width = pixelWidth;
+        state.canvas.height = pixelHeight;
     }
 }

@@ -85,7 +85,8 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
     }
 }
 
-pub type OpHandler = for<'a, 'ctx> fn(op_idx: usize, tape: &Tape, frame: &mut OpFrame<'a, 'ctx>);
+pub type OpHandler =
+    for<'a, 'ctx> fn(viewport_id: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame<'a, 'ctx>);
 
 pub struct OpRegistry {
     handlers: Vec<Option<OpHandler>>,

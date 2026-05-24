@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, inject, input, OnDestroy, OnInit } from '@angular/core';
-import { WorkspaceManagerService } from '../../services/workspace-manager.service';
 import { CommonModule } from '@angular/common';
 import { Subscription } from 'rxjs';
-import { ContainerTabs, WorkspaceContainer, WorkspaceDef, WorkspaceTab } from '../../models/workspace';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBox, lucideLibrary, lucideListTree, lucideMonitor, lucideNetwork, lucideX } from '@ng-icons/lucide';
+
+import { WorkspaceManagerService } from '../../services/workspace-manager.service';
+import { ContainerTabs, WorkspaceContainer, WorkspaceDef, WorkspaceTab } from '../../models/workspace';
 import { WorkspaceTabSelectorComponent } from '../workspace-tab-selector/workspace-tab-selector.component';
 
 @Component({
@@ -13,16 +14,7 @@ import { WorkspaceTabSelectorComponent } from '../workspace-tab-selector/workspa
     templateUrl: './workspace-container.component.html',
     standalone: true,
     imports: [CommonModule, NgIcon, WorkspaceTabSelectorComponent],
-    viewProviders: [
-        provideIcons({
-            lucideX,
-            lucideMonitor,
-            lucideLibrary,
-            lucideListTree,
-            lucideNetwork,
-            lucideBox,
-        }),
-    ],
+    viewProviders: [provideIcons({ lucideX, lucideMonitor, lucideLibrary, lucideListTree, lucideNetwork, lucideBox })],
 })
 export class WorkspaceContainerComponent implements OnInit, OnDestroy {
     private readonly workspaceManagerService = inject(WorkspaceManagerService);
@@ -67,5 +59,13 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
 
     getWorkspaceForTab(tab: WorkspaceTab): WorkspaceDef | undefined {
         return this.workspaceManagerService.get(tab.workspaceId);
+    }
+
+    getTabInputs(tab: WorkspaceTab): Record<string, unknown> {
+        return {
+            container: this.container(),
+            active: tab.id === this.containerTabs.activeTabId,
+            viewportId: tab.viewportId,
+        };
     }
 }

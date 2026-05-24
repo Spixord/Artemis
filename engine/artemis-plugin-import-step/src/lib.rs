@@ -2,7 +2,7 @@ mod ffi;
 
 use artemis_plugin_api::*;
 use ffi::ImportMeta;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 

@@ -49,11 +49,7 @@
                 @let workspace = getWorkspaceForTab(tab);
                 @if (workspace) {
                     <ng-container
-                        *ngComponentOutlet="workspace.component;
-                          inputs: {
-                            container: container(),
-                            active: tab.id === containerTabs.activeTabId
-                          }"
+                        *ngComponentOutlet="workspace.component; inputs: getTabInputs(tab)"
                     />
                 }
             </div>

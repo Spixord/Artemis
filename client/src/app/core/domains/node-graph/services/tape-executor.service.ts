@@ -12,6 +12,7 @@ import {
     WasmNodeInputValue,
     WasmNodeInstance,
 } from '@core/domains/node-graph/types/node-graph.types';
+import { ViewportExecutionContextService } from '@core/workspace/services/viewport-context.service';
 
 export type ExecTrigger = 'topology' | 'value' | 'selection';
 
@@ -25,6 +26,7 @@ export class TapeExecutorService {
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly graphCoreService = inject(GraphCoreService);
     private readonly graphTopologyService = inject(GraphTopologyService);
+    private readonly viewportContextService = inject(ViewportExecutionContextService);
 
     private cache: CompileCache | null = null;
 
@@ -154,8 +156,10 @@ export class TapeExecutorService {
     }
 
     private run(): void {
+        const viewportId = this.viewportContextService.getViewportId();
+        console.log(viewportId);
         try {
-            this.wasmLoaderService.runTape();
+            this.wasmLoaderService.runTape(viewportId);
         } catch (e) {
             console.error('[TapeExecutor] run_tape failed', e);
         }

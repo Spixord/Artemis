@@ -4,6 +4,7 @@ import {
     Component,
     ElementRef,
     inject,
+    input,
     OnDestroy,
     OnInit,
     viewChild,
@@ -26,6 +27,8 @@ import { DomainRegistryService } from '@core/domains/node-graph/services/domain-
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
 import { NONE } from '@core/domains/node-graph/types/node-graph.types';
+import { ViewportIdService } from '@core/workspace/services/viewport-id.service';
+import { ViewportExecutionContextService } from '@core/workspace/services/viewport-context.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,6 +54,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     private readonly domainRegistryService = inject(DomainRegistryService);
     private readonly tapeExecutorService = inject(TapeExecutorService);
     private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
+    private readonly viewportContextService = inject(ViewportExecutionContextService);
 
     // Pointer/drag tracking
     private pointerDownPos: { x: number; y: number } | null = null;
@@ -68,6 +72,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     private pointerMoveHandler = this.onPointerMove.bind(this);
     private pointerUpHandler = this.onPointerUp.bind(this);
     private pointerDownHandler = this.onPointerDown.bind(this);
+
+    readonly viewportId = input<number>(ViewportIdService.NONE);
 
     ngOnInit(): void {
         this.subs.push(
@@ -91,9 +97,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     async ngAfterViewInit(): Promise<void> {
-        await this.sceneFacadeService.initializeAll(this.canvasContainer()!.nativeElement);
+        await this.sceneFacadeService.initializeAll(this.canvasContainer()!.nativeElement, this.viewportId());
 
-        this.rendererService.startLoop(this.sceneFacadeService.camera);
+        this.rendererService.startLoop(this.viewportId(), this.sceneFacadeService.camera);
 
         this.attachPointerHandlers();
 
@@ -116,7 +122,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
         this.sceneFacadeService.sceneCore.camera.aspect = width / Math.max(1, height);
         this.sceneFacadeService.sceneCore.camera.updateProjectionMatrix();
-        this.rendererService.updateResolution?.(width, height);
+        this.rendererService.updateResolution?.(this.viewportId(), width, height);
         this.sceneFacadeService.render().catch(() => {
             /* empty */
         });
@@ -127,37 +133,29 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         this.detachPointerHandlers();
         this.overlayService.disposeAll();
         this.disposeGizmo();
-        this.sceneFacadeService.sceneCore.dispose();
+        this.sceneFacadeService.disposeViewport(this.viewportId(), this.canvasContainer()!.nativeElement);
     }
 
     private attachPointerHandlers(): void {
-        const canvas = this.sceneFacadeService.sceneCore?.renderer?.domElement;
-        if (!canvas) {
+        const el = this.canvasContainer()?.nativeElement;
+        if (!el) {
             return;
         }
-        canvas.addEventListener('pointerdown', this.pointerDownHandler, {
-            passive: false,
-        });
-        canvas.addEventListener('pointermove', this.pointerMoveHandler, {
-            passive: true,
-        });
-        canvas.addEventListener('pointerup', this.pointerUpHandler, {
-            passive: true,
-        });
-        canvas.addEventListener('pointercancel', this.pointerUpHandler, {
-            passive: true,
-        });
+        el.addEventListener('pointerdown', this.pointerDownHandler, { passive: false });
+        el.addEventListener('pointermove', this.pointerMoveHandler, { passive: true });
+        el.addEventListener('pointerup', this.pointerUpHandler, { passive: true });
+        el.addEventListener('pointercancel', this.pointerUpHandler, { passive: true });
     }
 
     private detachPointerHandlers(): void {
-        const canvas = this.sceneFacadeService.sceneCore?.renderer?.domElement;
-        if (!canvas) {
+        const el = this.canvasContainer()?.nativeElement;
+        if (!el) {
             return;
         }
-        canvas.removeEventListener('pointerdown', this.pointerDownHandler);
-        canvas.removeEventListener('pointermove', this.pointerMoveHandler);
-        canvas.removeEventListener('pointerup', this.pointerUpHandler);
-        canvas.removeEventListener('pointercancel', this.pointerUpHandler);
+        el.removeEventListener('pointerdown', this.pointerDownHandler);
+        el.removeEventListener('pointermove', this.pointerMoveHandler);
+        el.removeEventListener('pointerup', this.pointerUpHandler);
+        el.removeEventListener('pointercancel', this.pointerUpHandler);
     }
 
     private onPointerDown(event: PointerEvent): void {
@@ -170,6 +168,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         };
         this.pointerDownId = event.pointerId;
         this.isDragging = false;
+
+        this.viewportContextService.setViewportId(this.viewportId());
 
         if (this.modeManagerService.isMode(Mode.EDIT)) {
             const ndc = this.getNormalizedDeviceCoordinates(
@@ -235,7 +235,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
             return;
         }
 
-        const canvas = this.rendererService.getCanvas();
+        const canvas = this.rendererService.getCanvas(this.viewportId());
         const rect = canvas.getBoundingClientRect();
 
         if (this.isDraggingGizmo) {

@@ -157,20 +157,26 @@ export class WasmLoaderService {
         return JSON.parse(json);
     }
 
-    setCanvasContext(ctx: GPUCanvasContext, format: GPUTextureFormat, width: number, height: number): void {
+    setCanvasContext(
+        viewportId: number,
+        ctx: GPUCanvasContext,
+        format: GPUTextureFormat,
+        width: number,
+        height: number,
+    ): void {
         if (!this.exports.set_canvas_context) {
             throw new Error('WASM: set_canvas not exported');
         }
 
-        this.exports.set_canvas_context(ctx, format, width, height);
+        this.exports.set_canvas_context(viewportId, ctx, format, width, height);
     }
 
-    onCanvasResize(width: number, height: number): void {
+    onCanvasResize(viewportId: number, width: number, height: number): void {
         if (!this.exports.on_canvas_resize) {
             throw new Error('WASM: on_canvas_resize not exported');
         }
 
-        this.exports.on_canvas_resize(width, height);
+        this.exports.on_canvas_resize(viewportId, width, height);
     }
 
     setMeshBuffers(
@@ -264,20 +270,20 @@ export class WasmLoaderService {
         return this.exports.patch_node_value(nodeId, port, valueJson);
     }
 
-    runTape(): void {
+    runTape(viewportId: number): void {
         if (!this.exports?.run_tape) {
             throw new Error('WASM: run_tape not exported');
         }
 
-        this.exports.run_tape();
+        this.exports.run_tape(viewportId);
     }
 
-    renderFrame(proj: Float32Array, view: Float32Array): void {
+    renderFrame(viewportId: number, proj: Float32Array, view: Float32Array): void {
         if (!this.exports?.render_frame) {
             throw new Error('WASM: render_frame not exported');
         }
 
-        this.exports.render_frame(proj, view);
+        this.exports.render_frame(viewportId, proj, view);
     }
 
     getNodeForObject(objectHandle: number): number {
@@ -298,6 +304,7 @@ export class WasmLoaderService {
         if (!this.exports?.set_display_node) {
             throw new Error('WASM: set_display_node not exported');
         }
+        // eslint-disable-next-line no-bitwise
         this.exports.set_display_node(nodeId >>> 0);
     }
 
@@ -353,18 +360,18 @@ export class WasmLoaderService {
         this.exports.queue_selection_pick(pixelX, pixelY, additive);
     }
 
-    setGridVisible(visible: boolean): void {
+    setGridVisible(viewportId: number, visible: boolean): void {
         if (!this.exports?.get_grid_visible) {
             throw new Error('WASM: set_grid_visible not exported');
         }
-        return this.exports.set_grid_visible(visible);
+        return this.exports.set_grid_visible(viewportId, visible);
     }
 
-    getGridVisible(): boolean {
+    getGridVisible(viewportId: number): boolean {
         if (!this.exports?.get_grid_visible) {
             throw new Error('WASM: get_grid_visible not exported');
         }
-        return this.exports.get_grid_visible();
+        return this.exports.get_grid_visible(viewportId);
     }
 
     dispatchPluginCommand(pluginId: string, command: string, payload: unknown): string {

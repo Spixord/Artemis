@@ -1,4 +1,3 @@
-use crate::core::overlay::pick_state::GpuPickState;
 use web_sys::{GpuBindGroup, GpuBuffer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,7 +59,6 @@ pub struct OverlayHandle {
     pub gpu: OverlayGpuData,
     pub mode: OverlayMode,
     pub selected: Vec<u32>,
-    pub pick_state: Option<GpuPickState>,
 }
 
 impl OverlayHandle {
@@ -70,7 +68,6 @@ impl OverlayHandle {
             gpu: OverlayGpuData::default(),
             mode: OverlayMode::Face,
             selected: Vec::new(),
-            pick_state: None,
         }
     }
 }

@@ -6,3 +6,4 @@ mod outline;
 mod overlay;
 mod shading;
 pub mod utils;
+pub mod viewport;

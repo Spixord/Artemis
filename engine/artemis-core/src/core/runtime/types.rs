@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::rc::Rc;
+use wasm_bindgen::JsValue;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputBindingKind {
@@ -402,12 +403,36 @@ impl ExecutionResources {
         values.get_or_create_mesh(reg, pool)
     }
 
-    pub fn rebuild_all_overlays(&mut self, gpu: &mut GpuContext) {
+    pub fn rebuild_all_overlays(
+        &mut self,
+        viewport_id: u32,
+        gpu: &mut GpuContext,
+    ) -> Result<(), JsValue> {
+        let (camera_layout, sample_count, swapchain_format) = {
+            let viewport = gpu.viewport_ref(viewport_id)?;
+            (
+                viewport.camera_layout().clone(),
+                viewport.sample_count(),
+                viewport
+                    .swapchain_format()
+                    .cloned()
+                    .ok_or_else(|| JsValue::from_str("viewport swapchain format missing"))?,
+            )
+        };
+
         for handle in self.values.iter_mesh_handles() {
             if let Some(mesh) = self.mesh_pool.get_mut(handle) {
-                gpu.rebuild_overlay(handle.0, mesh);
+                gpu.rebuild_overlay(
+                    &camera_layout,
+                    sample_count,
+                    &swapchain_format,
+                    handle.0,
+                    mesh,
+                );
             }
         }
+
+        Ok(())
     }
 
     pub fn upload_dirty_meshes(&mut self, gpu: &mut GpuContext) {

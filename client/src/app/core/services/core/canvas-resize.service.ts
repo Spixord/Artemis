@@ -1,53 +1,58 @@
 import { Injectable, OnDestroy } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 
 export type CanvasSize = {
-  width: number;
-  height: number;
+    width: number;
+    height: number;
 };
 
 @Injectable({ providedIn: 'root' })
 export class CanvasResizeService implements OnDestroy {
-  private subject = new BehaviorSubject<CanvasSize>({ width: 0, height: 0 });
-  private observer: ResizeObserver | null = null;
-  private observedElement: HTMLElement | null = null;
+    private entries = new Map<HTMLElement, { observer: ResizeObserver; subject: Subject<CanvasSize> }>();
 
-  get size$(): Observable<CanvasSize> {
-    return this.subject.asObservable();
-  }
+    observe(element: HTMLElement): Observable<CanvasSize> {
+        const existing = this.entries.get(element);
+        if (existing) {
+            return existing.subject.asObservable();
+        }
 
-  observe(element: HTMLElement): void {
-    if (!element) {
-      return;
+        const subject = new Subject<CanvasSize>();
+
+        const emit = (): void => {
+            const rect = element.getBoundingClientRect();
+            const width = Math.max(0, element.clientWidth || Math.floor(rect.width));
+            const height = Math.max(0, element.clientHeight || Math.floor(rect.height));
+            subject.next({ width, height });
+        };
+
+        const observer = new ResizeObserver(() => emit());
+        observer.observe(element);
+
+        this.entries.set(element, { observer, subject });
+
+        // emit initial size
+        emit();
+
+        return subject.asObservable();
     }
-    if (this.observedElement === element && this.observer) {
-      return;
+
+    unobserve(element: HTMLElement): void {
+        const entry = this.entries.get(element);
+        if (!entry) {
+            return;
+        }
+        entry.observer.unobserve(element);
+        entry.observer.disconnect();
+        entry.subject.complete();
+        this.entries.delete(element);
     }
 
-    this.disconnect();
-
-    this.observedElement = element;
-    const emit = (): void => {
-      const width = Math.max(0, element.clientWidth || Math.floor(element.getBoundingClientRect().width));
-      const height = Math.max(0, element.clientHeight || Math.floor(element.getBoundingClientRect().height));
-      this.subject.next({ width, height });
-    };
-
-    this.observer = new ResizeObserver(() => emit());
-    this.observer.observe(element);
-    // emit initial
-    emit();
-  }
-
-  disconnect(): void {
-    if (this.observer && this.observedElement) {
-      this.observer.unobserve(this.observedElement);
+    ngOnDestroy(): void {
+        for (const [element, entry] of this.entries) {
+            entry.observer.unobserve(element);
+            entry.observer.disconnect();
+            entry.subject.complete();
+        }
+        this.entries.clear();
     }
-    this.observer = null;
-    this.observedElement = null;
-  }
-
-  ngOnDestroy(): void {
-    this.disconnect();
-  }
 }

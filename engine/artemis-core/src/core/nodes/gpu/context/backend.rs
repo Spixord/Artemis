@@ -2,7 +2,7 @@ use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::context::utils::{
     Aabb, make_vertex_buffer_layouts, pack_camera_uniform,
 };
-use crate::core::nodes::gpu::context::{canvas, geometry, grid, outline, overlay, shading};
+use crate::core::nodes::gpu::context::{geometry, outline, overlay, shading, viewport};
 use crate::core::nodes::types::OpCode;
 use crate::core::overlay::render::render_overlay;
 use crate::core::overlay::state::OverlayMode;
@@ -14,12 +14,12 @@ use js_sys::{Array, Promise, Uint8Array};
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
 use web_sys::{
-    GpuBuffer, GpuCanvasContext, GpuColorDict, GpuColorTargetState, GpuCommandEncoderDescriptor,
-    GpuCompareFunction, GpuDepthStencilState, GpuDevice, GpuFragmentState, GpuIndexFormat,
-    GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuQueue,
-    GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor,
-    GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp,
-    GpuTextureFormat, GpuTextureView, GpuVertexState,
+    GpuBindGroupLayout, GpuBuffer, GpuCanvasContext, GpuColorDict, GpuColorTargetState,
+    GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState, GpuDevice,
+    GpuFragmentState, GpuIndexFormat, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
+    GpuPrimitiveState, GpuQueue, GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment,
+    GpuRenderPassDescriptor, GpuRenderPipeline, GpuRenderPipelineDescriptor,
+    GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat, GpuTextureView, GpuVertexState,
 };
 
 pub struct GpuContext {
@@ -27,12 +27,11 @@ pub struct GpuContext {
     queue: GpuQueue,
 
     geometry: geometry::GeometryState,
-    camera: canvas::CameraState,
-    grid: grid::GridState,
-    canvas: canvas::CanvasState,
     shading: shading::ShadingState,
     overlay: overlay::OverlayState,
     outline: outline::OutlineState,
+
+    viewports: HashMap<u32, viewport::ViewportState>,
 
     render_pipelines: HashMap<ShadingMode, GpuRenderPipeline>,
 
@@ -45,12 +44,10 @@ impl GpuContext {
     pub fn new(device: GpuDevice, queue: GpuQueue) -> Result<Self, JsValue> {
         Ok(Self {
             geometry: geometry::GeometryState::new(&device)?,
-            camera: canvas::CameraState::new(&device)?,
-            grid: grid::GridState::new(&device)?,
-            canvas: canvas::CanvasState::new(),
             overlay: overlay::OverlayState::new(),
             outline: outline::OutlineState::new(),
             shading: shading::ShadingState::new(),
+            viewports: HashMap::new(),
             device,
             queue,
             render_pipelines: HashMap::new(),
@@ -58,6 +55,36 @@ impl GpuContext {
             object_overlay_modes: HashMap::new(),
             edit_mode: false,
         })
+    }
+
+    fn ensure_viewport(&mut self, viewport_id: u32) -> Result<(), JsValue> {
+        if self.viewports.contains_key(&viewport_id) {
+            return Ok(());
+        }
+
+        let viewport = viewport::ViewportState::new(&self.device)?;
+        self.viewports.insert(viewport_id, viewport);
+        Ok(())
+    }
+
+    pub fn viewport_mut(
+        &mut self,
+        viewport_id: u32,
+    ) -> Result<&mut viewport::ViewportState, JsValue> {
+        self.viewports
+            .get_mut(&viewport_id)
+            .ok_or_else(|| JsValue::from_str(&format!("viewport {} not initialized", viewport_id)))
+    }
+
+    pub fn viewport_ref(&self, viewport_id: u32) -> Result<&viewport::ViewportState, JsValue> {
+        self.viewports
+            .get(&viewport_id)
+            .ok_or_else(|| JsValue::from_str(&format!("viewport {} not initialized", viewport_id)))
+    }
+
+    pub fn dispose_viewport(&mut self, viewport_id: u32) {
+        self.viewports.remove(&viewport_id);
+        self.overlay.remove_viewport_pick_state(viewport_id);
     }
 
     pub fn set_mesh_buffers(
@@ -96,37 +123,53 @@ impl GpuContext {
 
     pub fn set_canvas_context(
         &mut self,
+        viewport_id: u32,
         ctx: GpuCanvasContext,
         format: GpuTextureFormat,
         width: u32,
         height: u32,
     ) -> Result<(), JsValue> {
-        self.canvas
-            .set_canvas_context(&self.device, ctx, format, width, height)?;
+        self.ensure_viewport(viewport_id)?;
 
-        self.camera.rebuild_bind_group(&self.device)?;
+        let device = self.device.clone();
+        let active_mode = self.shading.active_mode();
+        let should_ensure_pipeline =
+            !mode_needs_group1(active_mode) || self.shading.matcap_layout().is_some();
 
-        self.grid
-            .rebuild_pipeline(&self.device, format, self.canvas.sample_count())?;
+        let viewport = self.viewport_mut(viewport_id)?;
+        viewport.set_canvas_context(&device, ctx, format, width, height)?;
 
-        if !mode_needs_group1(self.shading.active_mode()) || self.shading.matcap_layout().is_some()
-        {
-            self.ensure_pipeline(self.shading.active_mode())?;
+        if should_ensure_pipeline {
+            self.ensure_pipeline(viewport_id, active_mode)?;
         }
 
         Ok(())
     }
 
-    pub fn set_grid_visible(&mut self, visible: bool) {
-        self.grid.set_visible(visible);
+    pub fn set_grid_visible(&mut self, viewport_id: u32, visible: bool) -> Result<(), JsValue> {
+        self.ensure_viewport(viewport_id)?;
+        self.viewport_mut(viewport_id)?.set_grid_visible(visible);
+        Ok(())
     }
 
-    pub fn get_grid_visible(&self) -> bool {
-        self.grid.visible()
+    pub fn get_grid_visible(&self, viewport_id: u32) -> bool {
+        self.viewports
+            .get(&viewport_id)
+            .map(|v| v.get_grid_visible())
+            .unwrap_or(true)
     }
 
-    pub fn on_canvas_resize(&mut self, width: u32, height: u32) -> Result<(), JsValue> {
-        self.canvas.on_canvas_resize(&self.device, width, height)?;
+    pub fn on_canvas_resize(
+        &mut self,
+        viewport_id: u32,
+        width: u32,
+        height: u32,
+    ) -> Result<(), JsValue> {
+        self.ensure_viewport(viewport_id)?;
+        let device = self.device.clone();
+
+        self.viewport_mut(viewport_id)?
+            .on_canvas_resize(&device, width, height)?;
 
         // Force outline resources to be recreated for the new size
         self.outline.reset_for_canvas_resize();
@@ -143,12 +186,19 @@ impl GpuContext {
         self.edit_mode = active;
     }
 
-    pub fn render_frame(&mut self, proj: &[f32; 16], view: &[f32; 16]) -> Result<(), JsValue> {
+    pub fn render_frame(
+        &mut self,
+        viewport_id: u32,
+        proj: &[f32; 16],
+        view: &[f32; 16],
+    ) -> Result<(), JsValue> {
+        self.ensure_viewport(viewport_id)?;
         let active_mode = self.shading.active_mode();
-        self.ensure_pipeline(active_mode)?;
+        self.ensure_pipeline(viewport_id, active_mode)?;
 
-        let canvas_ctx = self
-            .canvas
+        let viewport = self.viewport_ref(viewport_id)?;
+
+        let canvas_ctx = viewport
             .canvas_context()
             .ok_or_else(|| JsValue::from_str("canvas context not set"))?;
 
@@ -157,10 +207,10 @@ impl GpuContext {
             .get(&active_mode)
             .ok_or_else(|| JsValue::from_str("pipeline not ready"))?;
 
-        let camera_bg = self.camera.camera_bind_group()?;
+        let camera_bg = viewport.camera_bind_group()?;
 
-        let canvas_width = self.canvas.canvas_width();
-        let canvas_height = self.canvas.canvas_height();
+        let canvas_width = viewport.canvas_width();
+        let canvas_height = viewport.canvas_height();
 
         let cam = pack_camera_uniform(
             Mat4::from_cols_array(view),
@@ -169,7 +219,7 @@ impl GpuContext {
             canvas_height as f32,
         );
 
-        let camera_buffer = self.camera.camera_buffer();
+        let camera_buffer = viewport.camera_buffer();
         self.queue.write_buffer_with_f64_and_u8_array(
             camera_buffer,
             0.0,
@@ -185,16 +235,16 @@ impl GpuContext {
                 .device
                 .create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
 
-            let sample_count = self.canvas.sample_count();
+            let sample_count = viewport.sample_count();
 
             // Grid pass
             let inv_vp = (Mat4::from_cols_array(proj) * Mat4::from_cols_array(view))
                 .inverse()
                 .to_cols_array();
-            self.grid.write_uniform(&self.queue, &inv_vp, 0.5)?;
+            viewport.write_uniform(&self.queue, &inv_vp, 0.5)?;
 
             let grid_target = if sample_count > 1 {
-                self.canvas
+                viewport
                     .msaa_color_view()
                     .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?
             } else {
@@ -209,15 +259,14 @@ impl GpuContext {
             grid_atts.push(&grid_att);
 
             let grid_pass = encoder.begin_render_pass(&GpuRenderPassDescriptor::new(&grid_atts))?;
-            grid_pass.set_pipeline(self.grid.pipeline()?);
-            grid_pass.set_bind_group(0, Some(self.grid.bind_group()));
+            grid_pass.set_pipeline(viewport.grid_pipeline()?);
+            grid_pass.set_bind_group(0, Some(viewport.grid_bind_group()));
             grid_pass.draw(3u32);
             grid_pass.end();
 
             // Load color, clear depth so objects occlude the grid.
             let color_att = if sample_count > 1 {
-                let msaa_view = self
-                    .canvas
+                let msaa_view = viewport
                     .msaa_color_view()
                     .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?;
                 let att = GpuRenderPassColorAttachment::new(
@@ -235,11 +284,11 @@ impl GpuContext {
             color_atts.push(&color_att);
 
             let geom_depth_view = if sample_count > 1 {
-                self.canvas
+                viewport
                     .msaa_depth_view()
                     .ok_or_else(|| JsValue::from_str("MSAA depth view missing"))?
             } else {
-                self.canvas
+                viewport
                     .depth_view()
                     .ok_or_else(|| JsValue::from_str("depth view missing"))?
             };
@@ -314,21 +363,21 @@ impl GpuContext {
                     _ => vec![],
                 };
 
-                let camera_bg = self.camera.camera_bind_group()?;
+                let camera_bg = viewport.camera_bind_group()?;
 
-                let (overlay_color_view, overlay_depth_view) = if self.canvas.sample_count() > 1 {
+                let (overlay_color_view, overlay_depth_view) = if viewport.sample_count() > 1 {
                     (
-                        self.canvas
+                        viewport
                             .msaa_color_view()
                             .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?,
-                        self.canvas
+                        viewport
                             .msaa_depth_view()
                             .ok_or_else(|| JsValue::from_str("MSAA depth view missing"))?,
                     )
                 } else {
                     (
                         &swap_view, // non-MSAA path
-                        self.canvas
+                        viewport
                             .depth_view()
                             .ok_or_else(|| JsValue::from_str("depth view missing"))?,
                     )
@@ -350,7 +399,7 @@ impl GpuContext {
                         None => continue,
                     };
 
-                    let resolve = if self.canvas.sample_count() > 1 {
+                    let resolve = if viewport.sample_count() > 1 {
                         Some(&swap_view)
                     } else {
                         None
@@ -372,15 +421,35 @@ impl GpuContext {
             }
         }
 
+        let (w, h, swapchain_format, camera_layout) = {
+            let vp = self.viewport_ref(viewport_id)?;
+            (
+                vp.canvas_width(),
+                vp.canvas_height(),
+                vp.swapchain_format().cloned(),
+                vp.camera_layout().clone(),
+            )
+        };
+        let camera_bg = self.viewport_ref(viewport_id)?.camera_bind_group()?.clone();
+
         if self.selected_handle.is_some() {
-            let _ = self.render_jfa_outline(&swap_view);
+            let _ = self.render_jfa_outline(
+                w,
+                h,
+                swapchain_format.as_ref(),
+                &camera_bg,
+                &camera_layout,
+                &swap_view,
+            );
         }
 
         Ok(())
     }
 
-    fn ensure_pipeline(&mut self, mode: ShadingMode) -> Result<(), JsValue> {
-        let swapchain_format = self.canvas.swapchain_format();
+    fn ensure_pipeline(&mut self, viewport_id: u32, mode: ShadingMode) -> Result<(), JsValue> {
+        let viewport = self.viewport_ref(viewport_id)?;
+
+        let swapchain_format = viewport.swapchain_format();
 
         if self.render_pipelines.contains_key(&mode) {
             return Ok(());
@@ -388,7 +457,7 @@ impl GpuContext {
         let format = swapchain_format
             .ok_or_else(|| JsValue::from_str("set_canvas_context not called yet"))?;
 
-        let pipeline = self.compile_render_pipeline(mode, *format)?;
+        let pipeline = self.compile_render_pipeline(viewport, mode, *format)?;
         self.render_pipelines.insert(mode, pipeline);
 
         Ok(())
@@ -396,6 +465,7 @@ impl GpuContext {
 
     fn compile_render_pipeline(
         &self,
+        viewport: &viewport::ViewportState,
         mode: ShadingMode,
         format: GpuTextureFormat,
     ) -> Result<GpuRenderPipeline, JsValue> {
@@ -416,7 +486,7 @@ impl GpuContext {
         depth.set_depth_write_enabled(true);
         depth.set_depth_compare(GpuCompareFunction::Less);
 
-        let camera_layout = self.camera.camera_layout();
+        let camera_layout = viewport.camera_layout();
         let matcap_layout = self.shading.matcap_layout();
 
         let bgls = Array::new();
@@ -433,7 +503,7 @@ impl GpuContext {
 
         let desc = GpuRenderPipelineDescriptor::new(&pl, &vs);
         let ms = GpuMultisampleState::new();
-        ms.set_count(self.canvas.sample_count());
+        ms.set_count(viewport.sample_count());
         desc.set_multisample(&ms);
         desc.set_fragment(&fs);
         desc.set_primitive(&GpuPrimitiveState::new());
@@ -450,17 +520,20 @@ impl GpuContext {
         self.geometry.set_mesh_to_object(mesh_handle, object_handle);
     }
 
-    pub fn rebuild_overlay(&mut self, mesh_handle: u32, mesh: &mut Mesh) {
-        let camera_layout = self.camera.camera_layout();
-        let sample_count = self.canvas.sample_count();
-        let swapchain_format = self.canvas.swapchain_format();
-
+    pub fn rebuild_overlay(
+        &mut self,
+        camera_layout: &GpuBindGroupLayout,
+        sample_count: u32,
+        swapchain_format: &GpuTextureFormat,
+        mesh_handle: u32,
+        mesh: &mut Mesh,
+    ) {
         self.overlay.rebuild_overlay(
             &self.device,
             &self.queue,
             camera_layout,
             sample_count,
-            swapchain_format,
+            Some(swapchain_format),
             mesh_handle,
             mesh,
         );
@@ -496,30 +569,30 @@ impl GpuContext {
 
     pub fn dispatch_pick_overlay(
         &mut self,
+        viewport_id: u32,
+        camera_bind_group: web_sys::GpuBindGroup,
+        camera_layout: GpuBindGroupLayout,
+        sample_count: u32,
+        swapchain_format: GpuTextureFormat,
+        canvas_width: u32,
+        canvas_height: u32,
         mesh_handle: u32,
         pixel_x: u32,
         pixel_y: u32,
     ) -> Result<(), JsValue> {
-        let swapchain_format = self.canvas.swapchain_format();
-        let camera_bind_group = self.camera.camera_bind_group()?;
-        let camera_layout = self.camera.camera_layout();
-        let sample_count = self.canvas.sample_count();
-
-        let canvas_width = self.canvas.canvas_width();
-        let canvas_height = self.canvas.canvas_height();
-
         let gpu_meshes = self.geometry.meshes();
 
         self.overlay.dispatch_pick_overlay(
             &self.device,
             &self.queue,
+            viewport_id,
             mesh_handle,
             pixel_x,
             pixel_y,
-            camera_bind_group,
-            camera_layout,
+            &camera_bind_group,
+            &camera_layout,
             sample_count,
-            swapchain_format,
+            Some(&swapchain_format),
             canvas_width,
             canvas_height,
             gpu_meshes,
@@ -528,8 +601,8 @@ impl GpuContext {
 
     /// Returns a JS Promise that resolves once the readback buffer is mapped.
     /// Await this before calling `finish_pick_overlay`.
-    pub fn map_pick_readback(&self, mesh_handle: u32) -> Result<Promise, JsValue> {
-        self.overlay.map_pick_readback(mesh_handle)
+    pub fn map_pick_readback(&self, viewport_id: u32,) -> Result<Promise, JsValue> {
+        self.overlay.map_pick_readback(viewport_id)
     }
 
     /// Call after the Promise resolves. Reads hit ID, updates selection buffer.
@@ -537,10 +610,11 @@ impl GpuContext {
     pub fn finish_pick_overlay(
         &mut self,
         mesh_handle: u32,
+        viewport_id: u32,
         additive: bool,
     ) -> Option<(u32, OverlayMode)> {
         self.overlay
-            .finish_pick_overlay(&self.queue, mesh_handle, additive)
+            .finish_pick_overlay(&self.queue, mesh_handle, viewport_id, additive)
     }
 
     pub fn apply_overlay_selection(
@@ -558,14 +632,15 @@ impl GpuContext {
             .upload_cpu_mesh(&self.device, &self.queue, mesh_handle, mesh)
     }
 
-    fn render_jfa_outline(&mut self, swap_view: &GpuTextureView) -> Result<(), JsValue> {
-        let w = self.canvas.canvas_width();
-        let h = self.canvas.canvas_height();
-
-        let swapchain_format = self.canvas.swapchain_format();
-        let camera_bind_group = self.camera.camera_bind_group()?;
-        let camera_layout = self.camera.camera_layout();
-
+    fn render_jfa_outline(
+        &mut self,
+        w: u32,
+        h: u32,
+        swapchain_format: Option<&GpuTextureFormat>,
+        camera_bind_group: &web_sys::GpuBindGroup,
+        camera_layout: &GpuBindGroupLayout,
+        swap_view: &GpuTextureView,
+    ) -> Result<(), JsValue> {
         let selected_object = match self.selected_handle {
             Some(h) => h,
             None => return Ok(()),
