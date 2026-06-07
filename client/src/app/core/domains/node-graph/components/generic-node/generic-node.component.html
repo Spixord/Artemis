@@ -70,7 +70,7 @@
                 <div class="flex items-center justify-between min-h-6 gap-2">
                     @if (!isDropdownInput(input)) {
                         <div
-                            class="w-4 h-4 rounded-full border-2 border-white cursor-pointer hover:scale-110 flex items-center justify-center flex-shrink-0"
+                            class="w-4 h-4 rounded-full border-2 border-white cursor-pointer hover:scale-110 flex items-center justify-center shrink-0"
                             [attr.data-node-id]="node().nodeId"
                             [attr.data-socket-id]="input.id"
                             [attr.data-socket-type]="'input'"
@@ -119,6 +119,28 @@
                                                     (pointerdown)="$event.stopPropagation()"
                                                     (valueChange)="onDraggableValueChange(input.name, $event, input.type)"
                                                 />
+                                            } @else if (input.type === 'File') {
+                                                <div class="flex-1 min-w-0">
+                                                    <div class="flex items-center gap-2">
+                                                        <input
+                                                            #fileInput
+                                                            accept=".step,.stp,.stl"
+                                                            class="hidden"
+                                                            type="file"
+                                                            (change)="onFileInputChange(input.name, $event, input.type)"
+                                                        />
+                                                        <button
+                                                            class="h-6 px-2 text-xs rounded bg-neutral-700 text-neutral-100 ring-1 ring-neutral-500 hover:bg-neutral-600"
+                                                            type="button"
+                                                            (click)="fileInput.click()"
+                                                        >
+                                                            Browse
+                                                        </button>
+                                                        <span class="text-xs truncate">
+                                                            {{ displayFileName(input.value) }}
+                                                        </span>
+                                                    </div>
+                                                </div>
                                             } @else {
                                                 <input
                                                     class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
@@ -142,7 +164,7 @@
                 <div class="flex items-center justify-between min-h-6 gap-2 p-2 bg-neutral-700/30 rounded">
                     <!-- Input socket -->
                     <div
-                        class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center flex-shrink-0"
+                        class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center shrink-0"
                         [attr.data-node-id]="node().nodeId"
                         [attr.data-socket-id]="input.id"
                         [attr.data-socket-type]="'input'"

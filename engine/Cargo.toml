@@ -4,12 +4,16 @@ resolver = "3"
 members = [
     "artemis-core",
     "artemis-plugin-api",
-    "artemis-plugin-import-step", "artemis-runtime",
+    "artemis-plugin-import-step",
+    "artemis-runtime",
+    "artemis-shared",
     "xtask",
 ]
 
 default-members = [
+    "artemis-core",
     "artemis-plugin-api",
+    "artemis-shared",
     "xtask",
 ]
 

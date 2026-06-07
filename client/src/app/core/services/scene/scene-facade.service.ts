@@ -10,7 +10,6 @@ import { SceneOutlinerService } from './scene-outliner.service';
 import { OutlineEffectService } from '@services/selection/outline-effect.service';
 import { KeyboardShortcutsService } from '@services/core/keyboard-shortcuts.service';
 import { LoadSceneContext, SceneLoaderService } from './scene-loader.service';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { SceneApiService } from '@services/scene/scene-api.service';
 import { SceneSerializerService } from '@services/export/scene-serializer.service';
 import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
@@ -43,7 +42,6 @@ export class SceneFacadeService {
     private readonly materialXWasmService = inject(MaterialXWasmService);
     private readonly materialXShaderService = inject(MaterialXShaderService);
     private readonly rendererService = inject(RendererService);
-    private readonly domainInitializerService = inject(DomainInitializerService);
 
     get sceneCore(): SceneCoreService {
         return this.sceneCoreService;
@@ -81,10 +79,6 @@ export class SceneFacadeService {
         return this.sceneCoreService.camera;
     }
 
-    get orbitControls(): OrbitControls {
-        return this.cameraControlsService.controls;
-    }
-
     get renderer(): THREE.WebGPURenderer {
         return this.sceneCoreService.renderer;
     }
@@ -109,6 +103,12 @@ export class SceneFacadeService {
 
         if (!this.sceneCoreService.getSceneReady) {
             await this.sceneCoreService.initScene(container);
+        } else if (isFirstViewport) {
+            // Scene already initialised but the renderer canvas was detached when the previous viewport was destroyed.
+            const rendererCanvas = this.sceneCoreService.renderer.domElement;
+            if (!container.contains(rendererCanvas)) {
+                container.appendChild(rendererCanvas);
+            }
         }
 
         const overlayRenderer = this.sceneCoreService.renderer as any;
@@ -118,7 +118,7 @@ export class SceneFacadeService {
         wasmCanvas.style.position = 'absolute';
         wasmCanvas.style.inset = '0';
         wasmCanvas.style.display = 'block';
-        wasmCanvas.style.zIndex = '2';
+        wasmCanvas.style.zIndex = '1';
         wasmCanvas.style.background = 'transparent';
         wasmCanvas.style.pointerEvents = 'none';
         wasmCanvas.style.touchAction = 'none';
@@ -132,7 +132,7 @@ export class SceneFacadeService {
         overlayCanvas.style.position = 'absolute';
         overlayCanvas.style.inset = '0';
         overlayCanvas.style.display = 'block';
-        overlayCanvas.style.zIndex = '1';
+        overlayCanvas.style.zIndex = '2';
         overlayCanvas.style.pointerEvents = 'auto';
         overlayCanvas.style.background = 'transparent';
 
@@ -350,6 +350,7 @@ export class SceneFacadeService {
 
     disposeViewport(viewportId: number, container: HTMLElement): void {
         this.canvasResizeService.unobserve(container);
+        this.rendererService.stopLoop(viewportId);
         this.rendererService.disposeViewport(viewportId);
         this.cameraControlsService.disposeViewport(viewportId);
         this.initializedViewports.delete(viewportId);

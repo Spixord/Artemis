@@ -1,8 +1,8 @@
 use crate::core::nodes::types::OpCode;
-use crate::core::resources::pools::MeshHandle;
 use crate::core::runtime::types::{
     ExecutionContext, ExecutionResources, ExecutionRuntimeState, Tape, ValueStore,
 };
+use artemis_plugin_api::{MeshHandle, PortRuntimeValue};
 use std::cell::{Ref, RefCell, RefMut};
 use std::rc::Rc;
 
@@ -35,10 +35,6 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
         self.resources
     }
 
-    pub fn values(&self) -> &ValueStore {
-        self.resources.values()
-    }
-
     pub fn values_mut(&mut self) -> &mut ValueStore {
         self.resources.values_mut()
     }
@@ -61,6 +57,14 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
 
     pub fn ctx_mut(&mut self) -> &mut ExecutionContext<'ctx> {
         self.ctx
+    }
+
+    pub fn read_value(&self, reg: usize) -> Option<PortRuntimeValue> {
+        self.resources.values().get(reg).cloned()
+    }
+
+    pub fn write_value(&mut self, reg: usize, value: PortRuntimeValue) {
+        self.resources.values_mut().set(reg, value);
     }
 
     pub fn ensure_output_mesh(&mut self, reg: usize) -> MeshHandle {

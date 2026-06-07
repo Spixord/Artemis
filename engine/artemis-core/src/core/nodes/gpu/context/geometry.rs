@@ -4,7 +4,6 @@ use crate::core::nodes::gpu::gmesh::GMesh;
 use crate::core::nodes::gpu::shader::ShaderLayoutType;
 use crate::core::nodes::types::OpCode;
 use crate::core::registry::CORE_REGISTRY;
-use crate::core::resources::pools::MeshHandle;
 use glam::{Mat4, Vec3A, Vec4Swizzles};
 use js_sys::{Array, Uint8Array};
 use std::collections::HashMap;
@@ -17,6 +16,7 @@ use web_sys::{
     GpuComputePipelineDescriptor, GpuDevice, GpuPipelineLayoutDescriptor, GpuProgrammableStage,
     GpuQueue, GpuShaderModuleDescriptor, gpu_buffer_usage, gpu_shader_stage,
 };
+use artemis_plugin_api::MeshHandle;
 
 pub(super) struct GeometryState {
     geometry_layout: GpuBindGroupLayout,

@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::gmesh::GMesh;
 use crate::core::overlay::pick_state::{GpuPickPipelines, GpuPickState};
@@ -7,6 +6,7 @@ use crate::core::overlay::render::{
 };
 use crate::core::overlay::state::{OverlayCpuData, OverlayHandle, OverlayMode};
 use js_sys::Promise;
+use std::collections::HashMap;
 use wasm_bindgen::JsValue;
 use web_sys::{GpuBindGroup, GpuBindGroupLayout, GpuDevice, GpuQueue, GpuTextureFormat};
 
@@ -203,7 +203,8 @@ impl OverlayState {
 
         {
             if !self.pick_states.contains_key(&viewport_id) {
-                self.pick_states.insert(viewport_id, GpuPickState::new(device)?);
+                self.pick_states
+                    .insert(viewport_id, GpuPickState::new(device)?);
             }
             self.pick_states
                 .get_mut(&viewport_id)
@@ -279,21 +280,18 @@ impl OverlayState {
 
         let pick_pipelines = self.gpu_pick_pipelines.as_ref().unwrap();
 
-        self.pick_states
-            .get(&viewport_id)
-            .unwrap()
-            .dispatch(
-                mode,
-                pick_pipelines,
-                device,
-                queue,
-                &camera_bg,
-                &zero_sel_bg,
-                &topo_bg,
-                draw_count,
-                pixel_x,
-                pixel_y,
-            )
+        self.pick_states.get(&viewport_id).unwrap().dispatch(
+            mode,
+            pick_pipelines,
+            device,
+            queue,
+            &camera_bg,
+            &zero_sel_bg,
+            &topo_bg,
+            draw_count,
+            pixel_x,
+            pixel_y,
+        )
     }
 
     /// Returns a JS Promise that resolves once the readback buffer is mapped.
@@ -361,13 +359,5 @@ impl OverlayState {
 
     pub(super) fn overlay_handle(&self, idx: usize) -> Option<&OverlayHandle> {
         self.overlay_handles.get(idx).and_then(|o| o.as_ref())
-    }
-
-    pub(super) fn active_overlay_handle(&self) -> Option<usize> {
-        self.active_overlay_handle
-    }
-
-    pub(super) fn remove_viewport_pick_state(&mut self, viewport_id: u32) {
-        self.pick_states.remove(&viewport_id);
     }
 }

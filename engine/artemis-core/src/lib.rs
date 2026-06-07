@@ -1,15 +1,15 @@
 mod core;
 
 use self::core::nodes::gpu::context::backend::GpuContext;
-use crate::core::error::WasmError;
-use crate::core::nodes::types::{CategoryId, DataType, DomainId};
 use crate::core::plugin::event_bus::NO_OP_BUS;
 use crate::core::plugin::registry::PluginRegistry;
 use crate::core::registry::{CORE_REGISTRY, OP_REGISTRY};
-use crate::core::resources::pools::MeshHandle;
 use crate::core::runtime::graph::types::{Compiler, Graph};
 use crate::core::runtime::types::{ExecutionContext, ExecutionState, PendingSelectionPick};
+use crate::core::schema::RegistrySchema;
 use crate::core::shading::shading::ShadingMode;
+use artemis_plugin_api::MeshHandle;
+use artemis_plugin_api::PortDataType;
 use js_sys::{Float32Array, Uint8Array, Uint32Array};
 use serde_json::Value;
 use std::cell::RefCell;
@@ -64,80 +64,19 @@ pub async fn init_engine(device: GpuDevice, queue: GpuQueue) {
 }
 
 pub fn get_registry_schema() -> String {
-    use crate::core::nodes::types::{CategoryDef, DomainDef, NodeDef};
-    use serde::Serialize;
-    use std::collections::HashMap;
+    let mut domains = CORE_REGISTRY.to_schema();
 
-    #[derive(Serialize)]
-    struct CategorySchema {
-        category: CategoryDef,
-        nodes: Vec<NodeDef>,
-    }
-
-    #[derive(Serialize)]
-    struct DomainSchema {
-        domain: DomainDef,
-        categories: Vec<CategorySchema>,
-    }
-
-    #[derive(Serialize)]
-    struct RegistrySchema {
-        domains: Vec<DomainSchema>,
-    }
-
-    let reg = &*CORE_REGISTRY;
-
-    let mut category_nodes: HashMap<CategoryId, Vec<NodeDef>> = HashMap::new();
-    for node in &reg.nodes {
-        category_nodes
-            .entry(node.metadata.category)
-            .or_insert_with(Vec::new)
-            .push(node.clone());
-    }
-
-    // Group categories by domain
-    let mut domain_categories: HashMap<DomainId, Vec<CategoryId>> = HashMap::new();
-    for category in &reg.categories {
-        domain_categories
-            .entry(category.domain)
-            .or_insert_with(Vec::new)
-            .push(category.id);
-    }
-
-    let mut domains = Vec::new();
-    for domain in &reg.domains {
-        let category_ids = domain_categories
-            .get(&domain.id)
-            .cloned()
-            .unwrap_or_default();
-
-        let mut categories = Vec::new();
-        for cat_id in category_ids {
-            if let Some(category) = reg.get_category(cat_id) {
-                let nodes = category_nodes.get(&cat_id).cloned().unwrap_or_default();
-                categories.push(CategorySchema {
-                    category: category.clone(),
-                    nodes,
-                });
-            }
+    PLUGIN_REGISTRY.with(|r| {
+        if let Some(reg) = r.borrow().as_ref() {
+            reg.inject_into_schema(&mut domains);
         }
+    });
 
-        // Sort categories by name
-        categories.sort_by(|a, b| a.category.name.cmp(&b.category.name));
-
-        domains.push(DomainSchema {
-            domain: domain.clone(),
-            categories,
-        });
-    }
-
-    // Sort domains by ID
     domains.sort_by_key(|d| d.domain.id.0);
 
     let schema = RegistrySchema { domains };
 
-    serde_json::to_string(&schema)
-        .unwrap_or_else(|e| format!(r#"{{"error": "Failed to serialize schema: {}"}}"#, e))
+    serde_json::to_string(&schema).unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e))
 }
 
 pub fn get_node_by_label(label: &str) -> String {
@@ -344,7 +283,10 @@ pub fn compile_graph(graph_json: &str) -> Result<(), JsValue> {
     let graph: Graph = serde_json::from_str(graph_json)
         .map_err(|e| JsValue::from_str(&format!("parse graph: {}", e)))?;
 
-    let (tape, patch_map) = Compiler::compile(&graph);
+    let (tape, patch_map) = PLUGIN_REGISTRY.with(|r| {
+        let plugin_registry = r.borrow();
+        Compiler::compile(&graph, plugin_registry.as_ref())
+    });
 
     EXECUTION_STATE.with(|state| {
         let mut state = state.borrow_mut();
@@ -381,16 +323,16 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
         };
 
         match entry.dtype {
-            DataType::Float => {
+            PortDataType::Float => {
                 tape.inputs[entry.slot] = (jv.as_f64().unwrap_or(0.0) as f32).to_bits();
             }
-            DataType::Int => {
+            PortDataType::Int => {
                 tape.inputs[entry.slot] = jv.as_i64().unwrap_or(0) as u32;
             }
-            DataType::Bool => {
+            PortDataType::Bool => {
                 tape.inputs[entry.slot] = u32::from(jv.as_bool().unwrap_or(false));
             }
-            DataType::Vec3 => {
+            PortDataType::Vec3 => {
                 let Some(arr) = jv.as_array() else {
                     return false;
                 };
@@ -400,6 +342,20 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
                 tape.inputs[entry.slot] = (arr[0].as_f64().unwrap_or(0.0) as f32).to_bits();
                 tape.inputs[entry.slot + 1] = (arr[1].as_f64().unwrap_or(0.0) as f32).to_bits();
                 tape.inputs[entry.slot + 2] = (arr[2].as_f64().unwrap_or(0.0) as f32).to_bits();
+            }
+            PortDataType::String | PortDataType::File => {
+                let s = jv.as_str().unwrap_or("");
+                let bytes = s.as_bytes();
+
+                let offset = tape.constants.len() as u32;
+                tape.constants.extend_from_slice(bytes);
+
+                if entry.slot + 1 >= tape.inputs.len() {
+                    return false;
+                }
+
+                tape.inputs[entry.slot] = offset;
+                tape.inputs[entry.slot + 1] = bytes.len() as u32;
             }
             _ => return false,
         }
@@ -435,7 +391,17 @@ pub fn run_tape(viewport_id: u32) -> Result<(), JsValue> {
 
         let mut exec_ctx = ExecutionContext { gpu: Some(gpu_ref) };
 
-        tape.run(viewport_id, resources, runtime, &mut exec_ctx, &OP_REGISTRY);
+        PLUGIN_REGISTRY.with(|r| {
+            let plugin_registry = r.borrow();
+            tape.run(
+                viewport_id,
+                resources,
+                runtime,
+                &mut exec_ctx,
+                &OP_REGISTRY,
+                plugin_registry.as_ref(),
+            );
+        });
 
         resources.upload_dirty_meshes(gpu_ref);
         resources.rebuild_all_overlays(viewport_id, gpu_ref)?;
@@ -599,35 +565,4 @@ pub fn get_grid_visible(viewport_id: u32) -> bool {
             .map(|gpu| gpu.get_grid_visible(viewport_id))
             .unwrap_or(true)
     })
-}
-
-pub fn dispatch_plugin_command(
-    plugin_id: &str,
-    command: &str,
-    payload_json: &str,
-) -> Result<String, JsValue> {
-    let payload = payload_json.as_bytes();
-
-    let result = PLUGIN_REGISTRY.with(|r| -> Result<Vec<u8>, JsValue> {
-        let mut guard = r.borrow_mut();
-
-        let registry = guard
-            .as_mut()
-            .ok_or_else(|| JsValue::from_str("Plugin registry not initialized"))?;
-
-        registry
-            .dispatch_command(plugin_id, command, payload)
-            .map_err(|err| {
-                let wasm_error = WasmError::from(&err);
-
-                JsValue::from_str(&serde_json::to_string(&wasm_error).unwrap_or_else(|_| {
-                    r#"{"code":"CORE_ERROR","message":"plugin command failed"}"#.to_string()
-                }))
-            })
-    });
-
-    let bytes = result?;
-
-    String::from_utf8(bytes)
-        .map_err(|e| JsValue::from_str(&format!("plugin returned non-utf8: {}", e)))
 }

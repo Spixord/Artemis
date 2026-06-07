@@ -1,15 +1,13 @@
 use crate::core::mesh::Mesh;
+use artemis_plugin_api::MeshHandle;
 use std::collections::VecDeque;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct MeshHandle(pub u32);
-
-pub struct MeshPool {
+#[derive(Debug)]
+pub(crate) struct MeshPool {
     meshes: Vec<Option<Mesh>>,
     free_ids: VecDeque<u32>,
 }
 
-#[allow(dead_code)]
 impl MeshPool {
     pub fn new() -> Self {
         Self {
@@ -44,19 +42,6 @@ impl MeshPool {
                 self.free_ids.push_back(handle.0);
             }
         }
-    }
-
-    // For GPU sync, iterate over dirty meshes
-    pub fn iter_dirty_mut(&mut self) -> impl Iterator<Item = (MeshHandle, &mut Mesh)> {
-        self.meshes.iter_mut().enumerate().filter_map(|(i, slot)| {
-            slot.as_mut().and_then(|m| {
-                if m.dirty() {
-                    Some((MeshHandle(i as u32), m))
-                } else {
-                    None
-                }
-            })
-        })
     }
 }
 

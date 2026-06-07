@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { LayoutService } from '@services/core/layout.service';
 import { SidebarPaneComponent } from '@components/sidebar-pane/sidebar-pane.component';
 import { WorkspaceContainerComponent } from '@core/workspace/components/workspace-container/workspace-container.component';
+import { ContainerTabs, WorkspaceContainer } from '@core/workspace/models/workspace';
+import { WorkspaceManagerService } from '@core/workspace/services/workspace-manager.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -11,86 +13,35 @@ import { WorkspaceContainerComponent } from '@core/workspace/components/workspac
     templateUrl: './import-wizard.component.html',
     imports: [SidebarPaneComponent, WorkspaceContainerComponent],
 })
-export class ImportWizardComponent {
-    readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
-
-    private readonly wasmLoaderService = inject(WasmLoaderService);
+export class ImportWizardComponent implements OnInit, OnDestroy {
     private readonly layoutService = inject(LayoutService);
+    private readonly workspaceManagerService = inject(WorkspaceManagerService);
+    private readonly wasmLoaderService = inject(WasmLoaderService);
 
     readonly gridColumns = computed(
         () => `${this.layoutService.leftContainerWidth()}px 1fr ${this.layoutService.rightContainerWidth()}px`,
     );
 
-    private previewVfsPath: string | null = null;
-    previewId: number | null = null;
-    metadataJson = '{}';
-    previewJson = '{}';
+    private layoutSnapshot: Map<WorkspaceContainer, ContainerTabs> | null = null;
 
-    async onFileSelected(event: Event): Promise<void> {
-        const input = event.target as HTMLInputElement;
-        const file = input.files?.[0];
-        if (!file) {
-            return;
-        }
+    ngOnInit(): void {
+        // Snapshot existing workspace state before we touch anything.
+        this.layoutSnapshot = this.workspaceManagerService.snapshotAll();
 
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const vfsPath = await this.wasmLoaderService.writeOcctTempFile(file.name, bytes);
+        this.workspaceManagerService.clearAll();
+        this.workspaceManagerService.addTab('viewport', 'main-center', true);
+        this.workspaceManagerService.addTab('node-graph', 'main-right', true);
+        this.workspaceManagerService.addTab('library', 'main-left', true);
 
-        this.previewVfsPath = vfsPath;
-        const raw = this.wasmLoaderService.dispatchPluginCommand('io.artemis.step-import', 'preview_file', {
-            file_path: vfsPath,
-            quality: 0.5,
-        });
-        console.log(raw);
+        this.layoutService.setConfiguration('import-wizard');
 
-        const resp = JSON.parse(raw) as {
-            local_id: number;
-            meta: unknown;
-        };
-
-        this.previewId = resp.local_id;
-        this.metadataJson = JSON.stringify(resp.meta, null, 2);
-        this.previewJson = JSON.stringify(resp, null, 2);
-
-        input.value = '';
+        this.wasmLoaderService.ensureOcctBridge();
     }
 
-    discard(): void {
-        if (this.previewId === null) {
-            return;
+    ngOnDestroy(): void {
+        if (this.layoutSnapshot) {
+            this.workspaceManagerService.restoreAll(this.layoutSnapshot);
+            this.layoutSnapshot = null;
         }
-
-        this.wasmLoaderService.dispatchPluginCommand('io.artemis.step-import', 'discard_preview', {
-            session_id: this.previewId,
-        });
-
-        if (this.previewVfsPath) {
-            this.wasmLoaderService.removeOcctTempFile(this.previewVfsPath);
-        }
-
-        this.previewId = null;
-        this.previewVfsPath = null;
-        this.metadataJson = '{}';
-        this.previewJson = '{}';
-    }
-
-    commit(): void {
-        if (this.previewId === null) {
-            return;
-        }
-
-        const raw = this.wasmLoaderService.dispatchPluginCommand('io.artemis.step-import', 'finalize_preview', {
-            session_id: this.previewId,
-            apply_repair: true,
-        });
-
-        console.log('finalized import', JSON.parse(raw));
-
-        if (this.previewVfsPath) {
-            this.wasmLoaderService.removeOcctTempFile(this.previewVfsPath);
-        }
-
-        this.previewId = null;
-        this.previewVfsPath = null;
     }
 }

@@ -9,6 +9,7 @@ import { OverlaySwitcherComponent } from '@core/domains/modeling/components/over
 import { ViewportShadingComponent } from '@components/viewport-shading/viewport-shading.component';
 import { ThreeCanvasComponent } from '@three-canvas/three-canvas.component';
 import { ViewportExecutionContextService } from '@core/workspace/services/viewport-context.service';
+import { ToolShelfComponent } from '@components/tool-shelf/tool-shelf.component';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -22,6 +23,7 @@ import { ViewportExecutionContextService } from '@core/workspace/services/viewpo
         OverlaySwitcherComponent,
         ViewportShadingComponent,
         ThreeCanvasComponent,
+        ToolShelfComponent,
     ],
     templateUrl: './viewport-workspace.component.html',
 })

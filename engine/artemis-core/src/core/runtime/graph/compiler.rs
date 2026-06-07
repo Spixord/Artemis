@@ -1,18 +1,29 @@
-use crate::core::nodes::types::{DataType, DefaultValue};
+use crate::core::nodes::types::NodeDef;
+use crate::core::plugin::registry::PluginRegistry;
 use crate::core::registry::CORE_REGISTRY;
 use crate::core::runtime::graph::types::{Compiler, Graph, NodeInstance};
 use crate::core::runtime::types::{
-    CompiledSegment, ExecKind, InputBindingKind, PatchEntry, PatchMap, Tape,
+    CompiledSegment, ExecKind, InputBindingKind, OpSource, PatchEntry, PatchMap, Tape,
 };
+use artemis_plugin_api::{NodeDeclaration, PortDataType, PortDefaultValue};
 use serde_json::Value as JValue;
 use std::collections::{BTreeMap, HashMap};
 
+enum ResolvedNode<'a> {
+    Core(&'a NodeDef),
+    Plugin {
+        opcode: u32,
+        decl: &'a NodeDeclaration,
+    },
+}
+
 impl Compiler {
-    pub fn compile(graph: &Graph) -> (Tape, PatchMap) {
+    pub fn compile(graph: &Graph, plugin_registry: Option<&PluginRegistry>) -> (Tape, PatchMap) {
         let registry = &*CORE_REGISTRY;
 
         let mut tape = Tape {
             opcodes: Vec::new(),
+            op_sources: Vec::new(),
             input_base: Vec::new(),
             output_base: Vec::new(),
             inputs: Vec::new(),
@@ -44,176 +55,371 @@ impl Compiler {
         let mut seg_node: Option<u32> = None;
 
         for node in &graph.nodes {
-            let node_def = match registry.get_node(node.def_id) {
-                Some(d) => d,
-                None => {
+            let resolved = if let Some(def) = registry.get_node(node.def_id) {
+                ResolvedNode::Core(def)
+            } else if let Some(plugin_reg) = plugin_registry {
+                if let Some((_plugin_id, decl)) = plugin_reg.get_node_declaration(node.def_id.0) {
+                    ResolvedNode::Plugin {
+                        opcode: node.def_id.0,
+                        decl,
+                    }
+                } else {
                     eprintln!("Warning: node def {:?} not found", node.def_id);
                     continue;
                 }
+            } else {
+                eprintln!("Warning: node def {:?} not found", node.def_id);
+                continue;
             };
 
             let node_start = tape.opcodes.len() as u32;
             let mut node_had_ops = false;
 
-            for op_template in node_def.lowering.iter() {
-                node_had_ops = true;
+            match resolved {
+                ResolvedNode::Core(node_def) => {
+                    for op_template in node_def.lowering.iter() {
+                        node_had_ops = true;
 
-                let kind = if registry.get_shader(op_template.op).is_some() {
-                    ExecKind::Gpu
-                } else {
-                    ExecKind::Cpu
-                };
+                        let kind = if registry.get_shader(op_template.op).is_some() {
+                            ExecKind::Gpu
+                        } else {
+                            ExecKind::Cpu
+                        };
 
-                let op_idx = tape.opcodes.len();
+                        let op_idx = tape.opcodes.len();
 
-                match seg_kind {
-                    Some(prev) if prev != kind => {
-                        tape.segments.push(CompiledSegment {
-                            node_id: seg_node.unwrap_or(node.id),
-                            kind: prev,
-                            op_range: seg_start as u32..op_idx as u32,
-                        });
-                        seg_start = op_idx;
-                        seg_kind = Some(kind);
-                        seg_node = Some(node.id);
-                    }
-                    None => {
-                        seg_kind = Some(kind);
-                        seg_start = op_idx;
-                        seg_node = Some(node.id);
-                    }
-                    _ => {}
-                }
-
-                tape.opcodes.push(op_template.op as u32);
-                tape.metadata.push(node.metadata.clone());
-                tape.op_node_owner.push(node.id);
-                tape.input_base.push(tape.inputs.len() as u32);
-                tape.output_base.push(tape.outputs.len() as u32);
-                tape.view_semantics.insert(node.id, node_def.view);
-
-                let op_base_slot = tape.inputs.len();
-                let mut port_slot_offset: usize = 0;
-
-                for &port_idx in op_template.inputs.iter() {
-                    let current_slot = op_base_slot + port_slot_offset;
-                    tape.input_slots
-                        .insert(pack_node_port(node.id, port_idx), current_slot as u32);
-
-                    let Some(port_def) = node_def.signature.inputs.get(port_idx as usize) else {
-                        tape.inputs.push(0);
-                        port_slot_offset += 1;
-                        continue;
-                    };
-
-                    let dtype = &port_def.data_type;
-
-                    match dtype {
-                        DataType::Float | DataType::Int | DataType::Bool => {
-                            patch_map.insert(
-                                (node.id, port_idx),
-                                PatchEntry {
-                                    slot: current_slot,
-                                    width: 1,
-                                    dtype: dtype.clone(),
-                                    kind: InputBindingKind::PatchScalar,
-                                    needs_recompile: false,
-                                },
-                            );
-
-                            let v = find_input_value(node, port_idx)
-                                .map(|val| scalar_to_u32(val, dtype))
-                                .or_else(|| port_def.default.as_ref().map(default_to_u32))
-                                .unwrap_or(0);
-
-                            tape.inputs.push(v);
-                            port_slot_offset += 1;
-                        }
-
-                        DataType::Vec3 => {
-                            patch_map.insert(
-                                (node.id, port_idx),
-                                PatchEntry {
-                                    slot: current_slot,
-                                    width: 3,
-                                    dtype: DataType::Vec3,
-                                    kind: InputBindingKind::PatchVec3,
-                                    needs_recompile: false,
-                                },
-                            );
-
-                            let vec = extract_vec3(node, port_idx)
-                                .or_else(|| {
-                                    port_def.default.as_ref().and_then(|d| {
-                                        if let DefaultValue::Vec3(v) = d {
-                                            Some(*v)
-                                        } else {
-                                            None
-                                        }
-                                    })
-                                })
-                                .unwrap_or([0.0, 0.0, 0.0]);
-
-                            for f in vec {
-                                tape.inputs.push(f.to_bits());
+                        match seg_kind {
+                            Some(prev) if prev != kind => {
+                                tape.segments.push(CompiledSegment {
+                                    node_id: seg_node.unwrap_or(node.id),
+                                    kind: prev,
+                                    op_range: seg_start as u32..op_idx as u32,
+                                });
+                                seg_start = op_idx;
+                                seg_kind = Some(kind);
+                                seg_node = Some(node.id);
                             }
-                            port_slot_offset += 3;
+                            None => {
+                                seg_kind = Some(kind);
+                                seg_start = op_idx;
+                                seg_node = Some(node.id);
+                            }
+                            _ => {}
                         }
 
-                        DataType::Mesh => {
-                            let src_reg = resolve_connection_reg(
-                                &connection_map,
-                                &output_reg_map,
-                                node.id,
-                                port_idx,
-                            )
-                            .unwrap_or(u32::MAX);
+                        tape.opcodes.push(op_template.op as u32);
+                        tape.metadata.push(node.metadata.clone());
+                        tape.op_node_owner.push(node.id);
+                        tape.input_base.push(tape.inputs.len() as u32);
+                        tape.output_base.push(tape.outputs.len() as u32);
+                        tape.view_semantics.insert(node.id, node_def.view);
 
-                            tape.inputs.push(src_reg);
-                            port_slot_offset += 1;
-                        }
+                        let op_base_slot = tape.inputs.len();
+                        let mut port_slot_offset: usize = 0;
 
-                        DataType::Selection => {
-                            if let Some(src_reg) = resolve_connection_reg(
-                                &connection_map,
-                                &output_reg_map,
-                                node.id,
-                                port_idx,
-                            ) {
-                                tape.inputs.push(src_reg);
+                        for &port_idx in op_template.inputs.iter() {
+                            let current_slot = op_base_slot + port_slot_offset;
+                            tape.input_slots
+                                .insert(pack_node_port(node.id, port_idx), current_slot as u32);
+
+                            let Some(port_def) = node_def.signature.inputs.get(port_idx as usize)
+                            else {
                                 tape.inputs.push(0);
-                            } else {
-                                let indices = extract_selection_indices(node, port_idx);
-                                let byte_offset = tape.constants.len() as u32;
+                                port_slot_offset += 1;
+                                continue;
+                            };
 
-                                for &idx in &indices {
-                                    tape.constants.extend_from_slice(&idx.to_le_bytes());
+                            let dtype = &port_def.data_type;
+
+                            match dtype {
+                                PortDataType::Float | PortDataType::Int | PortDataType::Bool => {
+                                    patch_map.insert(
+                                        (node.id, port_idx),
+                                        PatchEntry {
+                                            slot: current_slot,
+                                            width: 1,
+                                            dtype: dtype.clone(),
+                                            kind: InputBindingKind::PatchScalar,
+                                            needs_recompile: false,
+                                        },
+                                    );
+
+                                    let v = find_input_value(node, port_idx)
+                                        .map(|val| scalar_to_u32(val, dtype))
+                                        .or_else(|| {
+                                            port_def.default_value.as_ref().map(default_to_u32)
+                                        })
+                                        .unwrap_or(0);
+
+                                    tape.inputs.push(v);
+                                    port_slot_offset += 1;
                                 }
 
-                                tape.inputs.push(byte_offset);
-                                tape.inputs.push(indices.len() as u32);
-                            }
+                                PortDataType::Vec3 => {
+                                    patch_map.insert(
+                                        (node.id, port_idx),
+                                        PatchEntry {
+                                            slot: current_slot,
+                                            width: 3,
+                                            dtype: PortDataType::Vec3,
+                                            kind: InputBindingKind::PatchVec3,
+                                            needs_recompile: false,
+                                        },
+                                    );
 
-                            port_slot_offset += 2;
+                                    let vec = extract_vec3(node, port_idx)
+                                        .or_else(|| {
+                                            port_def.default_value.as_ref().and_then(|d| {
+                                                if let PortDefaultValue::Vec3(v) = d {
+                                                    Some(*v)
+                                                } else {
+                                                    None
+                                                }
+                                            })
+                                        })
+                                        .unwrap_or([0.0, 0.0, 0.0]);
+
+                                    for f in vec {
+                                        tape.inputs.push(f.to_bits());
+                                    }
+                                    port_slot_offset += 3;
+                                }
+
+                                PortDataType::Mesh | PortDataType::Selection => {
+                                    let src_reg = resolve_connection_reg(
+                                        &connection_map,
+                                        &output_reg_map,
+                                        node.id,
+                                        port_idx,
+                                    )
+                                    .unwrap_or(u32::MAX);
+
+                                    tape.inputs.push(src_reg);
+                                    port_slot_offset += 1;
+                                }
+
+                                PortDataType::String | PortDataType::File => {
+                                    if let Some(src_reg) = resolve_connection_reg(
+                                        &connection_map,
+                                        &output_reg_map,
+                                        node.id,
+                                        port_idx,
+                                    ) {
+                                        tape.inputs.push(src_reg);
+                                        port_slot_offset += 1;
+                                    } else {
+                                        patch_map.insert(
+                                            (node.id, port_idx),
+                                            PatchEntry {
+                                                slot: current_slot,
+                                                width: 2,
+                                                dtype: PortDataType::String,
+                                                kind: InputBindingKind::PatchString,
+                                                needs_recompile: false,
+                                            },
+                                        );
+
+                                        let s = find_input_value(node, port_idx)
+                                            .and_then(|v| v.as_str())
+                                            .map(|s| s.to_string())
+                                            .or_else(|| {
+                                                port_def
+                                                    .default_value
+                                                    .as_ref()
+                                                    .and_then(default_to_string)
+                                            })
+                                            .unwrap_or_default();
+
+                                        let (offset, len) = push_string_const(&mut tape, &s);
+                                        tape.inputs.push(offset);
+                                        tape.inputs.push(len);
+                                        port_slot_offset += 2;
+                                    }
+                                }
+                            }
+                        }
+
+                        for (ordinal, _) in op_template.outputs.iter().enumerate() {
+                            let out_slot = tape.outputs.len() as u32;
+                            tape.output_slots
+                                .insert(pack_node_port(node.id, ordinal as u32), out_slot);
+
+                            let reg = *output_reg_map
+                                .entry((node.id, ordinal as u32))
+                                .or_insert_with(|| {
+                                    let r = next_reg;
+                                    next_reg += 1;
+                                    r
+                                });
+
+                            tape.outputs.push(reg);
+                            tape.output_owner.push(node.id);
                         }
                     }
                 }
 
-                for (ordinal, _) in op_template.outputs.iter().enumerate() {
-                    let out_slot = tape.outputs.len() as u32;
-                    tape.output_slots
-                        .insert(pack_node_port(node.id, ordinal as u32), out_slot);
+                ResolvedNode::Plugin { opcode, decl } => {
+                    node_had_ops = true;
 
-                    let reg = *output_reg_map
-                        .entry((node.id, ordinal as u32))
-                        .or_insert_with(|| {
-                            let r = next_reg;
-                            next_reg += 1;
-                            r
-                        });
+                    let kind = ExecKind::Cpu;
+                    let op_idx = tape.opcodes.len();
 
-                    tape.outputs.push(reg);
-                    tape.output_owner.push(node.id);
+                    match seg_kind {
+                        Some(prev) if prev != kind => {
+                            tape.segments.push(CompiledSegment {
+                                node_id: seg_node.unwrap_or(node.id),
+                                kind: prev,
+                                op_range: seg_start as u32..op_idx as u32,
+                            });
+                            seg_start = op_idx;
+                            seg_kind = Some(kind);
+                            seg_node = Some(node.id);
+                        }
+                        None => {
+                            seg_kind = Some(kind);
+                            seg_start = op_idx;
+                            seg_node = Some(node.id);
+                        }
+                        _ => {}
+                    }
+
+                    tape.opcodes.push(opcode);
+                    tape.op_sources.push(OpSource::Plugin { opcode });
+                    tape.metadata.push(node.metadata.clone());
+                    tape.op_node_owner.push(node.id);
+                    tape.input_base.push(tape.inputs.len() as u32);
+                    tape.output_base.push(tape.outputs.len() as u32);
+                    tape.view_semantics.insert(node.id, decl.view);
+
+                    let op_base_slot = tape.inputs.len();
+                    let mut port_slot_offset: usize = 0;
+
+                    for (port_idx_usize, port_def) in decl.inputs.iter().enumerate() {
+                        let port_idx = port_idx_usize as u32;
+                        let current_slot = op_base_slot + port_slot_offset;
+                        tape.input_slots
+                            .insert(pack_node_port(node.id, port_idx), current_slot as u32);
+
+                        match port_def.data_type {
+                            PortDataType::Float | PortDataType::Int | PortDataType::Bool => {
+                                patch_map.insert(
+                                    (node.id, port_idx),
+                                    PatchEntry {
+                                        slot: current_slot,
+                                        width: 1,
+                                        dtype: port_def.data_type,
+                                        kind: InputBindingKind::PatchScalar,
+                                        needs_recompile: false,
+                                    },
+                                );
+
+                                let v = find_input_value(node, port_idx)
+                                    .map(|val| scalar_to_u32(val, &port_def.data_type))
+                                    .or_else(|| port_def.default_value.as_ref().map(default_to_u32))
+                                    .unwrap_or(0);
+
+                                tape.inputs.push(v);
+                                port_slot_offset += 1;
+                            }
+                            PortDataType::Vec3 => {
+                                patch_map.insert(
+                                    (node.id, port_idx),
+                                    PatchEntry {
+                                        slot: current_slot,
+                                        width: 3,
+                                        dtype: PortDataType::Vec3,
+                                        kind: InputBindingKind::PatchVec3,
+                                        needs_recompile: false,
+                                    },
+                                );
+
+                                let vec = extract_vec3(node, port_idx)
+                                    .or_else(|| {
+                                        port_def.default_value.as_ref().and_then(|d| {
+                                            if let PortDefaultValue::Vec3(v) = d {
+                                                Some(*v)
+                                            } else {
+                                                None
+                                            }
+                                        })
+                                    })
+                                    .unwrap_or([0.0, 0.0, 0.0]);
+
+                                for f in vec {
+                                    tape.inputs.push(f.to_bits());
+                                }
+                                port_slot_offset += 3;
+                            }
+                            PortDataType::Mesh | PortDataType::Selection => {
+                                let src_reg = resolve_connection_reg(
+                                    &connection_map,
+                                    &output_reg_map,
+                                    node.id,
+                                    port_idx,
+                                )
+                                .unwrap_or(u32::MAX);
+
+                                tape.inputs.push(src_reg);
+                                port_slot_offset += 1;
+                            }
+
+                            PortDataType::String | PortDataType::File => {
+                                if let Some(src_reg) = resolve_connection_reg(
+                                    &connection_map,
+                                    &output_reg_map,
+                                    node.id,
+                                    port_idx,
+                                ) {
+                                    tape.inputs.push(src_reg);
+                                    port_slot_offset += 1;
+                                } else {
+                                    patch_map.insert(
+                                        (node.id, port_idx),
+                                        PatchEntry {
+                                            slot: current_slot,
+                                            width: 2,
+                                            dtype: PortDataType::String,
+                                            kind: InputBindingKind::PatchString,
+                                            needs_recompile: false,
+                                        },
+                                    );
+
+                                    let s = port_def
+                                        .default_value
+                                        .as_ref()
+                                        .and_then(default_to_string)
+                                        .or_else(|| {
+                                            find_input_value(node, port_idx)
+                                                .and_then(|v| v.as_str())
+                                                .map(|s| s.to_string())
+                                        })
+                                        .unwrap_or_default();
+
+                                    let (offset, len) = push_string_const(&mut tape, &s);
+                                    tape.inputs.push(offset);
+                                    tape.inputs.push(len);
+                                    port_slot_offset += 2;
+                                }
+                            }
+                        }
+                    }
+
+                    for ordinal in 0..decl.outputs.len() {
+                        let out_slot = tape.outputs.len() as u32;
+                        tape.output_slots
+                            .insert(pack_node_port(node.id, ordinal as u32), out_slot);
+
+                        let reg = *output_reg_map
+                            .entry((node.id, ordinal as u32))
+                            .or_insert_with(|| {
+                                let r = next_reg;
+                                next_reg += 1;
+                                r
+                            });
+
+                        tape.outputs.push(reg);
+                        tape.output_owner.push(node.id);
+                    }
                 }
             }
 
@@ -235,7 +441,7 @@ impl Compiler {
     }
 }
 
-fn pack_node_port(node_id: u32, port: u32) -> u64 {
+pub fn pack_node_port(node_id: u32, port: u32) -> u64 {
     ((node_id as u64) << 32) | port as u64
 }
 
@@ -257,21 +463,26 @@ fn find_input_value(node: &NodeInstance, port: u32) -> Option<&JValue> {
         .map(|iv| &iv.value)
 }
 
-fn scalar_to_u32(v: &JValue, dtype: &DataType) -> u32 {
+fn scalar_to_u32(v: &JValue, dtype: &PortDataType) -> u32 {
     match dtype {
-        DataType::Float => (v.as_f64().unwrap_or(0.0) as f32).to_bits(),
-        DataType::Int => v.as_i64().unwrap_or(0) as u32,
-        DataType::Bool => u32::from(v.as_bool().unwrap_or(false)),
+        PortDataType::Float => (v.as_f64().unwrap_or(0.0) as f32).to_bits(),
+        PortDataType::Int => v.as_i64().unwrap_or(0) as u32,
+        PortDataType::Bool => u32::from(v.as_bool().unwrap_or(false)),
         _ => 0,
     }
 }
 
-fn default_to_u32(def: &DefaultValue) -> u32 {
+fn default_to_u32(def: &PortDefaultValue) -> u32 {
     match def {
-        DefaultValue::Float(f) => f.to_bits(),
-        DefaultValue::Int(i) => *i as u32,
-        DefaultValue::Bool(b) => u32::from(*b),
-        DefaultValue::Vec3(_) => 0,
+        PortDefaultValue::Float(f) => f.to_bits(),
+        PortDefaultValue::Int(i) => *i as u32,
+        PortDefaultValue::Bool(b) => u32::from(*b),
+        PortDefaultValue::Vec3(_) => {
+            panic!("Vec3 must not be passed to default_to_u32")
+        }
+        PortDefaultValue::String(_) => {
+            panic!("String must not be passed to default_to_u32")
+        }
     }
 }
 
@@ -288,14 +499,16 @@ fn extract_vec3(node: &NodeInstance, port: u32) -> Option<[f32; 3]> {
     }
 }
 
-fn extract_selection_indices(node: &NodeInstance, port: u32) -> Vec<u32> {
-    find_input_value(node, port)
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_u64())
-                .map(|x| x as u32)
-                .collect()
-        })
-        .unwrap_or_default()
+fn default_to_string(def: &PortDefaultValue) -> Option<String> {
+    match def {
+        PortDefaultValue::String(s) => Some((*s).to_string()),
+        _ => None,
+    }
+}
+
+fn push_string_const(tape: &mut Tape, s: &str) -> (u32, u32) {
+    let offset = tape.constants.len() as u32;
+    let bytes = s.as_bytes();
+    tape.constants.extend_from_slice(bytes);
+    (offset, bytes.len() as u32)
 }

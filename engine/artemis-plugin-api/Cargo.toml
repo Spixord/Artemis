@@ -7,3 +7,5 @@ edition = "2024"
 serde.workspace = true
 thiserror.workspace = true
 inventory.workspace = true
+
+artemis-shared = { path = "../artemis-shared" }

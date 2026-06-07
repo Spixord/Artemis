@@ -6,9 +6,9 @@ use crate::core::nodes::gpu::context::{geometry, outline, overlay, shading, view
 use crate::core::nodes::types::OpCode;
 use crate::core::overlay::render::render_overlay;
 use crate::core::overlay::state::OverlayMode;
-use crate::core::resources::pools::MeshHandle;
 use crate::core::shading::shading::ShadingMode;
 use crate::core::shading::wgsl::{assemble_shader, mode_needs_group1};
+use artemis_plugin_api::MeshHandle;
 use glam::Mat4;
 use js_sys::{Array, Promise, Uint8Array};
 use std::collections::HashMap;
@@ -80,11 +80,6 @@ impl GpuContext {
         self.viewports
             .get(&viewport_id)
             .ok_or_else(|| JsValue::from_str(&format!("viewport {} not initialized", viewport_id)))
-    }
-
-    pub fn dispose_viewport(&mut self, viewport_id: u32) {
-        self.viewports.remove(&viewport_id);
-        self.overlay.remove_viewport_pick_state(viewport_id);
     }
 
     pub fn set_mesh_buffers(
@@ -601,7 +596,7 @@ impl GpuContext {
 
     /// Returns a JS Promise that resolves once the readback buffer is mapped.
     /// Await this before calling `finish_pick_overlay`.
-    pub fn map_pick_readback(&self, viewport_id: u32,) -> Result<Promise, JsValue> {
+    pub fn map_pick_readback(&self, viewport_id: u32) -> Result<Promise, JsValue> {
         self.overlay.map_pick_readback(viewport_id)
     }
 

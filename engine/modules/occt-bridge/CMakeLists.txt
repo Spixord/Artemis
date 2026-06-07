@@ -50,7 +50,7 @@ if(EMSCRIPTEN)
             "-sEXPORT_ES6=1"
             "-sALLOW_MEMORY_GROWTH=1"
             "-sFILESYSTEM=1"
-            "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','FS']"
-            "-sEXPORTED_FUNCTIONS=['_occt_import_step_preview_json','_occt_free_string']"
+            "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','FS','UTF8ToString']"
+            "-sEXPORTED_FUNCTIONS=['_occt_import_step_preview','_occt_free_string']"
     )
 endif()

@@ -59,14 +59,14 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
     let out_reg = tape.outputs.get(ob).copied().unwrap_or(0) as usize;
 
     let sel_marker = tape.inputs.get(ib).copied().unwrap_or(u32::MAX);
-    let distance = f32::from_bits(tape.inputs.get(ib + 2).copied().unwrap_or(0x3f800000));
-    let dir_mode = tape.inputs.get(ib + 3).copied().unwrap_or(0);
-    let ax = f32::from_bits(tape.inputs.get(ib + 4).copied().unwrap_or(0));
-    let ay = f32::from_bits(tape.inputs.get(ib + 5).copied().unwrap_or(0x3f800000));
-    let az = f32::from_bits(tape.inputs.get(ib + 6).copied().unwrap_or(0));
+    let distance = f32::from_bits(tape.inputs.get(ib + 1).copied().unwrap_or(0x3f800000));
+    let dir_mode = tape.inputs.get(ib + 2).copied().unwrap_or(0);
+    let ax = f32::from_bits(tape.inputs.get(ib + 3).copied().unwrap_or(0));
+    let ay = f32::from_bits(tape.inputs.get(ib + 4).copied().unwrap_or(0x3f800000));
+    let az = f32::from_bits(tape.inputs.get(ib + 5).copied().unwrap_or(0));
     let custom_axis = Vec3A::new(ax, ay, az);
-    let create_caps = tape.inputs.get(ib + 7).copied().unwrap_or(1) != 0;
-    let individual_faces = tape.inputs.get(ib + 8).copied().unwrap_or(0) != 0;
+    let create_caps = tape.inputs.get(ib + 6).copied().unwrap_or(1) != 0;
+    let individual_faces = tape.inputs.get(ib + 7).copied().unwrap_or(0) != 0;
 
     let selection = match frame.runtime().selection(sel_marker) {
         Some(s) => s.clone(),

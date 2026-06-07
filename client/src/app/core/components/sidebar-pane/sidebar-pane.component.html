@@ -1,7 +1,11 @@
 <div class="relative h-full flex transition-all duration-100 ease-out"
      [class.is-collapsed]="width() === 0"
      [style.width.px]="width()">
-    <div class="flex-1 h-full overflow-hidden bg-neutral-900 rounded-lg border border-neutral-700">
+    <div
+        class="flex-1 h-full overflow-hidden bg-neutral-900 rounded-lg border border-neutral-700"
+        [class.border-transparent]="width() === 0"
+        [class.opacity-0]="width() === 0"
+        [class.pointer-events-none]="width() === 0">
         <ng-content/>
     </div>
 

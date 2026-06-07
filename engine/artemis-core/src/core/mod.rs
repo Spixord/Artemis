@@ -9,3 +9,4 @@ pub mod resources;
 pub mod runtime;
 pub mod shading;
 pub mod topology;
+pub mod schema;

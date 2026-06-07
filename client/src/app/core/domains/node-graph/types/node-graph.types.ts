@@ -67,6 +67,8 @@ export enum WasmDataType {
     Vec3 = 'Vec3',
     Mesh = 'Mesh',
     Selection = 'Selection',
+    String = 'String',
+    File = 'File',
 }
 
 export type WasmDefaultValue =
@@ -108,7 +110,7 @@ export type WasmConnection = {
     to_port: number;
 };
 
-export type NodeGraphType = 'Geometry' | 'Material' | 'Modeling';
+export type NodeGraphType = string;
 
 export type InputWidget = 'text' | 'select';
 

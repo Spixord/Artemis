@@ -182,12 +182,3 @@ pub fn set_display_node(node_id: u32) {
 pub fn get_display_node() -> u32 {
     core::get_display_node()
 }
-
-#[wasm_bindgen]
-pub fn dispatch_plugin_command(
-    plugin_id: &str,
-    command: &str,
-    payload_json: &str,
-) -> Result<String, JsValue> {
-    core::dispatch_plugin_command(plugin_id, command, payload_json)
-}

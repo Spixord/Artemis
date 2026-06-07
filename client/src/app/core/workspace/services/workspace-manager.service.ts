@@ -197,14 +197,6 @@ export class WorkspaceManagerService {
         return tab?.viewportId ?? ViewportIdService.NONE;
     }
 
-    getActiveViewportId(container: WorkspaceContainer): number {
-        const current = this.containerTabs$[container].value;
-        if (!current.activeTabId) {
-            return ViewportIdService.NONE;
-        }
-        return this.getViewportId(current.activeTabId, container);
-    }
-
     canPlaceIn(workspace: WorkspaceDef, container: WorkspaceContainer): boolean {
         if (workspace.placement === 'all') {
             return true;
@@ -216,6 +208,36 @@ export class WorkspaceManagerService {
             return container !== 'main-center';
         }
         return false;
+    }
+
+    snapshotAll(): Map<WorkspaceContainer, ContainerTabs> {
+        const snapshot = new Map<WorkspaceContainer, ContainerTabs>();
+        (Object.keys(this.containerTabs$) as WorkspaceContainer[]).forEach((container) => {
+            const current = this.containerTabs$[container].value;
+            snapshot.set(container, {
+                tabs: current.tabs.map((t) => ({ ...t })),
+                activeTabId: current.activeTabId,
+            });
+        });
+        return snapshot;
+    }
+
+    clearAll(): void {
+        (Object.keys(this.containerTabs$) as WorkspaceContainer[]).forEach((container) => {
+            this.containerTabs$[container].next({ tabs: [], activeTabId: null });
+        });
+    }
+
+    restoreAll(snapshot: Map<WorkspaceContainer, ContainerTabs>): void {
+        (Object.keys(this.containerTabs$) as WorkspaceContainer[]).forEach((container) => {
+            const current = this.containerTabs$[container].value;
+            const snapshotIds = new Set((snapshot.get(container)?.tabs ?? []).map((t) => t.id));
+            // Release any tabs that were added after the snapshot was taken
+            current.tabs
+                .filter((t) => !snapshotIds.has(t.id))
+                .forEach((t) => this.viewportIdService.release(t.viewportId));
+            this.containerTabs$[container].next(snapshot.get(container) ?? { tabs: [], activeTabId: null });
+        });
     }
 
     getByContainer(container: WorkspaceContainer): WorkspaceDef[] {

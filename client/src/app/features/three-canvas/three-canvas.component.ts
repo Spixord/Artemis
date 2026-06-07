@@ -68,6 +68,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     private isSceneReady = false;
 
+    private animRafId: number | null = null;
+    private destroyed = false;
+
     // Bound handlers
     private pointerMoveHandler = this.onPointerMove.bind(this);
     private pointerUpHandler = this.onPointerUp.bind(this);
@@ -106,8 +109,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         if (this.isDevelopmentEnvironment()) {
             this.setupDevelopmentGlobals();
         }
-
-        await this.animate();
+        this.animate(); // no longer async, no longer awaited
     }
 
     disposeGizmo(): void {
@@ -129,6 +131,11 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     ngOnDestroy(): void {
+        this.destroyed = true;
+        if (this.animRafId !== null) {
+            cancelAnimationFrame(this.animRafId);
+            this.animRafId = null;
+        }
         this.subs.forEach((s) => s.unsubscribe());
         this.detachPointerHandlers();
         this.overlayService.disposeAll();
@@ -340,8 +347,11 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         });
     }
 
-    private async animate(): Promise<void> {
-        requestAnimationFrame(() => this.animate());
+    private animate(): void {
+        if (this.destroyed) {
+            return;
+        }
+        this.animRafId = requestAnimationFrame(() => this.animate());
 
         if (this.editModeControllerService.isOperationActive()) {
             const gizmoManager = (this.editModeControllerService as any).gizmoManagerService;
@@ -350,7 +360,9 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
             }
         }
 
-        await this.sceneFacadeService.render();
+        this.sceneFacadeService.render().catch(() => {
+            /* empty */
+        });
     }
 
     private isDevelopmentEnvironment(): boolean {

@@ -1,1 +1,17 @@
-<p>render-layout works!</p>
+<div class="grid gap-1 w-full h-full" [style.grid-template-columns]="gridColumns()">
+    <aside class="h-full">
+        <app-sidebar-pane side="main-left">
+            <app-workspace-container container="main-left"/>
+        </app-sidebar-pane>
+    </aside>
+
+    <main class="h-full rounded-lg border border-neutral-700">
+        <app-workspace-container container="main-center"/>
+    </main>
+
+    <aside class="h-full">
+        <app-sidebar-pane side="main-right">
+            <app-workspace-container container="main-right"/>
+        </app-sidebar-pane>
+    </aside>
+</div>

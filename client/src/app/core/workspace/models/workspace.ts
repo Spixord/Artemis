@@ -19,7 +19,7 @@ export type ContainerSettings = {
 export type LayoutConfig = {
     id: string;
     label: string;
-    component: Type<EditorLayoutComponent | RenderLayoutComponent>;
+    component: Type<EditorLayoutComponent | RenderLayoutComponent | ImportWizardComponent>;
     containers: Record<WorkspaceContainer, ContainerSettings>;
 };
 
@@ -116,7 +116,7 @@ export const DEFAULT_LAYOUT_CONFIGS: Record<string, LayoutConfig> = {
         containers: {
             'main-left': {
                 id: 'main-left',
-                visible: true,
+                visible: false,
                 width: 420,
                 minWidth: 320,
                 maxWidth: 700,

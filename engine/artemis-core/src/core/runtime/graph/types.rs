@@ -1,6 +1,6 @@
-use crate::core::nodes::types::NodeId;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use artemis_plugin_api::NodeId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Graph {

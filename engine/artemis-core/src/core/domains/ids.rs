@@ -1,4 +1,4 @@
-use crate::core::nodes::types::{CategoryId, DomainId, NodeId};
+use artemis_plugin_api::{CategoryId, DomainId, NodeId};
 
 pub const DOMAIN_GEOMETRY: DomainId = DomainId(1);
 pub const DOMAIN_MODELING: DomainId = DomainId(2);

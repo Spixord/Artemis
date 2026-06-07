@@ -1,6 +1,7 @@
 use crate::core::overlay::state::OverlayMode;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::{SelectionValue, Tape};
+use artemis_plugin_api::PortRuntimeValue;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 
 pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
@@ -23,9 +24,9 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
     let elem_type_baked = tape.inputs.get(input_base + 2).copied().unwrap_or(2) as u8;
     let out_reg = tape.outputs.get(output_base).copied().unwrap_or(0);
 
-    let mesh_handle = match frame.resources().values().resolve_mesh(mesh_reg) {
-        Some(h) => h,
-        None => return,
+    let mesh_handle = match frame.resources().values().get(mesh_reg) {
+        Some(PortRuntimeValue::Mesh(h)) => *h,
+        _ => return,
     };
 
     let topo_version = frame

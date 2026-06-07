@@ -9,11 +9,7 @@ export class CameraControlsService extends BaseThreeService {
     cameraChanged = new EventEmitter<void>();
     private sceneCoreService = inject(SceneCoreService);
 
-    get controls(): OrbitControls {
-        return this.controlsMap.values().next().value as OrbitControls;
-    }
-
-    getControlsForViewport(viewportId: number): OrbitControls | undefined {
+    getControls(viewportId: number): OrbitControls | undefined {
         return this.controlsMap.get(viewportId);
     }
 

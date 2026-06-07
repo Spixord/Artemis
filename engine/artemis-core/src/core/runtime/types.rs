@@ -1,7 +1,9 @@
 use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::context::backend::GpuContext;
-use crate::core::nodes::types::{DataType, DisplayBinding, OpPlan, ViewSemantics};
-use crate::core::resources::pools::{MeshHandle, MeshPool};
+use crate::core::nodes::types::{OpCode, OpPlan};
+use crate::core::resources::pools::MeshPool;
+use artemis_plugin_api::{DisplayBinding, PortDataType, ViewSemantics};
+use artemis_plugin_api::{MeshHandle, PortRuntimeValue};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -10,9 +12,16 @@ use std::rc::Rc;
 use wasm_bindgen::JsValue;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OpSource {
+    Core(OpCode),
+    Plugin { opcode: u32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputBindingKind {
     PatchScalar,
     PatchVec3,
+    PatchString,
     CompileTimeConst, // baked into tape.constants
     ConnectedMesh,
     ConnectedSelection,
@@ -36,7 +45,7 @@ pub struct CompiledSegment {
 pub struct PatchEntry {
     pub slot: usize,
     pub width: usize,
-    pub dtype: DataType,
+    pub dtype: PortDataType,
     pub kind: InputBindingKind,
     pub needs_recompile: bool,
 }
@@ -46,6 +55,7 @@ pub type PatchMap = HashMap<(u32, u32), PatchEntry>;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Tape {
     pub opcodes: Vec<u32>,
+    pub op_sources: Vec<OpSource>,
     pub input_base: Vec<u32>,
     pub output_base: Vec<u32>,
     pub inputs: Vec<u32>,
@@ -62,7 +72,7 @@ pub struct Tape {
 }
 
 pub struct ValueStore {
-    mesh_handles: Vec<Option<MeshHandle>>,
+    slots: Vec<Option<PortRuntimeValue>>,
 }
 
 pub struct ExecutionContext<'a> {
@@ -152,38 +162,22 @@ impl Default for ExecutionResources {
 
 impl ValueStore {
     pub fn new() -> Self {
-        Self {
-            mesh_handles: Vec::new(),
+        Self { slots: Vec::new() }
+    }
+
+    fn ensure_slot(&mut self, reg_index: usize) {
+        if self.slots.len() <= reg_index {
+            self.slots.resize(reg_index + 1, None);
         }
     }
 
-    pub fn get_or_create_mesh(&mut self, reg_index: usize, mesh_pool: &mut MeshPool) -> MeshHandle {
-        if self.mesh_handles.len() <= reg_index {
-            self.mesh_handles.resize(reg_index + 1, None);
-        }
-
-        if let Some(handle) = self.mesh_handles[reg_index] {
-            handle
-        } else {
-            let handle = mesh_pool.insert(Mesh::new());
-            self.mesh_handles[reg_index] = Some(handle);
-            handle
-        }
+    pub fn set(&mut self, reg_index: usize, value: PortRuntimeValue) {
+        self.ensure_slot(reg_index);
+        self.slots[reg_index] = Some(value);
     }
 
-    pub fn resolve_mesh(&self, reg_index: usize) -> Option<MeshHandle> {
-        self.mesh_handles.get(reg_index)?.as_ref().copied()
-    }
-
-    pub fn set_mesh_handle(&mut self, reg_index: usize, handle: MeshHandle) {
-        if self.mesh_handles.len() <= reg_index {
-            self.mesh_handles.resize(reg_index + 1, None);
-        }
-        self.mesh_handles[reg_index] = Some(handle);
-    }
-
-    pub fn iter_mesh_handles(&self) -> impl Iterator<Item = MeshHandle> + '_ {
-        self.mesh_handles.iter().filter_map(|m| *m)
+    pub fn get(&self, reg_index: usize) -> Option<&PortRuntimeValue> {
+        self.slots.get(reg_index)?.as_ref()
     }
 }
 
@@ -191,7 +185,6 @@ fn pack_node_port(node_id: u32, port: u32) -> u64 {
     ((node_id as u64) << 32) | port as u64
 }
 
-#[allow(dead_code)]
 impl ExecutionState {
     pub fn split_mut(
         &mut self,
@@ -209,32 +202,8 @@ impl ExecutionState {
         )
     }
 
-    pub fn resources(&self) -> &ExecutionResources {
-        &self.resources
-    }
-
-    pub fn tape(&self) -> Option<&Tape> {
-        self.tape.as_ref()
-    }
-
-    pub fn patch_map(&self) -> &PatchMap {
-        &self.patch_map
-    }
-
     pub fn runtime(&self) -> Rc<RefCell<ExecutionRuntimeState>> {
         self.runtime.clone()
-    }
-
-    pub fn resources_mut(&mut self) -> &mut ExecutionResources {
-        &mut self.resources
-    }
-
-    pub fn tape_mut(&mut self) -> &mut Option<Tape> {
-        &mut self.tape
-    }
-
-    pub fn patch_map_mut(&mut self) -> &mut PatchMap {
-        &mut self.patch_map
     }
 
     fn resolve_binding(
@@ -243,20 +212,23 @@ impl ExecutionState {
         node_id: u32,
         binding: DisplayBinding,
     ) -> Option<MeshHandle> {
-        match binding {
-            DisplayBinding::None => None,
+        let reg = match binding {
+            DisplayBinding::None => return None,
 
             DisplayBinding::Input { port } => {
                 let slot = *tape.input_slots.get(&pack_node_port(node_id, port))? as usize;
-                let reg = *tape.inputs.get(slot)? as usize;
-                self.resources.values().resolve_mesh(reg)
+                *tape.inputs.get(slot)? as usize
             }
 
             DisplayBinding::Output { port } => {
                 let slot = *tape.output_slots.get(&pack_node_port(node_id, port))? as usize;
-                let reg = *tape.outputs.get(slot)? as usize;
-                self.resources.values().resolve_mesh(reg)
+                *tape.outputs.get(slot)? as usize
             }
+        };
+
+        match self.resources.values().get(reg) {
+            Some(PortRuntimeValue::Mesh(h)) => Some(*h),
+            _ => None,
         }
     }
 
@@ -266,28 +238,8 @@ impl ExecutionState {
         let view = tape.view_semantics.get(&node_id)?;
         self.resolve_binding(tape, node_id, view.display)
     }
-
-    pub fn overlay_mesh_handle(&self) -> Option<MeshHandle> {
-        let node_id = self.runtime.borrow().display_node()?;
-        let tape = self.tape.as_ref()?;
-        let view = tape.view_semantics.get(&node_id)?;
-        self.resolve_binding(tape, node_id, view.overlay)
-    }
-
-    pub fn is_display_node_pickable(&self) -> bool {
-        let node_id = match self.runtime.borrow().display_node() {
-            Some(id) => id,
-            None => return false,
-        };
-        self.tape
-            .as_ref()
-            .and_then(|t| t.view_semantics.get(&node_id))
-            .map(|v| v.pickable)
-            .unwrap_or(false)
-    }
 }
 
-#[allow(dead_code)]
 impl ExecutionRuntimeState {
     pub fn selection(&self, reg_index: u32) -> Option<&SelectionValue> {
         self.selection_pool.get(&reg_index)
@@ -295,14 +247,6 @@ impl ExecutionRuntimeState {
 
     pub fn set_selection(&mut self, reg_index: u32, selection: SelectionValue) {
         self.selection_pool.insert(reg_index, selection);
-    }
-
-    pub fn clear_selection(&mut self, reg_index: u32) {
-        self.selection_pool.remove(&reg_index);
-    }
-
-    pub fn clear_all_selections(&mut self) {
-        self.selection_pool.clear();
     }
 
     pub fn get_op_plan(&self, node_id: u32) -> Option<&OpPlan> {
@@ -315,10 +259,6 @@ impl ExecutionRuntimeState {
 
     pub fn take_op_plan(&mut self, node_id: u32) -> Option<OpPlan> {
         self.op_plan_cache.remove(&node_id)
-    }
-
-    pub fn invalidate_op_plan(&mut self, node_id: u32) {
-        self.op_plan_cache.remove(&node_id);
     }
 
     pub fn ensure_object_handle_for_node(&mut self, node_id: u32) -> u32 {
@@ -362,10 +302,6 @@ impl ExecutionRuntimeState {
         self.display_node
     }
 
-    pub fn clear_display_node(&mut self) {
-        self.display_node = None;
-    }
-
     pub fn display_revision(&self) -> u64 {
         self.display_revision
     }
@@ -398,9 +334,24 @@ impl ExecutionResources {
     }
 
     pub fn ensure_mesh_for_register(&mut self, reg: usize) -> MeshHandle {
-        let values = &mut self.values;
-        let pool = &mut self.mesh_pool;
-        values.get_or_create_mesh(reg, pool)
+        if let Some(PortRuntimeValue::Mesh(h)) = self.values.get(reg) {
+            return *h;
+        }
+
+        let handle = self.mesh_pool.insert(Mesh::new());
+        self.values.set(reg, PortRuntimeValue::Mesh(handle));
+        handle
+    }
+
+    pub fn mesh_handles(&self) -> Vec<MeshHandle> {
+        self.values
+            .slots
+            .iter()
+            .filter_map(|slot| match slot {
+                Some(PortRuntimeValue::Mesh(h)) => Some(*h),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn rebuild_all_overlays(
@@ -420,7 +371,8 @@ impl ExecutionResources {
             )
         };
 
-        for handle in self.values.iter_mesh_handles() {
+        let handles = self.mesh_handles();
+        for handle in handles {
             if let Some(mesh) = self.mesh_pool.get_mut(handle) {
                 gpu.rebuild_overlay(
                     &camera_layout,
@@ -436,7 +388,8 @@ impl ExecutionResources {
     }
 
     pub fn upload_dirty_meshes(&mut self, gpu: &mut GpuContext) {
-        for handle in self.values.iter_mesh_handles() {
+        let handles = self.mesh_handles();
+        for handle in handles {
             if let Some(mesh) = self.mesh_pool.get_mut(handle) {
                 if !mesh.positions().is_empty() {
                     if let Err(e) = gpu.upload_cpu_mesh(handle, mesh) {

@@ -4,12 +4,15 @@ use crate::core::domains::ids::{
     NODE_MODELING_SOURCE_PROXY,
 };
 use crate::core::nodes::types::{
-    CategoryDef, DataType, DefaultValue, DisplayBinding, DomainDef, InputPort, InputWidget,
-    NodeDef, NodeMetadata, NodeSignature, OpCode, OpTemplate, OutputPort, SelectOption,
-    ViewSemantics,
+    CategoryDef, DomainDef, InputPort, NodeDef, NodeMetadata, NodeSignature, OpCode, OpTemplate,
+    OutputPort,
 };
 use crate::core::registry::CoreRegistryBuilder;
 use crate::core::runtime::executor::handler::OpRegistry;
+use artemis_plugin_api::{
+    DisplayBinding, PortDataType, PortDefaultValue, PortInputWidget, PortSelectOption,
+    ViewSemantics,
+};
 
 pub mod runtime;
 
@@ -71,7 +74,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 inputs: vec![],
                 outputs: vec![OutputPort {
                     name: "Mesh",
-                    data_type: DataType::Mesh,
+                    data_type: PortDataType::Mesh,
                 }],
             },
             lowering: &SOURCE_PROXY_LOWERING,
@@ -84,34 +87,34 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
     }
 
     {
-        const QUERY_OPTIONS: [SelectOption; 4] = [
-            SelectOption {
+        const QUERY_OPTIONS: [PortSelectOption; 4] = [
+            PortSelectOption {
                 value: 0,
                 label: "Viewport",
             },
-            SelectOption {
+            PortSelectOption {
                 value: 1,
                 label: "Bounding Box",
             },
-            SelectOption {
+            PortSelectOption {
                 value: 2,
                 label: "All",
             },
-            SelectOption {
+            PortSelectOption {
                 value: 3,
                 label: "None",
             },
         ];
-        const ELEM_OPTIONS: [SelectOption; 3] = [
-            SelectOption {
+        const ELEM_OPTIONS: [PortSelectOption; 3] = [
+            PortSelectOption {
                 value: 0,
                 label: "Vertex",
             },
-            SelectOption {
+            PortSelectOption {
                 value: 1,
                 label: "Edge",
             },
-            SelectOption {
+            PortSelectOption {
                 value: 2,
                 label: "Face",
             },
@@ -134,29 +137,29 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 inputs: vec![
                     InputPort {
                         name: "Mesh",
-                        data_type: DataType::Mesh,
-                        default: None,
+                        data_type: PortDataType::Mesh,
+                        default_value: None,
                         widget: None,
                         options: None,
                     },
                     InputPort {
                         name: "Query Mode",
-                        data_type: DataType::Int,
-                        default: Some(DefaultValue::Int(0)),
-                        widget: Some(InputWidget::Select),
+                        data_type: PortDataType::Int,
+                        default_value: Some(PortDefaultValue::Int(0)),
+                        widget: Some(PortInputWidget::Select),
                         options: Some(QUERY_OPTIONS.to_vec()),
                     },
                     InputPort {
                         name: "Element Type",
-                        data_type: DataType::Int,
-                        default: Some(DefaultValue::Int(2)),
-                        widget: Some(InputWidget::Select),
+                        data_type: PortDataType::Int,
+                        default_value: Some(PortDefaultValue::Int(2)),
+                        widget: Some(PortInputWidget::Select),
                         options: Some(ELEM_OPTIONS.to_vec()),
                     },
                 ],
                 outputs: vec![OutputPort {
                     name: "Selection",
-                    data_type: DataType::Selection,
+                    data_type: PortDataType::Selection,
                 }],
             },
             lowering: &SG_LOWERING,
@@ -169,28 +172,28 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
     }
 
     {
-        const EXTRUDE_DIR_OPTIONS: [SelectOption; 6] = [
-            SelectOption {
+        const EXTRUDE_DIR_OPTIONS: [PortSelectOption; 6] = [
+            PortSelectOption {
                 value: 0,
                 label: "Face Normal",
             },
-            SelectOption {
+            PortSelectOption {
                 value: 1,
                 label: "Vertex Normal",
             },
-            SelectOption {
+            PortSelectOption {
                 value: 2,
                 label: "Global X",
             },
-            SelectOption {
+            PortSelectOption {
                 value: 3,
                 label: "Global Y",
             },
-            SelectOption {
+            PortSelectOption {
                 value: 4,
                 label: "Global Z",
             },
-            SelectOption {
+            PortSelectOption {
                 value: 5,
                 label: "Custom Axis",
             },
@@ -214,50 +217,50 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 inputs: vec![
                     InputPort {
                         name: "Selection",
-                        data_type: DataType::Selection,
-                        default: None,
+                        data_type: PortDataType::Selection,
+                        default_value: None,
                         widget: None,
                         options: None,
                     },
                     InputPort {
                         name: "Distance",
-                        data_type: DataType::Float,
-                        default: Some(DefaultValue::Float(1.0)),
-                        widget: Some(InputWidget::Text),
+                        data_type: PortDataType::Float,
+                        default_value: Some(PortDefaultValue::Float(1.0)),
+                        widget: Some(PortInputWidget::Text),
                         options: None,
                     },
                     InputPort {
                         name: "Direction",
-                        data_type: DataType::Int,
-                        default: Some(DefaultValue::Int(0)),
-                        widget: Some(InputWidget::Select),
+                        data_type: PortDataType::Int,
+                        default_value: Some(PortDefaultValue::Int(0)),
+                        widget: Some(PortInputWidget::Select),
                         options: Some(EXTRUDE_DIR_OPTIONS.to_vec()),
                     },
                     InputPort {
                         name: "Axis",
-                        data_type: DataType::Vec3,
-                        default: Some(DefaultValue::Vec3([0., 1., 0.])),
+                        data_type: PortDataType::Vec3,
+                        default_value: Some(PortDefaultValue::Vec3([0., 1., 0.])),
                         widget: None,
                         options: None,
                     },
                     InputPort {
                         name: "Create Caps",
-                        data_type: DataType::Bool,
-                        default: Some(DefaultValue::Bool(true)),
+                        data_type: PortDataType::Bool,
+                        default_value: Some(PortDefaultValue::Bool(true)),
                         widget: None,
                         options: None,
                     },
                     InputPort {
                         name: "Individual Faces",
-                        data_type: DataType::Bool,
-                        default: Some(DefaultValue::Bool(false)),
+                        data_type: PortDataType::Bool,
+                        default_value: Some(PortDefaultValue::Bool(false)),
                         widget: None,
                         options: None,
                     },
                 ],
                 outputs: vec![OutputPort {
                     name: "Mesh",
-                    data_type: DataType::Mesh,
+                    data_type: PortDataType::Mesh,
                 }],
             },
             lowering: &EXTRUDE_LOWERING,

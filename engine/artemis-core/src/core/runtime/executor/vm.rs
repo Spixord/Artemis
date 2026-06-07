@@ -1,4 +1,5 @@
 use crate::core::nodes::types::OpCode;
+use crate::core::plugin::registry::PluginRegistry;
 use crate::core::runtime::executor::handler::{OpFrame, OpRegistry};
 use crate::core::runtime::types::{
     ExecKind, ExecutionContext, ExecutionResources, ExecutionRuntimeState, Tape, ValueStore,
@@ -14,6 +15,7 @@ impl Tape {
         runtime: Rc<RefCell<ExecutionRuntimeState>>,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
+        plugin_registry: Option<&PluginRegistry>,
     ) {
         let cutoff = {
             let rt = runtime.borrow();
@@ -52,6 +54,7 @@ impl Tape {
                     runtime.clone(),
                     ctx,
                     op_registry,
+                    plugin_registry,
                 );
             }
 
@@ -67,19 +70,32 @@ impl Tape {
         runtime: Rc<RefCell<ExecutionRuntimeState>>,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
+        plugin_registry: Option<&PluginRegistry>,
     ) {
         let mut frame = OpFrame::new(resources, runtime.clone(), ctx);
 
         for op_idx in range {
             let opcode = self.opcodes[op_idx];
-            let op =
-                OpCode::try_from(opcode).unwrap_or_else(|_| panic!("invalid opcode {}", opcode));
 
-            let handler = op_registry
-                .get(op)
-                .unwrap_or_else(|| panic!("no handler for opcode {:?}", op));
+            if let Ok(core_op) = OpCode::try_from(opcode) {
+                if let Some(handler) = op_registry.get(core_op) {
+                    handler(viewport_id, op_idx, self, &mut frame);
+                    continue;
+                }
+            }
 
-            handler(viewport_id, op_idx, self, &mut frame);
+            if let Some(pr) = plugin_registry {
+                if pr.is_plugin_opcode(opcode) {
+                    if let Err(e) = pr.eval_runtime(opcode, op_idx, self, &mut frame) {
+                        web_sys::console::log_1(
+                            &format!("plugin opcode {} failed: {:?}", opcode, e).into(),
+                        );
+                    }
+                    continue;
+                }
+            }
+
+            panic!("no handler for opcode {}", opcode);
         }
     }
 

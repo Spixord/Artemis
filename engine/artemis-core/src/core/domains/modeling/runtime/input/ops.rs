@@ -1,6 +1,6 @@
-use crate::core::resources::pools::MeshHandle;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::Tape;
+use artemis_plugin_api::{MeshHandle, PortRuntimeValue};
 
 pub fn source_proxy_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let output_base = tape.output_base[op_idx] as usize;
@@ -21,10 +21,12 @@ pub fn source_proxy_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFr
     if let Some(gpu) = frame.ctx().gpu.as_ref() {
         let mut mesh_indices = gpu.mesh_indices_for_object(object_handle);
         mesh_indices.sort_unstable();
+
         if let Some(&mesh_idx) = mesh_indices.first() {
-            frame
-                .values_mut()
-                .set_mesh_handle(out_reg as usize, MeshHandle(mesh_idx as u32));
+            frame.values_mut().set(
+                out_reg as usize,
+                PortRuntimeValue::Mesh(MeshHandle(mesh_idx as u32)),
+            );
         }
     }
 }

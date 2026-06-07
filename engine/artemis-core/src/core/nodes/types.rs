@@ -1,14 +1,9 @@
 use crate::core::domains::modeling::runtime::edit::plans::ExtrudePlan;
+use artemis_plugin_api::{
+    CategoryId, DomainId, NodeId, PortDataType, PortDefaultValue, PortInputWidget,
+    PortSelectOption, ViewSemantics,
+};
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Serialize, Deserialize, Clone, Copy, Hash, PartialEq, Eq)]
-pub struct DomainId(pub u32);
-
-#[derive(Debug, Serialize, Deserialize, Clone, Copy, Hash, PartialEq, Eq)]
-pub struct CategoryId(pub u32);
-
-#[derive(Debug, Serialize, Deserialize, Clone, Copy, Hash, PartialEq, Eq)]
-pub struct NodeId(pub u32);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DomainDef {
@@ -42,92 +37,25 @@ pub struct NodeSignature {
     pub outputs: Vec<OutputPort>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DataType {
-    Bool,
-    Int,
-    Float,
-    Vec3,
-    Mesh,
-    Selection,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum DefaultValue {
-    Bool(bool),
-    Int(i32),
-    Float(f32),
-    Vec3([f32; 3]),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum InputWidget {
-    Text,
-    Select,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SelectOption {
-    pub value: i32,
-    pub label: &'static str,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct InputPort {
     pub name: &'static str,
-    pub data_type: DataType,
+    pub data_type: PortDataType,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub default: Option<DefaultValue>,
+    pub default_value: Option<PortDefaultValue>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub widget: Option<InputWidget>,
+    pub widget: Option<PortInputWidget>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub options: Option<Vec<SelectOption>>,
+    pub options: Option<Vec<PortSelectOption>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct OutputPort {
     pub name: &'static str,
-    pub data_type: DataType,
+    pub data_type: PortDataType,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DisplayBinding {
-    Input { port: u32 },
-    Output { port: u32 },
-    None,
-}
-
-impl Default for DisplayBinding {
-    fn default() -> Self {
-        DisplayBinding::None
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ViewSemantics {
-    #[serde(default)]
-    pub display: DisplayBinding,
-    #[serde(default)]
-    pub overlay: DisplayBinding,
-    #[serde(default = "default_true")]
-    pub pickable: bool,
-}
-
-fn default_true() -> bool {
-    true
-}
-
-impl Default for ViewSemantics {
-    fn default() -> Self {
-        Self {
-            display: DisplayBinding::None,
-            overlay: DisplayBinding::None,
-            pickable: true,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Hash)]
 #[repr(u32)]
 pub enum OpCode {
     GenerateCube = 0,

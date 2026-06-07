@@ -3,11 +3,13 @@ use crate::core::domains::modeling::register_modeling_ops;
 use crate::core::domains::{register_geometry_config, register_modeling_config};
 use crate::core::nodes::gpu::shader::ShaderDefinition;
 use crate::core::nodes::types::{
-    CategoryDef, CategoryId, DomainDef, DomainId, NodeDef, NodeId, OpCode,
+    CategoryDef, DomainDef, NodeDef, OpCode,
 };
 use crate::core::runtime::executor::handler::OpRegistry;
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
+use artemis_plugin_api::{CategoryId, DomainId, NodeId};
+use crate::core::schema::{core_category_schema, core_domain_schema, core_node_schema, DomainSchema};
 
 pub struct CoreRegistry {
     // Hierarchy maps
@@ -15,21 +17,7 @@ pub struct CoreRegistry {
     pub categories: Vec<CategoryDef>,
     pub nodes: Vec<NodeDef>,
 
-    domain_index: HashMap<DomainId, usize>,
-    category_index: HashMap<CategoryId, usize>,
     node_index: HashMap<NodeId, usize>,
-
-    pub lowering_input_base: Vec<u32>,
-    pub lowering_input_count: Vec<u32>,
-    pub lowering_inputs: Vec<u32>,
-
-    pub lowering_output_base: Vec<u32>,
-    pub lowering_output_count: Vec<u32>,
-    pub lowering_outputs: Vec<u32>,
-
-    pub node_lowering_offsets: Vec<u32>,
-    pub node_lowering_counts: Vec<u32>,
-    pub lowering_ops: Vec<OpCode>,
 
     pub shaders: Vec<ShaderDefinition>,
 
@@ -39,7 +27,6 @@ pub struct CoreRegistry {
     pub(crate) node_labels: HashMap<&'static str, NodeId>,
 }
 
-#[allow(dead_code)]
 impl CoreRegistry {
     pub fn from_builder(b: CoreRegistryBuilder) -> Self {
         // Build index maps
@@ -95,18 +82,7 @@ impl CoreRegistry {
             domains: b.domains,
             categories: b.categories,
             nodes: b.nodes,
-            domain_index,
-            category_index,
             node_index,
-            lowering_input_base,
-            lowering_input_count,
-            lowering_inputs,
-            lowering_output_base,
-            lowering_output_count,
-            lowering_outputs,
-            node_lowering_offsets,
-            node_lowering_counts,
-            lowering_ops,
             shaders: b.shaders,
             domain_labels: b.domain_labels,
             category_labels: b.category_labels,
@@ -114,52 +90,55 @@ impl CoreRegistry {
         }
     }
 
+    pub fn to_schema(&self) -> Vec<DomainSchema> {
+        let mut category_nodes: HashMap<CategoryId, Vec<&NodeDef>> = HashMap::new();
+        for node in &self.nodes {
+            category_nodes.entry(node.metadata.category).or_default().push(node);
+        }
+
+        let mut domain_categories: HashMap<DomainId, Vec<&CategoryDef>> = HashMap::new();
+        for category in &self.categories {
+            domain_categories.entry(category.domain).or_default().push(category);
+        }
+
+        let mut domains = Vec::with_capacity(self.domains.len());
+
+        for domain in &self.domains {
+            let mut categories = domain_categories
+                .get(&domain.id)
+                .cloned()
+                .unwrap_or_default();
+
+            categories.sort_by_key(|c| c.id.0);
+
+            let mut category_schemas = Vec::with_capacity(categories.len());
+
+            for category in categories {
+                let mut nodes = category_nodes
+                    .get(&category.id)
+                    .cloned()
+                    .unwrap_or_default();
+
+                nodes.sort_by_key(|n| n.id.0);
+
+                let node_schemas = nodes
+                    .into_iter()
+                    .map(core_node_schema)
+                    .collect();
+
+                category_schemas.push(core_category_schema(category, node_schemas));
+            }
+
+            domains.push(core_domain_schema(domain, category_schemas));
+        }
+
+        domains.sort_by_key(|d| d.domain.id.0);
+        domains
+    }
+
     /// Query helpers
-    pub fn get_domain(&self, id: DomainId) -> Option<&DomainDef> {
-        self.domain_index
-            .get(&id)
-            .and_then(|&i| self.domains.get(i))
-    }
-    pub fn get_category(&self, id: CategoryId) -> Option<&CategoryDef> {
-        self.category_index
-            .get(&id)
-            .and_then(|&i| self.categories.get(i))
-    }
     pub fn get_node(&self, id: NodeId) -> Option<&NodeDef> {
         self.node_index.get(&id).and_then(|&i| self.nodes.get(i))
-    }
-
-    /// Return the slice of OpCode for a node's lowering
-    pub fn get_node_opcodes(&self, id: NodeId) -> Option<&[OpCode]> {
-        self.node_index.get(&id).map(|&idx| {
-            let offset = self.node_lowering_offsets[idx] as usize;
-            let count = self.node_lowering_counts[idx] as usize;
-            &self.lowering_ops[offset..offset + count]
-        })
-    }
-
-    /// Return lowering OpTemplate inputs/outputs ranges for a given node and lowering index
-    pub fn get_lowering_io_for_node(
-        &self,
-        id: NodeId,
-        lowering_idx: usize,
-    ) -> Option<(&[u32], &[u32])> {
-        let node_idx = *self.node_index.get(&id)?;
-        let node_offset = self.node_lowering_offsets[node_idx] as usize;
-        let count = self.node_lowering_counts[node_idx] as usize;
-        if lowering_idx >= count {
-            return None;
-        }
-        let global_idx = node_offset + lowering_idx;
-        let in_base = self.lowering_input_base[global_idx] as usize;
-        let in_count = self.lowering_input_count[global_idx] as usize;
-        let out_base = self.lowering_output_base[global_idx] as usize;
-        let out_count = self.lowering_output_count[global_idx] as usize;
-
-        Some((
-            &self.lowering_inputs[in_base..in_base + in_count],
-            &self.lowering_outputs[out_base..out_base + out_count],
-        ))
     }
 
     /// Shader lookup

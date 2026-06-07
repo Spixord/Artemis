@@ -4,9 +4,9 @@ import { EditModeGizmoManagerService } from './edit-mode-gizmo-manager.service';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { CameraControlsService } from '@services/core/camera-controls.service';
 import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
-import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
 import { EditOperation } from '@core/domains/modeling/types/edit-mode-operation.types';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { ViewportExecutionContextService } from '@core/workspace/services/viewport-context.service';
 
 @Injectable({ providedIn: 'root' })
 export class EditModeControllerService {
@@ -15,6 +15,7 @@ export class EditModeControllerService {
     private readonly sceneFacadeService = inject(SceneFacadeService);
     private readonly cameraControlsService = inject(CameraControlsService);
     private readonly objectSelectionService = inject(ObjectSelectionService);
+    private readonly viewportExecutionContextService = inject(ViewportExecutionContextService);
 
     private activeWasmHandle: number | null = null;
     private selectedIndices: number[] = [];
@@ -42,9 +43,16 @@ export class EditModeControllerService {
     }
 
     handleGizmoDragStart(screenPos: THREE.Vector2): void {
+        const viewportId = this.viewportExecutionContextService.getViewportId();
+
         this.lastPointerPos = screenPos.clone();
         this.accumulatedDelta = 0;
-        this.cameraControlsService.controls.enabled = false;
+
+        const controls = this.cameraControlsService.getControls(viewportId);
+
+        if (controls) {
+            controls.enabled = false;
+        }
     }
 
     async handleGizmoDrag(screenPos: THREE.Vector2, camera: THREE.Camera): Promise<void> {
@@ -114,12 +122,19 @@ export class EditModeControllerService {
     }
 
     private cleanup(): void {
+        const viewportId = this.viewportExecutionContextService.getViewportId();
+
         this.currentOperation = null;
         this.activeWasmHandle = null;
         this.selectedIndices = [];
         this.lastPointerPos = null;
         this.accumulatedDelta = 0;
-        this.cameraControlsService.controls.enabled = true;
+
+        const controls = this.cameraControlsService.getControls(viewportId);
+
+        if (controls) {
+            controls.enabled = true;
+        }
     }
 
     private screenToWorldDelta(screenDelta: THREE.Vector2, camera: THREE.Camera): number {

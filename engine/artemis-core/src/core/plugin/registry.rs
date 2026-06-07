@@ -1,5 +1,18 @@
 use crate::core::error::ArtemisError;
-use artemis_plugin_api::{NodeDeclaration, Plugin, PluginContext, registration::PluginRegistrar};
+use crate::core::nodes::types::{CategoryDef, NodeMetadata};
+use crate::core::registry::CORE_REGISTRY;
+use crate::core::runtime::executor::handler::OpFrame;
+use crate::core::runtime::graph::compiler::pack_node_port;
+use crate::core::runtime::types::{ExecutionResources, Tape};
+use crate::core::schema::{
+    CategorySchema, DomainSchema, LoweringSchema, NodeSchema, NodeSignatureSchema, PortSchema,
+    data_type_schema, default_value_schema,
+};
+use artemis_plugin_api::{
+    CategoryId, MeshAllocator, MeshHandle, NodeDeclaration, NodeEvalContext, NodeId, NodeState,
+    Plugin, PluginContext, PortDataType, PortDeclaration, PortRuntimeValue,
+    registration::PluginRegistrar,
+};
 use std::collections::HashMap;
 
 const CORE_OPCODE_RANGE_END: u32 = 1000;
@@ -9,14 +22,60 @@ const HANDLE_TYPES_PER_PLUGIN: u32 = 64;
 pub struct RegisteredPlugin {
     pub instance: Box<dyn Plugin>,
     pub plugin_id: u32,
-    pub opcode_base: u32,
-    pub handle_type_base: u32,
     pub nodes: HashMap<u32, NodeDeclaration>,
 }
 
 pub struct PluginRegistry {
     plugins: Vec<RegisteredPlugin>,
     opcode_map: HashMap<u32, usize>,
+}
+
+struct NoopNodeState;
+
+impl NodeState for NoopNodeState {
+    fn get(&self, _key: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn set(&mut self, _key: &str, _value: Vec<u8>) {}
+}
+
+struct CoreMeshAllocator<'a> {
+    resources: &'a mut ExecutionResources,
+}
+
+impl<'a> MeshAllocator for CoreMeshAllocator<'a> {
+    fn alloc_mesh(&mut self, vertices: Vec<[f32; 3]>, indices: Vec<u32>) -> MeshHandle {
+        let handle = self
+            .resources
+            .mesh_pool_mut()
+            .insert(crate::core::mesh::Mesh::new());
+
+        if let Some(mesh) = self.resources.mesh_pool_mut().get_mut(handle) {
+            let positions = vertices
+                .into_iter()
+                .map(|v| glam::Vec3A::new(v[0], v[1], v[2]))
+                .collect::<Vec<_>>();
+
+            let normals = vec![glam::Vec3A::ZERO; positions.len()];
+            let uvs = vec![glam::Vec2::ZERO; positions.len()];
+
+            let face_counts = if indices.len() % 3 == 0 {
+                vec![3; indices.len() / 3]
+            } else {
+                vec![indices.len() as u32]
+            };
+
+            mesh.replace_geometry(positions, normals, uvs, indices, face_counts);
+            mesh.rebuild_derived();
+        }
+
+        handle
+    }
+
+    fn free_mesh(&mut self, handle: MeshHandle) {
+        self.resources.mesh_pool_mut().delete(handle);
+    }
 }
 
 impl PluginRegistry {
@@ -29,7 +88,6 @@ impl PluginRegistry {
         };
 
         for (idx, registrar) in inventory::iter::<PluginRegistrar>().enumerate() {
-            web_sys::console::log_1(&format!("initialize idx: {:?}", idx).into());
             let plugin_id = idx as u32;
             let opcode_base = CORE_OPCODE_RANGE_END + (idx as u32) * OPCODES_PER_PLUGIN;
             let handle_type_base = (idx as u32) * HANDLE_TYPES_PER_PLUGIN;
@@ -73,33 +131,112 @@ impl PluginRegistry {
             registry.plugins.push(RegisteredPlugin {
                 instance,
                 plugin_id,
-                opcode_base,
-                handle_type_base,
                 nodes,
             });
 
             web_sys::console::log_1(
-                &format!(
-                    "Registered plugin '{:?}' (id={:?}, opcodes={:?}..{:?})",
-                    manifest.id,
-                    plugin_id,
-                    opcode_base,
-                    opcode_base + OPCODES_PER_PLUGIN - 1
-                )
-                .into(),
+                &format!("Registered plugin '{:?}' (id={:?})", manifest.id, plugin_id,).into(),
             );
         }
 
         Ok(registry)
     }
 
-    /// Called by tape evaluator for any opcode >= CORE_OPCODE_RANGE_END
-    pub fn eval_node(
-        &mut self,
+    pub fn inject_into_schema(&self, domains: &mut Vec<DomainSchema>) {
+        fn plugin_port_schema(port: &PortDeclaration) -> PortSchema {
+            PortSchema {
+                name: port.name,
+                data_type: data_type_schema(&port.data_type),
+                default: port.default_value.as_ref().map(default_value_schema),
+                widget: None,
+                options: None,
+            }
+        }
+
+        let mut next_category_id = domains
+            .iter()
+            .flat_map(|d| d.categories.iter().map(|c| c.category.id.0))
+            .max()
+            .unwrap_or(0)
+            + 1;
+
+        for rp in &self.plugins {
+            for (&opcode, decl) in &rp.nodes {
+                let Some(&domain_id) = CORE_REGISTRY.domain_labels.get(decl.domain) else {
+                    continue;
+                };
+
+                let Some(domain_schema) = domains.iter_mut().find(|d| d.domain.id == domain_id)
+                else {
+                    continue;
+                };
+
+                let category_id = if let Some(existing) = domain_schema
+                    .categories
+                    .iter()
+                    .find(|c| c.category.name == decl.category)
+                {
+                    existing.category.id
+                } else {
+                    let id = CategoryId(next_category_id);
+                    next_category_id += 1;
+
+                    domain_schema.categories.push(CategorySchema {
+                        category: CategoryDef {
+                            id,
+                            domain: domain_id,
+                            parents: vec![],
+                            name: decl.category,
+                            description: decl.category,
+                        },
+                        nodes: Vec::new(),
+                    });
+
+                    id
+                };
+
+                let category = domain_schema
+                    .categories
+                    .iter_mut()
+                    .find(|c| c.category.id == category_id)
+                    .unwrap();
+
+                category.nodes.push(NodeSchema {
+                    id: NodeId(opcode),
+                    metadata: NodeMetadata {
+                        label: decl.display_name,
+                        description: decl.display_name,
+                        category: category_id,
+                        visible: Some(true),
+                    },
+                    signature: NodeSignatureSchema {
+                        inputs: decl.inputs.iter().map(plugin_port_schema).collect(),
+                        outputs: decl.outputs.iter().map(plugin_port_schema).collect(),
+                    },
+                    lowering: vec![LoweringSchema {
+                        op: opcode,
+                        inputs: (0..decl.inputs.len() as u32).collect(),
+                        outputs: (0..decl.outputs.len() as u32).collect(),
+                    }],
+                });
+            }
+        }
+
+        for domain in domains.iter_mut() {
+            domain.categories.sort_by_key(|c| c.category.id.0);
+            for cat in &mut domain.categories {
+                cat.nodes.sort_by_key(|n| n.id.0);
+            }
+        }
+    }
+
+    pub fn eval_runtime<'a, 'ctx>(
+        &self,
         opcode: u32,
-        inputs: &[artemis_plugin_api::PortValue],
-        eval_ctx: &mut artemis_plugin_api::NodeEvalContext,
-    ) -> Result<Vec<artemis_plugin_api::PortValue>, ArtemisError> {
+        op_idx: usize,
+        tape: &Tape,
+        frame: &mut OpFrame<'a, 'ctx>,
+    ) -> Result<(), ArtemisError> {
         let plugin_idx = self
             .opcode_map
             .get(&opcode)
@@ -111,34 +248,106 @@ impl PluginRegistry {
             .nodes
             .get(&opcode)
             .ok_or(ArtemisError::UnknownOpcode(opcode))?;
-        let plugin_id_str = rp.instance.manifest().id;
 
-        (decl.eval_fn)(inputs, eval_ctx).map_err(|source| ArtemisError::NodeEval {
-            opcode,
-            plugin: plugin_id_str,
-            source,
-        })
+        let node_id = tape.op_node_owner[op_idx];
+
+        let mut inputs = Vec::with_capacity(decl.inputs.len());
+        for (port_idx, port) in decl.inputs.iter().enumerate() {
+            let slot = *tape
+                .input_slots
+                .get(&pack_node_port(node_id, port_idx as u32))
+                .ok_or(ArtemisError::UnknownOpcode(opcode))? as usize;
+
+            let value = match port.data_type {
+                PortDataType::Bool => {
+                    PortRuntimeValue::Bool(tape.inputs.get(slot).copied().unwrap_or(0) != 0)
+                }
+                PortDataType::Int => {
+                    let raw = tape.inputs.get(slot).copied().unwrap_or(0);
+                    let value = i32::try_from(raw).unwrap_or(0);
+                    PortRuntimeValue::Int(value)
+                }
+                PortDataType::Float => {
+                    let bits = tape.inputs.get(slot).copied().unwrap_or(0);
+                    PortRuntimeValue::Float(f32::from_bits(bits))
+                }
+                PortDataType::Vec3 => {
+                    let x = f32::from_bits(tape.inputs.get(slot).copied().unwrap_or(0));
+                    let y = f32::from_bits(tape.inputs.get(slot + 1).copied().unwrap_or(0));
+                    let z = f32::from_bits(tape.inputs.get(slot + 2).copied().unwrap_or(0));
+                    PortRuntimeValue::Vec3([x, y, z])
+                }
+                PortDataType::Mesh => {
+                    let reg = tape.inputs.get(slot).copied().unwrap_or(u32::MAX) as usize;
+                    frame.read_value(reg).unwrap_or(PortRuntimeValue::Null)
+                }
+                PortDataType::String | PortDataType::File => {
+                    let byte_offset = tape.inputs.get(slot).copied().unwrap_or(0) as usize;
+                    let len = tape.inputs.get(slot + 1).copied().unwrap_or(0) as usize;
+                    let bytes = tape
+                        .constants
+                        .get(byte_offset..byte_offset.saturating_add(len));
+                    let s = bytes
+                        .and_then(|b| std::str::from_utf8(b).ok())
+                        .unwrap_or("")
+                        .to_string();
+                    PortRuntimeValue::String(s)
+                }
+                PortDataType::Selection => PortRuntimeValue::Null,
+            };
+
+            inputs.push(value);
+        }
+
+        let mut allocator = CoreMeshAllocator {
+            resources: frame.resources_mut(),
+        };
+        let mut node_state = NoopNodeState;
+        let mut handle_counter = 0_u64;
+
+        let mut eval_ctx = NodeEvalContext {
+            mesh_allocator: &mut allocator,
+            node_state: &mut node_state,
+            plugin_id: rp.plugin_id,
+            handle_counter: &mut handle_counter,
+        };
+
+        let outputs =
+            (decl.eval_fn)(&inputs, &mut eval_ctx).map_err(|source| ArtemisError::NodeEval {
+                opcode,
+                plugin: rp.instance.manifest().id,
+                source,
+            })?;
+
+        let object_handle = frame.runtime_mut().ensure_object_handle_for_node(node_id);
+
+        let out_base = tape.output_base[op_idx] as usize;
+        for (ordinal, value) in outputs.into_iter().enumerate() {
+            let reg = tape.outputs[out_base + ordinal] as usize;
+
+            if let PortRuntimeValue::Mesh(mesh_handle) = &value {
+                if let Some(mesh) = frame.resources().mesh_pool().get(*mesh_handle).cloned() {
+                    if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
+                        gpu.set_mesh_to_object(*mesh_handle, object_handle);
+                        let _ = gpu.upload_cpu_mesh(*mesh_handle, &mesh);
+                    }
+                }
+            }
+
+            frame.write_value(reg, value);
+        }
+
+        Ok(())
     }
 
-    pub fn dispatch_command(
-        &mut self,
-        plugin_id_str: &str,
-        command: &str,
-        payload: &[u8],
-    ) -> Result<Vec<u8>, ArtemisError> {
-        let rp = self
-            .plugins
-            .iter_mut()
-            .find(|p| p.instance.manifest().id == plugin_id_str)
-            .ok_or(ArtemisError::BadPayload)?;
+    pub fn get_node_declaration(&self, opcode: u32) -> Option<(u32, &NodeDeclaration)> {
+        let plugin_idx = *self.opcode_map.get(&opcode)?;
+        let rp = self.plugins.get(plugin_idx)?;
+        let decl = rp.nodes.get(&opcode)?;
+        Some((rp.plugin_id, decl))
+    }
 
-        let plugin_static_id: &'static str = rp.instance.manifest().id;
-
-        rp.instance
-            .handle_command(command, payload)
-            .map_err(|source| ArtemisError::PluginCommand {
-                plugin: plugin_static_id,
-                source,
-            })
+    pub fn is_plugin_opcode(&self, opcode: u32) -> bool {
+        self.opcode_map.contains_key(&opcode)
     }
 }

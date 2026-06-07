@@ -11,6 +11,7 @@ import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { OutlineEffectService } from '@services/selection/outline-effect.service';
 import { NONE } from '@core/domains/node-graph/types/node-graph.types';
+import { ViewportExecutionContextService } from '@core/workspace/services/viewport-context.service';
 
 export type TransformMode = 'cursor' | 'translate' | 'rotate' | 'scale';
 
@@ -55,6 +56,7 @@ export class ObjectSelectionService extends BaseThreeService {
     private readonly overlayService = inject(OverlayService);
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly outlineEffectService = inject(OutlineEffectService);
+    private readonly viewportExecutionContextService = inject(ViewportExecutionContextService);
 
     constructor() {
         super();
@@ -369,6 +371,8 @@ export class ObjectSelectionService extends BaseThreeService {
     }
 
     private handleDraggingChanged(event: any): void {
+        const viewportId = this.viewportExecutionContextService.getViewportId();
+
         const { value } = event as { value: boolean };
         this.isDragging = value;
         if (value) {
@@ -376,7 +380,12 @@ export class ObjectSelectionService extends BaseThreeService {
             // this.storeOriginalTransforms();
         }
         this.draggingChangedSubject.next(this.isDragging);
-        this.cameraControlsService.controls.enabled = !value;
+
+        const controls = this.cameraControlsService.getControls(viewportId);
+
+        if (controls) {
+            controls.enabled = !value;
+        }
     }
 
     private handleTransformChange(): void {

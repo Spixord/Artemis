@@ -16,6 +16,7 @@ import { tablerX } from '@ng-icons/tabler-icons';
 import { lucideEye, lucideEyeOff } from '@ng-icons/lucide';
 import { DraggableNumberInputComponent } from './draggable-number-input/draggable-number-input.component';
 import { getNumericBounds, getNumericStep, isIntegerInput, isNumericInput } from '../../utils/node-input.utils';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,6 +43,7 @@ export class GenericNodeComponent {
     readonly customAction = output<{ nodeId: number; actionId: string }>();
 
     private domainRegistryService = inject(DomainRegistryService);
+    private wasmLoaderService = inject(WasmLoaderService);
 
     get domainConfig(): IDomainConfig | null {
         return this.domainRegistryService.getDomainConfig();
@@ -176,16 +178,6 @@ export class GenericNodeComponent {
         this.customAction.emit({ nodeId: this.node().nodeId, actionId: action.id });
     }
 
-    onSelectValueChange(inputName: string, value: any, inputType: string): void {
-        const parsed = this.parseInputValue(value, inputType);
-        this.inputValueChange.emit({
-            nodeId: this.node().nodeId,
-            inputName,
-            value: parsed,
-            inputType,
-        });
-    }
-
     onSocketMouseDown(type: 'input' | 'output', socket: NodeInput | NodeOutput, event: MouseEvent): void {
         event.stopPropagation();
         event.preventDefault();
@@ -280,6 +272,46 @@ export class GenericNodeComponent {
             value,
             inputType,
         });
+    }
+
+    onSelectValueChange(inputName: string, value: any, inputType: string): void {
+        const parsed = this.parseInputValue(value, inputType);
+        this.inputValueChange.emit({
+            nodeId: this.node().nodeId,
+            inputName,
+            value: parsed,
+            inputType,
+        });
+    }
+
+    async onFileInputChange(inputName: string, event: Event, inputType: string): Promise<void> {
+        const target = event.target as HTMLInputElement | null;
+        const file = target?.files?.[0];
+        if (!file) {
+            return;
+        }
+
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const vfsPath = await this.wasmLoaderService.writeOcctTempFile(file.name, bytes);
+
+        this.inputValueChange.emit({
+            nodeId: this.node().nodeId,
+            inputName,
+            value: vfsPath,
+            inputType,
+        });
+
+        if (target) {
+            target.value = '';
+        }
+    }
+
+    displayFileName(value: unknown): string {
+        if (typeof value !== 'string' || !value) {
+            return 'Select STEP / STL';
+        }
+        const parts = value.split(/[/\\]/);
+        return parts[parts.length - 1] || value;
     }
 
     private parseInputValue(raw: any, inputType: string): string | number | boolean | number[] | null {

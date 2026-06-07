@@ -9,6 +9,7 @@ type OcctBridgeModule = {
         writeFile: (path: string, data: Uint8Array) => void;
         unlink?: (path: string) => void;
     };
+    UTF8ToString: (ptr: number, len?: number) => string;
     [key: string]: any;
 };
 
@@ -58,16 +59,31 @@ export class WasmLoaderService {
 
         if (typeof (instance as any).cwrap !== 'function') {
             throw new Error(
-                'OCCT bridge did not expose cwrap. Rebuild occt_bridge with -sEXPORTED_RUNTIME_METHODS=["ccall","cwrap","FS"]',
+                'OCCT bridge did not expose cwrap. Rebuild occt_bridge with -sEXPORTED_RUNTIME_METHODS=["ccall","cwrap","FS","UTF8ToString"]',
             );
         }
 
         this.occtBridge = instance as OcctBridgeModule;
 
-        const wrapped = this.occtBridge.cwrap('occt_import_step_preview_json', 'string', ['string', 'number']);
+        const getJsonPtr = this.occtBridge.cwrap('occt_import_step_preview', 'number', ['string', 'number']);
 
-        (globalThis as any).occt_import_step_preview_json = (vfsPath: string, quality: number) => {
-            return wrapped(vfsPath, quality);
+        const freeString = this.occtBridge.cwrap('occt_free_string', null, ['number']);
+
+        (globalThis as any).occt_import_step_preview = (vfsPath: string, quality: number): string => {
+            const ptr = getJsonPtr(vfsPath, quality);
+            if (!ptr) {
+                return JSON.stringify({
+                    ok: false,
+                    positions: [],
+                    indices: [],
+                    meta: null,
+                    error: 'native bridge returned null',
+                });
+            }
+
+            const json = this.occtBridge!.UTF8ToString(ptr);
+            freeString(ptr);
+            return json;
         };
     }
 
@@ -372,14 +388,6 @@ export class WasmLoaderService {
             throw new Error('WASM: get_grid_visible not exported');
         }
         return this.exports.get_grid_visible(viewportId);
-    }
-
-    dispatchPluginCommand(pluginId: string, command: string, payload: unknown): string {
-        if (!this.exports?.dispatch_plugin_command) {
-            throw new Error('WASM: dispatch_plugin_command not exported');
-        }
-
-        return this.exports.dispatch_plugin_command(pluginId, command, JSON.stringify(payload)) as string;
     }
 
     private async doInit(device?: GPUDevice, queue?: GPUQueue): Promise<void> {
