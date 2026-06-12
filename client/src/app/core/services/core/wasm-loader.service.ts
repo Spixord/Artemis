@@ -1,6 +1,5 @@
 import { Injectable } from '@angular/core';
-import { OverlayType } from '@core/domains/modeling/types/overlay.types';
-import { OVERLAY_MODE_U8 } from '@core/domains/modeling/types/overlay-mode.types';
+import { OVERLAY_MODE_U8, OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
 import { NONE } from '@core/domains/node-graph/types/node-graph.types';
 
 type OcctBridgeModule = {

@@ -73,6 +73,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
         mouseEvent: MouseEvent;
         worldPosition: { x: number; y: number };
     }>();
+    @Output() connectionChanged = new EventEmitter<void>();
 
     containerSize = { width: 1000, height: 600 };
     categories: CategoryState[] = [];
@@ -305,12 +306,15 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
             const snapTarget = interaction.snapTarget;
 
             if (interaction.connectionStart && snapTarget) {
-                this.connectionCoreService.addConnection(
+                const connectionId = this.connectionCoreService.addConnection(
                     interaction.connectionStart.nodeId,
                     interaction.connectionStart.socketId,
                     snapTarget.nodeId,
                     snapTarget.socketId,
                 );
+                if (connectionId !== null) {
+                    this.connectionChanged.emit();
+                }
                 this.interactionService.finishConnection();
                 return;
             }
@@ -511,12 +515,15 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
             interaction.connectionStart &&
             event.type !== interaction.connectionStart.type
         ) {
-            this.connectionCoreService.addConnection(
+            const connectionId = this.connectionCoreService.addConnection(
                 interaction.connectionStart.nodeId,
                 interaction.connectionStart.socketId,
                 event.nodeId,
                 event.socketId,
             );
+            if (connectionId !== null) {
+                this.connectionChanged.emit();
+            }
         }
         this.interactionService.finishConnection();
     }

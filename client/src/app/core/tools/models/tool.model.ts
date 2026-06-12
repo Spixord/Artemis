@@ -1,26 +1,28 @@
 import { Mode } from '@core/mode/models/mode.model';
 
-export interface Tool {
-  id: string;
-  mode: string;
-  title: string;
-  iconName: string;
-  shortcut?: string;
-  order: number;
-  action: () => void | Promise<void>;
-}
+export type Tool = {
+    id: string;
+    mode: string;
+    title: string;
+    iconName: string;
+    shortcut?: string;
+    order: number;
+    action: () => void | Promise<void>;
+    children?: Tool[];
+};
 
-export interface ToolConfig {
-  id: string;
-  mode: string;
-  title: string;
-  iconName: string;
-  shortcut?: string;
-  order: number;
-}
+export type ToolConfig = {
+    id: string;
+    mode: string;
+    title: string;
+    iconName: string;
+    shortcut?: string;
+    order: number;
+    children?: ToolConfig[];
+};
 
-export interface ModeToolsConfig {
-  mode: Mode;
-  tools: ToolConfig[];
-  inheritsFrom?: Mode[];
-}
+export type ModeToolsConfig = {
+    mode: Mode;
+    tools: ToolConfig[];
+    inheritsFrom?: Mode[];
+};

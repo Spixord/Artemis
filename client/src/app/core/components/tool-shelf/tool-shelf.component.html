@@ -4,24 +4,77 @@
         style="transition: transform 150ms ease;"
     >
         @for (tool of tools(); track tool.id) {
-            <button
-                class="border bg-white/10 w-10 h-10 flex justify-center items-center rounded-md backdrop-blur-xs transition-colors hover:bg-white/20 focus:outline-none"
-                type="button"
-                [attr.aria-label]="tool.title"
-                [attr.data-tool-id]="tool.id"
-                [ngClass]="{
-          'border-purple-400': isToolActive(tool),
-          'border-neutral-600': !isToolActive(tool)
-        }"
-                [title]="tool.title"
-                (click)="onToolClick(tool)"
-            >
-                <ng-icon
-                    class="w-8 h-8"
-                    [name]="tool.iconName"
-                    [style.color]="isToolActive(tool) ? '#c084fc' : '#a3a3a3'"
-                />
-            </button>
+            <div class="relative flex flex-col items-center">
+                <button
+                    #origin="cdkOverlayOrigin"
+                    cdkOverlayOrigin
+                    class="border bg-white/10 w-10 h-10 flex justify-center items-center rounded-md backdrop-blur-xs transition-colors hover:bg-white/20 focus:outline-none"
+                    type="button"
+                    [attr.aria-label]="tool.title"
+                    [attr.data-tool-id]="tool.id"
+                    [ngClass]="{
+                        'border-purple-400': isToolActive(tool),
+                        'border-neutral-600': !isToolActive(tool)
+                    }"
+                    [title]="tool.title"
+                    (click)="onToolClick($event, tool)"
+                    (pointercancel)="onToolPointerCancel($event)"
+                    (pointerdown)="onToolPointerDown($event, tool)"
+                    (pointermove)="onToolPointerMove($event, tool)"
+                    (pointerup)="onToolPointerUp($event)"
+                >
+                    <ng-icon
+                        class="w-8 h-8"
+                        [name]="getEffectiveIcon(tool)"
+                        [style.color]="isToolActive(tool) ? '#c084fc' : '#a3a3a3'"
+                    />
+                    <!-- sub-tool indicator -->
+                    @if (tool.children?.length) {
+                        <ng-icon
+                            class="absolute top-0.5 right-0.5 opacity-80 pointer-events-none" name="lucideChevronUp"
+                            size="10" [style.color]="isToolActive(tool) ? '#c084fc' : '#a3a3a3'"
+                        />
+                    }
+                </button>
+
+                @if (tool.children?.length) {
+                    <ng-template
+                        cdkConnectedOverlay
+                        cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+                        [cdkConnectedOverlayHasBackdrop]="true"
+                        [cdkConnectedOverlayOpen]="openFlyout() === tool.id"
+                        [cdkConnectedOverlayOrigin]="origin"
+                        [cdkConnectedOverlayPositions]="childFlyoutPositions"
+                        [cdkConnectedOverlayPush]="true"
+                        (backdropClick)="closeFlyout()"
+                        (overlayKeydown)="onFlyoutKeydown($event)"
+                    >
+                        <div
+                            class="flex items-center gap-1 mb-1 p-2 rounded-xl bg-neutral-950/50 backdrop-blur-xs border border-white/10 shadow-xl"
+                        >
+                            @for (child of getFlyoutTools(tool); track child.id) {
+                                <button
+                                    class="border bg-white/10 w-10 h-10 flex justify-center items-center rounded-md backdrop-blur-xs transition-colors hover:bg-white/20 focus:outline-none"
+                                    type="button"
+                                    [attr.aria-label]="child.title"
+                                    [ngClass]="{
+                                        'border-purple-400': activeMode() === child.mode,
+                                        'border-neutral-600': activeMode() !== child.mode
+                                    }"
+                                    [title]="child.title"
+                                    (click)="onChildClick(tool, child, $event)"
+                                >
+                                    <ng-icon
+                                        class="w-8 h-8"
+                                        [name]="child.iconName"
+                                        [style.color]="activeMode() === child.mode ? '#c084fc' : '#a3a3a3'"
+                                    />
+                                </button>
+                            }
+                        </div>
+                    </ng-template>
+                }
+            </div>
         }
 
         @if (tools().length === 0) {

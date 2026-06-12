@@ -17,7 +17,7 @@ import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
-import { EditModeControllerService } from '@core/tools/services/edit-mode-controller.service';
+import { EditModeControllerService } from '@core/mode/services/edit-mode-controller.service';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
 import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
 import { ContextMenuDirective } from '@directives/context-menu.directive';

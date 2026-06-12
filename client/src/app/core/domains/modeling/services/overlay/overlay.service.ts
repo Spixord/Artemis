@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
-import { OverlayType } from '@core/domains/modeling/types/overlay.types';
+import { OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
 
 @Injectable({ providedIn: 'root' })
 export class OverlayService {

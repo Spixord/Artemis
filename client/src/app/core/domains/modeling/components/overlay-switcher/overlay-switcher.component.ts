@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { OverlayType } from '../../types/overlay.types';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
 import { map } from 'rxjs/operators';
 import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
+import { OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,

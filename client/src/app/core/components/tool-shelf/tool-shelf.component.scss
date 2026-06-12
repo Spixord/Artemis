@@ -1,28 +1,29 @@
 :host {
-  display: contents;
+    display: block;
+    overflow: visible;
 }
 
 // Optional: Add animation when tools change
 .flex {
-  animation: fadeIn 200ms ease-in-out;
+    animation: fadeIn 200ms ease-in-out;
 }
 
 @keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 // Optional: Smooth tool transitions
 button {
-  transition: all 150ms ease;
+    transition: all 150ms ease;
 
-  &:active {
-    transform: scale(0.95);
-  }
+    &:active {
+        transform: scale(0.95);
+    }
 }
