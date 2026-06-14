@@ -103,6 +103,13 @@ impl Tape {
         self.node_op_ranges.get(&node_id).map(|r| r.end as usize)
     }
 
+    pub fn owner_of_reg(&self, reg: u32) -> Option<u32> {
+        self.outputs
+            .iter()
+            .position(|&r| r == reg)
+            .map(|i| self.output_owner[i])
+    }
+
     fn handle_gpu_to_cpu(&self, _values: &mut ValueStore, _ctx: &mut ExecutionContext) {
         // Future: readback + fencing
     }

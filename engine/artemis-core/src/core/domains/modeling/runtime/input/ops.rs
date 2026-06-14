@@ -18,15 +18,26 @@ pub fn source_proxy_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFr
         .runtime_mut()
         .set_current_object_handle(Some(object_handle));
 
-    if let Some(gpu) = frame.ctx().gpu.as_ref() {
-        let mut mesh_indices = gpu.mesh_indices_for_object(object_handle);
-        mesh_indices.sort_unstable();
-
-        if let Some(&mesh_idx) = mesh_indices.first() {
-            frame.values_mut().set(
-                out_reg as usize,
-                PortRuntimeValue::Mesh(MeshHandle(mesh_idx as u32)),
-            );
-        }
+    if matches!(
+        frame.read_value(out_reg as usize),
+        Some(PortRuntimeValue::Mesh(_))
+    ) {
+        return;
     }
+
+    let Some(gpu) = frame.ctx().gpu.as_ref() else {
+        return;
+    };
+
+    let mut mesh_indices = gpu.mesh_indices_for_object(object_handle);
+    mesh_indices.sort_unstable();
+
+    let Some(&mesh_idx) = mesh_indices.first() else {
+        return;
+    };
+
+    frame.values_mut().set(
+        out_reg as usize,
+        PortRuntimeValue::Mesh(MeshHandle(mesh_idx as u32)),
+    );
 }

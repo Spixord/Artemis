@@ -15,14 +15,9 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
         None => return,
     };
 
-    if frame.runtime().display_node() != Some(node_id) {
-        return;
-    }
-
     let mesh_reg = tape.inputs.get(input_base).copied().unwrap_or(u32::MAX) as usize;
     let query_mode = tape.inputs.get(input_base + 1).copied().unwrap_or(0);
     let elem_type_baked = tape.inputs.get(input_base + 2).copied().unwrap_or(2) as u8;
-    let out_reg = tape.outputs.get(output_base).copied().unwrap_or(0);
 
     let mesh_handle = match frame.resources().values().get(mesh_reg) {
         Some(PortRuntimeValue::Mesh(h)) => *h,
@@ -36,9 +31,12 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
         .map(|m| m.topology_version())
         .unwrap_or(0);
 
+    let is_display = frame.runtime().display_node() == Some(node_id);
+
     let mut indices = frame
         .runtime()
-        .selection(out_reg)
+        .node_selection(node_id)
+        .filter(|s| s.element_type == elem_type_baked)
         .map(|s| s.indices.clone())
         .unwrap_or_default();
 
@@ -48,9 +46,36 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
                 return;
             }
 
-            let pick = match frame.runtime_mut().take_pending_selection_pick() {
+            if !is_display {
+                // Non-display nodes: preserve CPU state, no GPU/pick interaction
+                let sv = SelectionValue {
+                    owner_mesh: mesh_handle,
+                    element_type: elem_type_baked,
+                    topo_version,
+                    indices,
+                };
+                frame.runtime_mut().set_node_selection(node_id, sv.clone());
+                return;
+            }
+
+            let pick_opt = frame.runtime_mut().take_pending_selection_pick();
+
+            let pick = match pick_opt {
+                None => {
+                    let mode = OverlayMode::from_u8(elem_type_baked);
+                    if let Some(gpu) = frame.ctx_mut().gpu.as_deref_mut() {
+                        gpu.apply_overlay_selection(mesh_handle.0 as usize, mode, &indices);
+                    }
+                    let sv = SelectionValue {
+                        owner_mesh: mesh_handle,
+                        element_type: elem_type_baked,
+                        topo_version,
+                        indices,
+                    };
+                    frame.runtime_mut().set_node_selection(node_id, sv.clone());
+                    return;
+                }
                 Some(p) => p,
-                None => return,
             };
 
             let display_revision = frame.runtime().display_revision();
@@ -115,15 +140,14 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
                     return;
                 }
 
-                rt.set_selection(
-                    out_reg,
-                    SelectionValue {
-                        owner_mesh: mesh_handle,
-                        element_type: elem_type_baked,
-                        topo_version,
-                        indices: selected,
-                    },
-                );
+                let sv = SelectionValue {
+                    owner_mesh: mesh_handle,
+                    element_type: elem_type_baked,
+                    topo_version,
+                    indices: selected,
+                };
+                // node_id is stable; out_reg feeds downstream nodes in this tape run.
+                rt.set_node_selection(node_id, sv.clone());
             });
 
             return;
@@ -135,21 +159,19 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
         _ => {}
     }
 
-    let ctx = frame.ctx_mut();
-    if let Some(gpu) = ctx.gpu.as_deref_mut() {
-        let mode = OverlayMode::from_u8(elem_type_baked);
-
-        gpu.apply_overlay_selection(mesh_handle.0 as usize, mode, &[]);
-        gpu.apply_overlay_selection(mesh_handle.0 as usize, mode, &indices);
+    if is_display {
+        if let Some(gpu) = frame.ctx_mut().gpu.as_deref_mut() {
+            let mode = OverlayMode::from_u8(elem_type_baked);
+            gpu.apply_overlay_selection(mesh_handle.0 as usize, mode, &[]);
+            gpu.apply_overlay_selection(mesh_handle.0 as usize, mode, &indices);
+        }
     }
 
-    frame.runtime_mut().set_selection(
-        out_reg,
-        SelectionValue {
-            owner_mesh: mesh_handle,
-            element_type: elem_type_baked,
-            topo_version,
-            indices,
-        },
-    );
+    let sv = SelectionValue {
+        owner_mesh: mesh_handle,
+        element_type: elem_type_baked,
+        topo_version,
+        indices,
+    };
+    frame.runtime_mut().set_node_selection(node_id, sv.clone());
 }

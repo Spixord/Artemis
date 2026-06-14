@@ -1,4 +1,3 @@
-use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::context::backend::GpuContext;
 use crate::core::nodes::types::{OpCode, OpPlan};
 use crate::core::resources::pools::MeshPool;
@@ -102,10 +101,11 @@ pub struct SelectionValue {
 }
 
 pub struct ExecutionRuntimeState {
-    selection_pool: HashMap<u32, SelectionValue>,
+    node_selection_pool: HashMap<u32, SelectionValue>,
     op_plan_cache: HashMap<u32, OpPlan>,
     node_to_object: HashMap<u32, u32>,
     object_to_node: HashMap<u32, u32>,
+    node_to_mesh: HashMap<u32, MeshHandle>,
     next_object_handle: u32,
     current_object_handle: Option<u32>,
     display_node: Option<u32>,
@@ -138,10 +138,11 @@ impl Default for ExecutionState {
 impl Default for ExecutionRuntimeState {
     fn default() -> Self {
         Self {
-            selection_pool: HashMap::new(),
+            node_selection_pool: HashMap::new(),
             op_plan_cache: HashMap::new(),
             node_to_object: HashMap::new(),
             object_to_node: HashMap::new(),
+            node_to_mesh: HashMap::new(),
             next_object_handle: 1,
             current_object_handle: Some(u32::MAX),
             display_node: None,
@@ -241,12 +242,12 @@ impl ExecutionState {
 }
 
 impl ExecutionRuntimeState {
-    pub fn selection(&self, reg_index: u32) -> Option<&SelectionValue> {
-        self.selection_pool.get(&reg_index)
+    pub fn node_selection(&self, node_id: u32) -> Option<&SelectionValue> {
+        self.node_selection_pool.get(&node_id)
     }
 
-    pub fn set_selection(&mut self, reg_index: u32, selection: SelectionValue) {
-        self.selection_pool.insert(reg_index, selection);
+    pub fn set_node_selection(&mut self, node_id: u32, selection: SelectionValue) {
+        self.node_selection_pool.insert(node_id, selection);
     }
 
     pub fn get_op_plan(&self, node_id: u32) -> Option<&OpPlan> {
@@ -293,6 +294,14 @@ impl ExecutionRuntimeState {
         self.node_to_object.get(&node_id).copied()
     }
 
+    pub fn mesh_for_node(&self, node_id: u32) -> Option<MeshHandle> {
+        self.node_to_mesh.get(&node_id).copied()
+    }
+
+    pub fn set_mesh_for_node(&mut self, node_id: u32, handle: MeshHandle) {
+        self.node_to_mesh.insert(node_id, handle);
+    }
+
     pub fn set_display_node(&mut self, node_id: Option<u32>) {
         self.display_node = node_id;
         self.display_revision = self.display_revision.wrapping_add(1);
@@ -331,16 +340,6 @@ impl ExecutionResources {
 
     pub fn mesh_pool_mut(&mut self) -> &mut MeshPool {
         &mut self.mesh_pool
-    }
-
-    pub fn ensure_mesh_for_register(&mut self, reg: usize) -> MeshHandle {
-        if let Some(PortRuntimeValue::Mesh(h)) = self.values.get(reg) {
-            return *h;
-        }
-
-        let handle = self.mesh_pool.insert(Mesh::new());
-        self.values.set(reg, PortRuntimeValue::Mesh(handle));
-        handle
     }
 
     pub fn mesh_handles(&self) -> Vec<MeshHandle> {

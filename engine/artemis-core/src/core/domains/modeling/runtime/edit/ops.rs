@@ -68,8 +68,11 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
     let create_caps = tape.inputs.get(ib + 6).copied().unwrap_or(1) != 0;
     let individual_faces = tape.inputs.get(ib + 7).copied().unwrap_or(0) != 0;
 
-    let selection = match frame.runtime().selection(sel_marker) {
-        Some(s) => s.clone(),
+    let selection = match tape
+        .owner_of_reg(sel_marker)
+        .and_then(|producer_id| frame.runtime().node_selection(producer_id).cloned())
+    {
+        Some(s) => s,
         None => return,
     };
 
@@ -93,7 +96,7 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
 
     let selected_elements = selection.indices;
 
-    let out_handle = frame.ensure_output_mesh(out_reg);
+    let out_handle = frame.ensure_output_mesh_for_node(node_id, out_reg);
 
     let current_object_handle = frame.runtime().current_object_handle();
 
@@ -260,8 +263,8 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
         .map(|m| m.topology_version())
         .unwrap_or(src_topology_version);
 
-    frame.runtime_mut().set_selection(
-        out_reg as u32,
+    frame.runtime_mut().set_node_selection(
+        node_id,
         SelectionValue {
             owner_mesh: out_handle,
             element_type: elem_type,

@@ -4,6 +4,7 @@ import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.s
 import { GraphTopologyService } from '@core/domains/node-graph/services/graph-topology.service';
 import {
     GraphNode,
+    NodeConnection,
     NodeGraph,
     NodeGraphType,
     NONE,
@@ -89,7 +90,18 @@ export class TapeExecutorService {
             return false;
         }
 
-        const graphHash = this.graphTopologyService.graphHash(graph);
+        const activeIds = new Set(active.map((n) => n.nodeId));
+        const activeConnections = [...graph.connections.values()].filter(
+            (c) => activeIds.has(c.fromNodeId) && activeIds.has(c.toNodeId),
+        );
+
+        const activeGraph: NodeGraph = {
+            ...graph,
+            nodes: new Map(active.map((n) => [n.nodeId, n])),
+            connections: new Map(activeConnections.map((c) => [c.connectionId, c])),
+        };
+
+        const graphHash = this.graphTopologyService.graphHash(activeGraph);
 
         const needsCompile =
             trigger === 'topology' ||
@@ -98,7 +110,7 @@ export class TapeExecutorService {
             this.cache.displayNodeId !== currentDisplayNodeId;
 
         if (needsCompile) {
-            if (!this.compile(active, graph)) {
+            if (!this.compile(active, activeConnections)) {
                 return false;
             }
             this.cache = { graphHash, displayNodeId: currentDisplayNodeId };
@@ -144,8 +156,8 @@ export class TapeExecutorService {
         this.wasmLoaderService.setDisplayNode(this.displayNodeId() ?? NONE);
     }
 
-    private compile(active: GraphNode[], graph: NodeGraph): boolean {
-        const graphJson = this.serialize(active, graph);
+    private compile(activeNodes: GraphNode[], activeConnections: NodeConnection[]): boolean {
+        const graphJson = this.serialize(activeNodes, activeConnections);
         try {
             this.wasmLoaderService.compileGraph(graphJson);
             return true;
@@ -157,7 +169,6 @@ export class TapeExecutorService {
 
     private run(): void {
         const viewportId = this.viewportContextService.getViewportId();
-        console.log(viewportId);
         try {
             this.wasmLoaderService.runTape(viewportId);
         } catch (e) {
@@ -165,7 +176,7 @@ export class TapeExecutorService {
         }
     }
 
-    private serialize(activeNodes: GraphNode[], graph: NodeGraph): string {
+    private serialize(activeNodes: GraphNode[], activeConnections: NodeConnection[]): string {
         const wasmNodes: WasmNodeInstance[] = [];
 
         for (const node of activeNodes) {
@@ -187,9 +198,9 @@ export class TapeExecutorService {
         }
 
         const wasmConns: WasmConnection[] = [];
-        for (const conn of graph.connections.values()) {
-            const fromNode = graph.nodes.get(conn.fromNodeId);
-            const toNode = graph.nodes.get(conn.toNodeId);
+        for (const conn of activeConnections) {
+            const fromNode = activeNodes.find((n) => n.nodeId === conn.fromNodeId);
+            const toNode = activeNodes.find((n) => n.nodeId === conn.toNodeId);
             if (!fromNode || !toNode) {
                 continue;
             }

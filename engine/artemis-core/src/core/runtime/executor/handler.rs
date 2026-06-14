@@ -1,3 +1,4 @@
+use crate::core::mesh::Mesh;
 use crate::core::nodes::types::OpCode;
 use crate::core::runtime::types::{
     ExecutionContext, ExecutionResources, ExecutionRuntimeState, Tape, ValueStore,
@@ -67,15 +68,28 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
         self.resources.values_mut().set(reg, value);
     }
 
-    pub fn ensure_output_mesh(&mut self, reg: usize) -> MeshHandle {
-        self.resources.ensure_mesh_for_register(reg)
+    pub fn ensure_output_mesh_for_node(&mut self, node_id: u32, reg: usize) -> MeshHandle {
+        let existing = self.runtime.borrow().mesh_for_node(node_id);
+        let handle = match existing {
+            Some(h) => h,
+            None => {
+                let h = self.resources.mesh_pool_mut().insert(Mesh::new());
+                self.runtime.borrow_mut().set_mesh_for_node(node_id, h);
+                h
+            }
+        };
+        self.resources
+            .values_mut()
+            .set(reg, PortRuntimeValue::Mesh(handle));
+        handle
     }
 
     pub fn bind_output_mesh(&mut self, op_idx: usize, tape: &Tape) -> MeshHandle {
         let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
-        let mesh_handle = self.resources.ensure_mesh_for_register(out_reg);
-
         let node_id = tape.op_node_owner[op_idx];
+
+        let mesh_handle = self.ensure_output_mesh_for_node(node_id, out_reg);
+
         let object_handle = self
             .runtime
             .borrow_mut()
