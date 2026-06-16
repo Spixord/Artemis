@@ -3,14 +3,14 @@ use crate::core::overlay::state::OverlayMode;
 use js_sys::{Array, Promise};
 use wasm_bindgen::JsValue;
 use web_sys::{
-    gpu_buffer_usage, gpu_texture_usage, GpuBindGroup, GpuBindGroupLayout,
-    GpuBuffer, GpuBufferDescriptor, GpuColorTargetState, GpuCommandEncoderDescriptor,
-    GpuCompareFunction, GpuDepthStencilState, GpuDevice, GpuExtent3dDict, GpuFragmentState,
-    GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor, GpuPrimitiveState,
-    GpuPrimitiveTopology, GpuQueue, GpuRenderPassColorAttachment,
-    GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor, GpuRenderPipeline, GpuRenderPipelineDescriptor,
-    GpuShaderModuleDescriptor, GpuStoreOp, GpuTexture, GpuTextureDescriptor, GpuTextureFormat,
-    GpuTextureView, GpuVertexState,
+    GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuBufferDescriptor, GpuColorTargetState,
+    GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState, GpuDevice,
+    GpuExtent3dDict, GpuFragmentState, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
+    GpuPrimitiveState, GpuPrimitiveTopology, GpuQueue, GpuRenderPassColorAttachment,
+    GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor, GpuRenderPipeline,
+    GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp, GpuTexture,
+    GpuTextureDescriptor, GpuTextureFormat, GpuTextureView, GpuVertexState, gpu_buffer_usage,
+    gpu_texture_usage,
 };
 
 pub struct GpuPickPipelines {
@@ -279,6 +279,139 @@ impl GpuPickState {
         self.readback_buf.unmap();
 
         if hit == 0 { None } else { Some(hit - 1) }
+    }
+
+    pub fn dispatch_box(
+        &mut self,
+        mode: OverlayMode,
+        pipelines: &GpuPickPipelines,
+        device: &GpuDevice,
+        queue: &GpuQueue,
+        camera_bg: &GpuBindGroup,
+        zero_sel_bg: &GpuBindGroup,
+        topo_bg: &GpuBindGroup,
+        draw_count: u32,
+        x0: u32,
+        y0: u32,
+        x1: u32,
+        y1: u32,
+    ) -> Result<(GpuBuffer, u32, u32), JsValue> {
+        let rect_w = (x1.saturating_sub(x0)).max(1);
+        let rect_h = (y1.saturating_sub(y0)).max(1);
+
+        // Align bytes_per_row to 256 (WebGPU requirement)
+        let bytes_per_row = ((rect_w * 4 + 255) / 256) * 256;
+        let total_bytes = (bytes_per_row * rect_h) as f64;
+
+        let readback = device.create_buffer(&{
+            let d = GpuBufferDescriptor::new(
+                total_bytes,
+                gpu_buffer_usage::MAP_READ | gpu_buffer_usage::COPY_DST,
+            );
+            d.set_label("box_pick_readback");
+            d
+        })?;
+
+        // Render full scene into pick texture (same as single-pixel dispatch)
+        let pick_view = self
+            .pick_view
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("box_pick: textures not initialised"))?;
+        let depth_view = self
+            .depth_view
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("box_pick: depth not initialised"))?;
+        let pick_tex = self
+            .pick_texture
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("box_pick: pick_texture missing"))?;
+
+        let pipeline = match mode {
+            OverlayMode::Vertex => &pipelines.vertex,
+            OverlayMode::Edge => &pipelines.edge,
+            OverlayMode::Face => &pipelines.face,
+        };
+
+        let encoder =
+            device.create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
+
+        // Render pass — identical to single-pixel dispatch
+        {
+            let clear = Array::new();
+            for _ in 0..4 {
+                clear.push(&JsValue::from(0u32));
+            }
+            let color_att =
+                GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, pick_view);
+            color_att.set_clear_value(&clear);
+            let color_atts = Array::new();
+            color_atts.push(&color_att);
+            let depth_att = GpuRenderPassDepthStencilAttachment::new(depth_view);
+            depth_att.set_depth_load_op(GpuLoadOp::Clear);
+            depth_att.set_depth_store_op(GpuStoreOp::Discard);
+            depth_att.set_depth_clear_value(1.0);
+            let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+            pass_desc.set_depth_stencil_attachment(&depth_att);
+
+            let pass = encoder.begin_render_pass(&pass_desc)?;
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, Some(camera_bg));
+            pass.set_bind_group(1, Some(zero_sel_bg));
+            pass.set_bind_group(2, Some(topo_bg));
+            pass.draw(draw_count);
+            pass.end();
+        }
+
+        // Copy rect instead of single pixel
+        use web_sys::{GpuTexelCopyBufferInfo, GpuTexelCopyTextureInfo};
+
+        let src = GpuTexelCopyTextureInfo::new(pick_tex);
+        src.set_mip_level(0);
+        let origin = Array::new();
+        origin.push(&JsValue::from(x0));
+        origin.push(&JsValue::from(y0));
+        origin.push(&JsValue::from(0u32));
+        src.set_origin(&origin);
+
+        let dst = GpuTexelCopyBufferInfo::new(&readback);
+        dst.set_offset(0.0);
+        dst.set_bytes_per_row(bytes_per_row);
+
+        encoder.copy_texture_to_buffer_with_gpu_extent_3d_dict(
+            &src,
+            &dst,
+            &extent2d(rect_w, rect_h),
+        )?;
+
+        let cmds = Array::new();
+        cmds.push(&encoder.finish());
+        queue.submit(&cmds);
+
+        Ok((readback, rect_w, rect_h))
+    }
+
+    /// Read all unique non-zero IDs from a mapped box-readback buffer.
+    /// `bytes_per_row` is always aligned to 256; `rect_w` is the actual pixel width.
+    pub fn collect_box_hits(buf: &GpuBuffer, rect_w: u32, rect_h: u32) -> Vec<u32> {
+        use std::collections::HashSet;
+        let bytes_per_row_aligned = ((rect_w * 4 + 255) / 256) * 256;
+        let mapped = match buf.get_mapped_range() {
+            Ok(r) => r,
+            Err(_) => return Vec::new(),
+        };
+        let view = js_sys::Uint32Array::new(&mapped);
+        let u32s_per_row = bytes_per_row_aligned / 4;
+        let mut seen: HashSet<u32> = HashSet::new();
+        for row in 0..rect_h {
+            for col in 0..rect_w {
+                let id = view.get_index(row * u32s_per_row + col);
+                if id != 0 {
+                    seen.insert(id - 1); // stored as id+1 to distinguish miss
+                }
+            }
+        }
+        buf.unmap();
+        seen.into_iter().collect()
     }
 }
 

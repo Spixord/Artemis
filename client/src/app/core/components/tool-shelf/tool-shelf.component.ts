@@ -21,11 +21,9 @@ import { Tool } from '@core/tools/models/tool.model';
 import { ALL_MODE_TOOLS } from '@core/tools/configs';
 import { ObjectSelectionService, TransformMode } from '@services/selection/object-selection.service';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
-import { ModeManagerService } from '@core/mode/services/mode-manager.service';
-import { Mode } from '@core/mode/models/mode.model';
-import { EditModeControllerService } from '@core/mode/services/edit-mode-controller.service';
 import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
-import { EditOperation } from '@core/tools/types/operation.types';
+import { Operation } from '@core/tools/types/operation.types';
+import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
 
 @Component({
     selector: 'app-tool-shelf',
@@ -54,13 +52,11 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
     private readonly toolRegistryService = inject(ToolRegistryService);
     private readonly objectSelectionService = inject(ObjectSelectionService);
     private readonly sceneFacadeService = inject(SceneFacadeService);
-    private readonly editModeControllerService = inject(EditModeControllerService);
-    private readonly modeManagerService = inject(ModeManagerService);
+    private readonly operationSessionService = inject(ToolOperationSessionService);
     private readonly destroyRef = inject(DestroyRef);
 
     protected readonly tools = signal<Tool[]>([]);
     protected readonly activeMode = signal<string>('cursor');
-
     protected readonly openFlyout = signal<string | null>(null);
 
     protected readonly childFlyoutPositions: ConnectedPosition[] = [
@@ -69,10 +65,9 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
             originY: 'top',
             overlayX: 'center',
             overlayY: 'bottom',
-            offsetY: -8, // negative = gap above button, not toward it
+            offsetY: -8,
         },
         {
-            // fallback: show below if no space above
             originX: 'center',
             originY: 'bottom',
             overlayX: 'center',
@@ -93,58 +88,42 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
 
     ngOnInit(): void {
         this.toolRegistryService.registerMultipleModeTools(ALL_MODE_TOOLS);
-
         this.registerToolActions();
 
-        // Subscribe to active tools based on current mode
         this.toolRegistryService.activeTools$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((tools) => {
             this.tools.set(tools);
         });
+
+        this.operationSessionService.completed$
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe(({ operationId }) => {
+                const handler = this.operationSessionService.getHandler(operationId);
+                if (handler?.rearmOnComplete && this.activeMode() === handler.id) {
+                    this.operationSessionService.arm(operationId);
+                }
+            });
     }
 
-    /**
-     * Register action handlers for all tools
-     */
     private registerToolActions(): void {
         this.toolRegistryService.registerToolActions({
-            // Object mode tools
             cursor: () => this.setTransformMode('cursor'),
-            'box-select': () => this.setBoxSelectMode(),
+            'box-select': () => this.activateBoxSelect(),
             translate: () => this.setTransformMode('translate'),
             rotate: () => this.setTransformMode('rotate'),
             scale: () => this.setTransformMode('scale'),
 
-            // Edit mode tools
-            extrude: () => this.activateEditModeTool(EditOperation.EXTRUDE),
+            extrude: () => this.activateEditModeTool(Operation.EXTRUDE),
             'loop-cut': () => console.log('Loop cut tool - TODO'),
             knife: () => console.log('Knife tool - TODO'),
         });
     }
 
-    /**
-     * Activate an edit mode tool (extrude, inset, bevel, etc.)
-     */
-    private activateEditModeTool(operation: EditOperation): void {
-        if (!this.modeManagerService.isMode(Mode.EDIT)) {
-            console.warn(`${operation} tool only available in EDIT mode`);
-            return;
-        }
-
-        // Deactivate any active transform gizmos
-        this.objectSelectionService.setTransformMode('cursor');
-
-        const selectedIndices = this.objectSelectionService.getSelectedSubElements();
-        if (selectedIndices.length === 0) {
-            console.warn(`No sub-elements selected for ${operation}`);
-            return;
-        }
-
+    private activateEditModeTool(operation: Operation): void {
         this.activeMode.set(operation);
+        this.operationSessionService.arm(operation);
+        void this.sceneFacadeService.render();
     }
 
-    /**
-     * Execute a tool action
-     */
     protected async onToolClick(event: MouseEvent, tool: Tool): Promise<void> {
         if (this.suppressNextClick) {
             this.suppressNextClick = false;
@@ -153,7 +132,6 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
             return;
         }
 
-        // Short press: activate last used child, or the tool itself
         const targetId = this.lastSelectedChild.get(tool.id) ?? tool.id;
         await this.toolRegistryService.executeTool(targetId);
 
@@ -164,23 +142,13 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
         }
     }
 
-    /**
-     * Set the transform mode (object mode tools)
-     */
     private setTransformMode(mode: TransformMode): void {
-        // If in edit mode with active gizmo, cancel it first
-        if (this.modeManagerService.isMode(Mode.EDIT) && this.editModeControllerService.isOperationActive()) {
-            this.editModeControllerService.cancelOperation();
-        }
-
+        this.operationSessionService.cancelActive();
         this.activeMode.set(mode);
         this.objectSelectionService.setTransformMode(mode);
-        this.sceneFacadeService.render();
+        void this.sceneFacadeService.render();
     }
 
-    /**
-     * Check if a tool is currently active
-     */
     protected isToolActive(tool: Tool): boolean {
         const active = this.activeMode();
         return active === tool.mode || (tool.children?.some((c) => c.mode === active) ?? false);
@@ -276,7 +244,14 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
         this.activeMode.set('box-select');
     }
 
+    private activateBoxSelect(): void {
+        this.activeMode.set('box-select');
+        this.operationSessionService.arm(Operation.BOX_SELECT);
+        void this.sceneFacadeService.render();
+    }
+
     ngOnDestroy(): void {
         this.cancelLongPress();
+        this.operationSessionService.cancelActive();
     }
 }

@@ -8,7 +8,7 @@ use crate::core::overlay::state::{OverlayCpuData, OverlayHandle, OverlayMode};
 use js_sys::Promise;
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
-use web_sys::{GpuBindGroup, GpuBindGroupLayout, GpuDevice, GpuQueue, GpuTextureFormat};
+use web_sys::{GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuDevice, GpuQueue, GpuTextureFormat};
 
 pub(super) struct OverlayState {
     overlay_pipelines: Option<OverlayPipelines>,
@@ -334,6 +334,162 @@ impl OverlayState {
         }
 
         Some((hit_id, mode))
+    }
+
+    pub(super) fn dispatch_box_pick(
+        &mut self,
+        device: &GpuDevice,
+        queue: &GpuQueue,
+        viewport_id: u32,
+        mesh_handle: u32,
+        x0: u32,
+        y0: u32,
+        x1: u32,
+        y1: u32,
+        camera_bind_group: &GpuBindGroup,
+        camera_layout: &GpuBindGroupLayout,
+        sample_count: u32,
+        swapchain_format: Option<&GpuTextureFormat>,
+        canvas_width: u32,
+        canvas_height: u32,
+        gpu_meshes: &[Option<GMesh>],
+    ) -> Result<(GpuBuffer, u32, u32), JsValue> {
+        self.ensure_overlay_pipelines(device, camera_layout, sample_count, swapchain_format)?;
+        self.ensure_pick_pipelines(device, camera_layout)?;
+
+        let idx = mesh_handle as usize;
+
+        if !self.pick_states.contains_key(&viewport_id) {
+            self.pick_states
+                .insert(viewport_id, GpuPickState::new(device)?);
+        }
+        self.pick_states
+            .get_mut(&viewport_id)
+            .unwrap()
+            .ensure_textures(device, canvas_width, canvas_height)?;
+
+        let mode = self.overlay_handles[idx].as_ref().unwrap().mode;
+
+        let pos_buf = gpu_meshes
+            .get(idx)
+            .and_then(|o| o.as_ref())
+            .and_then(|gm| gm.position_buffer.as_ref())
+            .ok_or_else(|| JsValue::from_str("box_pick: no GPU position buffer"))?
+            .clone();
+
+        let h = self.overlay_handles[idx].as_ref().unwrap();
+        let gm_vertex_count = gpu_meshes
+            .get(idx)
+            .and_then(|o| o.as_ref())
+            .map(|gm| gm.vertex_count)
+            .unwrap_or(0);
+
+        let draw_count = match mode {
+            OverlayMode::Vertex => gm_vertex_count * 6,
+            OverlayMode::Edge => h.gpu.edge_count * 6,
+            OverlayMode::Face => h.gpu.face_tri_count * 3,
+        };
+
+        // Reuse topo bind group assembly — same as dispatch_pick_overlay
+        let overlay_pl = self.overlay_pipelines.as_ref().unwrap();
+        let topo_bg = {
+            let h = self.overlay_handles[idx].as_ref().unwrap();
+            let ph = h
+                .gpu
+                .placeholder_buf
+                .as_ref()
+                .ok_or_else(|| JsValue::from_str("box_pick: placeholder missing"))?;
+            match mode {
+                OverlayMode::Vertex => {
+                    make_topo_bind_group(device, &overlay_pl.topo_layout, &pos_buf, ph, ph)
+                }
+                OverlayMode::Edge => {
+                    let ep = h
+                        .gpu
+                        .edge_pairs_buf
+                        .as_ref()
+                        .ok_or_else(|| JsValue::from_str("box_pick: edge_pairs missing"))?;
+                    make_topo_bind_group(device, &overlay_pl.topo_layout, &pos_buf, ep, ph)
+                }
+                OverlayMode::Face => {
+                    let fi = h
+                        .gpu
+                        .face_indices_buf
+                        .as_ref()
+                        .ok_or_else(|| JsValue::from_str("box_pick: face_indices missing"))?;
+                    let fid = h
+                        .gpu
+                        .face_ids_buf
+                        .as_ref()
+                        .ok_or_else(|| JsValue::from_str("box_pick: face_ids missing"))?;
+                    make_topo_bind_group(device, &overlay_pl.topo_layout, &pos_buf, fi, fid)
+                }
+            }
+        };
+
+        let zero_sel_bg = self.overlay_handles[idx]
+            .as_ref()
+            .unwrap()
+            .gpu
+            .zero_bind_group
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("box_pick: zero_bind_group missing"))?
+            .clone();
+
+        let pick_pipelines = self.gpu_pick_pipelines.as_ref().unwrap();
+
+        self.pick_states
+            .get_mut(&viewport_id)
+            .unwrap()
+            .dispatch_box(
+                mode,
+                pick_pipelines,
+                device,
+                queue,
+                &camera_bind_group,
+                &zero_sel_bg,
+                &topo_bg,
+                draw_count,
+                x0,
+                y0,
+                x1,
+                y1,
+            )
+    }
+
+    /// Call after the map Promise resolves. Returns all hit element IDs.
+    pub(super) fn finish_box_pick(
+        &mut self,
+        queue: &GpuQueue,
+        mesh_handle: u32,
+        readback_buf: &GpuBuffer,
+        rect_w: u32,
+        rect_h: u32,
+        additive: bool,
+    ) -> Vec<u32> {
+        use crate::core::overlay::pick_state::GpuPickState;
+        let hits = GpuPickState::collect_box_hits(readback_buf, rect_w, rect_h);
+
+        let idx = mesh_handle as usize;
+        let Some(Some(handle)) = self.overlay_handles.get_mut(idx) else {
+            return hits;
+        };
+
+        if additive {
+            for &id in &hits {
+                if !handle.selected.contains(&id) {
+                    handle.selected.push(id);
+                }
+            }
+        } else {
+            handle.selected = hits.clone();
+        }
+
+        if let Some(sel_buf) = &handle.gpu.selection_buf {
+            write_selection(queue, sel_buf, handle.gpu.element_count, &handle.selected);
+        }
+
+        hits
     }
 
     pub(super) fn apply_overlay_selection(

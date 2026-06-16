@@ -9,8 +9,4 @@ export type IModeController = {
     clearGizmo(): void;
     getGizmoObject(): THREE.Object3D | null;
     isOperationActive(): boolean;
-    handleGizmoDragStart(pos: THREE.Vector2): void;
-    handleGizmoDrag(pos: THREE.Vector2, camera: THREE.Camera): void;
-    finishOperation(): Promise<void>;
-    cancelOperation(): Promise<void>;
 };

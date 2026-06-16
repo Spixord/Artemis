@@ -1,19 +1,19 @@
 <div class="flex justify-center items-center">
-    <div class="flex gap-3 items-center justify-center p-2 z-40 text-neutral-100 rounded-xl bg-neutral-950/50 backdrop-blur-xs border border-white/10">
+    <div
+        class="flex gap-3 items-center justify-center p-2 z-40 text-neutral-100 rounded-xl bg-neutral-950/50 backdrop-blur-xs border border-white/10">
         @for (b of buttons; track b.id) {
             <button
-                    type="button"
-                    (click)="setMode(b.mode)"
-                    [title]="b.title"
-                    class="border bg-white/10 border-neutral-600 w-8 h-8 flex justify-center items-center rounded-md backdrop-blur-xs"
-                    [ngClass]="currentMode === b.mode ? 'border-purple-400' : 'border-neutral-600'"
-                    [attr.aria-pressed]="currentMode === b.mode"
+                class="border bg-white/10 hover:bg-white/20 border-neutral-600 w-8 h-8 flex justify-center items-center rounded-md backdrop-blur-xs"
+                type="button"
+                [attr.aria-pressed]="currentMode === b.mode"
+                [ngClass]="currentMode === b.mode ? 'border-purple-400' : 'border-neutral-600'"
+                [title]="b.title"
+                (click)="setMode(b.mode)"
             >
                 <ng-icon
-                        [name]="b.iconName"
-                        class="w-6 h-6"
-                        [color]="currentMode === b.mode ? '#c084fc' : '#a3a3a3'">
-                </ng-icon>
+                    class="w-6 h-6"
+                    [color]="currentMode === b.mode ? '#c084fc' : '#a3a3a3'"
+                    [name]="b.iconName"/>
             </button>
         }
     </div>

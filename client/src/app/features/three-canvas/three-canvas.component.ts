@@ -9,26 +9,28 @@ import {
     OnInit,
     viewChild,
 } from '@angular/core';
-import { Subscription } from 'rxjs';
+import {Subscription} from 'rxjs';
 import * as THREE from 'three';
 
-import { SceneFacadeService } from '@services/scene/scene-facade.service';
-import { ModeManagerService } from '@core/mode/services/mode-manager.service';
-import { Mode } from '@core/mode/models/mode.model';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
-import { ObjectSelectionService } from '@services/selection/object-selection.service';
-import { EditModeControllerService } from '@core/mode/services/edit-mode-controller.service';
-import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
-import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
-import { ContextMenuDirective } from '@directives/context-menu.directive';
-import { RendererService } from '@services/core/renderer.service';
-import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
-import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
-import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
-import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
-import { NONE } from '@core/domains/node-graph/types/node-graph.types';
-import { ViewportIdService } from '@core/workspace/services/viewport-id.service';
-import { ViewportExecutionContextService } from '@core/workspace/services/viewport-context.service';
+import {SceneFacadeService} from '@services/scene/scene-facade.service';
+import {ModeManagerService} from '@core/mode/services/mode-manager.service';
+import {Mode} from '@core/mode/models/mode.model';
+import {WasmLoaderService} from '@services/core/wasm-loader.service';
+import {ObjectSelectionService} from '@services/selection/object-selection.service';
+import {EditModeControllerService} from '@core/mode/services/edit-mode-controller.service';
+import {OverlayService} from '@core/domains/modeling/services/overlay/overlay.service';
+import {OverlayControllerService} from '@core/domains/modeling/services/overlay/overlay-controller.service';
+import {ContextMenuDirective} from '@directives/context-menu.directive';
+import {RendererService} from '@services/core/renderer.service';
+import {NodeDrillDownService} from '@core/domains/node-graph/services/node-drilldown.service';
+import {DomainRegistryService} from '@core/domains/node-graph/services/domain-registry.service';
+import {TapeExecutorService} from '@core/domains/node-graph/services/tape-executor.service';
+import {ModelingGraphBootstrapService} from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
+import {NONE} from '@core/domains/node-graph/types/node-graph.types';
+import {ViewportIdService} from '@core/workspace/services/viewport-id.service';
+import {ViewportExecutionContextService} from '@core/workspace/services/viewport-context.service';
+import {ToolOperationSessionService} from '@core/tools/services/tool-operation-session.service';
+import {OperationBeginContext} from '@core/tools/types/operation.types';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,16 +57,13 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     private readonly tapeExecutorService = inject(TapeExecutorService);
     private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
     private readonly viewportContextService = inject(ViewportExecutionContextService);
+    private readonly toolOperationSessionService = inject(ToolOperationSessionService);
 
     // Pointer/drag tracking
     private pointerDownPos: { x: number; y: number } | null = null;
     private pointerDownId: number | null = null;
     private isDragging = false;
     private readonly dragThresholdPx = 5;
-
-    // Gizmo dragging state
-    private isDraggingGizmo = false;
-    private gizmoRaycaster = new THREE.Raycaster();
 
     private isSceneReady = false;
 
@@ -132,6 +131,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     ngOnDestroy(): void {
         this.destroyed = true;
+        this.toolOperationSessionService.cancelActive();
         if (this.animRafId !== null) {
             cancelAnimationFrame(this.animRafId);
             this.animRafId = null;
@@ -148,10 +148,10 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         if (!el) {
             return;
         }
-        el.addEventListener('pointerdown', this.pointerDownHandler, { passive: false });
-        el.addEventListener('pointermove', this.pointerMoveHandler, { passive: true });
-        el.addEventListener('pointerup', this.pointerUpHandler, { passive: true });
-        el.addEventListener('pointercancel', this.pointerUpHandler, { passive: true });
+        el.addEventListener('pointerdown', this.pointerDownHandler, {passive: false});
+        el.addEventListener('pointermove', this.pointerMoveHandler, {passive: true});
+        el.addEventListener('pointerup', this.pointerUpHandler, {passive: true});
+        el.addEventListener('pointercancel', this.pointerUpHandler, {passive: true});
     }
 
     private detachPointerHandlers(): void {
@@ -169,48 +169,21 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
         const rect = canvas.getBoundingClientRect();
 
-        this.pointerDownPos = {
-            x: event.clientX - rect.left,
-            y: event.clientY - rect.top,
-        };
+        this.pointerDownPos = {x: event.clientX - rect.left, y: event.clientY - rect.top};
         this.pointerDownId = event.pointerId;
         this.isDragging = false;
 
         this.viewportContextService.setViewportId(this.viewportId());
 
-        if (this.modeManagerService.isMode(Mode.EDIT)) {
-            const ndc = this.getNormalizedDeviceCoordinates(
-                event.clientX - rect.left,
-                event.clientY - rect.top,
-                canvas,
-            );
-
-            const gizmoObject = this.editModeControllerService.getGizmoObject();
-            if (gizmoObject) {
-                this.gizmoRaycaster.setFromCamera(ndc, this.sceneFacadeService.sceneCore.camera);
-                const intersections = this.gizmoRaycaster.intersectObject(gizmoObject, true);
-
-                if (intersections.length > 0) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    this.isDraggingGizmo = true;
-
-                    const screenPos = new THREE.Vector2(event.clientX - rect.left, event.clientY - rect.top);
-                    this.editModeControllerService.handleGizmoDragStart(screenPos);
-
-                    try {
-                        (event.target as Element)?.setPointerCapture?.(event.pointerId);
-                    } catch (e) {
-                        /* empty */
-                    }
-                    return;
-                }
-            }
+        const operationContext = this.buildOperationContext(event, canvas, rect);
+        if (this.toolOperationSessionService.pointerDown(operationContext)) {
+            event.preventDefault();
+            event.stopPropagation();
         }
 
         try {
             (event.target as Element)?.setPointerCapture?.(event.pointerId);
-        } catch (e) {
+        } catch {
             /* empty */
         }
     }
@@ -224,15 +197,14 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         const rect = canvas.getBoundingClientRect();
         const dx = event.clientX - rect.left - this.pointerDownPos.x;
         const dy = event.clientY - rect.top - this.pointerDownPos.y;
-        const distSq = dx * dx + dy * dy;
 
-        if (distSq > this.dragThresholdPx * this.dragThresholdPx) {
+        if (dx * dx + dy * dy > this.dragThresholdPx * this.dragThresholdPx) {
             this.isDragging = true;
         }
 
-        if (this.isDraggingGizmo && this.editModeControllerService.isOperationActive()) {
-            const screenPos = new THREE.Vector2(event.clientX - rect.left, event.clientY - rect.top);
-            this.editModeControllerService.handleGizmoDrag(screenPos, this.sceneFacadeService.sceneCore.camera);
+        if (this.toolOperationSessionService.isActive()) {
+            const operationContext = this.buildOperationContext(event, canvas, rect);
+            this.toolOperationSessionService.pointerMove(operationContext);
         }
     }
 
@@ -245,9 +217,13 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         const canvas = this.rendererService.getCanvas(this.viewportId());
         const rect = canvas.getBoundingClientRect();
 
-        if (this.isDraggingGizmo) {
-            this.editModeControllerService.finishOperation();
-            this.isDraggingGizmo = false;
+        if (this.toolOperationSessionService.isActive()) {
+            const operationContext = this.buildOperationContext(event, canvas, rect);
+            void this.toolOperationSessionService.pointerUp(operationContext).then((handled) => {
+                if (handled) {
+                    this.tapeExecutorService.execute('topology').catch((err) => console.error(err));
+                }
+            });
         } else if (!this.isDragging && this.modeManagerService.isMode(Mode.EDIT)) {
             const pixelX = Math.max(
                 0,
@@ -257,9 +233,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
                 0,
                 Math.min(canvas.height - 1, Math.floor(((event.clientY - rect.top) * canvas.height) / rect.height)),
             );
-
             this.wasmLoaderService.queueSelectionPick(pixelX, pixelY, event.shiftKey);
-            this.tapeExecutorService.execute('topology').catch((err) => console.error('tape execute failed', err));
+            this.tapeExecutorService.execute('topology').catch((err) => console.error(err));
         }
 
         try {
@@ -267,7 +242,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         } catch {
             /* empty */
         }
-
         this.resetPointerState();
     }
 
@@ -275,15 +249,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         this.pointerDownPos = null;
         this.pointerDownId = null;
         this.isDragging = false;
-        this.isDraggingGizmo = false;
-    }
-
-    private getNormalizedDeviceCoordinates(screenX: number, screenY: number, canvas: HTMLCanvasElement): THREE.Vector2 {
-        const rect = canvas.getBoundingClientRect();
-        return new THREE.Vector2(
-            ((screenX - rect.left) / rect.width) * 2 - 1,
-            -((screenY - rect.top) / rect.height) * 2 + 1,
-        );
     }
 
     private handleModeChange(mode: Mode): void {
@@ -347,21 +312,31 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         });
     }
 
+    private buildOperationContext(
+        event: PointerEvent,
+        canvas: HTMLCanvasElement,
+        rect: DOMRect,
+    ): OperationBeginContext {
+        return {
+            viewportId: this.viewportId(),
+            scene: this.sceneFacadeService.sceneCore.scene,
+            camera: this.sceneFacadeService.sceneCore.camera,
+            canvas,
+            pointerId: event.pointerId,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            shiftKey: event.shiftKey,
+            render: () => this.sceneFacadeService.render(),
+        };
+    }
+
     private animate(): void {
         if (this.destroyed) {
             return;
         }
         this.animRafId = requestAnimationFrame(() => this.animate());
-
-        if (this.editModeControllerService.isOperationActive()) {
-            const gizmoManager = (this.editModeControllerService as any).gizmoManagerService;
-            if (gizmoManager) {
-                gizmoManager.updateGizmoFacing(this.sceneFacadeService.sceneCore.camera);
-            }
-        }
-
+        this.editModeControllerService.updateGizmoFacing(this.sceneFacadeService.sceneCore.camera);
         this.sceneFacadeService.render().catch(() => {
-            /* empty */
         });
     }
 

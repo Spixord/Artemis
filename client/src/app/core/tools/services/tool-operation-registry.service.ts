@@ -1,24 +1,28 @@
 import { Injectable } from '@angular/core';
-import { IGizmo } from '@core/tools/types/gizmo.types';
-import { IOperationHandler } from '@core/tools/types/operation.types';
-
-export type GizmoFactory = () => IGizmo | null;
+import { IOperationHandler, OperationConfig } from '@core/tools/types/operation.types';
 
 @Injectable({ providedIn: 'root' })
 export class ToolOperationRegistryService {
-    private handlers = new Map<string, IOperationHandler>();
-    private gizmoFactories = new Map<string, GizmoFactory>();
+    private readonly handlers = new Map<string, IOperationHandler<any, any, any>>();
 
-    register(operationId: string, handler: IOperationHandler, gizmoFactory: GizmoFactory): void {
-        this.handlers.set(operationId, handler);
-        this.gizmoFactories.set(operationId, gizmoFactory);
+    register<TConfig extends OperationConfig, TState, TResult>(
+        operationId: string,
+        handler: IOperationHandler<TConfig, TState, TResult>,
+    ): void {
+        this.handlers.set(operationId, handler as IOperationHandler<any, any, any>);
     }
 
-    getHandler(operationId: string): IOperationHandler | null {
-        return this.handlers.get(operationId) ?? null;
+    getHandler<TConfig extends OperationConfig = OperationConfig, TState = any, TResult = any>(
+        operationId: string,
+    ): IOperationHandler<TConfig, TState, TResult> | null {
+        return (this.handlers.get(operationId) as IOperationHandler<TConfig, TState, TResult> | undefined) ?? null;
     }
 
-    createGizmo(operationId: string): IGizmo | null {
-        return this.gizmoFactories.get(operationId)?.() ?? null;
+    has(operationId: string): boolean {
+        return this.handlers.has(operationId);
+    }
+
+    clear(): void {
+        this.handlers.clear();
     }
 }

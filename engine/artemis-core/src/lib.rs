@@ -5,7 +5,9 @@ use crate::core::plugin::event_bus::NO_OP_BUS;
 use crate::core::plugin::registry::PluginRegistry;
 use crate::core::registry::{CORE_REGISTRY, OP_REGISTRY};
 use crate::core::runtime::graph::types::{Compiler, Graph};
-use crate::core::runtime::types::{ExecutionContext, ExecutionState, PendingSelectionPick};
+use crate::core::runtime::types::{
+    ExecutionContext, ExecutionState, PendingBoxPick, PendingSelectionPick,
+};
 use crate::core::schema::RegistrySchema;
 use crate::core::shading::shading::ShadingMode;
 use artemis_plugin_api::MeshHandle;
@@ -528,6 +530,22 @@ pub fn queue_selection_pick(pixel_x: u32, pixel_y: u32, additive: bool) {
             .set_pending_selection_pick(PendingSelectionPick {
                 pixel_x,
                 pixel_y,
+                additive,
+            });
+    });
+}
+
+pub fn queue_box_select_pick(x0: u32, y0: u32, x1: u32, y1: u32, additive: bool) {
+    EXECUTION_STATE.with(|state| {
+        let state = state.borrow();
+        state
+            .runtime()
+            .borrow_mut()
+            .set_pending_box_pick(PendingBoxPick {
+                x0,
+                y0,
+                x1,
+                y1,
                 additive,
             });
     });

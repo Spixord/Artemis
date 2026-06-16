@@ -1,7 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { ObjectSelectionService } from '../selection/object-selection.service';
 import { ContextMenuService } from './context-menu.service';
-import { MeshCreationService } from '../mesh-creation.service';
 import { SceneSaveManagerService } from '@services/scene/scene-save-manager.service';
 import { SceneHelpersService } from '@services/scene/scene-helpers.service';
 

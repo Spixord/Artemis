@@ -14,12 +14,13 @@ use js_sys::{Array, Promise, Uint8Array};
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
 use web_sys::{
-    GpuBindGroupLayout, GpuBuffer, GpuCanvasContext, GpuColorDict, GpuColorTargetState,
-    GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState, GpuDevice,
-    GpuFragmentState, GpuIndexFormat, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
-    GpuPrimitiveState, GpuQueue, GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment,
-    GpuRenderPassDescriptor, GpuRenderPipeline, GpuRenderPipelineDescriptor,
-    GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat, GpuTextureView, GpuVertexState,
+    GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCanvasContext, GpuColorDict,
+    GpuColorTargetState, GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState,
+    GpuDevice, GpuFragmentState, GpuIndexFormat, GpuLoadOp, GpuMultisampleState,
+    GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuQueue, GpuRenderPassColorAttachment,
+    GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor, GpuRenderPipeline,
+    GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat,
+    GpuTextureView, GpuVertexState,
 };
 
 pub struct GpuContext {
@@ -610,6 +611,60 @@ impl GpuContext {
     ) -> Option<(u32, OverlayMode)> {
         self.overlay
             .finish_pick_overlay(&self.queue, mesh_handle, viewport_id, additive)
+    }
+
+    pub fn dispatch_box_pick(
+        &mut self,
+        viewport_id: u32,
+        camera_bind_group: GpuBindGroup,
+        camera_layout: GpuBindGroupLayout,
+        sample_count: u32,
+        swapchain_format: GpuTextureFormat,
+        canvas_width: u32,
+        canvas_height: u32,
+        mesh_handle: u32,
+        x0: u32,
+        y0: u32,
+        x1: u32,
+        y1: u32,
+    ) -> Result<(GpuBuffer, u32, u32), JsValue> {
+        let gpu_meshes = self.geometry.meshes();
+
+        self.overlay.dispatch_box_pick(
+            &self.device,
+            &self.queue,
+            viewport_id,
+            mesh_handle,
+            x0,
+            y0,
+            x1,
+            y1,
+            &camera_bind_group,
+            &camera_layout,
+            sample_count,
+            Some(&swapchain_format),
+            canvas_width,
+            canvas_height,
+            &gpu_meshes,
+        )
+    }
+
+    pub fn finish_box_pick(
+        &mut self,
+        mesh_handle: u32,
+        readback_buf: &GpuBuffer,
+        rect_w: u32,
+        rect_h: u32,
+        additive: bool,
+    ) -> Vec<u32> {
+        self.overlay.finish_box_pick(
+            &self.queue,
+            mesh_handle,
+            readback_buf,
+            rect_w,
+            rect_h,
+            additive,
+        )
     }
 
     pub fn apply_overlay_selection(

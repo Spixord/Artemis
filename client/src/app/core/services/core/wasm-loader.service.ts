@@ -375,6 +375,13 @@ export class WasmLoaderService {
         this.exports.queue_selection_pick(pixelX, pixelY, additive);
     }
 
+    queueBoxSelectPick(x0: number, y0: number, x1: number, y1: number, additive: boolean): void {
+        if (!this.exports?.queue_box_select_pick) {
+            throw new Error('WASM: queue_box_select_pick not exported');
+        }
+        this.exports.queue_box_select_pick(x0, y0, x1, y1, additive);
+    }
+
     setGridVisible(viewportId: number, visible: boolean): void {
         if (!this.exports?.get_grid_visible) {
             throw new Error('WASM: set_grid_visible not exported');

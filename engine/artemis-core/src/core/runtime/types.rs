@@ -92,6 +92,15 @@ pub struct PendingSelectionPick {
     pub additive: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct PendingBoxPick {
+    pub x0: u32,
+    pub y0: u32,
+    pub x1: u32,
+    pub y1: u32,
+    pub additive: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct SelectionValue {
     pub owner_mesh: MeshHandle,
@@ -111,6 +120,7 @@ pub struct ExecutionRuntimeState {
     display_node: Option<u32>,
     display_revision: u64,
     pending_selection_pick: Option<PendingSelectionPick>,
+    pending_box_pick: Option<PendingBoxPick>,
 }
 
 pub struct ExecutionResources {
@@ -148,6 +158,7 @@ impl Default for ExecutionRuntimeState {
             display_node: None,
             display_revision: 0,
             pending_selection_pick: None,
+            pending_box_pick: None,
         }
     }
 }
@@ -321,6 +332,14 @@ impl ExecutionRuntimeState {
 
     pub fn take_pending_selection_pick(&mut self) -> Option<PendingSelectionPick> {
         self.pending_selection_pick.take()
+    }
+
+    pub fn set_pending_box_pick(&mut self, pick: PendingBoxPick) {
+        self.pending_box_pick = Some(pick);
+    }
+
+    pub fn take_pending_box_pick(&mut self) -> Option<PendingBoxPick> {
+        self.pending_box_pick.take()
     }
 }
 

@@ -119,6 +119,11 @@ pub fn queue_selection_pick(pixel_x: u32, pixel_y: u32, additive: bool) {
 }
 
 #[wasm_bindgen]
+pub fn queue_box_select_pick(x0: u32, y0: u32, x1: u32, y1: u32, additive: bool) {
+    core::queue_box_select_pick(x0, y0, x1, y1, additive);
+}
+
+#[wasm_bindgen]
 pub fn get_overlay_selection(mesh_handle: u32) -> Uint32Array {
     core::get_overlay_selection(mesh_handle)
 }

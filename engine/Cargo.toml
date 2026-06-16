@@ -4,6 +4,7 @@ resolver = "3"
 members = [
     "artemis-core",
     "artemis-plugin-api",
+    "artemis-plugin-import-gltf",
     "artemis-plugin-import-step",
     "artemis-runtime",
     "artemis-shared",

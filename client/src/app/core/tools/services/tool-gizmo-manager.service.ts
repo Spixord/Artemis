@@ -14,7 +14,7 @@ export class ToolGizmoManagerService {
 
     async show(gizmo: IGizmo, center: THREE.Vector3, normal: THREE.Vector3, scene: THREE.Scene): Promise<void> {
         this.clear();
-        await gizmo.visualize(center, normal);
+        await gizmo.visualize?.(center, normal);
         const obj = gizmo.getObject();
         if (!obj) {
             return;
@@ -26,7 +26,7 @@ export class ToolGizmoManagerService {
     }
 
     clear(): void {
-        this.activeGizmo?.dispose(); // dispose calls removeFromParent internally
+        this.activeGizmo?.dispose();
         this.activeGizmo = null;
         this.gizmoObject = null;
         this._isActive = false;
@@ -40,6 +40,12 @@ export class ToolGizmoManagerService {
         if (!this.gizmoObject || !this._isActive) {
             return;
         }
+
+        if (this.activeGizmo?.updateFacing) {
+            this.activeGizmo.updateFacing(camera);
+            return;
+        }
+
         this.gizmoObject.quaternion.copy(camera.quaternion);
     }
 }

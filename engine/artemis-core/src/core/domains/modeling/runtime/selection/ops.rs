@@ -58,6 +58,82 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
                 return;
             }
 
+            let box_pick_opt = frame.runtime_mut().take_pending_box_pick();
+            if let Some(bp) = box_pick_opt {
+                let display_revision = frame.runtime().display_revision();
+
+                let result = crate::with_gpu_context(|gpu| {
+                    let (
+                        swapchain_format,
+                        camera_bind_group,
+                        camera_layout,
+                        sample_count,
+                        canvas_width,
+                        canvas_height,
+                    ) = {
+                        let viewport = gpu.viewport_ref(viewport_id).ok()?;
+                        (
+                            viewport.swapchain_format().cloned()?,
+                            viewport.camera_bind_group().ok()?.clone(),
+                            viewport.camera_layout().clone(),
+                            viewport.sample_count(),
+                            viewport.canvas_width(),
+                            viewport.canvas_height(),
+                        )
+                    };
+
+                    let (readback, rw, rh) = gpu
+                        .dispatch_box_pick(
+                            viewport_id,
+                            camera_bind_group,
+                            camera_layout,
+                            sample_count,
+                            swapchain_format,
+                            canvas_width,
+                            canvas_height,
+                            mesh_handle.0,
+                            bp.x0,
+                            bp.y0,
+                            bp.x1,
+                            bp.y1,
+                        )
+                        .ok()?;
+
+                    let map_promise = readback.map_async_with_u32(web_sys::gpu_map_mode::READ, 0);
+                    Some((map_promise, readback, rw, rh))
+                })
+                .flatten();
+
+                if let Some((map_promise, readback_buf, rw, rh)) = result {
+                    let runtime = frame.runtime_handle();
+                    let additive = bp.additive;
+                    spawn_local(async move {
+                        if JsFuture::from(map_promise).await.is_err() {
+                            return;
+                        }
+                        let selected = crate::with_gpu_context(|gpu| {
+                            gpu.finish_box_pick(mesh_handle.0, &readback_buf, rw, rh, additive)
+                        })
+                        .unwrap_or_default();
+
+                        let mut rt = runtime.borrow_mut();
+                        if rt.display_revision() != display_revision
+                            || rt.display_node() != Some(node_id)
+                        {
+                            return;
+                        }
+                        let sv = SelectionValue {
+                            owner_mesh: mesh_handle,
+                            element_type: elem_type_baked,
+                            topo_version,
+                            indices: selected,
+                        };
+                        rt.set_node_selection(node_id, sv);
+                    });
+                }
+                return;
+            }
+
             let pick_opt = frame.runtime_mut().take_pending_selection_pick();
 
             let pick = match pick_opt {
