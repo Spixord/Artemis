@@ -1,3 +1,5 @@
+use crate::core::debugging::overlay2d::{DrawList, Overlay2dPass};
+use crate::core::debugging::tex_inspector::TexInspector;
 use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::context::utils::{
     Aabb, make_vertex_buffer_layouts, pack_camera_uniform,
@@ -39,6 +41,10 @@ pub struct GpuContext {
     selected_handle: Option<u32>,
     object_overlay_modes: HashMap<u32, u8>,
     edit_mode: bool,
+
+    debug_overlay: Option<Overlay2dPass>,
+    pub debug_draw_list: DrawList,
+    pub tex_inspector: TexInspector,
 }
 
 impl GpuContext {
@@ -55,6 +61,9 @@ impl GpuContext {
             selected_handle: None,
             object_overlay_modes: HashMap::new(),
             edit_mode: false,
+            debug_overlay: None,
+            debug_draw_list: DrawList::new(),
+            tex_inspector: TexInspector::new(),
         })
     }
 
@@ -138,6 +147,8 @@ impl GpuContext {
         if should_ensure_pipeline {
             self.ensure_pipeline(viewport_id, active_mode)?;
         }
+
+        self.ensure_debug_overlay(format)?;
 
         Ok(())
     }
@@ -439,6 +450,20 @@ impl GpuContext {
             );
         }
 
+        if let Some(pass) = &self.debug_overlay {
+            if !self.debug_draw_list.is_empty() {
+                if let Some(fmt) = swapchain_format.as_ref() {
+                    let _ = pass.render(
+                        &self.device,
+                        &self.queue,
+                        &swap_view,
+                        *fmt,
+                        &self.debug_draw_list,
+                    );
+                }
+            }
+        }
+
         Ok(())
     }
 
@@ -630,7 +655,7 @@ impl GpuContext {
     ) -> Result<(GpuBuffer, u32, u32), JsValue> {
         let gpu_meshes = self.geometry.meshes();
 
-        self.overlay.dispatch_box_pick(
+        let out = self.overlay.dispatch_box_pick(
             &self.device,
             &self.queue,
             viewport_id,
@@ -646,7 +671,19 @@ impl GpuContext {
             canvas_width,
             canvas_height,
             &gpu_meshes,
-        )
+        )?;
+
+        if let Some(pick_tex) = self.overlay.pick_texture(viewport_id) {
+            self.tex_inspector.register(
+                "pick_texture",
+                pick_tex,
+                canvas_width,
+                canvas_height,
+                GpuTextureFormat::R32uint,
+            );
+        }
+
+        Ok(out)
     }
 
     pub fn finish_box_pick(
@@ -740,5 +777,16 @@ impl GpuContext {
             width,
             height,
         )
+    }
+
+    pub fn ensure_debug_overlay(&mut self, format: GpuTextureFormat) -> Result<(), JsValue> {
+        if self.debug_overlay.is_none() {
+            self.debug_overlay = Some(Overlay2dPass::new(&self.device, format)?);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn debug_list_textures(&self) -> String {
+        serde_json::to_string(&self.tex_inspector.list_names()).unwrap_or_default()
     }
 }

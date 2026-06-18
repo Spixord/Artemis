@@ -8,7 +8,9 @@ use crate::core::overlay::state::{OverlayCpuData, OverlayHandle, OverlayMode};
 use js_sys::Promise;
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
-use web_sys::{GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuDevice, GpuQueue, GpuTextureFormat};
+use web_sys::{
+    GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuDevice, GpuQueue, GpuTexture, GpuTextureFormat,
+};
 
 pub(super) struct OverlayState {
     overlay_pipelines: Option<OverlayPipelines>,
@@ -363,6 +365,7 @@ impl OverlayState {
             self.pick_states
                 .insert(viewport_id, GpuPickState::new(device)?);
         }
+
         self.pick_states
             .get_mut(&viewport_id)
             .unwrap()
@@ -399,6 +402,7 @@ impl OverlayState {
                 .placeholder_buf
                 .as_ref()
                 .ok_or_else(|| JsValue::from_str("box_pick: placeholder missing"))?;
+
             match mode {
                 OverlayMode::Vertex => {
                     make_topo_bind_group(device, &overlay_pl.topo_layout, &pos_buf, ph, ph)
@@ -490,6 +494,12 @@ impl OverlayState {
         }
 
         hits
+    }
+
+    pub(super) fn pick_texture(&self, viewport_id: u32) -> Option<GpuTexture> {
+        self.pick_states
+            .get(&viewport_id)
+            .and_then(|ps| ps.pick_texture().cloned())
     }
 
     pub(super) fn apply_overlay_selection(

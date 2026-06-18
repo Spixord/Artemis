@@ -1,0 +1,99 @@
+<div class="debug-panel-root">
+    <button class="debug-toggle" type="button" (click)="toggleDebug()">
+        {{ enabled ? 'DEBUG ON' : 'DEBUG' }}
+    </button>
+
+    @if (enabled) {
+        <section class="debug-panel">
+            <header class="debug-header">
+                <div class="debug-title">Debug</div>
+                <div class="debug-actions">
+                    <button type="button" (click)="flush()">Flush</button>
+                    <button type="button" (click)="clear()">Clear</button>
+                </div>
+            </header>
+
+            <nav class="debug-tabs">
+                <button type="button" [class.active]="activeTab === 'log'" (click)="activeTab = 'log'">Log</button>
+                <button type="button" [class.active]="activeTab === 'texture'" (click)="activeTab = 'texture'">Texture
+                </button>
+            </nav>
+
+            @if (activeTab === 'log') {
+                <ng-container>
+                    <div class="debug-filter-row">
+                        <span class="debug-chip" [class.active]="!channelFilter"
+                              (click)="clearChannelFilter()">all</span>
+                        @for (channel of allChannels; track channel) {
+                            <span
+                                class="debug-chip"
+                                [class.active]="channelFilter === channel"
+                                (click)="setChannelFilter(channel)"
+                            >
+                                {{ channel }}
+                            </span>
+                        }
+                    </div>
+
+                    @if (frame) {
+                        <div class="debug-meta">
+                            frame {{ frame.frame_index }} · {{ filteredRecords.length }} records
+                        </div>
+                    }
+
+                    @if (frame) {
+                        <div class="debug-records">
+                            @for (rec of filteredRecords; track rec.seq) {
+                                <div class="debug-row">
+                                    <span class="debug-seq">{{ rec.seq }}</span>
+                                    <span class="debug-channel">{{ rec.channel }}</span>
+                                    <span class="debug-stage">{{ rec.stage }}</span>
+                                    <span class="debug-value">{{ formatValue(rec.value) }}</span>
+                                </div>
+                            }
+                        </div>
+                    } @else {
+                        <ng-template>
+                            <div class="debug-empty">no frame captured yet</div>
+                        </ng-template>
+                    }
+                </ng-container>
+            }
+
+            @if (activeTab === 'texture') {
+                <ng-container>
+                    <div class="debug-texture-controls">
+                        <select [(ngModel)]="selectedTexture">
+                            @for (tex of textureNames; track tex) {
+                                <option [value]="tex">{{ tex }}</option>
+                            }
+                        </select>
+
+                        <button type="button" (click)="refreshTextureNames()">Refresh</button>
+                        <button type="button" [disabled]="capturingTexture" (click)="captureTexture()">
+                            {{ capturingTexture ? 'Capturing…' : 'Capture' }}
+                        </button>
+                    </div>
+
+                    @if (textureNames.length === 0) {
+                        <div class="debug-empty">
+                            no registered textures
+                        </div>
+                    }
+
+                    @if (capturedImageUrl) {
+                        <div class="debug-preview">
+                            <img alt="debug texture preview" [src]="capturedImageUrl"/>
+                        </div>
+                    }
+
+                    @if (!capturedImageUrl && textureNames.length > 0 && !capturingTexture) {
+                        <div class="debug-empty">
+                            select a texture and press Capture
+                        </div>
+                    }
+                </ng-container>
+            }
+        </section>
+    }
+</div>

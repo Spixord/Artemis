@@ -119,59 +119,6 @@ export class WasmLoaderService {
         return this.exports.get_registry_schema();
     }
 
-    /**
-     * Get a specific node definition by label
-     */
-    async getNodeByLabel(label: string): Promise<string> {
-        if (!this.exports?.get_node_by_label) {
-            throw new Error('WASM: get_node_by_label not exported');
-        }
-        return this.exports.get_node_by_label(label);
-    }
-
-    /**
-     * Get shader source for a given opcode
-     */
-    async getShaderSource(opcode: number): Promise<string> {
-        if (!this.exports?.get_shader_source) {
-            throw new Error('WASM: get_shader_source not exported');
-        }
-        return this.exports.get_shader_source(opcode);
-    }
-
-    /**
-     * List all domain names
-     */
-    async listDomainNames(): Promise<string[]> {
-        if (!this.exports?.list_domain_names) {
-            throw new Error('WASM: list_domain_names not exported');
-        }
-        const json = this.exports.list_domain_names();
-        return JSON.parse(json);
-    }
-
-    /**
-     * List category names for a domain
-     */
-    async listCategoryNames(domainName: string): Promise<string[]> {
-        if (!this.exports?.list_category_names) {
-            throw new Error('WASM: list_category_names not exported');
-        }
-        const json = this.exports.list_category_names(domainName);
-        return JSON.parse(json);
-    }
-
-    /**
-     * List node names for a category
-     */
-    async listNodeNames(categoryName: string): Promise<string[]> {
-        if (!this.exports?.list_node_names) {
-            throw new Error('WASM: list_node_names not exported');
-        }
-        const json = this.exports.list_node_names(categoryName);
-        return JSON.parse(json);
-    }
-
     setCanvasContext(
         viewportId: number,
         ctx: GPUCanvasContext,
@@ -394,6 +341,91 @@ export class WasmLoaderService {
             throw new Error('WASM: get_grid_visible not exported');
         }
         return this.exports.get_grid_visible(viewportId);
+    }
+
+    debugSetEnabled(enabled: boolean): void {
+        if (!this.exports?.debug_set_enabled) {
+            throw new Error('WASM: debug_set_enabled not exported');
+        }
+        this.exports.debug_set_enabled(enabled);
+    }
+
+    debugGetLastFrame(): string {
+        if (!this.exports?.debug_get_last_frame) {
+            throw new Error('WASM: debug_get_last_frame not exported');
+        }
+        return this.exports.debug_get_last_frame() as string;
+    }
+
+    debugFlush(): void {
+        if (!this.exports?.debug_flush) {
+            throw new Error('WASM: debug_flush not exported');
+        }
+        this.exports.debug_flush();
+    }
+
+    debugClear(): void {
+        if (!this.exports?.debug_clear) {
+            throw new Error('WASM: debug_clear not exported');
+        }
+        this.exports.debug_clear();
+    }
+
+    debugDrawRect(x0: number, y0: number, x1: number, y1: number, r = 0.2, g = 0.8, b = 1.0, a = 1.0): void {
+        if (!this.exports?.debug_draw_rect) {
+            throw new Error('WASM: debug_draw_rect not exported');
+        }
+        this.exports.debug_draw_rect(
+            // eslint-disable-next-line no-bitwise
+            x0 >>> 0,
+            // eslint-disable-next-line no-bitwise
+            y0 >>> 0,
+            // eslint-disable-next-line no-bitwise
+            x1 >>> 0,
+            // eslint-disable-next-line no-bitwise
+            y1 >>> 0,
+            r,
+            g,
+            b,
+            a,
+        );
+    }
+
+    debugDrawClear(): void {
+        this.exports?.debug_draw_clear?.();
+    }
+
+    debugListTextures(): string[] {
+        if (!this.exports?.debug_list_textures) {
+            throw new Error('WASM: debug_list_textures not exported');
+        }
+        const raw = this.exports.debug_list_textures();
+        return raw ? JSON.parse(raw) : [];
+    }
+
+    async debugCaptureTexture(name: string): Promise<Uint8Array> {
+        if (!this.exports?.debug_capture_texture) {
+            throw new Error('WASM: debug_capture_texture not exported');
+        }
+
+        // debug_capture_texture returns a js_sys::Promise — must be awaited
+        const result: unknown = await this.exports.debug_capture_texture(name);
+
+        if (result instanceof Uint8Array) {
+            return result;
+        }
+        // wasm-bindgen sometimes wraps in ArrayBuffer or a WASM memory view
+        if (result instanceof ArrayBuffer) {
+            return new Uint8Array(result);
+        }
+        if (ArrayBuffer.isView(result)) {
+            return new Uint8Array(
+                (result as ArrayBufferView).buffer,
+                (result as ArrayBufferView).byteOffset,
+                (result as ArrayBufferView).byteLength,
+            );
+        }
+        throw new Error(`debug_capture_texture: unexpected resolved type ${Object.prototype.toString.call(result)}`);
     }
 
     private async doInit(device?: GPUDevice, queue?: GPUQueue): Promise<void> {

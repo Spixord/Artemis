@@ -1,6 +1,9 @@
 mod core;
 
 use self::core::nodes::gpu::context::backend::GpuContext;
+use crate::core::debugging::overlay2d::DebugColor;
+use crate::core::debugging::recorder::{Channel, DebugRecorder, DebugValue};
+use crate::core::debugging::stages;
 use crate::core::plugin::event_bus::NO_OP_BUS;
 use crate::core::plugin::registry::PluginRegistry;
 use crate::core::registry::{CORE_REGISTRY, OP_REGISTRY};
@@ -22,6 +25,8 @@ thread_local! {
     static GPU_CONTEXT: RefCell<Option<GpuContext>> = RefCell::new(None);
     static EXECUTION_STATE: RefCell<ExecutionState> = RefCell::new(ExecutionState::default());
     static PLUGIN_REGISTRY: RefCell<Option<PluginRegistry>> = RefCell::new(None);
+    static DEBUG: RefCell<DebugRecorder> =
+        RefCell::default();
 }
 
 pub(crate) fn with_gpu_context<R>(f: impl FnOnce(&mut GpuContext) -> R) -> Option<R> {
@@ -583,4 +588,81 @@ pub fn get_grid_visible(viewport_id: u32) -> bool {
             .map(|gpu| gpu.get_grid_visible(viewport_id))
             .unwrap_or(true)
     })
+}
+
+pub(crate) fn debug_record(
+    capture_id: u64,
+    channel: Channel,
+    stage: &'static str,
+    value: DebugValue,
+) {
+    DEBUG.with(|d| d.borrow_mut().record(capture_id, channel, stage, value));
+}
+
+pub(crate) fn debug_begin_capture() -> u64 {
+    DEBUG.with(|d| d.borrow_mut().begin_capture())
+}
+
+pub fn debug_set_enabled(v: bool) {
+    DEBUG.with(|d| d.borrow_mut().set_enabled(v));
+}
+
+pub fn debug_get_last_frame() -> String {
+    DEBUG.with(|d| d.borrow().last_frame_json())
+}
+
+pub fn debug_get_all_frames() -> String {
+    DEBUG.with(|d| d.borrow().all_frames_json())
+}
+
+pub fn debug_get_pending() -> String {
+    DEBUG.with(|d| d.borrow().pending_json())
+}
+
+pub fn debug_flush() {
+    DEBUG.with(|d| d.borrow_mut().flush());
+}
+
+pub fn debug_clear() {
+    DEBUG.with(|d| d.borrow_mut().clear());
+}
+
+pub fn debug_draw_rect(x0: u32, y0: u32, x1: u32, y1: u32, r: f32, g: f32, b: f32, a: f32) {
+    let (cw, ch) = with_gpu_context(|gpu| {
+        gpu.viewport_ref(0)
+            .map(|v| (v.canvas_width(), v.canvas_height()))
+            .unwrap_or((1, 1))
+    })
+    .unwrap_or((1, 1));
+
+    with_gpu_context(|gpu| {
+        let color = DebugColor { r, g, b, a };
+        gpu.debug_draw_list
+            .push_rect_px(x0, y0, x1, y1, cw, ch, color);
+    });
+}
+
+pub fn debug_draw_crosshair(px: u32, py: u32, size_px: u32, r: f32, g: f32, b: f32, a: f32) {
+    let (cw, ch) = with_gpu_context(|gpu| {
+        gpu.viewport_ref(0)
+            .map(|v| (v.canvas_width(), v.canvas_height()))
+            .unwrap_or((1, 1))
+    })
+    .unwrap_or((1, 1));
+
+    with_gpu_context(|gpu| {
+        let color = DebugColor { r, g, b, a };
+        gpu.debug_draw_list
+            .push_crosshair_px(px, py, cw, ch, size_px, color);
+    });
+}
+
+pub fn debug_draw_clear() {
+    with_gpu_context(|gpu| gpu.debug_draw_list.clear());
+}
+
+// Texture inspector
+
+pub fn debug_list_textures() -> String {
+    with_gpu_context(|gpu| gpu.debug_list_textures()).unwrap_or_default()
 }

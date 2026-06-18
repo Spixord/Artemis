@@ -14,7 +14,6 @@ import { SceneApiService } from '@services/scene/scene-api.service';
 import { SceneSerializerService } from '@services/export/scene-serializer.service';
 import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
 import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
-import { DomainInitializerService } from '@core/domains/node-graph/services/domain-initializer.service';
 import { RendererService } from '@services/core/renderer.service';
 import { CanvasResizeService } from '@services/core/canvas-resize.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';

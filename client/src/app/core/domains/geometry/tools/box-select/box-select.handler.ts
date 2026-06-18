@@ -69,17 +69,18 @@ export class BoxSelectOperationHandler implements IOperationHandler<
 
     onPointerUp(context: OperationDragContext, state: BoxSelectOperationState): BoxRect | null {
         if (!state.rect || !context.isDragging) {
-            return null; // single click
+            return null;
         }
 
         const r = state.rect;
+
         const x0 = Math.round(Math.min(r.x0, r.x1));
         const y0 = Math.round(Math.min(r.y0, r.y1));
         const x1 = Math.round(Math.max(r.x0, r.x1));
         const y1 = Math.round(Math.max(r.y0, r.y1));
 
         if (x1 - x0 < 2 || y1 - y0 < 2) {
-            return null; // degenerate rect — treat as miss
+            return null;
         }
 
         this.wasmLoaderService.queueBoxSelectPick(x0, y0, x1, y1, context.shiftKey);

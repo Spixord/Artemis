@@ -1,3 +1,4 @@
+pub mod debugging;
 pub mod domains;
 pub mod error;
 pub mod mesh;
@@ -7,6 +8,6 @@ pub mod plugin;
 pub mod registry;
 pub mod resources;
 pub mod runtime;
+pub mod schema;
 pub mod shading;
 pub mod topology;
-pub mod schema;

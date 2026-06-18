@@ -296,8 +296,20 @@ impl GpuPickState {
         x1: u32,
         y1: u32,
     ) -> Result<(GpuBuffer, u32, u32), JsValue> {
-        let rect_w = (x1.saturating_sub(x0)).max(1);
-        let rect_h = (y1.saturating_sub(y0)).max(1);
+        let tex_w = self.tex_width;
+        let tex_h = self.tex_height;
+
+        if tex_w == 0 || tex_h == 0 {
+            return Err(JsValue::from_str("box_pick: textures not initialised"));
+        }
+
+        let x0 = x0.min(tex_w.saturating_sub(1));
+        let y0 = y0.min(tex_h.saturating_sub(1));
+        let x1 = x1.min(tex_w);
+        let y1 = y1.min(tex_h);
+
+        let rect_w = x1.saturating_sub(x0).max(1);
+        let rect_h = y1.saturating_sub(y0).max(1);
 
         // Align bytes_per_row to 256 (WebGPU requirement)
         let bytes_per_row = ((rect_w * 4 + 255) / 256) * 256;
@@ -412,6 +424,10 @@ impl GpuPickState {
         }
         buf.unmap();
         seen.into_iter().collect()
+    }
+
+    pub fn pick_texture(&self) -> Option<&GpuTexture> {
+        self.pick_texture.as_ref()
     }
 }
 

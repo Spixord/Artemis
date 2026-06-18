@@ -187,3 +187,53 @@ pub fn set_display_node(node_id: u32) {
 pub fn get_display_node() -> u32 {
     core::get_display_node()
 }
+
+#[wasm_bindgen]
+pub fn debug_set_enabled(v: bool) {
+    core::debug_set_enabled(v);
+}
+
+#[wasm_bindgen]
+pub fn debug_get_last_frame() -> String {
+    core::debug_get_last_frame()
+}
+
+#[wasm_bindgen]
+pub fn debug_get_all_frames() -> String {
+    core::debug_get_all_frames()
+}
+
+#[wasm_bindgen]
+pub fn debug_get_pending() -> String {
+    core::debug_get_pending()
+}
+
+#[wasm_bindgen]
+pub fn debug_flush() {
+    core::debug_flush()
+}
+
+#[wasm_bindgen]
+pub fn debug_clear() {
+    core::debug_clear()
+}
+
+#[wasm_bindgen]
+pub fn debug_draw_rect(x0: u32, y0: u32, x1: u32, y1: u32, r: f32, g: f32, b: f32, a: f32) {
+    core::debug_draw_rect(x0, y0, x1, y1, r, g, b, a);
+}
+
+#[wasm_bindgen]
+pub fn debug_draw_crosshair(px: u32, py: u32, size_px: u32, r: f32, g: f32, b: f32, a: f32) {
+    core::debug_draw_crosshair(px, py, size_px, r, g, b, a)
+}
+
+#[wasm_bindgen]
+pub fn debug_draw_clear() {
+    core::debug_draw_clear()
+}
+
+#[wasm_bindgen]
+pub fn debug_list_textures() -> String {
+    core::debug_list_textures()
+}

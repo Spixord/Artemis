@@ -42,8 +42,6 @@ export class ObjectSelectionService extends BaseThreeService {
 
     readonly hasSelectedObject = computed(() => this.selectedObject().objectHandle !== NONE);
 
-    private selectedSubElements = new Map<number, number[]>(); // wasmHandle -> indices
-
     private selectionLocked = false;
     private lastSelectedGroupName!: string;
 
@@ -137,19 +135,6 @@ export class ObjectSelectionService extends BaseThreeService {
             map((objs) => (objs.length > 0 ? objs[0] : null)),
             takeUntil(this.destroy$),
         );
-    }
-
-    getSelectedSubElements(): number[] {
-        const handle = this.getSelectedObject();
-        return handle !== undefined ? (this.selectedSubElements.get(handle) ?? []) : [];
-    }
-
-    clearSubElementSelection(): void {
-        const handle = this.getSelectedObject();
-        if (handle !== undefined) {
-            this.selectedSubElements.delete(handle);
-            this.overlayService.clearSelection(handle);
-        }
     }
 
     private onMouseDown(event: MouseEvent): void {
@@ -257,10 +242,6 @@ export class ObjectSelectionService extends BaseThreeService {
     getLastSelectedObject(): THREE.Object3D | null {
         const objs = this.getLastSelectedObjects();
         return objs.length > 0 ? objs[0] : null;
-    }
-
-    setLastSelectedObjects(objs: THREE.Object3D[]): void {
-        this.lastSelectedObjects.next(objs);
     }
 
     get selectedGroupName(): string {

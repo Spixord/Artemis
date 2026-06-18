@@ -9,34 +9,35 @@ import {
     OnInit,
     viewChild,
 } from '@angular/core';
-import {Subscription} from 'rxjs';
+import { Subscription } from 'rxjs';
 import * as THREE from 'three';
 
-import {SceneFacadeService} from '@services/scene/scene-facade.service';
-import {ModeManagerService} from '@core/mode/services/mode-manager.service';
-import {Mode} from '@core/mode/models/mode.model';
-import {WasmLoaderService} from '@services/core/wasm-loader.service';
-import {ObjectSelectionService} from '@services/selection/object-selection.service';
-import {EditModeControllerService} from '@core/mode/services/edit-mode-controller.service';
-import {OverlayService} from '@core/domains/modeling/services/overlay/overlay.service';
-import {OverlayControllerService} from '@core/domains/modeling/services/overlay/overlay-controller.service';
-import {ContextMenuDirective} from '@directives/context-menu.directive';
-import {RendererService} from '@services/core/renderer.service';
-import {NodeDrillDownService} from '@core/domains/node-graph/services/node-drilldown.service';
-import {DomainRegistryService} from '@core/domains/node-graph/services/domain-registry.service';
-import {TapeExecutorService} from '@core/domains/node-graph/services/tape-executor.service';
-import {ModelingGraphBootstrapService} from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
-import {NONE} from '@core/domains/node-graph/types/node-graph.types';
-import {ViewportIdService} from '@core/workspace/services/viewport-id.service';
-import {ViewportExecutionContextService} from '@core/workspace/services/viewport-context.service';
-import {ToolOperationSessionService} from '@core/tools/services/tool-operation-session.service';
-import {OperationBeginContext} from '@core/tools/types/operation.types';
+import { SceneFacadeService } from '@services/scene/scene-facade.service';
+import { ModeManagerService } from '@core/mode/services/mode-manager.service';
+import { Mode } from '@core/mode/models/mode.model';
+import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { EditModeControllerService } from '@core/mode/services/edit-mode-controller.service';
+import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
+import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
+import { ContextMenuDirective } from '@directives/context-menu.directive';
+import { RendererService } from '@services/core/renderer.service';
+import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
+import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
+import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
+import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
+import { NONE } from '@core/domains/node-graph/types/node-graph.types';
+import { ViewportIdService } from '@core/workspace/services/viewport-id.service';
+import { ViewportExecutionContextService } from '@core/workspace/services/viewport-context.service';
+import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
+import { OperationBeginContext } from '@core/tools/types/operation.types';
+import { DebugPanelComponent } from '@core/debugging/components/debug-panel.component';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'app-three-canvas',
     templateUrl: './three-canvas.component.html',
-    imports: [ContextMenuDirective],
+    imports: [ContextMenuDirective, DebugPanelComponent],
 })
 export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     readonly canvasContainer = viewChild<ElementRef<HTMLDivElement>>('canvasContainer');
@@ -148,10 +149,10 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         if (!el) {
             return;
         }
-        el.addEventListener('pointerdown', this.pointerDownHandler, {passive: false});
-        el.addEventListener('pointermove', this.pointerMoveHandler, {passive: true});
-        el.addEventListener('pointerup', this.pointerUpHandler, {passive: true});
-        el.addEventListener('pointercancel', this.pointerUpHandler, {passive: true});
+        el.addEventListener('pointerdown', this.pointerDownHandler, { passive: false });
+        el.addEventListener('pointermove', this.pointerMoveHandler, { passive: true });
+        el.addEventListener('pointerup', this.pointerUpHandler, { passive: true });
+        el.addEventListener('pointercancel', this.pointerUpHandler, { passive: true });
     }
 
     private detachPointerHandlers(): void {
@@ -165,11 +166,15 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         el.removeEventListener('pointercancel', this.pointerUpHandler);
     }
 
+    private getActiveCanvas(): HTMLCanvasElement {
+        return this.rendererService.getCanvas(this.viewportId());
+    }
+
     private onPointerDown(event: PointerEvent): void {
-        const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
+        const canvas = this.getActiveCanvas();
         const rect = canvas.getBoundingClientRect();
 
-        this.pointerDownPos = {x: event.clientX - rect.left, y: event.clientY - rect.top};
+        this.pointerDownPos = { x: event.clientX - rect.left, y: event.clientY - rect.top };
         this.pointerDownId = event.pointerId;
         this.isDragging = false;
 
@@ -193,7 +198,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
             return;
         }
 
-        const canvas = this.sceneFacadeService.sceneCore.renderer.domElement;
+        const canvas = this.getActiveCanvas();
         const rect = canvas.getBoundingClientRect();
         const dx = event.clientX - rect.left - this.pointerDownPos.x;
         const dy = event.clientY - rect.top - this.pointerDownPos.y;
@@ -214,7 +219,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
             return;
         }
 
-        const canvas = this.rendererService.getCanvas(this.viewportId());
+        const canvas = this.getActiveCanvas();
         const rect = canvas.getBoundingClientRect();
 
         if (this.toolOperationSessionService.isActive()) {
@@ -336,8 +341,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         }
         this.animRafId = requestAnimationFrame(() => this.animate());
         this.editModeControllerService.updateGizmoFacing(this.sceneFacadeService.sceneCore.camera);
-        this.sceneFacadeService.render().catch(() => {
-        });
+        this.sceneFacadeService.render().catch(() => {});
     }
 
     private isDevelopmentEnvironment(): boolean {
