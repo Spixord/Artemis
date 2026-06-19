@@ -7,19 +7,13 @@ import { WorkspaceContainer } from '@core/workspace/models/workspace';
 import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace-switcher/workspace-switcher.component';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  selector: 'app-library-workspace',
-  standalone: true,
-  imports: [
-    CommonModule,
-    BaseWorkspaceComponent,
-    SearchBarComponent,
-    TransformControlsComponent,
-    WorkspaceSwitcherComponent,
-  ],
-  templateUrl: './library-workspace.component.html',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    selector: 'app-library-workspace',
+    standalone: true,
+    imports: [CommonModule, BaseWorkspaceComponent, SearchBarComponent, WorkspaceSwitcherComponent],
+    templateUrl: './library-workspace.component.html',
 })
 export class LibraryWorkspaceComponent {
-  readonly container = input.required<WorkspaceContainer>();
-  readonly active = input<boolean>(false);
+    readonly container = input.required<WorkspaceContainer>();
+    readonly active = input<boolean>(false);
 }

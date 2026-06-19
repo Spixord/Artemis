@@ -9,6 +9,10 @@ import {
 } from '@core/tools/types/operation.types';
 import { GizmoUpdateContext } from '@core/tools/types/gizmo.types';
 import { WasmLoaderService } from '@app/core/services/core/wasm-loader.service';
+import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
+import { ConnectionCoreService } from '@core/domains/node-graph/services/connection-core.service';
+import { NodePosition } from '@core/domains/node-graph/types/node-graph.types';
 
 export type BoxRect = { x0: number; y0: number; x1: number; y1: number };
 
@@ -23,6 +27,9 @@ export class BoxSelectOperationHandler implements IOperationHandler<
     BoxRect | null
 > {
     private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly graphCoreService = inject(GraphCoreService);
+    private readonly tapeExecutorService = inject(TapeExecutorService);
+    private readonly connectionCoreService = inject(ConnectionCoreService);
 
     readonly id = Operation.BOX_SELECT;
     readonly rearmOnComplete = true;
@@ -67,7 +74,7 @@ export class BoxSelectOperationHandler implements IOperationHandler<
         state.rect.y1 = p.y;
     }
 
-    onPointerUp(context: OperationDragContext, state: BoxSelectOperationState): BoxRect | null {
+    async onPointerUp(context: OperationDragContext, state: BoxSelectOperationState): Promise<BoxRect | null> {
         if (!state.rect || !context.isDragging) {
             return null;
         }
@@ -83,10 +90,74 @@ export class BoxSelectOperationHandler implements IOperationHandler<
             return null;
         }
 
+        const ready = await this.ensureSelectionNode(context);
+        if (!ready) {
+            return null;
+        }
+
         this.wasmLoaderService.queueBoxSelectPick(x0, y0, x1, y1, context.shiftKey);
         void context.render();
 
         return { x0, y0, x1, y1 };
+    }
+
+    private async ensureSelectionNode(context: OperationDragContext): Promise<boolean> {
+        const graph = this.graphCoreService.currentGraph;
+        const displayNodeId = this.tapeExecutorService.getDisplayNode();
+
+        if (displayNodeId === null || !graph.nodes.has(displayNodeId)) {
+            return false;
+        }
+
+        const displayNode = graph.nodes.get(displayNodeId)!;
+        const selectionLabel = 'Selection Group';
+
+        // When display node is already a SelectionGroup
+        const displayNodeDef = this.graphCoreService.getNodeDef(displayNode);
+        if (displayNodeDef?.metadata?.label === selectionLabel) {
+            return true;
+        }
+
+        // Cases 2 & 3 require a Mesh output
+        if (!this.graphCoreService.nodeHasOutputType(displayNode, 'Mesh')) {
+            return false;
+        }
+
+        // Case 2: auto-insert SelectionGroup
+        const selDef = this.graphCoreService.findNodeDefByName(this.graphCoreService.currentDomain(), selectionLabel);
+        if (!selDef) {
+            console.error('[BoxSelect] SelectionGroup node def not found in schema');
+            return false;
+        }
+
+        const meshOutput = this.graphCoreService.getFirstOutputOfType(displayNode, 'Mesh')!;
+        const offset: NodePosition = {
+            x: displayNode.position.x + 220,
+            y: displayNode.position.y,
+        };
+
+        const newNode = this.graphCoreService.createGeometryNode(selDef.id, offset);
+
+        const meshInput = this.graphCoreService.getFirstInputOfType(newNode, 'Mesh');
+        if (!meshInput) {
+            console.error('[BoxSelect] SelectionGroup has no Mesh input port');
+            return false;
+        }
+
+        const connId = this.connectionCoreService.addConnection(
+            displayNodeId,
+            meshOutput.id,
+            newNode.nodeId,
+            meshInput.id,
+        );
+        if (connId === null) {
+            console.error('[BoxSelect] Failed to wire SelectionGroup');
+            return false;
+        }
+
+        this.tapeExecutorService.setDisplayNode(newNode.nodeId);
+        await this.tapeExecutorService.execute('topology');
+        return true;
     }
 
     getGizmoUpdateContext(context: OperationDragContext, state: BoxSelectOperationState): GizmoUpdateContext | null {

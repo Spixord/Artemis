@@ -49,9 +49,8 @@ export class CommandRegistryService {
             console.warn(`[CommandRegistry] Cannot resolve objectUuid for domain "${ctx.domain}"`);
             return;
         }
+        this.graphCoreService.createGeometryNode(ctx.nodeId, ctx.position);
 
-        const node = this.graphCoreService.createGeometryNode(ctx.nodeId, ctx.position);
-        this.tapeExecutorService.setDisplayNode(node.nodeId);
         await this.tapeExecutorService.execute('topology');
         await this.sceneFacadeService.render();
     }

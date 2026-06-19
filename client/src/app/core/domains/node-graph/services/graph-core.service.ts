@@ -13,6 +13,7 @@ import {
     WasmSchema,
 } from '@core/domains/node-graph/types/node-graph.types';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 
 @Injectable({
     providedIn: 'root',
@@ -36,6 +37,9 @@ export class GraphCoreService {
 
     private nextNodeId = 1;
     private nextConnectionId = 1;
+
+    private readonly _lastCreatedNodeId = signal<number | null>(null);
+    readonly lastCreatedNodeId = this._lastCreatedNodeId.asReadonly();
 
     private readonly wasmLoaderService = inject(WasmLoaderService);
 
@@ -380,6 +384,44 @@ export class GraphCoreService {
         return undefined;
     }
 
+    getNodeDef(node: GraphNode): WasmNodeDef | undefined {
+        this.ensureSchemaLoaded();
+        return this.schemaIndexByNumericId.get(Number(node.nodeDefId));
+    }
+
+    /** True if ANY output port of the node has data_type === outputType. O(outputs). */
+    nodeHasOutputType(node: GraphNode, outputType: string): boolean {
+        return node.outputs.some((o) => o.type === outputType);
+    }
+
+    /** First output port matching outputType, or null. */
+    getFirstOutputOfType(node: GraphNode, outputType: string): NodeOutput | null {
+        return node.outputs.find((o) => o.type === outputType) ?? null;
+    }
+
+    /**
+     * Returns the first immediate downstream neighbor of `nodeId` whose
+     * output type matches `outputType`, traversing connections in O(connections).
+     * Used to find e.g. an existing SelectionGroup downstream of the display node.
+     */
+    findDownstreamNodeWithOutputType(graph: NodeGraph, nodeId: number, outputType: string): GraphNode | null {
+        for (const conn of graph.connections.values()) {
+            if (conn.fromNodeId !== nodeId) {
+                continue;
+            }
+            const downstream = graph.nodes.get(conn.toNodeId);
+            if (downstream && this.nodeHasOutputType(downstream, outputType)) {
+                return downstream;
+            }
+        }
+        return null;
+    }
+
+    /** First input port matching inputType, or null. */
+    getFirstInputOfType(node: GraphNode, inputType: string): NodeInput | null {
+        return node.inputs.find((i) => i.type === inputType) ?? null;
+    }
+
     createGeometryNode(wasmNodeDefId: number, position: NodePosition, attributes: Record<string, any> = {}): GraphNode {
         this.ensureSchemaLoaded();
 
@@ -427,6 +469,7 @@ export class GraphCoreService {
         };
 
         this.addNode(node);
+        this._lastCreatedNodeId.set(node.nodeId);
         return node;
     }
 

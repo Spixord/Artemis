@@ -1,4 +1,4 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { GraphTopologyService } from '@core/domains/node-graph/services/graph-topology.service';
@@ -32,6 +32,19 @@ export class TapeExecutorService {
     private cache: CompileCache | null = null;
 
     readonly displayNodeId = signal<number | null>(null);
+
+    constructor() {
+        effect(() => {
+            const nodeId = this.graphCoreService.lastCreatedNodeId();
+            if (nodeId === null) {
+                return;
+            }
+            untracked(() => {
+                this.setDisplayNode(nodeId);
+                void this.execute('topology');
+            });
+        });
+    }
 
     setDisplayNode(nodeId: number | null): void {
         this.displayNodeId.set(nodeId);

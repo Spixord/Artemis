@@ -180,18 +180,14 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
                 console.warn('[GeometryNodeEditor] No currentObjectUuid for Modeling drop');
                 return;
             }
-            const node = this.graphCoreService.createGeometryNode(nodeDefId, worldPosition);
-            this.tapeExecutorService.setDisplayNode(node.nodeId);
-            await this.tapeExecutorService.execute('topology');
+            this.graphCoreService.createGeometryNode(nodeDefId, worldPosition);
             this.refreshEditor();
             return;
         }
 
         // Geometry domain drop
         this.graphCoreService.initializeGeometryGraph();
-        const node = this.graphCoreService.createGeometryNode(nodeDefId, worldPosition);
-        this.tapeExecutorService.setDisplayNode(node.nodeId);
-        await this.tapeExecutorService.execute('topology');
+        this.graphCoreService.createGeometryNode(nodeDefId, worldPosition);
         this.refreshEditor();
     };
 
