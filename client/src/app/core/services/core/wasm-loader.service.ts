@@ -194,11 +194,12 @@ export class WasmLoaderService {
         this.exports.set_edit_mode(active);
     }
 
-    pickObject(ndcX: number, ndcY: number, proj: Float32Array, view: Float32Array): number {
+    async pickObject(viewportId: number, pixelX: number, pixelY: number): Promise<number> {
         if (!this.exports?.pick_object) {
             throw new Error('WASM: pick_object not exported');
         }
-        return this.exports.pick_object(ndcX, ndcY, proj, view) as number;
+        console.log('picking');
+        return (await this.exports.pick_object(viewportId, pixelX, pixelY)) as number;
     }
 
     setSelectedHandle(handle: number): void {

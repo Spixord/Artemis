@@ -109,8 +109,8 @@ pub fn get_grid_visible(viewport_id: u32) -> bool {
 }
 
 #[wasm_bindgen]
-pub fn pick_object(ndc_x: f32, ndc_y: f32, proj: &Float32Array, view: &Float32Array) -> u32 {
-    core::pick_object(ndc_x, ndc_y, proj, view)
+pub async fn pick_object(viewport_id: u32, pixel_x: u32, pixel_y: u32) -> u32 {
+    core::pick_object(viewport_id, pixel_x, pixel_y).await
 }
 
 #[wasm_bindgen]
@@ -236,4 +236,9 @@ pub fn debug_draw_clear() {
 #[wasm_bindgen]
 pub fn debug_list_textures() -> String {
     core::debug_list_textures()
+}
+
+#[wasm_bindgen]
+pub fn debug_capture_texture(name: String) -> js_sys::Promise {
+    core::debug_capture_texture(name)
 }

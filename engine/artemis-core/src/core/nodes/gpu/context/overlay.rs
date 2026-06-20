@@ -1,10 +1,11 @@
 use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::gmesh::GMesh;
-use crate::core::overlay::pick_state::{GpuPickPipelines, GpuPickState};
-use crate::core::overlay::render::{
+use crate::core::picking::mesh_elements::pick_state::{GpuPickPipelines, GpuPickState};
+use crate::core::picking::mesh_elements::render::{
     OverlayPipelines, ensure_gpu_buffers, make_topo_bind_group, write_selection,
 };
-use crate::core::overlay::state::{OverlayCpuData, OverlayHandle, OverlayMode};
+use crate::core::picking::mesh_elements::state::{OverlayCpuData, OverlayHandle, OverlayMode};
+use crate::core::picking::object::pick_state::{ObjectPickPipelines, ObjectPickState};
 use js_sys::Promise;
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
@@ -18,6 +19,9 @@ pub(super) struct OverlayState {
     gpu_pick_pipelines: Option<GpuPickPipelines>,
     pick_states: HashMap<u32, GpuPickState>,
     active_overlay_handle: Option<usize>,
+
+    object_pick_pipelines: Option<ObjectPickPipelines>,
+    object_pick_states: HashMap<u32, ObjectPickState>,
 }
 
 impl OverlayState {
@@ -28,6 +32,8 @@ impl OverlayState {
             gpu_pick_pipelines: None,
             pick_states: HashMap::new(),
             active_overlay_handle: None,
+            object_pick_pipelines: None,
+            object_pick_states: HashMap::new(),
         }
     }
 
@@ -471,7 +477,7 @@ impl OverlayState {
         rect_h: u32,
         additive: bool,
     ) -> Vec<u32> {
-        use crate::core::overlay::pick_state::GpuPickState;
+        use crate::core::picking::mesh_elements::pick_state::GpuPickState;
         let hits = GpuPickState::collect_box_hits(readback_buf, rect_w, rect_h);
 
         let idx = mesh_handle as usize;
@@ -525,5 +531,95 @@ impl OverlayState {
 
     pub(super) fn overlay_handle(&self, idx: usize) -> Option<&OverlayHandle> {
         self.overlay_handles.get(idx).and_then(|o| o.as_ref())
+    }
+
+    fn ensure_object_pick_pipelines(
+        &mut self,
+        device: &GpuDevice,
+        camera_layout: &GpuBindGroupLayout,
+        geometry_layout: &GpuBindGroupLayout,
+    ) -> Result<(), JsValue> {
+        if self.object_pick_pipelines.is_some() {
+            return Ok(());
+        }
+
+        self.object_pick_pipelines = Some(ObjectPickPipelines::new(
+            device,
+            camera_layout,
+            geometry_layout,
+        )?);
+
+        Ok(())
+    }
+
+    pub(super) fn dispatch_object_pick(
+        &mut self,
+        device: &GpuDevice,
+        queue: &GpuQueue,
+        viewport_id: u32,
+        camera_bind_group: &GpuBindGroup,
+        camera_layout: &GpuBindGroupLayout,
+        geometry_layout: &GpuBindGroupLayout,
+        canvas_width: u32,
+        canvas_height: u32,
+        draw_items: &[(u32, &GMesh)],
+        pixel_x: u32,
+        pixel_y: u32,
+    ) -> Result<(), JsValue> {
+        self.ensure_object_pick_pipelines(device, camera_layout, geometry_layout)?;
+
+        if !self.object_pick_states.contains_key(&viewport_id) {
+            let pipelines = self
+                .object_pick_pipelines
+                .as_ref()
+                .ok_or_else(|| JsValue::from_str("dispatch_object_pick: pipelines missing"))?;
+
+            self.object_pick_states.insert(
+                viewport_id,
+                ObjectPickState::new(device, &pipelines.object_layout())?,
+            );
+        }
+
+        let pipelines = self
+            .object_pick_pipelines
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("dispatch_object_pick: pipelines missing"))?;
+
+        let state = self
+            .object_pick_states
+            .get_mut(&viewport_id)
+            .ok_or_else(|| JsValue::from_str("dispatch_object_pick: state missing"))?;
+
+        state.dispatch(
+            pipelines,
+            device,
+            queue,
+            camera_bind_group,
+            geometry_layout,
+            &draw_items,
+            pixel_x,
+            pixel_y,
+            canvas_width,
+            canvas_height,
+        )
+    }
+
+    pub(super) fn map_object_pick_readback(&self, viewport_id: u32) -> Result<Promise, JsValue> {
+        Ok(self
+            .object_pick_states
+            .get(&viewport_id)
+            .ok_or_else(|| JsValue::from_str("map_object_pick_readback: no object pick state"))?
+            .map_readback_async())
+    }
+
+    pub(super) fn finish_object_pick(&mut self, viewport_id: u32) -> Option<u32> {
+        self.object_pick_states.get(&viewport_id)?.finish_map_read()
+    }
+
+    pub(super) fn object_pick_texture(&self, viewport_id: u32) -> Option<GpuTexture> {
+        self.object_pick_states
+            .get(&viewport_id)
+            .and_then(|s| s.pick_texture())
+            .cloned()
     }
 }

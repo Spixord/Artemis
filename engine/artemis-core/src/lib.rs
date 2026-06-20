@@ -3,7 +3,6 @@ mod core;
 use self::core::nodes::gpu::context::backend::GpuContext;
 use crate::core::debugging::overlay2d::DebugColor;
 use crate::core::debugging::recorder::{Channel, DebugRecorder, DebugValue};
-use crate::core::debugging::stages;
 use crate::core::plugin::event_bus::NO_OP_BUS;
 use crate::core::plugin::registry::PluginRegistry;
 use crate::core::registry::{CORE_REGISTRY, OP_REGISTRY};
@@ -15,11 +14,15 @@ use crate::core::schema::RegistrySchema;
 use crate::core::shading::shading::ShadingMode;
 use artemis_plugin_api::MeshHandle;
 use artemis_plugin_api::PortDataType;
-use js_sys::{Float32Array, Uint8Array, Uint32Array};
+use js_sys::{Float32Array, Promise, Uint8Array, Uint32Array};
 use serde_json::Value;
 use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
-use web_sys::{GpuBuffer, GpuCanvasContext, GpuDevice, GpuQueue, GpuTextureFormat};
+use wasm_bindgen_futures::{JsFuture, future_to_promise};
+use web_sys::{
+    GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCanvasContext, GpuDevice, GpuQueue,
+    GpuTextureFormat,
+};
 
 thread_local! {
     static GPU_CONTEXT: RefCell<Option<GpuContext>> = RefCell::new(None);
@@ -241,23 +244,6 @@ pub fn set_shading_mode(mode: &str) -> Result<(), JsValue> {
         } else {
             Err(JsValue::from_str("GPU context not initialized"))
         }
-    })
-}
-
-pub fn pick_object(ndc_x: f32, ndc_y: f32, proj: &Float32Array, view: &Float32Array) -> u32 {
-    if proj.length() != 16 || view.length() != 16 {
-        return u32::MAX;
-    }
-
-    let mut proj_arr = [0f32; 16];
-    let mut view_arr = [0f32; 16];
-    proj.copy_to(&mut proj_arr);
-    view.copy_to(&mut view_arr);
-
-    GPU_CONTEXT.with(|g| {
-        g.borrow().as_ref().map_or(u32::MAX, |gpu| {
-            gpu.pick_object(ndc_x, ndc_y, &proj_arr, &view_arr)
-        })
     })
 }
 
@@ -526,6 +512,55 @@ pub fn display_mesh_handle() -> Option<u32> {
     EXECUTION_STATE.with(|state| state.borrow().display_mesh_handle().map(|h| h.0))
 }
 
+pub async fn pick_object(viewport_id: u32, pixel_x: u32, pixel_y: u32) -> u32 {
+    type ViewportParams = (GpuBindGroup, GpuBindGroupLayout, u32, u32);
+
+    let params: Option<ViewportParams> = with_gpu_context(|gpu| {
+        let viewport = gpu.viewport_ref(viewport_id).ok()?;
+        Some((
+            viewport.camera_bind_group().ok()?.clone(),
+            viewport.camera_layout().clone(),
+            viewport.canvas_width(),
+            viewport.canvas_height(),
+        ))
+    })
+    .flatten();
+
+    let Some((camera_bind_group, camera_layout, canvas_width, canvas_height)) = params else {
+        return u32::MAX;
+    };
+
+    let promise: Option<Promise> = with_gpu_context(|gpu| {
+        gpu.dispatch_object_pick(
+            viewport_id,
+            &camera_bind_group,
+            camera_layout,
+            canvas_width,
+            canvas_height,
+            pixel_x,
+            pixel_y,
+        )
+        .ok()?;
+
+        gpu.map_object_pick_readback(viewport_id).ok()
+    })
+    .flatten();
+
+    let Some(p) = promise else {
+        return u32::MAX;
+    };
+
+    if JsFuture::from(p).await.is_err() {
+        return u32::MAX;
+    }
+
+    web_sys::console::log_1(&"also here".into());
+
+    with_gpu_context(|gpu| gpu.finish_object_pick(viewport_id, false))
+        .flatten()
+        .unwrap_or(u32::MAX)
+}
+
 pub fn queue_selection_pick(pixel_x: u32, pixel_y: u32, additive: bool) {
     EXECUTION_STATE.with(|state| {
         let state = state.borrow();
@@ -665,4 +700,16 @@ pub fn debug_draw_clear() {
 
 pub fn debug_list_textures() -> String {
     with_gpu_context(|gpu| gpu.debug_list_textures()).unwrap_or_default()
+}
+
+pub fn debug_capture_texture(name: String) -> Promise {
+    match with_gpu_context(|gpu| gpu.debug_capture_texture(&name)) {
+        Some(Ok(p)) => p,
+        Some(Err(e)) => future_to_promise(async move { Err(e) }),
+        None => future_to_promise(async {
+            Err(JsValue::from_str(
+                "debug_capture_texture: GPU context not initialized",
+            ))
+        }),
+    }
 }

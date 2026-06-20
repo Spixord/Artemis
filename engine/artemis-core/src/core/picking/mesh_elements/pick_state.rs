@@ -1,5 +1,5 @@
-use crate::core::overlay::pick_shaders::{EDGE_PICK_WGSL, FACE_PICK_WGSL, VERTEX_PICK_WGSL};
-use crate::core::overlay::state::OverlayMode;
+use crate::core::picking::mesh_elements::pick_shaders::{EDGE_PICK_WGSL, FACE_PICK_WGSL, VERTEX_PICK_WGSL};
+use crate::core::picking::mesh_elements::state::OverlayMode;
 use js_sys::{Array, Promise};
 use wasm_bindgen::JsValue;
 use web_sys::{

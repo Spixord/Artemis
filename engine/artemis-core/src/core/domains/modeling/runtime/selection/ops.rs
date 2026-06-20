@@ -1,4 +1,4 @@
-use crate::core::overlay::state::OverlayMode;
+use crate::core::picking::mesh_elements::state::OverlayMode;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::{SelectionValue, Tape};
 use artemis_plugin_api::PortRuntimeValue;

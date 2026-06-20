@@ -8,6 +8,7 @@ pub struct GMesh {
     pub index_buffer: Option<GpuBuffer>,
     pub index_count: u32,
     pub bind_group: Option<GpuBindGroup>,
+    pub bind_group_ro: Option<GpuBindGroup>,
     pub vertex_count: u32,
 }
 
@@ -21,6 +22,7 @@ impl GMesh {
             index_buffer: None,
             index_count: 0,
             bind_group: None,
+            bind_group_ro: None,
             vertex_count: 0,
         }
     }
@@ -48,6 +50,7 @@ impl GMesh {
         self.normal_buffer = None;
         self.uv_buffer = None;
         self.bind_group = None;
+        self.bind_group_ro = None;
         self.vertex_count = 0;
     }
 }

@@ -1,10 +1,10 @@
 use crate::core::mesh::Mesh;
-use crate::core::nodes::gpu::context::utils::{Aabb, ray_aabb, unproject_ray};
 use crate::core::nodes::gpu::gmesh::GMesh;
 use crate::core::nodes::gpu::shader::ShaderLayoutType;
 use crate::core::nodes::types::OpCode;
 use crate::core::registry::CORE_REGISTRY;
-use glam::{Mat4, Vec3A, Vec4Swizzles};
+use artemis_plugin_api::MeshHandle;
+use glam::Vec3A;
 use js_sys::{Array, Uint8Array};
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
@@ -16,14 +16,13 @@ use web_sys::{
     GpuComputePipelineDescriptor, GpuDevice, GpuPipelineLayoutDescriptor, GpuProgrammableStage,
     GpuQueue, GpuShaderModuleDescriptor, gpu_buffer_usage, gpu_shader_stage,
 };
-use artemis_plugin_api::MeshHandle;
 
 pub(super) struct GeometryState {
     geometry_layout: GpuBindGroupLayout,
+    geometry_layout_ro: GpuBindGroupLayout,
     pipeline_cache: HashMap<OpCode, GpuComputePipeline>,
     gpu_meshes: Vec<Option<GMesh>>,
     mesh_to_object: HashMap<u32, u32>,
-    object_aabbs: HashMap<u32, Aabb>,
     param_buffer: GpuBuffer,
 }
 
@@ -31,6 +30,7 @@ pub(super) struct GeometryState {
 impl GeometryState {
     pub(super) fn new(device: &GpuDevice) -> Result<Self, JsValue> {
         let geometry_layout = Self::make_geometry_layout(&device)?;
+        let geometry_layout_ro = Self::make_geometry_layout_ro(&device)?;
         let pipeline_cache = Self::build_compute_cache(&device, &geometry_layout);
 
         let param_buffer = device.create_buffer(&GpuBufferDescriptor::new(
@@ -40,10 +40,10 @@ impl GeometryState {
 
         Ok(Self {
             geometry_layout,
+            geometry_layout_ro,
             pipeline_cache,
             gpu_meshes: Vec::new(),
             mesh_to_object: HashMap::new(),
-            object_aabbs: HashMap::new(),
             param_buffer,
         })
     }
@@ -63,6 +63,27 @@ impl GeometryState {
         }
         let desc = GpuBindGroupLayoutDescriptor::new(&entries);
         desc.set_label("geometry_layout");
+        device.create_bind_group_layout(&desc)
+    }
+
+    fn make_geometry_layout_ro(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {
+        let entries = Array::new();
+        for i in 0..5u32 {
+            let e = GpuBindGroupLayoutEntry::new(
+                i,
+                gpu_shader_stage::COMPUTE | gpu_shader_stage::VERTEX | gpu_shader_stage::FRAGMENT,
+            );
+            let bl = GpuBufferBindingLayout::new();
+            bl.set_type(if i == 0 {
+                GpuBufferBindingType::Uniform
+            } else {
+                GpuBufferBindingType::ReadOnlyStorage
+            });
+            e.set_buffer(&bl);
+            entries.push(&e);
+        }
+        let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+        desc.set_label("geometry_layout_ro");
         device.create_bind_group_layout(&desc)
     }
 
@@ -130,21 +151,10 @@ impl GeometryState {
         let desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout);
         desc.set_label(&format!("geometry_bg_{}", handle.0));
         gm.bind_group = Some(device.create_bind_group(&desc));
-    }
 
-    pub(super) fn set_mesh_aabb(&mut self, mesh_handle: MeshHandle, aabb: Aabb) {
-        let object_handle = match self.mesh_to_object.get(&mesh_handle.0).copied() {
-            Some(h) => h,
-            None => return,
-        };
-
-        self.object_aabbs
-            .entry(object_handle)
-            .and_modify(|b| {
-                b.min = b.min.min(aabb.min);
-                b.max = b.max.max(aabb.max);
-            })
-            .or_insert(aabb);
+        let ro_desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout_ro);
+        ro_desc.set_label(&format!("geometry_bg_ro_{}", handle.0));
+        gm.bind_group_ro = Some(device.create_bind_group(&ro_desc));
     }
 
     pub(super) fn dispatch_geometry(
@@ -200,45 +210,6 @@ impl GeometryState {
         let cmds = Array::new();
         cmds.push(&encoder.finish_with_descriptor(&GpuCommandBufferDescriptor::new()));
         queue.submit(&cmds);
-    }
-
-    pub(super) fn pick_object(
-        &self,
-        ndc_x: f32,
-        ndc_y: f32,
-        proj: &[f32; 16],
-        view: &[f32; 16],
-    ) -> u32 {
-        let proj_m = Mat4::from_cols_array(proj);
-        let view_m = Mat4::from_cols_array(view);
-
-        let inv_vp = (proj_m * view_m).inverse();
-        let origin = view_m.inverse().w_axis.xyz().into();
-
-        let (_, dir) = unproject_ray(ndc_x, ndc_y, &inv_vp);
-
-        let mut closest_t = f32::MAX;
-        let mut closest: u32 = u32::MAX;
-
-        for (mesh_idx, _slot) in self.gpu_meshes.iter().enumerate() {
-            let object_handle = match self.mesh_to_object.get(&(mesh_idx as u32)).copied() {
-                Some(h) => h,
-                None => continue,
-            };
-            let aabb = match self.object_aabbs.get(&object_handle) {
-                Some(a) => a,
-                None => continue,
-            };
-
-            if let Some(t) = ray_aabb(origin, dir, aabb) {
-                if t < closest_t {
-                    closest_t = t;
-                    closest = object_handle;
-                }
-            }
-        }
-
-        closest
     }
 
     pub(super) fn upload_cpu_mesh(
@@ -343,6 +314,10 @@ impl GeometryState {
             let desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout);
             desc.set_label(&format!("cpu_geo_bg_{}", mesh_handle.0));
             gm.bind_group = Some(device.create_bind_group(&desc));
+
+            let ro_desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout_ro);
+            ro_desc.set_label(&format!("cpu_geo_bg_ro_{}", mesh_handle.0));
+            gm.bind_group_ro = Some(device.create_bind_group(&ro_desc));
         }
 
         let gm = self.gpu_meshes[idx].as_ref().unwrap();
@@ -378,26 +353,6 @@ impl GeometryState {
             &Uint8Array::from(bytemuck::cast_slice::<u32, u8>(indices)),
         )?;
 
-        if !positions.is_empty() {
-            let (mut mn, mut mx) = (positions[0], positions[0]);
-            for &p in positions {
-                mn = mn.min(p);
-                mx = mx.max(p);
-            }
-            self.object_aabbs
-                .entry(
-                    self.mesh_to_object
-                        .get(&mesh_handle.0)
-                        .copied()
-                        .unwrap_or(mesh_handle.0),
-                )
-                .and_modify(|b| {
-                    b.min = b.min.min(mn);
-                    b.max = b.max.max(mx);
-                })
-                .or_insert(Aabb { min: mn, max: mx });
-        }
-
         Ok(())
     }
 
@@ -421,6 +376,10 @@ impl GeometryState {
         &self.geometry_layout
     }
 
+    pub(super) fn geometry_layout_ro(&self) -> &GpuBindGroupLayout {
+        &self.geometry_layout_ro
+    }
+
     pub(super) fn param_buffer(&self) -> &GpuBuffer {
         &self.param_buffer
     }
@@ -438,6 +397,22 @@ impl GeometryState {
                 } else {
                     None
                 }
+            })
+            .collect()
+    }
+
+    pub(super) fn mesh_object_pairs(&self) -> Vec<(u32, usize)> {
+        self.mesh_to_object
+            .iter()
+            .filter_map(|(&mesh_idx, &obj_handle)| {
+                let idx = mesh_idx as usize;
+                let ready = self
+                    .gpu_meshes
+                    .get(idx)
+                    .and_then(|o| o.as_ref())
+                    .map(|gm| gm.bind_group.is_some())
+                    .unwrap_or(false);
+                if ready { Some((obj_handle, idx)) } else { None }
             })
             .collect()
     }

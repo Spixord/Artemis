@@ -1,5 +1,7 @@
-use crate::core::overlay::shaders::{EDGE_OVERLAY_WGSL, FACE_OVERLAY_WGSL, VERTEX_OVERLAY_WGSL};
-use crate::core::overlay::state::{OverlayHandle, OverlayMode};
+use crate::core::picking::mesh_elements::shaders::{
+    EDGE_OVERLAY_WGSL, FACE_OVERLAY_WGSL, VERTEX_OVERLAY_WGSL,
+};
+use crate::core::picking::mesh_elements::state::{OverlayHandle, OverlayMode};
 use js_sys::Array;
 use wasm_bindgen::JsValue;
 use web_sys::{

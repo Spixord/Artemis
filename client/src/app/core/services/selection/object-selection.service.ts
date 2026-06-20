@@ -161,21 +161,25 @@ export class ObjectSelectionService extends BaseThreeService {
             this.ignoreNextClick = false;
             return;
         }
+        void this.doObjectPick(event);
+    }
 
-        this.updateMouseCoordinates(event);
+    private async doObjectPick(event: MouseEvent): Promise<void> {
+        const rect = this.sceneCoreService.renderer.domElement.getBoundingClientRect();
+        const pixelX = Math.floor(event.clientX - rect.left);
+        const pixelY = Math.floor(event.clientY - rect.top);
+        const viewportId = this.viewportExecutionContextService.getViewportId();
 
-        const camera = this.sceneCoreService.camera as THREE.PerspectiveCamera;
-        camera.updateMatrixWorld();
-        camera.updateProjectionMatrix();
-
-        const proj = new Float32Array(camera.projectionMatrix.elements);
-        const view = new Float32Array(camera.matrixWorldInverse.elements);
-
-        let wasmResult = 0;
+        let wasmResult: number = NONE;
         try {
-            wasmResult = this.wasmLoaderService.pickObject(this.mouse.x, -this.mouse.y, proj, view);
+            wasmResult = await this.wasmLoaderService.pickObject(viewportId, pixelX, pixelY);
         } catch {
             /* wasm not ready */
+        }
+
+        // Guard: selection state may have changed while we were awaiting
+        if (this.selectionLocked) {
+            return;
         }
 
         if (wasmResult !== NONE) {

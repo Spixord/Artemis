@@ -3,7 +3,7 @@ pub mod domains;
 pub mod error;
 pub mod mesh;
 pub mod nodes;
-mod overlay;
+mod picking;
 pub mod plugin;
 pub mod registry;
 pub mod resources;

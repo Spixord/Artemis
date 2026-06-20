@@ -1,13 +1,12 @@
 use crate::core::debugging::overlay2d::{DrawList, Overlay2dPass};
 use crate::core::debugging::tex_inspector::TexInspector;
 use crate::core::mesh::Mesh;
-use crate::core::nodes::gpu::context::utils::{
-    Aabb, make_vertex_buffer_layouts, pack_camera_uniform,
-};
+use crate::core::nodes::gpu::context::utils::{make_vertex_buffer_layouts, pack_camera_uniform};
 use crate::core::nodes::gpu::context::{geometry, outline, overlay, shading, viewport};
+use crate::core::nodes::gpu::gmesh::GMesh;
 use crate::core::nodes::types::OpCode;
-use crate::core::overlay::render::render_overlay;
-use crate::core::overlay::state::OverlayMode;
+use crate::core::picking::mesh_elements::render::render_overlay;
+use crate::core::picking::mesh_elements::state::OverlayMode;
 use crate::core::shading::shading::ShadingMode;
 use crate::core::shading::wgsl::{assemble_shader, mode_needs_group1};
 use artemis_plugin_api::MeshHandle;
@@ -112,14 +111,6 @@ impl GpuContext {
             vertex_count,
             index_count,
         );
-    }
-
-    pub fn set_mesh_aabb(&mut self, handle: MeshHandle, aabb: Aabb) {
-        self.geometry.set_mesh_aabb(handle, aabb);
-    }
-
-    pub fn pick_object(&self, ndc_x: f32, ndc_y: f32, proj: &[f32; 16], view: &[f32; 16]) -> u32 {
-        self.geometry.pick_object(ndc_x, ndc_y, proj, view)
     }
 
     pub fn set_selected_handle(&mut self, handle: Option<u32>) {
@@ -588,10 +579,66 @@ impl GpuContext {
         }
     }
 
+    pub fn dispatch_object_pick(
+        &mut self,
+        viewport_id: u32,
+        camera_bind_group: &GpuBindGroup,
+        camera_layout: GpuBindGroupLayout,
+        canvas_width: u32,
+        canvas_height: u32,
+        pixel_x: u32,
+        pixel_y: u32,
+    ) -> Result<(), JsValue> {
+        let pairs = self.geometry.mesh_object_pairs();
+        let gpu_meshes = self.geometry.meshes();
+        let draw_items: Vec<(u32, &GMesh)> = pairs
+            .iter()
+            .filter_map(|(obj_handle, idx)| {
+                gpu_meshes.get(*idx)?.as_ref().map(|gm| (*obj_handle, gm))
+            })
+            .collect();
+
+        let geometry_layout = self.geometry.geometry_layout_ro().clone();
+
+        self.overlay.dispatch_object_pick(
+            &self.device,
+            &self.queue,
+            viewport_id,
+            &camera_bind_group,
+            &camera_layout,
+            &geometry_layout,
+            canvas_width,
+            canvas_height,
+            &draw_items,
+            pixel_x,
+            pixel_y,
+        )?;
+
+        if let Some(pick_tex) = self.overlay.object_pick_texture(viewport_id) {
+            self.tex_inspector.register(
+                "object_pick_texture",
+                pick_tex,
+                canvas_width,
+                canvas_height,
+                GpuTextureFormat::R32uint,
+            );
+        }
+
+        Ok(())
+    }
+
+    pub fn map_object_pick_readback(&self, viewport_id: u32) -> Result<Promise, JsValue> {
+        self.overlay.map_object_pick_readback(viewport_id)
+    }
+
+    pub fn finish_object_pick(&mut self, viewport_id: u32, additive: bool) -> Option<u32> {
+        self.overlay.finish_object_pick(viewport_id)
+    }
+
     pub fn dispatch_pick_overlay(
         &mut self,
         viewport_id: u32,
-        camera_bind_group: web_sys::GpuBindGroup,
+        camera_bind_group: GpuBindGroup,
         camera_layout: GpuBindGroupLayout,
         sample_count: u32,
         swapchain_format: GpuTextureFormat,
@@ -724,7 +771,7 @@ impl GpuContext {
         w: u32,
         h: u32,
         swapchain_format: Option<&GpuTextureFormat>,
-        camera_bind_group: &web_sys::GpuBindGroup,
+        camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
         swap_view: &GpuTextureView,
     ) -> Result<(), JsValue> {
@@ -788,5 +835,47 @@ impl GpuContext {
 
     pub(crate) fn debug_list_textures(&self) -> String {
         serde_json::to_string(&self.tex_inspector.list_names()).unwrap_or_default()
+    }
+
+    pub fn debug_capture_texture(&self, name: &str) -> Result<Promise, JsValue> {
+        use wasm_bindgen_futures::{JsFuture, future_to_promise};
+
+        let pending = self
+            .tex_inspector
+            .begin_capture(name, &self.device, &self.queue)
+            .map_err(|e| {
+                JsValue::from_str(&format!(
+                    "debug_capture_texture: begin_capture failed: {:?}",
+                    e
+                ))
+            })?;
+
+        let promise = future_to_promise(async move {
+            JsFuture::from(pending.promise.clone()).await?;
+
+            let rgba = TexInspector::finish_capture(&pending).map_err(|e| {
+                JsValue::from_str(&format!(
+                    "debug_capture_texture: finish_capture failed: {:?}",
+                    e
+                ))
+            })?;
+
+            let meta = serde_json::json!({
+                "width": pending.width,
+                "height": pending.height,
+            });
+
+            let meta_bytes = serde_json::to_vec(&meta)
+                .map_err(|e| JsValue::from_str(&format!("serialize meta failed: {e}")))?;
+
+            let mut out = Vec::with_capacity(4 + meta_bytes.len() + rgba.len());
+            out.extend_from_slice(&(meta_bytes.len() as u32).to_le_bytes());
+            out.extend_from_slice(&meta_bytes);
+            out.extend_from_slice(&rgba);
+
+            Ok(JsValue::from(Uint8Array::from(out.as_slice())))
+        });
+
+        Ok(promise)
     }
 }

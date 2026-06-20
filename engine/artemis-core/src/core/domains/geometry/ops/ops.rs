@@ -1,5 +1,4 @@
 use crate::core::mesh::Mesh;
-use crate::core::nodes::gpu::context::utils::Aabb;
 use crate::core::nodes::types::OpCode;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::Tape;
@@ -75,10 +74,6 @@ pub fn generate_cube_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpF
             bytemuck::bytes_of(&params),
             mesh_handle,
         );
-
-        let half = size * 0.5;
-        let e = Vec3A::splat(half);
-        gpu_ctx.set_mesh_aabb(mesh_handle, Aabb { min: -e, max: e });
     }
 
     if let Some(mesh) = frame.resources_mut().mesh_pool_mut().get_mut(mesh_handle) {
@@ -169,13 +164,6 @@ pub fn generate_plane_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut Op
             bytemuck::bytes_of(&params),
             mesh_handle,
         );
-        gpu_ctx.set_mesh_aabb(
-            mesh_handle,
-            Aabb {
-                min: Vec3A::new(-width * 0.5, 0.0, -height * 0.5),
-                max: Vec3A::new(width * 0.5, 0.0, height * 0.5),
-            },
-        );
     }
 
     if let Some(mesh) = frame.resources_mut().mesh_pool_mut().get_mut(mesh_handle) {
@@ -248,13 +236,6 @@ pub fn generate_sphere_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut O
             OpCode::GenerateSphere,
             bytemuck::bytes_of(&params),
             mesh_handle,
-        );
-        gpu_ctx.set_mesh_aabb(
-            mesh_handle,
-            Aabb {
-                min: Vec3A::splat(-radius),
-                max: Vec3A::splat(radius),
-            },
         );
     }
 
@@ -342,15 +323,6 @@ pub fn generate_cylinder_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut
             bytemuck::bytes_of(&params),
             mesh_handle,
         );
-        let r = top_radius.max(bottom_radius);
-        let half = height * 0.5;
-        gpu_ctx.set_mesh_aabb(
-            mesh_handle,
-            Aabb {
-                min: Vec3A::new(-r, -half, -r),
-                max: Vec3A::new(r, half, r),
-            },
-        );
     }
 
     if let Some(mesh) = frame.resources_mut().mesh_pool_mut().get_mut(mesh_handle) {
@@ -386,14 +358,6 @@ pub fn generate_cone_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpF
             bytemuck::bytes_of(&params),
             mesh_handle,
         );
-        let half = height * 0.5;
-        gpu_ctx.set_mesh_aabb(
-            mesh_handle,
-            Aabb {
-                min: Vec3A::new(-radius, -half, -radius),
-                max: Vec3A::new(radius, half, radius),
-            },
-        );
     }
 
     if let Some(mesh) = frame.resources_mut().mesh_pool_mut().get_mut(mesh_handle) {
@@ -427,14 +391,6 @@ pub fn generate_torus_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut Op
             OpCode::GenerateTorus,
             bytemuck::bytes_of(&params),
             mesh_handle,
-        );
-        let outer = major_radius + minor_radius;
-        gpu_ctx.set_mesh_aabb(
-            mesh_handle,
-            Aabb {
-                min: Vec3A::splat(-outer),
-                max: Vec3A::splat(outer),
-            },
         );
     }
 
