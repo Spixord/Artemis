@@ -3,7 +3,7 @@ use crate::core::nodes::gpu::gmesh::GMesh;
 use crate::core::nodes::gpu::shader::ShaderLayoutType;
 use crate::core::nodes::types::OpCode;
 use crate::core::registry::CORE_REGISTRY;
-use artemis_plugin_api::MeshHandle;
+use artemis_plugin_api::{MeshHandle, ObjectHandle};
 use glam::Vec3A;
 use js_sys::{Array, Uint8Array};
 use std::collections::HashMap;
@@ -22,7 +22,7 @@ pub(super) struct GeometryState {
     geometry_layout_ro: GpuBindGroupLayout,
     pipeline_cache: HashMap<OpCode, GpuComputePipeline>,
     gpu_meshes: Vec<Option<GMesh>>,
-    mesh_to_object: HashMap<u32, u32>,
+    mesh_to_object: HashMap<MeshHandle, ObjectHandle>,
     param_buffer: GpuBuffer,
 }
 
@@ -384,16 +384,20 @@ impl GeometryState {
         &self.param_buffer
     }
 
-    pub(super) fn set_mesh_to_object(&mut self, mesh_handle: MeshHandle, object_handle: u32) {
-        self.mesh_to_object.insert(mesh_handle.0, object_handle);
+    pub(super) fn set_mesh_to_object(
+        &mut self,
+        mesh_handle: MeshHandle,
+        object_handle: ObjectHandle,
+    ) {
+        self.mesh_to_object.insert(mesh_handle, object_handle);
     }
 
-    pub(super) fn mesh_indices_for_object(&self, object_handle: u32) -> Vec<usize> {
+    pub(super) fn mesh_indices_for_object(&self, object_handle: ObjectHandle) -> Vec<usize> {
         self.mesh_to_object
             .iter()
-            .filter_map(|(mesh_idx, obj)| {
-                if *obj == object_handle {
-                    Some(*mesh_idx as usize)
+            .filter_map(|(mesh_handle, &obj_handle)| {
+                if obj_handle == object_handle {
+                    Some(mesh_handle.0 as usize)
                 } else {
                     None
                 }
@@ -401,18 +405,22 @@ impl GeometryState {
             .collect()
     }
 
-    pub(super) fn mesh_object_pairs(&self) -> Vec<(u32, usize)> {
+    pub(super) fn mesh_object_pairs(&self) -> Vec<(ObjectHandle, usize)> {
         self.mesh_to_object
             .iter()
-            .filter_map(|(&mesh_idx, &obj_handle)| {
-                let idx = mesh_idx as usize;
+            .filter_map(|(&mesh_handle, &object_handle)| {
+                let idx = mesh_handle.0 as usize;
                 let ready = self
                     .gpu_meshes
                     .get(idx)
                     .and_then(|o| o.as_ref())
                     .map(|gm| gm.bind_group.is_some())
                     .unwrap_or(false);
-                if ready { Some((obj_handle, idx)) } else { None }
+                if ready {
+                    Some((object_handle, idx))
+                } else {
+                    None
+                }
             })
             .collect()
     }

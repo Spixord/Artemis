@@ -10,7 +10,6 @@ import {
     viewChild,
 } from '@angular/core';
 import { Subscription } from 'rxjs';
-import * as THREE from 'three';
 
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
@@ -32,12 +31,13 @@ import { ViewportExecutionContextService } from '@core/workspace/services/viewpo
 import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
 import { OperationBeginContext } from '@core/tools/types/operation.types';
 import { DebugPanelComponent } from '@core/debugging/components/debug-panel.component';
+import { ViewportGizmoComponent } from '@components/viewport-gizmo/viewport-gizmo.component';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'app-three-canvas',
     templateUrl: './three-canvas.component.html',
-    imports: [ContextMenuDirective, DebugPanelComponent],
+    imports: [ContextMenuDirective, DebugPanelComponent, ViewportGizmoComponent],
 })
 export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     readonly canvasContainer = viewChild<ElementRef<HTMLDivElement>>('canvasContainer');

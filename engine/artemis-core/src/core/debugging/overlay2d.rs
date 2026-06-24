@@ -262,7 +262,6 @@ impl Overlay2dPass {
         device: &GpuDevice,
         queue: &GpuQueue,
         swap_view: &GpuTextureView,
-        swapchain_format: GpuTextureFormat,
         draw_list: &DrawList,
     ) -> Result<(), JsValue> {
         let vc = draw_list.vertex_count();

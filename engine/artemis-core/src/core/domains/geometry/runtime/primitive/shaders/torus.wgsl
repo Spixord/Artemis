@@ -1,4 +1,3 @@
-pub const TORUS_WGSL: &str = r#"
 struct Params {
     major_radius: f32,
     minor_radius: f32,
@@ -73,4 +72,3 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         indices[idx] = base + off;
     }
 }
-"#;

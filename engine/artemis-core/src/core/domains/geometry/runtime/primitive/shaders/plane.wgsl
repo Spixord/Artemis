@@ -1,4 +1,3 @@
-pub const PLANE_WGSL: &str = r#"
 struct Params {
     width: f32,
     height: f32,
@@ -55,4 +54,3 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         indices[idx] = base + off;
     }
 }
-"#;

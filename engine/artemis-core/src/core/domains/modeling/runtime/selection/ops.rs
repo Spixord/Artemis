@@ -15,7 +15,7 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
         None => return,
     };
 
-    let mesh_reg = tape.inputs.get(input_base).copied().unwrap_or(u32::MAX) as usize;
+    let mesh_reg = tape.inputs.get(input_base).copied().unwrap_or_default() as usize;
     let query_mode = tape.inputs.get(input_base + 1).copied().unwrap_or(0);
     let elem_type_baked = tape.inputs.get(input_base + 2).copied().unwrap_or(2) as u8;
 
@@ -23,6 +23,8 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
         Some(PortRuntimeValue::Mesh(h)) => *h,
         _ => return,
     };
+
+    web_sys::console::log_1(&format!("mesh sel: {:?}", mesh_handle).into());
 
     let topo_version = frame
         .resources()

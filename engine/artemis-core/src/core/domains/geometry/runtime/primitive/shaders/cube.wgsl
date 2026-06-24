@@ -1,4 +1,3 @@
-pub const CUBE_WGSL: &str = r"
 struct Params { size: f32, };
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read_write> positions: array<f32>;
@@ -84,4 +83,3 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         indices[idx] = base_vertex + vert_offset;
     }
 }
-";

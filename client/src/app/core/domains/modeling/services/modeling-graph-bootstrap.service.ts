@@ -35,9 +35,8 @@ export class ModelingGraphBootstrapService {
             return;
         }
 
-        const objectHandle = this.wasmLoaderService.getObjectForNode(sourceNodeId);
         const attributes = {
-            objectHandle: objectHandle,
+            sourceNodeId: sourceNodeId,
         };
 
         this.graphCoreService.createGeometryNode(sourceDef.id, { x: 50, y: 50 }, attributes);

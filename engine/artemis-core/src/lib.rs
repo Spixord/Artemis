@@ -12,8 +12,8 @@ use crate::core::runtime::types::{
 };
 use crate::core::schema::RegistrySchema;
 use crate::core::shading::shading::ShadingMode;
-use artemis_plugin_api::MeshHandle;
 use artemis_plugin_api::PortDataType;
+use artemis_plugin_api::{MeshHandle, ObjectHandle};
 use js_sys::{Float32Array, Promise, Uint8Array, Uint32Array};
 use serde_json::Value;
 use std::cell::RefCell;
@@ -253,7 +253,7 @@ pub fn set_selected_handle(handle: u32) {
             gpu.set_selected_handle(if handle == u32::MAX {
                 None
             } else {
-                Some(handle)
+                Some(ObjectHandle(handle))
             });
         }
     });
@@ -439,7 +439,7 @@ pub fn render_frame(
 pub fn remove_overlay(object_handle: u32) {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
-            gpu.remove_overlay(object_handle);
+            gpu.remove_overlay(ObjectHandle(object_handle));
         }
     });
 }
@@ -447,7 +447,7 @@ pub fn remove_overlay(object_handle: u32) {
 pub fn set_overlay_mode(object_handle: u32, mode: u8) {
     GPU_CONTEXT.with(|g| {
         if let Some(gpu) = g.borrow_mut().as_mut() {
-            gpu.set_overlay_mode(object_handle, mode);
+            gpu.set_overlay_mode(ObjectHandle(object_handle), mode);
         }
     });
 }
@@ -456,7 +456,7 @@ pub fn get_overlay_mode(object_handle: u32) -> u8 {
     GPU_CONTEXT.with(|g| {
         g.borrow()
             .as_ref()
-            .map(|gpu| gpu.get_overlay_mode(object_handle))
+            .map(|gpu| gpu.get_overlay_mode(ObjectHandle(object_handle)))
             .unwrap_or(2)
     })
 }
@@ -467,7 +467,7 @@ pub fn get_node_for_object(object_handle: u32) -> u32 {
             .borrow()
             .runtime()
             .borrow()
-            .node_for_object(object_handle)
+            .node_for_object(ObjectHandle(object_handle))
             .unwrap_or(u32::MAX)
     })
 }
@@ -479,6 +479,7 @@ pub fn get_object_for_node(node_id: u32) -> u32 {
             .runtime()
             .borrow()
             .object_for_node(node_id)
+            .map(|h| h.0)
             .unwrap_or(u32::MAX)
     })
 }
@@ -554,10 +555,9 @@ pub async fn pick_object(viewport_id: u32, pixel_x: u32, pixel_y: u32) -> u32 {
         return u32::MAX;
     }
 
-    web_sys::console::log_1(&"also here".into());
-
     with_gpu_context(|gpu| gpu.finish_object_pick(viewport_id, false))
         .flatten()
+        .map(|h| h.0)
         .unwrap_or(u32::MAX)
 }
 

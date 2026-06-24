@@ -1,13 +1,8 @@
-use crate::core::domains::geometry::shaders::cone::CONE_WGSL;
-use crate::core::domains::geometry::shaders::cube::CUBE_WGSL;
-use crate::core::domains::geometry::shaders::cylinder::CYLINDER_WGSL;
-use crate::core::domains::geometry::shaders::plane::PLANE_WGSL;
-use crate::core::domains::geometry::shaders::sphere::SPHERE_WGSL;
-use crate::core::domains::geometry::shaders::torus::TORUS_WGSL;
 use crate::core::domains::ids::{
-    CATEGORY_GEOMETRY_PRIMITIVE, DOMAIN_GEOMETRY, NODE_GEOMETRY_PRIMITIVE_CONE,
-    NODE_GEOMETRY_PRIMITIVE_CUBE, NODE_GEOMETRY_PRIMITIVE_CYLINDER, NODE_GEOMETRY_PRIMITIVE_PLANE,
-    NODE_GEOMETRY_PRIMITIVE_SPHERE, NODE_GEOMETRY_PRIMITIVE_TORUS,
+    CATEGORY_GEOMETRY_PRIMITIVE, CATEGORY_GEOMETRY_TRANSFORM, DOMAIN_GEOMETRY,
+    NODE_GEOMETRY_PRIMITIVE_CONE, NODE_GEOMETRY_PRIMITIVE_CUBE, NODE_GEOMETRY_PRIMITIVE_CYLINDER,
+    NODE_GEOMETRY_PRIMITIVE_PLANE, NODE_GEOMETRY_PRIMITIVE_SPHERE, NODE_GEOMETRY_PRIMITIVE_TORUS,
+    NODE_GEOMETRY_TRANSFORM_TRANSFORM,
 };
 use crate::core::nodes::gpu::shader::{ShaderDefinition, ShaderLayoutType};
 use crate::core::nodes::types::{
@@ -18,11 +13,10 @@ use crate::core::registry::CoreRegistryBuilder;
 use crate::core::runtime::executor::handler::OpRegistry;
 use artemis_plugin_api::{DisplayBinding, PortDataType, PortDefaultValue, ViewSemantics};
 
-mod ops;
-mod shaders;
+pub mod runtime;
 
 pub fn register_geometry_ops(reg: &mut OpRegistry) {
-    ops::register_geometry_ops(reg);
+    runtime::register_geometry_ops(reg);
 }
 
 pub fn register_geometry_domain(builder: &mut CoreRegistryBuilder) {
@@ -41,6 +35,14 @@ pub fn register_geometry_categories(builder: &mut CoreRegistryBuilder) {
         name: "Primitive",
         description: "Basic shapes",
     });
+
+    builder.register_category(CategoryDef {
+        id: CATEGORY_GEOMETRY_TRANSFORM,
+        domain: DOMAIN_GEOMETRY,
+        parents: vec![],
+        name: "Transform",
+        description: "Geometry Transformation",
+    })
 }
 
 pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
@@ -81,7 +83,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateCube,
-            source: CUBE_WGSL,
+            source: include_str!("runtime/primitive/shaders/cube.wgsl"),
             layout: ShaderLayoutType::Geometry,
             entry_point: Some("main"),
         });
@@ -147,7 +149,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GeneratePlane,
-            source: PLANE_WGSL,
+            source: include_str!("runtime/primitive/shaders/plane.wgsl"),
             layout: ShaderLayoutType::Geometry,
             entry_point: Some("main"),
         });
@@ -206,7 +208,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateSphere,
-            source: SPHERE_WGSL,
+            source: include_str!("runtime/primitive/shaders/sphere.wgsl"),
             layout: ShaderLayoutType::Geometry,
             entry_point: Some("main"),
         });
@@ -286,7 +288,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateCylinder,
-            source: CYLINDER_WGSL,
+            source: include_str!("runtime/primitive/shaders/cylinder.wgsl"),
             layout: ShaderLayoutType::Geometry,
             entry_point: Some("main"),
         });
@@ -359,7 +361,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateCone,
-            source: CONE_WGSL,
+            source: include_str!("runtime/primitive/shaders/cylinder.wgsl"),
             layout: ShaderLayoutType::Geometry,
             entry_point: Some("main"),
         });
@@ -425,9 +427,68 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateTorus,
-            source: TORUS_WGSL,
+            source: include_str!("runtime/primitive/shaders/torus.wgsl"),
             layout: ShaderLayoutType::Geometry,
             entry_point: Some("main"),
         });
+    }
+
+    {
+        static TRANSFORM_LOWERING: [OpTemplate; 1] = [OpTemplate {
+            op: OpCode::Transform,
+            inputs: &[0, 1, 2, 3, 4, 5, 6],
+            outputs: &[0],
+        }];
+        builder.register_node(NodeDef {
+            id: NODE_GEOMETRY_TRANSFORM_TRANSFORM,
+            metadata: NodeMetadata {
+                label: "Transform",
+                description: "Transform geometry",
+                category: CATEGORY_GEOMETRY_TRANSFORM,
+                visible: None,
+            },
+            signature: NodeSignature {
+                inputs: vec![
+                    InputPort {
+                        name: "Mesh",
+                        data_type: PortDataType::Mesh,
+                        default_value: None,
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Translate",
+                        data_type: PortDataType::Vec3,
+                        default_value: Some(PortDefaultValue::Vec3([0.0, 0.0, 0.0])),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Rotate",
+                        data_type: PortDataType::Vec3,
+                        default_value: Some(PortDefaultValue::Vec3([0.0, 0.0, 0.0])),
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Scale",
+                        data_type: PortDataType::Vec3,
+                        default_value: Some(PortDefaultValue::Vec3([1.0, 1.0, 1.0])),
+                        widget: None,
+                        options: None,
+                    },
+                ],
+                outputs: vec![OutputPort {
+                    name: "Mesh",
+                    data_type: PortDataType::Mesh,
+                }],
+            },
+            lowering: &TRANSFORM_LOWERING,
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
+            },
+        })
     }
 }

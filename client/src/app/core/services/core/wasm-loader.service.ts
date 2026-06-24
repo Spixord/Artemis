@@ -198,7 +198,6 @@ export class WasmLoaderService {
         if (!this.exports?.pick_object) {
             throw new Error('WASM: pick_object not exported');
         }
-        console.log('picking');
         return (await this.exports.pick_object(viewportId, pixelX, pixelY)) as number;
     }
 

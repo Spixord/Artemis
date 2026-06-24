@@ -67,6 +67,7 @@ pub enum OpCode {
     SelectElements = 10,
     SourceProxy = 11,
     Extrude = 20,
+    Transform = 21,
 }
 
 impl TryFrom<u32> for OpCode {
@@ -83,6 +84,7 @@ impl TryFrom<u32> for OpCode {
             10 => Ok(OpCode::SelectElements),
             11 => Ok(OpCode::SourceProxy),
             20 => Ok(OpCode::Extrude),
+            21 => Ok(OpCode::Transform),
             _ => Err(()),
         }
     }

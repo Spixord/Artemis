@@ -1,4 +1,3 @@
-pub const SPHERE_WGSL: &str = r#"
 struct Params {
     radius: f32,
     u_segments: u32,
@@ -82,4 +81,3 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         indices[idx] = base + off;
     }
 }
-"#;

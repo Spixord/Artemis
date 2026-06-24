@@ -9,7 +9,7 @@ use crate::core::picking::mesh_elements::render::render_overlay;
 use crate::core::picking::mesh_elements::state::OverlayMode;
 use crate::core::shading::shading::ShadingMode;
 use crate::core::shading::wgsl::{assemble_shader, mode_needs_group1};
-use artemis_plugin_api::MeshHandle;
+use artemis_plugin_api::{MeshHandle, ObjectHandle};
 use glam::Mat4;
 use js_sys::{Array, Promise, Uint8Array};
 use std::collections::HashMap;
@@ -37,8 +37,8 @@ pub struct GpuContext {
 
     render_pipelines: HashMap<ShadingMode, GpuRenderPipeline>,
 
-    selected_handle: Option<u32>,
-    object_overlay_modes: HashMap<u32, u8>,
+    selected_handle: Option<ObjectHandle>,
+    object_overlay_modes: HashMap<ObjectHandle, u8>,
     edit_mode: bool,
 
     debug_overlay: Option<Overlay2dPass>,
@@ -113,8 +113,8 @@ impl GpuContext {
         );
     }
 
-    pub fn set_selected_handle(&mut self, handle: Option<u32>) {
-        self.selected_handle = handle;
+    pub fn set_selected_handle(&mut self, object_handle: Option<ObjectHandle>) {
+        self.selected_handle = object_handle;
     }
 
     pub fn set_canvas_context(
@@ -443,15 +443,7 @@ impl GpuContext {
 
         if let Some(pass) = &self.debug_overlay {
             if !self.debug_draw_list.is_empty() {
-                if let Some(fmt) = swapchain_format.as_ref() {
-                    let _ = pass.render(
-                        &self.device,
-                        &self.queue,
-                        &swap_view,
-                        *fmt,
-                        &self.debug_draw_list,
-                    );
-                }
+                let _ = pass.render(&self.device, &self.queue, &swap_view, &self.debug_draw_list);
             }
         }
 
@@ -524,11 +516,11 @@ impl GpuContext {
         self.device.create_render_pipeline(&desc)
     }
 
-    pub fn mesh_indices_for_object(&self, object_handle: u32) -> Vec<usize> {
+    pub fn mesh_indices_for_object(&self, object_handle: ObjectHandle) -> Vec<usize> {
         self.geometry.mesh_indices_for_object(object_handle)
     }
 
-    pub fn set_mesh_to_object(&mut self, mesh_handle: MeshHandle, object_handle: u32) {
+    pub fn set_mesh_to_object(&mut self, mesh_handle: MeshHandle, object_handle: ObjectHandle) {
         self.geometry.set_mesh_to_object(mesh_handle, object_handle);
     }
 
@@ -551,7 +543,7 @@ impl GpuContext {
         );
     }
 
-    pub fn set_overlay_mode(&mut self, object_handle: u32, mode: u8) {
+    pub fn set_overlay_mode(&mut self, object_handle: ObjectHandle, mode: u8) {
         self.object_overlay_modes.insert(object_handle, mode);
         let mesh_indices = self.geometry.mesh_indices_for_object(object_handle);
 
@@ -560,7 +552,7 @@ impl GpuContext {
         }
     }
 
-    pub fn get_overlay_mode(&self, object_handle: u32) -> u8 {
+    pub fn get_overlay_mode(&self, object_handle: ObjectHandle) -> u8 {
         self.object_overlay_modes
             .get(&object_handle)
             .copied()
@@ -571,7 +563,7 @@ impl GpuContext {
         self.overlay.get_overlay_selection(mesh_handle)
     }
 
-    pub fn remove_overlay(&mut self, object_handle: u32) {
+    pub fn remove_overlay(&mut self, object_handle: ObjectHandle) {
         let mesh_indices = self.geometry.mesh_indices_for_object(object_handle);
 
         for idx in mesh_indices {
@@ -593,9 +585,7 @@ impl GpuContext {
         let gpu_meshes = self.geometry.meshes();
         let draw_items: Vec<(u32, &GMesh)> = pairs
             .iter()
-            .filter_map(|(obj_handle, idx)| {
-                gpu_meshes.get(*idx)?.as_ref().map(|gm| (*obj_handle, gm))
-            })
+            .filter_map(|(oh, idx)| gpu_meshes.get(*idx)?.as_ref().map(|gm| (oh.0, gm)))
             .collect();
 
         let geometry_layout = self.geometry.geometry_layout_ro().clone();
@@ -631,8 +621,10 @@ impl GpuContext {
         self.overlay.map_object_pick_readback(viewport_id)
     }
 
-    pub fn finish_object_pick(&mut self, viewport_id: u32, additive: bool) -> Option<u32> {
-        self.overlay.finish_object_pick(viewport_id)
+    pub fn finish_object_pick(&mut self, viewport_id: u32, additive: bool) -> Option<ObjectHandle> {
+        self.overlay
+            .finish_object_pick(viewport_id)
+            .map(ObjectHandle)
     }
 
     pub fn dispatch_pick_overlay(

@@ -5,6 +5,7 @@ use crate::core::domains::modeling::runtime::edit::plans::{
 use crate::core::nodes::types::OpPlan;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::{SelectionValue, Tape};
+use artemis_plugin_api::ObjectHandle;
 use glam::Vec3A;
 
 fn fnv1a_u32_slice(data: &[u32]) -> u64 {
@@ -58,7 +59,7 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
     let node_id = tape.output_owner.get(ob).copied().unwrap_or(0);
     let out_reg = tape.outputs.get(ob).copied().unwrap_or(0) as usize;
 
-    let sel_marker = tape.inputs.get(ib).copied().unwrap_or(u32::MAX);
+    let sel_marker = tape.inputs.get(ib).copied().unwrap_or_default();
     let distance = f32::from_bits(tape.inputs.get(ib + 1).copied().unwrap_or(0x3f800000));
     let dir_mode = tape.inputs.get(ib + 2).copied().unwrap_or(0);
     let ax = f32::from_bits(tape.inputs.get(ib + 3).copied().unwrap_or(0));
@@ -101,6 +102,12 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
     let current_object_handle = frame.runtime().current_object_handle();
 
     if let Some(object_handle) = current_object_handle {
+        if object_handle != ObjectHandle::default() {
+            frame
+                .runtime_mut()
+                .set_display_mesh_for_object(object_handle, out_handle);
+        }
+
         if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
             gpu.set_mesh_to_object(out_handle, object_handle);
         }

@@ -3,6 +3,7 @@ use crate::core::nodes::types::OpCode;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::Tape;
 use crate::request_mesh_buffers;
+use artemis_plugin_api::{ObjectHandle, PortRuntimeValue};
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3A};
 use std::f32::consts::{PI, TAU};
@@ -63,7 +64,35 @@ fn sync_mesh(
 
 pub fn generate_cube_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let size = read_f32(tape, op_idx, 0, 2.0);
+
+    let node_id = tape.op_node_owner[op_idx];
+    let had_existing_source = frame.runtime().mesh_for_node(node_id).is_some();
+
     let mesh_handle = frame.bind_output_mesh(op_idx, tape);
+
+    if had_existing_source {
+        let object_handle = {
+            let rt = frame.runtime();
+            rt.object_for_node(node_id)
+        };
+
+        let resolved_mesh_handle = if let Some(object_handle) = object_handle {
+            if object_handle == ObjectHandle::default() {
+                mesh_handle
+            } else {
+                let display_mesh = {
+                    let rt = frame.runtime();
+                    rt.display_mesh_for_object(object_handle)
+                };
+                display_mesh.unwrap_or(mesh_handle)
+            }
+        } else {
+            mesh_handle
+        };
+
+        let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
+        frame.write_value(out_reg, PortRuntimeValue::Mesh(resolved_mesh_handle));
+    }
 
     request_mesh_buffers(mesh_handle.0, 24, 36);
 

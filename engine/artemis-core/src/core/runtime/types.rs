@@ -1,7 +1,8 @@
 use crate::core::nodes::gpu::context::backend::GpuContext;
 use crate::core::nodes::types::{OpCode, OpPlan};
 use crate::core::resources::pools::MeshPool;
-use artemis_plugin_api::{DisplayBinding, PortDataType, ViewSemantics};
+use crate::core::resources::scene_object::{SceneObject, SceneObjectPool};
+use artemis_plugin_api::{DisplayBinding, ObjectHandle, PortDataType, ViewSemantics};
 use artemis_plugin_api::{MeshHandle, PortRuntimeValue};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -112,11 +113,13 @@ pub struct SelectionValue {
 pub struct ExecutionRuntimeState {
     node_selection_pool: HashMap<u32, SelectionValue>,
     op_plan_cache: HashMap<u32, OpPlan>,
-    node_to_object: HashMap<u32, u32>,
-    object_to_node: HashMap<u32, u32>,
+    node_to_object: HashMap<u32, ObjectHandle>,
+    object_to_node: HashMap<ObjectHandle, u32>,
     node_to_mesh: HashMap<u32, MeshHandle>,
+    display_mesh_by_object: HashMap<ObjectHandle, MeshHandle>,
+    scene_objects: SceneObjectPool,
     next_object_handle: u32,
-    current_object_handle: Option<u32>,
+    current_object_handle: Option<ObjectHandle>,
     display_node: Option<u32>,
     display_revision: u64,
     pending_selection_pick: Option<PendingSelectionPick>,
@@ -153,8 +156,10 @@ impl Default for ExecutionRuntimeState {
             node_to_object: HashMap::new(),
             object_to_node: HashMap::new(),
             node_to_mesh: HashMap::new(),
+            display_mesh_by_object: HashMap::new(),
+            scene_objects: SceneObjectPool::default(),
             next_object_handle: 1,
-            current_object_handle: Some(u32::MAX),
+            current_object_handle: None,
             display_node: None,
             display_revision: 0,
             pending_selection_pick: None,
@@ -273,35 +278,37 @@ impl ExecutionRuntimeState {
         self.op_plan_cache.remove(&node_id)
     }
 
-    pub fn ensure_object_handle_for_node(&mut self, node_id: u32) -> u32 {
-        if let Some(h) = self.node_to_object.get(&node_id).copied() {
-            return h;
+    pub fn ensure_object_handle_for_node(&mut self, node_id: u32) -> ObjectHandle {
+        if let Some(object_handle) = self.node_to_object.get(&node_id).copied() {
+            return object_handle;
         }
 
-        let h = self.next_object_handle;
+        let object_handle = ObjectHandle(self.next_object_handle);
         self.next_object_handle = self.next_object_handle.wrapping_add(1);
         if self.next_object_handle == 0 {
             self.next_object_handle = 1;
         }
 
-        self.node_to_object.insert(node_id, h);
-        self.object_to_node.insert(h, node_id);
-        h
+        self.node_to_object.insert(node_id, object_handle);
+        self.object_to_node.insert(object_handle, node_id);
+        self.scene_objects
+            .insert(object_handle, SceneObject::default());
+        object_handle
     }
 
-    pub fn set_current_object_handle(&mut self, object_handle: Option<u32>) {
+    pub fn set_current_object_handle(&mut self, object_handle: Option<ObjectHandle>) {
         self.current_object_handle = object_handle;
     }
 
-    pub fn current_object_handle(&self) -> Option<u32> {
+    pub fn current_object_handle(&self) -> Option<ObjectHandle> {
         self.current_object_handle
     }
 
-    pub fn node_for_object(&self, object_handle: u32) -> Option<u32> {
+    pub fn node_for_object(&self, object_handle: ObjectHandle) -> Option<u32> {
         self.object_to_node.get(&object_handle).copied()
     }
 
-    pub fn object_for_node(&self, node_id: u32) -> Option<u32> {
+    pub fn object_for_node(&self, node_id: u32) -> Option<ObjectHandle> {
         self.node_to_object.get(&node_id).copied()
     }
 
@@ -309,8 +316,29 @@ impl ExecutionRuntimeState {
         self.node_to_mesh.get(&node_id).copied()
     }
 
-    pub fn set_mesh_for_node(&mut self, node_id: u32, handle: MeshHandle) {
-        self.node_to_mesh.insert(node_id, handle);
+    pub fn set_mesh_for_node(&mut self, node_id: u32, mesh_handle: MeshHandle) {
+        self.node_to_mesh.insert(node_id, mesh_handle);
+    }
+
+    pub fn set_display_mesh_for_object(
+        &mut self,
+        object_handle: ObjectHandle,
+        mesh_handle: MeshHandle,
+    ) {
+        self.display_mesh_by_object
+            .insert(object_handle, mesh_handle);
+    }
+
+    pub fn display_mesh_for_object(&self, object_handle: ObjectHandle) -> Option<MeshHandle> {
+        self.display_mesh_by_object.get(&object_handle).copied()
+    }
+
+    pub fn scene_objects(&self) -> &SceneObjectPool {
+        &self.scene_objects
+    }
+
+    pub fn scene_objects_mut(&mut self) -> &mut SceneObjectPool {
+        &mut self.scene_objects
     }
 
     pub fn set_display_node(&mut self, node_id: Option<u32>) {

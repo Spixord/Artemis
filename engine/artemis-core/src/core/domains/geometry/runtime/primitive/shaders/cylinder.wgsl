@@ -1,4 +1,3 @@
-pub const CYLINDER_WGSL: &str = r#"
 struct Params {
     top_radius: f32,
     bottom_radius: f32,
@@ -145,4 +144,3 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         indices[idx] = top_base_v + tri * 3u + t;
     }
 }
-"#;
