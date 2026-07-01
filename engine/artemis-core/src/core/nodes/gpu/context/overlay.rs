@@ -41,6 +41,7 @@ impl OverlayState {
         &mut self,
         device: &GpuDevice,
         camera_layout: &GpuBindGroupLayout,
+        model_layout: &GpuBindGroupLayout,
         sample_count: u32,
         swapchain_format: Option<&GpuTextureFormat>,
     ) -> Result<(), JsValue> {
@@ -53,6 +54,7 @@ impl OverlayState {
         self.overlay_pipelines = Some(OverlayPipelines::new(
             device,
             camera_layout,
+            model_layout,
             *format,
             sample_count,
         )?);
@@ -64,6 +66,7 @@ impl OverlayState {
         device: &GpuDevice,
         queue: &GpuQueue,
         camera_layout: &GpuBindGroupLayout,
+        model_layout: &GpuBindGroupLayout,
         sample_count: u32,
         swapchain_format: Option<&GpuTextureFormat>,
         mesh_handle: u32,
@@ -114,8 +117,13 @@ impl OverlayState {
         new_handle.selected = prev_selected;
         self.overlay_handles[idx] = Some(new_handle);
 
-        let _ =
-            self.ensure_overlay_pipelines(device, camera_layout, sample_count, swapchain_format);
+        let _ = self.ensure_overlay_pipelines(
+            device,
+            camera_layout,
+            model_layout,
+            sample_count,
+            swapchain_format,
+        );
         if let Some(pipelines) = &self.overlay_pipelines {
             let sel_layout = &pipelines.selection_layout;
             if let Some(Some(h)) = self.overlay_handles.get_mut(idx) {
@@ -169,6 +177,7 @@ impl OverlayState {
         &mut self,
         device: &GpuDevice,
         camera_layout: &GpuBindGroupLayout,
+        model_layout: &GpuBindGroupLayout,
     ) -> Result<(), JsValue> {
         if self.gpu_pick_pipelines.is_some() {
             return Ok(());
@@ -180,7 +189,8 @@ impl OverlayState {
 
         self.gpu_pick_pipelines = Some(GpuPickPipelines::new(
             device,
-            camera_layout,             // group 0
+            camera_layout, // group 0
+            model_layout,
             &overlay.selection_layout, // group 1
             &overlay.topo_layout,      // group 2
         )?);
@@ -198,14 +208,22 @@ impl OverlayState {
         pixel_y: u32,
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
+        model_bg: &GpuBindGroup,
+        model_layout: &GpuBindGroupLayout,
         sample_count: u32,
         swapchain_format: Option<&GpuTextureFormat>,
         canvas_width: u32,
         canvas_height: u32,
         gpu_meshes: &[Option<GMesh>],
     ) -> Result<(), JsValue> {
-        self.ensure_overlay_pipelines(device, camera_layout, sample_count, swapchain_format)?;
-        self.ensure_pick_pipelines(device, camera_layout)?;
+        self.ensure_overlay_pipelines(
+            device,
+            camera_layout,
+            model_layout,
+            sample_count,
+            swapchain_format,
+        )?;
+        self.ensure_pick_pipelines(device, camera_layout, model_layout)?;
 
         let idx = mesh_handle as usize;
 
@@ -294,6 +312,7 @@ impl OverlayState {
             device,
             queue,
             &camera_bg,
+            model_bg,
             &zero_sel_bg,
             &topo_bg,
             draw_count,
@@ -356,14 +375,22 @@ impl OverlayState {
         y1: u32,
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
+        model_bg: &GpuBindGroup,
+        model_layout: &GpuBindGroupLayout,
         sample_count: u32,
         swapchain_format: Option<&GpuTextureFormat>,
         canvas_width: u32,
         canvas_height: u32,
         gpu_meshes: &[Option<GMesh>],
     ) -> Result<(GpuBuffer, u32, u32), JsValue> {
-        self.ensure_overlay_pipelines(device, camera_layout, sample_count, swapchain_format)?;
-        self.ensure_pick_pipelines(device, camera_layout)?;
+        self.ensure_overlay_pipelines(
+            device,
+            camera_layout,
+            model_layout,
+            sample_count,
+            swapchain_format,
+        )?;
+        self.ensure_pick_pipelines(device, camera_layout, model_layout)?;
 
         let idx = mesh_handle as usize;
 
@@ -457,6 +484,7 @@ impl OverlayState {
                 device,
                 queue,
                 &camera_bind_group,
+                model_bg,
                 &zero_sel_bg,
                 &topo_bg,
                 draw_count,

@@ -51,6 +51,7 @@ type NodeComponentContract = {
     standalone: true,
     imports: [CommonModule],
     templateUrl: './node-wrapper.component.html',
+    styleUrl: './node-wrapper.component.css',
 })
 export class NodeWrapperComponent implements OnDestroy {
     readonly node = input.required<GraphNode>();

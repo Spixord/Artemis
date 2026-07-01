@@ -1,0 +1,7 @@
+:host {
+    position: absolute;
+    display: block;
+    width: max-content;
+    height: max-content;
+    box-sizing: border-box;
+}

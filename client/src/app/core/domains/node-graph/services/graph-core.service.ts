@@ -13,7 +13,6 @@ import {
     WasmSchema,
 } from '@core/domains/node-graph/types/node-graph.types';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
-import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 
 @Injectable({
     providedIn: 'root',

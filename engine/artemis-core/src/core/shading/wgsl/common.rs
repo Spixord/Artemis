@@ -5,6 +5,7 @@ struct Camera {
 }
 
 @group(0) @binding(0) var<uniform> camera: Camera;
+@group(1) @binding(0) var<uniform> model: mat4x4<f32>;
 
 struct SurfaceData {
     world_normal: vec3<f32>,
@@ -29,11 +30,11 @@ struct VSOut {
 
 @vertex
 fn vs(in: VSIn) -> VSOut {
-    let world_pos = vec4<f32>(in.pos, 1.0);
+    let world_pos = model * vec4<f32>(in.pos, 1.0);
 
     var out: VSOut;
     out.clip_pos = camera.proj * camera.view * world_pos;
-    out.world_pos = in.pos;
+    out.world_pos = world_pos.xyz;
     out.uv = in.uv;
     return out;
 }

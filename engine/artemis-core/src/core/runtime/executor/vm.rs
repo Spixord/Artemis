@@ -17,6 +17,8 @@ impl Tape {
         op_registry: &OpRegistry,
         plugin_registry: Option<&PluginRegistry>,
     ) {
+        runtime.borrow_mut().reset_all_object_transforms();
+
         let cutoff = {
             let rt = runtime.borrow();
             rt.display_node()

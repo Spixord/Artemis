@@ -18,6 +18,7 @@ import { ViewportExecutionContextService } from '@core/workspace/services/viewpo
 export type ExecTrigger = 'topology' | 'value' | 'selection';
 
 type CompileCache = {
+    key: string;
     graphHash: string;
     displayNodeId: number | null;
 };
@@ -40,7 +41,9 @@ export class TapeExecutorService {
                 return;
             }
             untracked(() => {
-                this.setDisplayNode(nodeId);
+                if (this.graphCoreService.currentDomain() !== 'Geometry') {
+                    this.setDisplayNode(nodeId);
+                }
                 void this.execute('topology');
             });
         });
@@ -79,6 +82,8 @@ export class TapeExecutorService {
         if (!uuid) {
             return false;
         }
+
+        const key = `${domain}:${uuid}`;
 
         const graph = this.graphCoreService.getGraphForObject(domain, uuid) ?? this.graphCoreService.currentGraph;
         if (!graph || graph.nodes.size === 0) {
@@ -119,6 +124,7 @@ export class TapeExecutorService {
         const needsCompile =
             trigger === 'topology' ||
             !this.cache ||
+            this.cache.key !== key ||
             this.cache.graphHash !== graphHash ||
             this.cache.displayNodeId !== currentDisplayNodeId;
 
@@ -126,7 +132,7 @@ export class TapeExecutorService {
             if (!this.compile(active, activeConnections)) {
                 return false;
             }
-            this.cache = { graphHash, displayNodeId: currentDisplayNodeId };
+            this.cache = { key, graphHash, displayNodeId: currentDisplayNodeId };
         }
 
         this.run();
@@ -139,6 +145,15 @@ export class TapeExecutorService {
         }
 
         this.syncDisplayNode();
+
+        const domain = this.graphCoreService.currentDomain();
+        const uuid = this.resolveObjectUuid(domain);
+        const key = uuid ? `${domain}:${uuid}` : null;
+
+        if (!key || !this.cache || this.cache.key !== key) {
+            await this.execute('topology');
+            return;
+        }
 
         const node = this.graphCoreService.currentGraph.nodes.get(nodeId);
         const inputType = node?.inputs[port]?.type as WasmDataType | undefined;

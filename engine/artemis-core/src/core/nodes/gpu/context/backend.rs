@@ -15,13 +15,15 @@ use js_sys::{Array, Promise, Uint8Array};
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
 use web_sys::{
-    GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCanvasContext, GpuColorDict,
-    GpuColorTargetState, GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState,
-    GpuDevice, GpuFragmentState, GpuIndexFormat, GpuLoadOp, GpuMultisampleState,
-    GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuQueue, GpuRenderPassColorAttachment,
-    GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor, GpuRenderPipeline,
-    GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat,
-    GpuTextureView, GpuVertexState,
+    GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
+    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBinding,
+    GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor, GpuCanvasContext,
+    GpuColorDict, GpuColorTargetState, GpuCommandEncoderDescriptor, GpuCompareFunction,
+    GpuDepthStencilState, GpuDevice, GpuFragmentState, GpuIndexFormat, GpuLoadOp,
+    GpuMultisampleState, GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuQueue,
+    GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor,
+    GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp,
+    GpuTextureFormat, GpuTextureView, GpuVertexState, gpu_buffer_usage, gpu_shader_stage,
 };
 
 pub struct GpuContext {
@@ -41,6 +43,10 @@ pub struct GpuContext {
     object_overlay_modes: HashMap<ObjectHandle, u8>,
     edit_mode: bool,
 
+    model_matrix_layout: GpuBindGroupLayout,
+    model_matrix_buffer: GpuBuffer,
+    model_matrix_bind_group: GpuBindGroup,
+
     debug_overlay: Option<Overlay2dPass>,
     pub debug_draw_list: DrawList,
     pub tex_inspector: TexInspector,
@@ -48,6 +54,33 @@ pub struct GpuContext {
 
 impl GpuContext {
     pub fn new(device: GpuDevice, queue: GpuQueue) -> Result<Self, JsValue> {
+        let model_matrix_layout = {
+            let entries = Array::new();
+            let e = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::VERTEX);
+            let bl = GpuBufferBindingLayout::new();
+            bl.set_type(GpuBufferBindingType::Uniform);
+            e.set_buffer(&bl);
+            entries.push(&e);
+
+            let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+            desc.set_label("model_matrix_layout");
+            device.create_bind_group_layout(&desc)
+        }?;
+
+        let model_matrix_buffer = device.create_buffer(&GpuBufferDescriptor::new(
+            64.0,
+            gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
+        ))?;
+
+        let model_entries = Array::new();
+        model_entries.push(&GpuBindGroupEntry::new(
+            0,
+            &GpuBufferBinding::new(&model_matrix_buffer),
+        ));
+        let model_bg_desc = GpuBindGroupDescriptor::new(&model_entries, &model_matrix_layout);
+        model_bg_desc.set_label("model_matrix_bg");
+        let model_matrix_bind_group = device.create_bind_group(&model_bg_desc);
+
         Ok(Self {
             geometry: geometry::GeometryState::new(&device)?,
             overlay: overlay::OverlayState::new(),
@@ -60,6 +93,9 @@ impl GpuContext {
             selected_handle: None,
             object_overlay_modes: HashMap::new(),
             edit_mode: false,
+            model_matrix_layout,
+            model_matrix_buffer,
+            model_matrix_bind_group,
             debug_overlay: None,
             debug_draw_list: DrawList::new(),
             tex_inspector: TexInspector::new(),
@@ -189,6 +225,7 @@ impl GpuContext {
         viewport_id: u32,
         proj: &[f32; 16],
         view: &[f32; 16],
+        draw_items: &[(ObjectHandle, MeshHandle, [f32; 16])],
     ) -> Result<(), JsValue> {
         self.ensure_viewport(viewport_id)?;
         let active_mode = self.shading.active_mode();
@@ -309,19 +346,24 @@ impl GpuContext {
             let visible_mesh = crate::display_mesh_handle().map(|h| h as usize);
 
             if mode_needs_group1(active_mode) {
-                if let Some(bg1) = matcap_bind_group {
-                    pass.set_bind_group(1, Some(bg1));
+                if let Some(bg2) = matcap_bind_group {
+                    pass.set_bind_group(2, Some(bg2));
                 }
             }
 
-            for (idx, slot) in gpu_meshes.iter().enumerate() {
-                if let Some(visible) = visible_mesh {
-                    if idx != visible {
-                        continue;
-                    }
-                }
+            for (object_handle, mesh_handle, model) in draw_items {
+                self.queue.write_buffer_with_f64_and_u8_array(
+                    &self.model_matrix_buffer,
+                    0.0,
+                    &Uint8Array::from(bytemuck::bytes_of(model)),
+                )?;
 
-                let Some(gm) = slot else { continue };
+                pass.set_bind_group(1, Some(&self.model_matrix_bind_group));
+
+                let Some(gm) = self.geometry.mesh(*mesh_handle) else {
+                    continue;
+                };
+
                 let (Some(pos), Some(norm), Some(uv)) =
                     (&gm.position_buffer, &gm.normal_buffer, &gm.uv_buffer)
                 else {
@@ -411,6 +453,7 @@ impl GpuContext {
                         overlay_color_view,
                         overlay_depth_view,
                         camera_bg,
+                        &self.model_matrix_bind_group,
                         pos_buf,
                         gm.vertex_count,
                         resolve,
@@ -495,6 +538,7 @@ impl GpuContext {
 
         let bgls = Array::new();
         bgls.push(camera_layout);
+        bgls.push(&self.model_matrix_layout);
         if mode_needs_group1(mode) {
             bgls.push(
                 matcap_layout
@@ -536,6 +580,7 @@ impl GpuContext {
             &self.device,
             &self.queue,
             camera_layout,
+            &self.model_matrix_layout,
             sample_count,
             Some(swapchain_format),
             mesh_handle,
@@ -651,6 +696,8 @@ impl GpuContext {
             pixel_y,
             &camera_bind_group,
             &camera_layout,
+            &self.model_matrix_bind_group,
+            &self.model_matrix_layout,
             sample_count,
             Some(&swapchain_format),
             canvas_width,
@@ -705,6 +752,8 @@ impl GpuContext {
             y1,
             &camera_bind_group,
             &camera_layout,
+            &self.model_matrix_bind_group,
+            &self.model_matrix_layout,
             sample_count,
             Some(&swapchain_format),
             canvas_width,
@@ -786,6 +835,8 @@ impl GpuContext {
             swapchain_format,
             camera_bind_group,
             camera_layout,
+            &self.model_matrix_bind_group,
+            &self.model_matrix_layout,
             &mesh_indices,
             self.geometry.meshes(),
         )

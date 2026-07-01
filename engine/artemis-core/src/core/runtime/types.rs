@@ -329,16 +329,36 @@ impl ExecutionRuntimeState {
             .insert(object_handle, mesh_handle);
     }
 
-    pub fn display_mesh_for_object(&self, object_handle: ObjectHandle) -> Option<MeshHandle> {
-        self.display_mesh_by_object.get(&object_handle).copied()
-    }
-
     pub fn scene_objects(&self) -> &SceneObjectPool {
         &self.scene_objects
     }
 
     pub fn scene_objects_mut(&mut self) -> &mut SceneObjectPool {
         &mut self.scene_objects
+    }
+
+    pub fn reset_all_object_transforms(&mut self) {
+        self.scene_objects.reset_all_transforms();
+    }
+
+    pub fn draw_items(&self) -> Vec<(ObjectHandle, MeshHandle, [f32; 16])> {
+        self.display_mesh_by_object
+            .iter()
+            .filter_map(|(&object_handle, &mesh_handle)| {
+                let obj = self.scene_objects.get(object_handle)?;
+                if !obj.visible {
+                    return None;
+                }
+
+                Some((
+                    object_handle,
+                    mesh_handle,
+                    self.scene_objects
+                        .world_matrix(object_handle)
+                        .to_cols_array(),
+                ))
+            })
+            .collect()
     }
 
     pub fn set_display_node(&mut self, node_id: Option<u32>) {

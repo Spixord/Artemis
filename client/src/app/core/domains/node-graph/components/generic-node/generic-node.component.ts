@@ -18,6 +18,8 @@ import { DraggableNumberInputComponent } from './draggable-number-input/draggabl
 import { getNumericBounds, getNumericStep, isIntegerInput, isNumericInput } from '../../utils/node-input.utils';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
 
+type VectorAxis = 'x' | 'y' | 'z' | 'w';
+
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'app-generic-node',
@@ -25,6 +27,7 @@ import { WasmLoaderService } from '@services/core/wasm-loader.service';
     imports: [CommonModule, FormsModule, NgIcon, DraggableNumberInputComponent],
     viewProviders: [provideIcons({ tablerX, lucideEye, lucideEyeOff })],
     templateUrl: './generic-node.component.html',
+    styleUrl: 'generic-node.component.css',
 })
 export class GenericNodeComponent {
     readonly node = input.required<GraphNode>();
@@ -99,11 +102,11 @@ export class GenericNodeComponent {
     }
 
     getVectorInputs(): NodeInput[] {
-        return this.node().inputs?.filter((i) => ['vector2', 'vector3', 'vector4'].includes(i.type)) || [];
+        return this.node().inputs?.filter((i) => this.isVectorInput(i)) || [];
     }
 
     private isVectorInput(nodeInput: NodeInput): boolean {
-        return ['vector2', 'vector3', 'vector4'].includes(nodeInput.type);
+        return ['vector2', 'vector3', 'vector4', 'Vec3'].includes(nodeInput.type);
     }
 
     isDropdownInput(nodeInput: NodeInput): boolean {
@@ -304,6 +307,55 @@ export class GenericNodeComponent {
         if (target) {
             target.value = '';
         }
+    }
+
+    getVectorAxes(nodeInput: NodeInput): VectorAxis[] {
+        switch (nodeInput.type) {
+            case 'vector2':
+                return ['x', 'y'];
+            case 'vector3':
+            case 'Vec3':
+                return ['x', 'y', 'z'];
+            case 'vector4':
+                return ['x', 'y', 'z', 'w'];
+            default:
+                return [];
+        }
+    }
+
+    private normalizeVectorValue(value: unknown, length: number): number[] {
+        if (Array.isArray(value)) {
+            return Array.from({ length }, (_, i) => Number(value[i] ?? 0));
+        }
+
+        if (value && typeof value === 'object') {
+            const v = value as Record<string, unknown>;
+            return [Number(v['x'] ?? 0), Number(v['y'] ?? 0), Number(v['z'] ?? 0), Number(v['w'] ?? 0)].slice(
+                0,
+                length,
+            );
+        }
+
+        return Array.from({ length }, () => 0);
+    }
+
+    getVectorComponentValue(input: NodeInput, index: number): number {
+        const axes = this.getVectorAxes(input);
+        const values = this.normalizeVectorValue(input.value, axes.length);
+        return values[index] ?? 0;
+    }
+
+    onVectorComponentChange(input: NodeInput, index: number, value: number): void {
+        const axes = this.getVectorAxes(input);
+        const next = this.normalizeVectorValue(input.value, axes.length);
+        next[index] = value;
+
+        this.inputValueChange.emit({
+            nodeId: this.node().nodeId,
+            inputName: input.name,
+            value: next,
+            inputType: input.type,
+        });
     }
 
     displayFileName(value: unknown): string {

@@ -70,8 +70,8 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     options: None,
                 }],
                 outputs: vec![OutputPort {
-                    name: "Mesh",
-                    data_type: PortDataType::Mesh,
+                    name: "Object",
+                    data_type: PortDataType::Object,
                 }],
             },
             lowering: &LO,
@@ -136,8 +136,8 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     },
                 ],
                 outputs: vec![OutputPort {
-                    name: "Mesh",
-                    data_type: PortDataType::Mesh,
+                    name: "Object",
+                    data_type: PortDataType::Object,
                 }],
             },
             lowering: &LO,
@@ -195,8 +195,8 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     },
                 ],
                 outputs: vec![OutputPort {
-                    name: "Mesh",
-                    data_type: PortDataType::Mesh,
+                    name: "Object",
+                    data_type: PortDataType::Object,
                 }],
             },
             lowering: &LO,
@@ -275,8 +275,8 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     },
                 ],
                 outputs: vec![OutputPort {
-                    name: "Mesh",
-                    data_type: PortDataType::Mesh,
+                    name: "",
+                    data_type: PortDataType::Object,
                 }],
             },
             lowering: &LO,
@@ -348,8 +348,8 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     },
                 ],
                 outputs: vec![OutputPort {
-                    name: "Mesh",
-                    data_type: PortDataType::Mesh,
+                    name: "Object",
+                    data_type: PortDataType::Object,
                 }],
             },
             lowering: &LO,
@@ -414,8 +414,8 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     },
                 ],
                 outputs: vec![OutputPort {
-                    name: "Mesh",
-                    data_type: PortDataType::Mesh,
+                    name: "Object",
+                    data_type: PortDataType::Object,
                 }],
             },
             lowering: &LO,
@@ -450,8 +450,8 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
             signature: NodeSignature {
                 inputs: vec![
                     InputPort {
-                        name: "Mesh",
-                        data_type: PortDataType::Mesh,
+                        name: "Object",
+                        data_type: PortDataType::Object,
                         default_value: None,
                         widget: None,
                         options: None,
@@ -479,8 +479,8 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     },
                 ],
                 outputs: vec![OutputPort {
-                    name: "Mesh",
-                    data_type: PortDataType::Mesh,
+                    name: "Object",
+                    data_type: PortDataType::Object,
                 }],
             },
             lowering: &TRANSFORM_LOWERING,

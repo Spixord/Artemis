@@ -277,7 +277,7 @@ impl PluginRegistry {
                     let z = f32::from_bits(tape.inputs.get(slot + 2).copied().unwrap_or(0));
                     PortRuntimeValue::Vec3([x, y, z])
                 }
-                PortDataType::Mesh => {
+                PortDataType::Mesh | PortDataType::Object => {
                     let reg = tape.inputs.get(slot).copied().unwrap_or_default() as usize;
                     frame.read_value(reg).unwrap_or(PortRuntimeValue::Null)
                 }

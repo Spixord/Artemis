@@ -161,10 +161,9 @@
 
             <!-- Vector inputs -->
             @for (input of getVectorInputs(); track input.id) {
-                <div class="flex items-center justify-between min-h-6 gap-2 p-2 bg-neutral-700/30 rounded">
-                    <!-- Input socket -->
+                <div class="flex items-start justify-between gap-2 p-2 bg-neutral-700/30 rounded">
                     <div
-                        class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center shrink-0"
+                        class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center shrink-0 mt-1"
                         [attr.data-node-id]="node().nodeId"
                         [attr.data-socket-id]="input.id"
                         [attr.data-socket-type]="'input'"
@@ -178,8 +177,33 @@
                         (mouseup)="onSocketMouseUp('input', input, $event)"
                     ></div>
 
-                    <!-- Vector label -->
-                    <span class="text-xs shrink-0">{{ formatName(input.name) }}</span>
+                    <div class="flex-1 min-w-0 space-y-1">
+                        <span class="text-xs">{{ formatName(input.name) }}</span>
+
+                        @if (!input.connected) {
+                            <div class="grid gap-1">
+                                @for (axis of getVectorAxes(input); track axis) {
+                                    <div class="flex items-center gap-1">
+                                        <span class="w-3 text-[10px] text-neutral-400 uppercase">{{ axis }}</span>
+                                        <app-draggable-number-input
+                                            class="flex-1"
+                                            [inputType]="'float'"
+                                            [max]="getNumericBounds(input).max"
+                                            [min]="getNumericBounds(input).min"
+                                            [softmax]="getNumericBounds(input).softmax"
+                                            [softmin]="getNumericBounds(input).softmin"
+                                            [step]="getNumericStep(input)"
+                                            [value]="getVectorComponentValue(input, $index)"
+                                            (click)="$event.stopPropagation()"
+                                            (mousedown)="$event.stopPropagation()"
+                                            (pointerdown)="$event.stopPropagation()"
+                                            (valueChange)="onVectorComponentChange(input, $index, $event)"
+                                        />
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
                 </div>
             }
 

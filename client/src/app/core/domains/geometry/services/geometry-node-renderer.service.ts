@@ -32,23 +32,7 @@ export class GeometryNodeRendererService implements INodeRenderer {
     }
 
     getHeaderActions?(node: GraphNode): HeaderAction[] {
-        const actions: HeaderAction[] = [];
-
-        // Add execute button for geometry nodes
-        if (node.category !== 'Output') {
-            actions.push({
-                id: 'execute',
-                icon: 'lucideEye',
-                label: 'Execute',
-                title: 'Execute this node',
-                handler: (currentNode) => {
-                    console.log('[Geometry] Execute node:', currentNode.nodeId);
-                    // TODO: Implement node execution
-                },
-            });
-        }
-
-        return actions;
+        return [];
     }
 
     getNodeComponent(category: string): any {

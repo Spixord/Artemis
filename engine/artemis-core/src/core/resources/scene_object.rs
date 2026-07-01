@@ -1,5 +1,5 @@
-use artemis_plugin_api::{MeshHandle, ObjectHandle};
-use glam::{Quat, Vec3A};
+use artemis_plugin_api::ObjectHandle;
+use glam::{Mat4, Quat, Vec3A};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
@@ -20,12 +20,27 @@ impl Default for Transform {
 }
 
 impl Transform {
-    pub fn to_mat4(&self) -> glam::Mat4 {
-        glam::Mat4::from_scale_rotation_translation(
+    pub fn to_mat4(&self) -> Mat4 {
+        Mat4::from_scale_rotation_translation(
             self.scale.into(),
             self.rotation,
             self.translation.into(),
         )
+    }
+
+    pub fn apply_delta(&mut self, translation: Vec3A, rotation_euler: Vec3A, scale_delta: Vec3A) {
+        self.translation += translation;
+
+        let delta_rot = Quat::from_euler(
+            glam::EulerRot::XYZ,
+            rotation_euler.x,
+            rotation_euler.y,
+            rotation_euler.z,
+        );
+
+        self.rotation = delta_rot * self.rotation;
+
+        self.scale *= scale_delta;
     }
 }
 
@@ -47,6 +62,10 @@ impl SceneObject {
             children: Vec::new(),
             visible: true,
         }
+    }
+
+    pub fn local_matrix(&self) -> Mat4 {
+        self.transform.to_mat4()
     }
 }
 
@@ -122,6 +141,28 @@ impl SceneObjectPool {
         self.objects
             .iter()
             .filter_map(|(&h, o)| o.parent.is_none().then_some(h))
+    }
+
+    pub fn world_matrix(&self, handle: ObjectHandle) -> Mat4 {
+        fn recurse(pool: &SceneObjectPool, handle: ObjectHandle) -> Mat4 {
+            let Some(obj) = pool.get(handle) else {
+                return Mat4::IDENTITY;
+            };
+
+            let local = obj.local_matrix();
+            match obj.parent {
+                Some(parent) => recurse(pool, parent) * local,
+                None => local,
+            }
+        }
+
+        recurse(self, handle)
+    }
+
+    pub fn reset_all_transforms(&mut self) {
+        for obj in self.objects.values_mut() {
+            obj.transform = Transform::default();
+        }
     }
 
     pub fn len(&self) -> usize {

@@ -1,4 +1,4 @@
-use crate::handles::MeshHandle;
+use crate::handles::{MeshHandle, ObjectHandle};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -7,6 +7,7 @@ pub enum PortDataType {
     Int,
     File,
     Float,
+    Object,
     Vec3,
     Mesh,
     Selection,
@@ -40,6 +41,7 @@ pub enum PortRuntimeValue {
     Bool(bool),
     Int(i32),
     Float(f32),
+    Object(ObjectHandle),
     Vec3([f32; 3]),
     Mesh(MeshHandle),
     String(String),

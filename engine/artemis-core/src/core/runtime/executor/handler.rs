@@ -3,7 +3,7 @@ use crate::core::nodes::types::OpCode;
 use crate::core::runtime::types::{
     ExecutionContext, ExecutionResources, ExecutionRuntimeState, Tape, ValueStore,
 };
-use artemis_plugin_api::{MeshHandle, PortRuntimeValue};
+use artemis_plugin_api::{MeshHandle, ObjectHandle, PortRuntimeValue};
 use std::cell::{Ref, RefCell, RefMut};
 use std::rc::Rc;
 
@@ -11,6 +11,12 @@ pub struct OpFrame<'a, 'ctx> {
     resources: &'a mut ExecutionResources,
     runtime: Rc<RefCell<ExecutionRuntimeState>>,
     ctx: &'a mut ExecutionContext<'ctx>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct BoundOutput {
+    pub mesh_handle: MeshHandle,
+    pub object_handle: ObjectHandle,
 }
 
 impl<'a, 'ctx> OpFrame<'a, 'ctx> {
@@ -74,7 +80,7 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
             Some(h) => h,
             None => {
                 let h = self.resources.mesh_pool_mut().insert(Mesh::new());
-                self.runtime.borrow_mut().set_mesh_for_node(node_id, h);
+                self.runtime_mut().set_mesh_for_node(node_id, h);
                 h
             }
         };
@@ -84,22 +90,35 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
         handle
     }
 
-    pub fn bind_output_mesh(&mut self, op_idx: usize, tape: &Tape) -> MeshHandle {
-        let out_reg = tape.outputs[tape.output_base[op_idx] as usize] as usize;
-        let node_id = tape.op_node_owner[op_idx];
-
-        let mesh_handle = self.ensure_output_mesh_for_node(node_id, out_reg);
+    pub fn bind_output_mesh(&mut self, node_id: u32, out_reg: usize) -> BoundOutput {
+        let existing = self.runtime.borrow().mesh_for_node(node_id);
+        let mesh_handle = match existing {
+            Some(h) => h,
+            None => {
+                let h = self.resources.mesh_pool_mut().insert(Mesh::new());
+                self.runtime_mut().set_mesh_for_node(node_id, h);
+                h
+            }
+        };
 
         let object_handle = self
             .runtime
             .borrow_mut()
             .ensure_object_handle_for_node(node_id);
 
+        self.runtime_mut()
+            .set_display_mesh_for_object(object_handle, mesh_handle);
+
         if let Some(gpu) = self.ctx.gpu.as_mut() {
             gpu.set_mesh_to_object(mesh_handle, object_handle);
         }
 
-        mesh_handle
+        self.write_value(out_reg, PortRuntimeValue::Object(object_handle));
+
+        BoundOutput {
+            mesh_handle,
+            object_handle,
+        }
     }
 }
 

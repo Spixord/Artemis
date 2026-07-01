@@ -100,6 +100,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     async ngAfterViewInit(): Promise<void> {
+        this.viewportContextService.setViewportId(this.viewportId());
+
         await this.sceneFacadeService.initializeAll(this.canvasContainer()!.nativeElement, this.viewportId());
 
         this.rendererService.startLoop(this.viewportId(), this.sceneFacadeService.camera);
@@ -177,8 +179,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         this.pointerDownPos = { x: event.clientX - rect.left, y: event.clientY - rect.top };
         this.pointerDownId = event.pointerId;
         this.isDragging = false;
-
-        this.viewportContextService.setViewportId(this.viewportId());
 
         const operationContext = this.buildOperationContext(event, canvas, rect);
         if (this.toolOperationSessionService.pointerDown(operationContext)) {

@@ -1,15 +1,28 @@
 /// Render selected mesh into a single-channel mask texture
 pub(crate) const MASK_WGSL: &str = r#"
-struct Camera { view: mat4x4<f32>, proj: mat4x4<f32> }
-@group(0) @binding(0) var<uniform> camera: Camera;
+struct Camera {
+    view: mat4x4<f32>,
+    proj: mat4x4<f32>,
+}
 
-struct VSIn { @location(0) pos: vec3<f32>, @location(1) norm: vec3<f32> }
-struct VSOut { @builtin(position) clip: vec4<f32> }
+@group(0) @binding(0) var<uniform> camera: Camera;
+@group(1) @binding(0) var<uniform> model: mat4x4<f32>;
+
+struct VSIn {
+    @location(0) pos: vec3<f32>,
+    @location(1) norm: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+}
+
+struct VSOut {
+    @builtin(position) clip: vec4<f32>,
+}
 
 @vertex
 fn vs(in: VSIn) -> VSOut {
     var out: VSOut;
-    out.clip = camera.proj * camera.view * vec4<f32>(in.pos, 1.0);
+    let world = model * vec4<f32>(in.pos, 1.0);
+    out.clip = camera.proj * camera.view * world;
     return out;
 }
 

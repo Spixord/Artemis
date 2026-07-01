@@ -1,4 +1,3 @@
-use crate::core::picking::mesh_elements::pick_shaders::{EDGE_PICK_WGSL, FACE_PICK_WGSL, VERTEX_PICK_WGSL};
 use crate::core::picking::mesh_elements::state::OverlayMode;
 use js_sys::{Array, Promise};
 use wasm_bindgen::JsValue;
@@ -8,9 +7,9 @@ use web_sys::{
     GpuExtent3dDict, GpuFragmentState, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
     GpuPrimitiveState, GpuPrimitiveTopology, GpuQueue, GpuRenderPassColorAttachment,
     GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor, GpuRenderPipeline,
-    GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp, GpuTexture,
-    GpuTextureDescriptor, GpuTextureFormat, GpuTextureView, GpuVertexState, gpu_buffer_usage,
-    gpu_texture_usage,
+    GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp, GpuTexelCopyBufferInfo,
+    GpuTexelCopyTextureInfo, GpuTexture, GpuTextureDescriptor, GpuTextureFormat, GpuTextureView,
+    GpuVertexState, gpu_buffer_usage, gpu_texture_usage,
 };
 
 pub struct GpuPickPipelines {
@@ -23,29 +22,30 @@ impl GpuPickPipelines {
     pub fn new(
         device: &GpuDevice,
         camera_layout: &GpuBindGroupLayout,
+        model_layout: &GpuBindGroupLayout,
         selection_layout: &GpuBindGroupLayout,
         topo_layout: &GpuBindGroupLayout,
     ) -> Result<Self, JsValue> {
         let vertex = build_pick_pipeline(
             device,
-            &[camera_layout, selection_layout, topo_layout],
-            VERTEX_PICK_WGSL,
+            &[camera_layout, model_layout, selection_layout, topo_layout],
+            include_str!("shaders/pick/vertex_pick.wgsl"),
             GpuPrimitiveTopology::TriangleList,
             "pick_vertex",
         )?;
 
         let edge = build_pick_pipeline(
             device,
-            &[camera_layout, selection_layout, topo_layout],
-            EDGE_PICK_WGSL,
+            &[camera_layout, model_layout, selection_layout, topo_layout],
+            include_str!("shaders/pick/edge_pick.wgsl"),
             GpuPrimitiveTopology::TriangleList,
             "pick_edge",
         )?;
 
         let face = build_pick_pipeline(
             device,
-            &[camera_layout, selection_layout, topo_layout],
-            FACE_PICK_WGSL,
+            &[camera_layout, model_layout, selection_layout, topo_layout],
+            include_str!("shaders/pick/face_pick.wgsl"),
             GpuPrimitiveTopology::TriangleList,
             "pick_face",
         )?;
@@ -180,6 +180,7 @@ impl GpuPickState {
         device: &GpuDevice,
         queue: &GpuQueue,
         camera_bg: &GpuBindGroup,
+        model_bg: &GpuBindGroup,
         zero_sel_bg: &GpuBindGroup,
         topo_bg: &GpuBindGroup,
         draw_count: u32,
@@ -211,7 +212,7 @@ impl GpuPickState {
         let color_att =
             GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, pick_view);
 
-        let clear = js_sys::Array::new();
+        let clear = Array::new();
         clear.push(&JsValue::from(0u32));
         clear.push(&JsValue::from(0u32));
         clear.push(&JsValue::from(0u32));
@@ -233,13 +234,12 @@ impl GpuPickState {
 
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, Some(camera_bg));
-        pass.set_bind_group(1, Some(zero_sel_bg));
-        pass.set_bind_group(2, Some(topo_bg));
+        pass.set_bind_group(1, Some(model_bg));
+        pass.set_bind_group(2, Some(zero_sel_bg));
+        pass.set_bind_group(3, Some(topo_bg));
 
         pass.draw(draw_count);
         pass.end();
-
-        use web_sys::{GpuTexelCopyBufferInfo, GpuTexelCopyTextureInfo};
 
         let src = GpuTexelCopyTextureInfo::new(pick_tex);
         src.set_mip_level(0);
@@ -288,6 +288,7 @@ impl GpuPickState {
         device: &GpuDevice,
         queue: &GpuQueue,
         camera_bg: &GpuBindGroup,
+        model_bg: &GpuBindGroup,
         zero_sel_bg: &GpuBindGroup,
         topo_bg: &GpuBindGroup,
         draw_count: u32,
@@ -368,14 +369,14 @@ impl GpuPickState {
             let pass = encoder.begin_render_pass(&pass_desc)?;
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, Some(camera_bg));
-            pass.set_bind_group(1, Some(zero_sel_bg));
-            pass.set_bind_group(2, Some(topo_bg));
+            pass.set_bind_group(1, Some(model_bg));
+            pass.set_bind_group(2, Some(zero_sel_bg));
+            pass.set_bind_group(3, Some(topo_bg));
             pass.draw(draw_count);
             pass.end();
         }
 
         // Copy rect instead of single pixel
-        use web_sys::{GpuTexelCopyBufferInfo, GpuTexelCopyTextureInfo};
 
         let src = GpuTexelCopyTextureInfo::new(pick_tex);
         src.set_mip_level(0);

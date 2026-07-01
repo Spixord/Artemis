@@ -24,8 +24,6 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
         _ => return,
     };
 
-    web_sys::console::log_1(&format!("mesh sel: {:?}", mesh_handle).into());
-
     let topo_version = frame
         .resources()
         .mesh_pool()

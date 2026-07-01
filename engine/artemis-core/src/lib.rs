@@ -17,6 +17,7 @@ use artemis_plugin_api::{MeshHandle, ObjectHandle};
 use js_sys::{Float32Array, Promise, Uint8Array, Uint32Array};
 use serde_json::Value;
 use std::cell::RefCell;
+use std::fmt::format;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, future_to_promise};
 use web_sys::{
@@ -301,6 +302,8 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
         let mut state = state.borrow_mut();
         let (_, tape_slot, patch_slot, _) = state.split_mut();
 
+        web_sys::console::log_1(&format!("patchmap: {:?}", patch_slot).into());
+
         let entry = match patch_slot.get(&(node_id, port)).copied() {
             Some(e) => e,
             None => return false,
@@ -426,13 +429,15 @@ pub fn render_frame(
     proj.copy_to(&mut proj_arr);
     view.copy_to(&mut view_arr);
 
+    let draw_items = EXECUTION_STATE.with(|state| state.borrow().runtime().borrow().draw_items());
+
     GPU_CONTEXT.with(|g| {
         let mut g = g.borrow_mut();
         let gpu = g
             .as_mut()
             .ok_or_else(|| JsValue::from_str("GPU context missing"))?;
 
-        gpu.render_frame(viewport_id, &proj_arr, &view_arr)
+        gpu.render_frame(viewport_id, &proj_arr, &view_arr, &draw_items)
     })
 }
 

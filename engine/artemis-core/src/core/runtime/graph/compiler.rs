@@ -185,7 +185,9 @@ impl Compiler {
                                     port_slot_offset += 3;
                                 }
 
-                                PortDataType::Mesh | PortDataType::Selection => {
+                                PortDataType::Mesh
+                                | PortDataType::Object
+                                | PortDataType::Selection => {
                                     let src_reg = resolve_connection_reg(
                                         &connection_map,
                                         &output_reg_map,
@@ -350,7 +352,7 @@ impl Compiler {
                                 }
                                 port_slot_offset += 3;
                             }
-                            PortDataType::Mesh | PortDataType::Selection => {
+                            PortDataType::Mesh | PortDataType::Object | PortDataType::Selection => {
                                 let src_reg = resolve_connection_reg(
                                     &connection_map,
                                     &output_reg_map,

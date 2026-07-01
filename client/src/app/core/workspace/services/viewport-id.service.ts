@@ -2,9 +2,9 @@ import { Injectable } from '@angular/core';
 
 @Injectable({ providedIn: 'root' })
 export class ViewportIdService {
-    static readonly NONE = 1 as const;
+    static readonly NONE = 0 as const;
 
-    private nextId = 2;
+    private nextId = 1;
 
     allocate(): number {
         return this.nextId++;

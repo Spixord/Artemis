@@ -3,7 +3,6 @@ mod modes;
 
 use crate::core::shading::shading::ShadingMode;
 pub(crate) use crate::core::shading::wgsl::common::{WGSL_COMMON, WGSL_FRAGMENT_MAIN, WGSL_VERTEX};
-use crate::core::shading::wgsl::modes::WGSL_MODE_MATCAP;
 
 /// Assembles a complete WGSL shader source for the given ShadingMode.
 /// Called once per mode during pipeline construction, result is handed
@@ -29,6 +28,6 @@ pub fn mode_needs_group1(mode: ShadingMode) -> bool {
 
 fn mode_wgsl(mode: ShadingMode) -> &'static str {
     match mode {
-        ShadingMode::Matcap => WGSL_MODE_MATCAP,
+        ShadingMode::Matcap => include_str!("modes/matcap.wgsl"),
     }
 }

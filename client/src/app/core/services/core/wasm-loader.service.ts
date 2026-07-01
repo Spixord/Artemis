@@ -237,6 +237,8 @@ export class WasmLoaderService {
             throw new Error('WASM: run_tape not exported');
         }
 
+        console.log(viewportId);
+
         this.exports.run_tape(viewportId);
     }
 
