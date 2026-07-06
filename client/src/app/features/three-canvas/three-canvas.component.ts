@@ -289,7 +289,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         }
     }
 
-    private exitEditMode(): void {
+    private async exitEditMode(): Promise<void> {
         if (!this.isSceneReady) {
             return;
         }
@@ -300,6 +300,10 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
             this.nodeDrillDownService.pop();
             this.domainRegistryService.switchDomain('Geometry');
         }
+
+        this.tapeExecutorService.clearDisplayNode();
+        this.tapeExecutorService.invalidate(); // drop stale cache key
+        await this.tapeExecutorService.execute('topology');
 
         const selectedObjectHandle = this.objectSelectionService.getSelectedObject();
         if (selectedObjectHandle === NONE) {

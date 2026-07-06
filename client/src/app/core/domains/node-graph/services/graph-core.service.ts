@@ -40,6 +40,8 @@ export class GraphCoreService {
     private readonly _lastCreatedNodeId = signal<number | null>(null);
     readonly lastCreatedNodeId = this._lastCreatedNodeId.asReadonly();
 
+    private readonly displayNodeCache = new Map<string, number | null>();
+
     private readonly wasmLoaderService = inject(WasmLoaderService);
 
     ensureSchemaLoaded(): void {
@@ -342,6 +344,26 @@ export class GraphCoreService {
 
         this.switchToObjectGraph(String(nodeId));
         return this.currentGraph;
+    }
+
+    private getGraphCacheKey(domain: NodeGraphType, objectUuid: string | null): string | null {
+        if (!objectUuid) {
+            return null;
+        }
+        return `${domain}:${objectUuid}`;
+    }
+
+    getCachedDisplayNodeForGraph(): number | null {
+        const key = this.getGraphCacheKey(this._currentDomain(), this.currentObjectUuid);
+        return key ? (this.displayNodeCache.get(key) ?? null) : null;
+    }
+
+    setCachedDisplayNodeForGraph(nodeId: number | null): void {
+        const key = this.getGraphCacheKey(this._currentDomain(), this.currentObjectUuid);
+        if (!key) {
+            return;
+        }
+        this.displayNodeCache.set(key, nodeId);
     }
 
     getDomainCategories(domain: NodeGraphType): CategorySchema[] {

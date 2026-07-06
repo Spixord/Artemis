@@ -1,8 +1,5 @@
 use crate::core::nodes::gpu::context::utils::{extent2d, make_vertex_buffer_layouts};
 use crate::core::nodes::gpu::gmesh::GMesh;
-use crate::core::nodes::gpu::shaders::outline::{
-    COMPOSITE_WGSL, JFA_INIT_WGSL, JFA_STEP_WGSL, MASK_WGSL,
-};
 use js_sys::{Array, Uint8Array};
 use wasm_bindgen::JsValue;
 use web_sys::{
@@ -227,7 +224,9 @@ impl OutlineState {
         }
 
         {
-            let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(MASK_WGSL));
+            let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(include_str!(
+                "../shaders/outline/jfa_mask.wgsl"
+            )));
             let vs = GpuVertexState::new(&sm);
             vs.set_entry_point("vs");
             vs.set_buffers(&make_vertex_buffer_layouts());
@@ -274,7 +273,9 @@ impl OutlineState {
             bgls.push(layout);
             let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
 
-            let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(JFA_INIT_WGSL));
+            let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(include_str!(
+                "../shaders/outline/jfa_init.wgsl"
+            )));
             let stage = GpuProgrammableStage::new(&sm);
             stage.set_entry_point("main");
             self.jfa_init_pipeline = Some(
@@ -314,7 +315,9 @@ impl OutlineState {
             bgls.push(layout);
             let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
 
-            let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(JFA_STEP_WGSL));
+            let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(include_str!(
+                "../shaders/outline/jfa_step.wgsl"
+            )));
             let stage = GpuProgrammableStage::new(&sm);
             stage.set_entry_point("main");
             self.jfa_step_pipeline = Some(
@@ -371,7 +374,9 @@ impl OutlineState {
             bgls.push(layout);
             let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
 
-            let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(COMPOSITE_WGSL));
+            let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(include_str!(
+                "../shaders/outline/jfa_composite.wgsl"
+            )));
             let vs = GpuVertexState::new(&sm);
             vs.set_entry_point("vs");
 
@@ -431,6 +436,7 @@ impl OutlineState {
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
         model_bg: &GpuBindGroup,
+        model_index: u32,
         model_layout: &GpuBindGroupLayout,
         selected_mesh_indices: &[usize],
         gpu_meshes: &[Option<GMesh>],
@@ -492,9 +498,20 @@ impl OutlineState {
                                 0.0,
                                 (gm.index_count * 4) as f64,
                             );
-                            pass.draw_indexed(gm.index_count);
+                            pass.draw_indexed_with_instance_count_and_first_index_and_base_vertex_and_first_instance(
+                                gm.index_count,
+                                1,
+                                0,
+                                0,
+                                model_index,
+                            );
                         } else {
-                            pass.draw(gm.vertex_count);
+                            pass.draw_with_instance_count_and_first_vertex_and_first_instance(
+                                gm.vertex_count,
+                                1,
+                                0,
+                                model_index,
+                            );
                         }
                     }
                 }

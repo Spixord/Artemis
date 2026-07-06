@@ -36,7 +36,9 @@ pub fn transform_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame
 
     let src_object_handle = match frame.resources().values().get(reg) {
         Some(PortRuntimeValue::Object(h)) => *h,
-        _ => return,
+        _ => {
+            return;
+        }
     };
 
     if let Some(obj) = frame
@@ -50,6 +52,4 @@ pub fn transform_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame
             Vec3A::new(sx, sy, sz),
         );
     }
-
-    web_sys::console::log_1(&format!("transform {:?}", src_object_handle).into());
 }

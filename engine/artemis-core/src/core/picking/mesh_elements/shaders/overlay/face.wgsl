@@ -2,8 +2,13 @@ struct Camera {
     view : mat4x4<f32>,
     proj : mat4x4<f32>,
 };
+
+struct ModelMatrices {
+    data: array<mat4x4<f32>>,
+};
+
 @group(0) @binding(0) var<uniform> camera : Camera;
-@group(1) @binding(0) var<uniform> model : mat4x4<f32>;
+@group(1) @binding(0) var<storage, read> models : ModelMatrices;
 @group(2) @binding(0) var<storage, read> selection : array<u32>;
 @group(3) @binding(0) var<storage, read> positions : array<f32>;
 @group(3) @binding(1) var<storage, read> face_indices : array<u32>;
@@ -15,7 +20,9 @@ struct VOut {
 };
 
 @vertex
-fn vs(@builtin(vertex_index) inv : u32) -> VOut {
+fn vs(@builtin(vertex_index) inv : u32, @builtin(instance_index) instance_idx: u32) -> VOut {
+    let model = models.data[instance_idx];
+
     let vi = face_indices[inv];
     let b  = vi * 3u;
 

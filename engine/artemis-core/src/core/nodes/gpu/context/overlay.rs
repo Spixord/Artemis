@@ -6,6 +6,7 @@ use crate::core::picking::mesh_elements::render::{
 };
 use crate::core::picking::mesh_elements::state::{OverlayCpuData, OverlayHandle, OverlayMode};
 use crate::core::picking::object::pick_state::{ObjectPickPipelines, ObjectPickState};
+use artemis_plugin_api::{MeshHandle, ObjectHandle};
 use js_sys::Promise;
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
@@ -565,6 +566,7 @@ impl OverlayState {
         &mut self,
         device: &GpuDevice,
         camera_layout: &GpuBindGroupLayout,
+        model_matrix_layout: &GpuBindGroupLayout,
         geometry_layout: &GpuBindGroupLayout,
     ) -> Result<(), JsValue> {
         if self.object_pick_pipelines.is_some() {
@@ -574,6 +576,7 @@ impl OverlayState {
         self.object_pick_pipelines = Some(ObjectPickPipelines::new(
             device,
             camera_layout,
+            model_matrix_layout,
             geometry_layout,
         )?);
 
@@ -588,13 +591,22 @@ impl OverlayState {
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
         geometry_layout: &GpuBindGroupLayout,
+        model_matrix_buf: &GpuBuffer,
+        model_matrix_bg: &GpuBindGroup,
+        model_matrix_layout: &GpuBindGroupLayout,
         canvas_width: u32,
         canvas_height: u32,
-        draw_items: &[(u32, &GMesh)],
+        gpu_meshes: &[Option<GMesh>],
+        draw_items: &[(ObjectHandle, MeshHandle, [f32; 16])],
         pixel_x: u32,
         pixel_y: u32,
     ) -> Result<(), JsValue> {
-        self.ensure_object_pick_pipelines(device, camera_layout, geometry_layout)?;
+        self.ensure_object_pick_pipelines(
+            device,
+            camera_layout,
+            model_matrix_layout,
+            geometry_layout,
+        )?;
 
         if !self.object_pick_states.contains_key(&viewport_id) {
             let pipelines = self
@@ -623,7 +635,10 @@ impl OverlayState {
             device,
             queue,
             camera_bind_group,
+            model_matrix_buf,
+            model_matrix_bg,
             geometry_layout,
+            gpu_meshes,
             &draw_items,
             pixel_x,
             pixel_y,

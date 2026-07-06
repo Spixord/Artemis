@@ -1,5 +1,5 @@
 [package]
-name = "artemis-plugin-import-gltf"
+name = "artemis-plugin-gltf"
 version = "0.1.0"
 edition = "2024"
 
@@ -12,3 +12,5 @@ wasm-bindgen.workspace = true
 glam.workspace = true
 
 gltf = "1.4.0"
+
+artemis-plugin-api = { path = "../artemis-plugin-api" }

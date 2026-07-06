@@ -1,5 +1,6 @@
 use crate::core::nodes::gpu::context::utils::extent2d;
 use crate::core::nodes::gpu::gmesh::GMesh;
+use artemis_plugin_api::{MeshHandle, ObjectHandle};
 use js_sys::{Array, Promise, Uint8Array};
 use wasm_bindgen::JsValue;
 use web_sys::{
@@ -36,6 +37,7 @@ impl ObjectPickPipelines {
     pub fn new(
         device: &GpuDevice,
         camera_layout: &GpuBindGroupLayout,
+        model_matrix_layout: &GpuBindGroupLayout,
         geometry_layout_ro: &GpuBindGroupLayout,
     ) -> Result<Self, JsValue> {
         let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(include_str!(
@@ -57,6 +59,7 @@ impl ObjectPickPipelines {
         let layouts = Array::new();
         layouts.push(camera_layout);
         layouts.push(&object_layout);
+        layouts.push(model_matrix_layout);
         layouts.push(geometry_layout_ro);
         let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&layouts));
 
@@ -192,14 +195,17 @@ impl ObjectPickState {
         device: &GpuDevice,
         queue: &GpuQueue,
         camera_bg: &GpuBindGroup,
-        geometry_layout_bg: &GpuBindGroupLayout, // not used here, kept for call symmetry if you prefer
-        draw_items: &[(u32, &GMesh)],            // (object_id, mesh)
+        model_matrix_buf: &GpuBuffer,
+        model_matrix_bg: &GpuBindGroup,
+        geometry_layout_bg: &GpuBindGroupLayout, // not used here
+        gpu_meshes: &[Option<GMesh>],
+        draw_items: &[(ObjectHandle, MeshHandle, [f32; 16])],
         pixel_x: u32,
         pixel_y: u32,
         width: u32,
         height: u32,
     ) -> Result<(), JsValue> {
-        let _ = geometry_layout_bg; // keep signature stable if you want to pass it through
+        let _ = geometry_layout_bg;
 
         self.ensure_textures(device, width, height)?;
 
@@ -243,17 +249,41 @@ impl ObjectPickState {
 
         pass.set_pipeline(&pipelines.pipeline);
         pass.set_bind_group(0, Some(camera_bg));
+        pass.set_bind_group(2, Some(model_matrix_bg));
 
-        for (object_id, gm) in draw_items {
+        for (i, (object_handle, mesh_handle, model)) in draw_items.iter().enumerate() {
+            let Some(gm) = gpu_meshes
+                .get(mesh_handle.0 as usize)
+                .and_then(|o| o.as_ref())
+            else {
+                continue;
+            };
+
             let Some(pos_bg) = gm.bind_group_ro.as_ref() else {
                 continue;
             };
 
-            self.set_object_id(queue, object_id.saturating_add(1));
+            self.set_object_id(queue, object_handle.0.saturating_add(1));
+
+            let model_index = i as u32;
+            let offset = model_index * 64;
+
+            queue.write_buffer_with_f64_and_u8_array(
+                model_matrix_buf,
+                offset as f64,
+                &Uint8Array::from(bytemuck::bytes_of(model)),
+            )?;
 
             pass.set_bind_group(1, Some(&self.object_id_bg));
-            pass.set_bind_group(2, Some(pos_bg));
-            pass.draw(gm.index_count);
+            pass.set_bind_group(3, Some(pos_bg));
+
+            pass.draw_indexed_with_instance_count_and_first_index_and_base_vertex_and_first_instance(
+                gm.index_count,
+                1,
+                0,
+                0,
+                model_index,
+            );
         }
 
         pass.end();

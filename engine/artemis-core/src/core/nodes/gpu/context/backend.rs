@@ -1,9 +1,10 @@
 use crate::core::debugging::overlay2d::{DrawList, Overlay2dPass};
 use crate::core::debugging::tex_inspector::TexInspector;
 use crate::core::mesh::Mesh;
-use crate::core::nodes::gpu::context::utils::{make_vertex_buffer_layouts, pack_camera_uniform};
+use crate::core::nodes::gpu::context::utils::{
+    MODEL_MATRIX_BYTES, make_vertex_buffer_layouts, pack_camera_uniform,
+};
 use crate::core::nodes::gpu::context::{geometry, outline, overlay, shading, viewport};
-use crate::core::nodes::gpu::gmesh::GMesh;
 use crate::core::nodes::types::OpCode;
 use crate::core::picking::mesh_elements::render::render_overlay;
 use crate::core::picking::mesh_elements::state::OverlayMode;
@@ -57,8 +58,11 @@ impl GpuContext {
         let model_matrix_layout = {
             let entries = Array::new();
             let e = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::VERTEX);
+
             let bl = GpuBufferBindingLayout::new();
-            bl.set_type(GpuBufferBindingType::Uniform);
+            bl.set_type(GpuBufferBindingType::ReadOnlyStorage);
+            bl.set_min_binding_size(64.0);
+
             e.set_buffer(&bl);
             entries.push(&e);
 
@@ -67,16 +71,18 @@ impl GpuContext {
             device.create_bind_group_layout(&desc)
         }?;
 
+        const INITIAL_MODEL_CAPACITY: u32 = 256;
+
         let model_matrix_buffer = device.create_buffer(&GpuBufferDescriptor::new(
-            64.0,
-            gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
+            MODEL_MATRIX_BYTES as f64 * INITIAL_MODEL_CAPACITY as f64,
+            gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_DST,
         ))?;
 
         let model_entries = Array::new();
-        model_entries.push(&GpuBindGroupEntry::new(
-            0,
-            &GpuBufferBinding::new(&model_matrix_buffer),
-        ));
+        let model_binding = GpuBufferBinding::new(&model_matrix_buffer);
+        model_binding.set_size((MODEL_MATRIX_BYTES as f64) * (INITIAL_MODEL_CAPACITY as f64));
+        model_entries.push(&GpuBindGroupEntry::new(0, &model_binding));
+
         let model_bg_desc = GpuBindGroupDescriptor::new(&model_entries, &model_matrix_layout);
         model_bg_desc.set_label("model_matrix_bg");
         let model_matrix_bind_group = device.create_bind_group(&model_bg_desc);
@@ -342,23 +348,23 @@ impl GpuContext {
 
             let matcap_bind_group = self.shading.matcap_bind_group();
 
-            let gpu_meshes = self.geometry.meshes();
-            let visible_mesh = crate::display_mesh_handle().map(|h| h as usize);
-
             if mode_needs_group1(active_mode) {
                 if let Some(bg2) = matcap_bind_group {
                     pass.set_bind_group(2, Some(bg2));
                 }
             }
 
-            for (object_handle, mesh_handle, model) in draw_items {
+            pass.set_bind_group(1, Some(&self.model_matrix_bind_group));
+
+            for (i, (_, mesh_handle, model)) in draw_items.iter().enumerate() {
+                let model_index = i as u32;
+                let offset = model_index * MODEL_MATRIX_BYTES;
+
                 self.queue.write_buffer_with_f64_and_u8_array(
                     &self.model_matrix_buffer,
-                    0.0,
+                    offset as f64,
                     &Uint8Array::from(bytemuck::bytes_of(model)),
                 )?;
-
-                pass.set_bind_group(1, Some(&self.model_matrix_bind_group));
 
                 let Some(gm) = self.geometry.mesh(*mesh_handle) else {
                     continue;
@@ -381,9 +387,20 @@ impl GpuContext {
                         0.0,
                         (gm.index_count * 4) as f64,
                     );
-                    pass.draw_indexed(gm.index_count);
+                    pass.draw_indexed_with_instance_count_and_first_index_and_base_vertex_and_first_instance(
+                        gm.index_count,
+                        1,
+                        0,
+                        0,
+                        model_index,
+                    );
                 } else {
-                    pass.draw(gm.vertex_count);
+                    pass.draw_with_instance_count_and_first_vertex_and_first_instance(
+                        gm.vertex_count,
+                        1,
+                        0,
+                        model_index,
+                    );
                 }
             }
 
@@ -445,6 +462,12 @@ impl GpuContext {
                         None
                     };
 
+                    let model_index = draw_items
+                        .iter()
+                        .position(|(_, mh, _)| mh.0 as usize == idx)
+                        .map(|i| i as u32)
+                        .unwrap_or(0);
+
                     let _ = render_overlay(
                         handle,
                         pipelines,
@@ -454,6 +477,7 @@ impl GpuContext {
                         overlay_depth_view,
                         camera_bg,
                         &self.model_matrix_bind_group,
+                        model_index,
                         pos_buf,
                         gm.vertex_count,
                         resolve,
@@ -481,6 +505,7 @@ impl GpuContext {
                 &camera_bg,
                 &camera_layout,
                 &swap_view,
+                draw_items,
             );
         }
 
@@ -625,15 +650,10 @@ impl GpuContext {
         canvas_height: u32,
         pixel_x: u32,
         pixel_y: u32,
+        draw_items: &[(ObjectHandle, MeshHandle, [f32; 16])],
     ) -> Result<(), JsValue> {
-        let pairs = self.geometry.mesh_object_pairs();
-        let gpu_meshes = self.geometry.meshes();
-        let draw_items: Vec<(u32, &GMesh)> = pairs
-            .iter()
-            .filter_map(|(oh, idx)| gpu_meshes.get(*idx)?.as_ref().map(|gm| (oh.0, gm)))
-            .collect();
-
         let geometry_layout = self.geometry.geometry_layout_ro().clone();
+        let gpu_meshes = self.geometry.meshes();
 
         self.overlay.dispatch_object_pick(
             &self.device,
@@ -642,9 +662,13 @@ impl GpuContext {
             &camera_bind_group,
             &camera_layout,
             &geometry_layout,
+            &self.model_matrix_buffer,
+            &self.model_matrix_bind_group,
+            &self.model_matrix_layout,
             canvas_width,
             canvas_height,
-            &draw_items,
+            gpu_meshes,
+            draw_items,
             pixel_x,
             pixel_y,
         )?;
@@ -815,6 +839,7 @@ impl GpuContext {
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
         swap_view: &GpuTextureView,
+        draw_items: &[(ObjectHandle, MeshHandle, [f32; 16])],
     ) -> Result<(), JsValue> {
         let selected_object = match self.selected_handle {
             Some(h) => h,
@@ -826,6 +851,12 @@ impl GpuContext {
             return Ok(());
         }
 
+        let model_index = self
+            .selected_handle
+            .and_then(|sel| draw_items.iter().position(|(oh, _, _)| *oh == sel))
+            .map(|i| i as u32)
+            .unwrap_or(0);
+
         self.outline.render_jfa_outline(
             &self.device,
             &self.queue,
@@ -836,6 +867,7 @@ impl GpuContext {
             camera_bind_group,
             camera_layout,
             &self.model_matrix_bind_group,
+            model_index,
             &self.model_matrix_layout,
             &mesh_indices,
             self.geometry.meshes(),

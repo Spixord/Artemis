@@ -17,7 +17,6 @@ use artemis_plugin_api::{MeshHandle, ObjectHandle};
 use js_sys::{Float32Array, Promise, Uint8Array, Uint32Array};
 use serde_json::Value;
 use std::cell::RefCell;
-use std::fmt::format;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, future_to_promise};
 use web_sys::{
@@ -302,8 +301,6 @@ pub fn patch_node_value(node_id: u32, port: u32, value_json: &str) -> bool {
         let mut state = state.borrow_mut();
         let (_, tape_slot, patch_slot, _) = state.split_mut();
 
-        web_sys::console::log_1(&format!("patchmap: {:?}", patch_slot).into());
-
         let entry = match patch_slot.get(&(node_id, port)).copied() {
             Some(e) => e,
             None => return false,
@@ -536,6 +533,8 @@ pub async fn pick_object(viewport_id: u32, pixel_x: u32, pixel_y: u32) -> u32 {
         return u32::MAX;
     };
 
+    let draw_items = EXECUTION_STATE.with(|state| state.borrow().runtime().borrow().draw_items());
+
     let promise: Option<Promise> = with_gpu_context(|gpu| {
         gpu.dispatch_object_pick(
             viewport_id,
@@ -545,6 +544,7 @@ pub async fn pick_object(viewport_id: u32, pixel_x: u32, pixel_y: u32) -> u32 {
             canvas_height,
             pixel_x,
             pixel_y,
+            &draw_items,
         )
         .ok()?;
 

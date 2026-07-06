@@ -1,11 +1,11 @@
 import { inject, Injectable } from '@angular/core';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 
 @Injectable({ providedIn: 'root' })
 export class ModelingGraphBootstrapService {
     private readonly graphCoreService = inject(GraphCoreService);
-    private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly tapeExecutorService = inject(TapeExecutorService);
 
     private readonly NODES = {
         SOURCE_PROXY: 'Source',
@@ -18,6 +18,9 @@ export class ModelingGraphBootstrapService {
         }
 
         this.graphCoreService.enterModelingGraph(String(sourceNodeId));
+        const restored = this.graphCoreService.getCachedDisplayNodeForGraph();
+        this.tapeExecutorService.setDisplayNode(restored);
+
         this.ensureBaseStructure(sourceNodeId);
 
         return true;

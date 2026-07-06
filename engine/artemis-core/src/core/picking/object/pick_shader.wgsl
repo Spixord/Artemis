@@ -8,19 +8,24 @@ struct PickObject {
     _pad0 : vec3<u32>,
 };
 
+struct ModelMatrices {
+    data: array<mat4x4<f32>>,
+}
+
 @group(0) @binding(0) var<uniform> camera : Camera;
 @group(1) @binding(0) var<uniform> pick_obj : PickObject;
+@group(2) @binding(0) var<storage, read> models : ModelMatrices;
 
 // geometry bind group layout from GeometryState
-@group(2) @binding(1) var<storage, read> positions : array<f32>;
-@group(2) @binding(4) var<storage, read> indices : array<u32>;
+@group(3) @binding(1) var<storage, read> positions : array<f32>;
+@group(3) @binding(4) var<storage, read> indices : array<u32>;
 
 struct VSOut {
     @builtin(position) clip : vec4<f32>,
 };
 
 @vertex
-fn vs(@builtin(vertex_index) vi : u32) -> VSOut {
+fn vs(@builtin(vertex_index) vi : u32, @builtin(instance_index) instance_idx: u32) -> VSOut {
     let idx = indices[vi];
     let base = idx * 3u;
     let pos = vec3<f32>(
@@ -30,7 +35,8 @@ fn vs(@builtin(vertex_index) vi : u32) -> VSOut {
     );
 
     var out : VSOut;
-    out.clip = camera.proj * camera.view * vec4<f32>(pos, 1.0);
+    let model = models.data[instance_idx];
+    out.clip = camera.proj * camera.view * model * vec4<f32>(pos, 1.0);
     return out;
 }
 

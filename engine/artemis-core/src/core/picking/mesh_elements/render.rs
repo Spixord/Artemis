@@ -347,6 +347,7 @@ pub fn render_overlay(
     depth_view: &GpuTextureView,
     camera_bg: &GpuBindGroup,
     model_bg: &GpuBindGroup,
+    model_index: u32,
     pos_buf: &GpuBuffer,
     vertex_count: u32,
     resolve_target: Option<&GpuTextureView>,
@@ -398,7 +399,12 @@ pub fn render_overlay(
                 pass.set_pipeline(&pipelines.vertex_pipeline);
                 pass.set_bind_group(2, Some(sel_bg));
                 pass.set_bind_group(3, Some(&topo_bg));
-                pass.draw(vertex_count * 6);
+                pass.draw_with_instance_count_and_first_vertex_and_first_instance(
+                    vertex_count * 6,
+                    1,
+                    0,
+                    model_index,
+                );
             }
         }
 
@@ -409,7 +415,12 @@ pub fn render_overlay(
                 pass.set_pipeline(&pipelines.edge_pipeline);
                 pass.set_bind_group(2, Some(sel_bg));
                 pass.set_bind_group(3, Some(&topo_bg));
-                pass.draw(handle.gpu.edge_count * 6);
+                pass.draw_with_instance_count_and_first_vertex_and_first_instance(
+                    handle.gpu.edge_count * 6,
+                    1,
+                    0,
+                    model_index,
+                );
             }
         }
 

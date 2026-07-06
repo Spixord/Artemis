@@ -50,8 +50,12 @@ export class TapeExecutorService {
     }
 
     setDisplayNode(nodeId: number | null): void {
+        if (this.displayNodeId() === nodeId) {
+            return;
+        }
+
         this.displayNodeId.set(nodeId);
-        this.cache = null;
+        this.graphCoreService.setCachedDisplayNodeForGraph(nodeId);
 
         if (this.wasmLoaderService.isInitialized()) {
             this.wasmLoaderService.setDisplayNode(nodeId ?? NONE);
@@ -132,8 +136,9 @@ export class TapeExecutorService {
             if (!this.compile(active, activeConnections)) {
                 return false;
             }
-            this.cache = { key, graphHash, displayNodeId: currentDisplayNodeId };
         }
+
+        this.cache = { key, graphHash, displayNodeId: currentDisplayNodeId };
 
         this.run();
         return true;
@@ -149,11 +154,6 @@ export class TapeExecutorService {
         const domain = this.graphCoreService.currentDomain();
         const uuid = this.resolveObjectUuid(domain);
         const key = uuid ? `${domain}:${uuid}` : null;
-
-        if (!key || !this.cache || this.cache.key !== key) {
-            await this.execute('topology');
-            return;
-        }
 
         const node = this.graphCoreService.currentGraph.nodes.get(nodeId);
         const inputType = node?.inputs[port]?.type as WasmDataType | undefined;
