@@ -1,8 +1,8 @@
 mod ffi;
 
 use artemis_plugin_api::{
-    DisplayBinding, NodeDeclaration, NodeEvalContext, Plugin, PluginContext, PluginError,
-    PluginManifest, PluginResult, PortDataType, PortDeclaration, PortDefaultValue,
+    DisplayBinding, ExecutionPolicy, NodeDeclaration, NodeEvalContext, Plugin, PluginContext,
+    PluginError, PluginManifest, PluginResult, PortDataType, PortDeclaration, PortDefaultValue,
     PortRuntimeValue, ViewSemantics, register_plugin,
 };
 use ffi::ImportMeta;
@@ -47,78 +47,53 @@ impl Plugin for StepImportPlugin {
     }
 
     fn node_declarations(&self) -> Vec<NodeDeclaration> {
-        vec![
-            NodeDeclaration {
-                domain: "Geometry",
-                name: "StepLoad",
-                display_name: "Load CAD File",
-                category: "Import",
-                inputs: &[
-                    PortDeclaration {
-                        name: "file_path",
-                        data_type: PortDataType::File,
-                        optional: false,
-                        default_value: None,
-                    },
-                    PortDeclaration {
-                        name: "tessellation_quality",
-                        data_type: PortDataType::Float,
-                        optional: true,
-                        default_value: Some(PortDefaultValue::Float(0.5)),
-                    },
-                    PortDeclaration {
-                        name: "target_density",
-                        data_type: PortDataType::String,
-                        optional: true,
-                        default_value: Some(PortDefaultValue::String("medium")),
-                    },
-                ],
-                outputs: &[
-                    PortDeclaration {
-                        name: "mesh",
-                        data_type: PortDataType::Mesh,
-                        optional: false,
-                        default_value: None,
-                    },
-                    PortDeclaration {
-                        name: "meta_json",
-                        data_type: PortDataType::String,
-                        optional: false,
-                        default_value: None,
-                    },
-                ],
-                view: ViewSemantics {
-                    display: DisplayBinding::Output { port: 0 },
-                    overlay: DisplayBinding::None,
-                    pickable: false,
-                },
-                eval_fn: node_step_load,
-            },
-            NodeDeclaration {
-                domain: "Geometry",
-                name: "StepFinalize",
-                display_name: "Finalize CAD Import",
-                category: "Import",
-                inputs: &[PortDeclaration {
-                    name: "apply_repair",
-                    data_type: PortDataType::Bool,
-                    optional: true,
-                    default_value: Some(PortDefaultValue::Bool(true)),
-                }],
-                outputs: &[PortDeclaration {
-                    name: "mesh",
-                    data_type: PortDataType::Mesh,
+        vec![NodeDeclaration {
+            domain: "Geometry",
+            name: "StepLoad",
+            display_name: "Load CAD File",
+            category: "Import",
+            inputs: &[
+                PortDeclaration {
+                    name: "file_path",
+                    data_type: PortDataType::File,
                     optional: false,
                     default_value: None,
-                }],
-                view: ViewSemantics {
-                    display: DisplayBinding::Output { port: 0 },
-                    overlay: DisplayBinding::None,
-                    pickable: false,
                 },
-                eval_fn: node_step_finalize,
+                PortDeclaration {
+                    name: "tessellation_quality",
+                    data_type: PortDataType::Float,
+                    optional: true,
+                    default_value: Some(PortDefaultValue::Float(0.5)),
+                },
+                PortDeclaration {
+                    name: "target_density",
+                    data_type: PortDataType::String,
+                    optional: true,
+                    default_value: Some(PortDefaultValue::String("medium")),
+                },
+            ],
+            outputs: &[
+                PortDeclaration {
+                    name: "object",
+                    data_type: PortDataType::Object,
+                    optional: false,
+                    default_value: None,
+                },
+                PortDeclaration {
+                    name: "meta_json",
+                    data_type: PortDataType::String,
+                    optional: false,
+                    default_value: None,
+                },
+            ],
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
             },
-        ]
+            exec_policy: ExecutionPolicy::Incremental,
+            eval_fn: node_step_load,
+        }]
     }
 
     fn handle_command(&mut self, command: &str, payload: &[u8]) -> PluginResult<Vec<u8>> {
@@ -222,7 +197,7 @@ fn node_step_load(
         _ => {
             return Err(PluginError::NodeEval {
                 node_type: "StepLoad",
-                msg: "missing file_path".into(),
+                msg: "missing STEP asset".into(),
             });
         }
     };
@@ -237,25 +212,14 @@ fn node_step_load(
     let mesh = ctx
         .mesh_allocator
         .alloc_mesh(imported.positions, imported.indices);
+    let object = ctx.object_allocator.alloc_object(mesh);
+    ctx.object_allocator.set_object_mesh(object, mesh);
 
     let meta_json =
         serde_json::to_string(&imported.meta).map_err(|e| PluginError::Internal(e.to_string()))?;
 
     Ok(vec![
-        PortRuntimeValue::Mesh(mesh),
+        PortRuntimeValue::Object(object),
         PortRuntimeValue::String(meta_json),
     ])
-}
-
-fn node_step_finalize(
-    inputs: &[PortRuntimeValue],
-    _ctx: &mut NodeEvalContext,
-) -> PluginResult<Vec<PortRuntimeValue>> {
-    match inputs.get(0) {
-        Some(PortRuntimeValue::Mesh(mesh)) => Ok(vec![PortRuntimeValue::Mesh(*mesh)]),
-        _ => Err(PluginError::NodeEval {
-            node_type: "StepFinalize",
-            msg: "missing mesh input".into(),
-        }),
-    }
 }

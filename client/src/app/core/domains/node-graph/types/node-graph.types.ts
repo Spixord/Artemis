@@ -312,3 +312,14 @@ export type ConnectionSnapTarget = {
     worldPosition: { x: number; y: number };
     distance: number;
 };
+
+export type FileImporterKind = 'occt' | 'image' | 'generic';
+
+export type FileInputValue = {
+    kind: 'file';
+    importer: FileImporterKind;
+    ref: string; // vfs path or asset id
+    name: string;
+    mimeType: string;
+    size: number;
+};

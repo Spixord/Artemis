@@ -1,6 +1,7 @@
-use crate::core::domains::modeling::runtime::edit::plans::ExtrudePlan;
+use crate::core::domains::modeling::runtime::edit::bevel::plans::BevelPlan;
+use crate::core::domains::modeling::runtime::edit::extrude::plans::ExtrudePlan;
 use artemis_plugin_api::{
-    CategoryId, DomainId, NodeId, PortDataType, PortDefaultValue, PortInputWidget,
+    CategoryId, DomainId, ExecutionPolicy, NodeId, PortDataType, PortDefaultValue, PortInputWidget,
     PortSelectOption, ViewSemantics,
 };
 use serde::{Deserialize, Serialize};
@@ -68,6 +69,8 @@ pub enum OpCode {
     SourceProxy = 11,
     Extrude = 20,
     Transform = 21,
+    ReferenceImage = 22,
+    Bevel = 23,
 }
 
 impl TryFrom<u32> for OpCode {
@@ -85,6 +88,8 @@ impl TryFrom<u32> for OpCode {
             11 => Ok(OpCode::SourceProxy),
             20 => Ok(OpCode::Extrude),
             21 => Ok(OpCode::Transform),
+            22 => Ok(OpCode::ReferenceImage),
+            23 => Ok(OpCode::Bevel),
             _ => Err(()),
         }
     }
@@ -99,12 +104,20 @@ pub struct OpTemplate {
 
 pub enum OpPlan {
     Extrude(ExtrudePlan),
+    Bevel(BevelPlan),
 }
 
 impl OpPlan {
     pub fn as_extrude(&self) -> Option<&ExtrudePlan> {
         match self {
             OpPlan::Extrude(plan) => Some(plan),
+            _ => None,
+        }
+    }
+    pub fn as_bevel(&self) -> Option<&BevelPlan> {
+        match self {
+            OpPlan::Bevel(plan) => Some(plan),
+            _ => None,
         }
     }
 }
@@ -116,4 +129,5 @@ pub struct NodeDef {
     pub signature: NodeSignature,
     pub lowering: &'static [OpTemplate],
     pub view: ViewSemantics,
+    pub exec_policy: ExecutionPolicy,
 }

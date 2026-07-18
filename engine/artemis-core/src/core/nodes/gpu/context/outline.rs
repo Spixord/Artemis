@@ -217,7 +217,7 @@ impl OutlineState {
         device: &GpuDevice,
         swapchain_format: Option<&GpuTextureFormat>,
         camera_layout: &GpuBindGroupLayout,
-        model_layout: &GpuBindGroupLayout,
+        transform_layout: &GpuBindGroupLayout,
     ) -> Result<(), JsValue> {
         if self.mask_pipeline.is_some() {
             return Ok(());
@@ -238,7 +238,7 @@ impl OutlineState {
 
             let bgls = Array::new();
             bgls.push(camera_layout);
-            bgls.push(model_layout);
+            bgls.push(transform_layout);
             let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
 
             let desc = GpuRenderPipelineDescriptor::new(&pl, &vs);
@@ -435,9 +435,9 @@ impl OutlineState {
         swapchain_format: Option<&GpuTextureFormat>,
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
-        model_bg: &GpuBindGroup,
-        model_index: u32,
-        model_layout: &GpuBindGroupLayout,
+        transform_bg: &GpuBindGroup,
+        transform_layout: &GpuBindGroupLayout,
+        object_index: u32,
         selected_mesh_indices: &[usize],
         gpu_meshes: &[Option<GMesh>],
     ) -> Result<(), JsValue> {
@@ -446,7 +446,7 @@ impl OutlineState {
         }
 
         self.ensure_jfa_textures(device, canvas_width, canvas_height)?;
-        self.ensure_jfa_pipelines(device, swapchain_format, camera_layout, model_layout)?;
+        self.ensure_jfa_pipelines(device, swapchain_format, camera_layout, transform_layout)?;
         self.update_jfa_bind_groups(device)?;
 
         let w = canvas_width;
@@ -480,7 +480,7 @@ impl OutlineState {
             let pass = encoder.begin_render_pass(&pass_desc)?;
             pass.set_pipeline(mask_pipeline);
             pass.set_bind_group(0, Some(camera_bind_group));
-            pass.set_bind_group(1, Some(model_bg));
+            pass.set_bind_group(1, Some(transform_bg));
 
             for &selected_idx in selected_mesh_indices {
                 if let Some(Some(gm)) = gpu_meshes.get(selected_idx) {
@@ -503,14 +503,14 @@ impl OutlineState {
                                 1,
                                 0,
                                 0,
-                                model_index,
+                                object_index,
                             );
                         } else {
                             pass.draw_with_instance_count_and_first_vertex_and_first_instance(
                                 gm.vertex_count,
                                 1,
                                 0,
-                                model_index,
+                                object_index,
                             );
                         }
                     }

@@ -3,7 +3,8 @@ use crate::core::plugin::registry::PluginRegistry;
 use crate::core::registry::CORE_REGISTRY;
 use crate::core::runtime::graph::types::{Compiler, Graph, NodeInstance};
 use crate::core::runtime::types::{
-    CompiledSegment, ExecKind, InputBindingKind, OpSource, PatchEntry, PatchMap, Tape,
+    CompiledSegment, ExecKind, InputBindingKind, NodeFingerprintInputKind, NodeInputFingerprint,
+    OpSource, PatchEntry, PatchMap, Tape,
 };
 use artemis_plugin_api::{NodeDeclaration, PortDataType, PortDefaultValue};
 use serde_json::Value as JValue;
@@ -37,6 +38,10 @@ impl Compiler {
             view_semantics: BTreeMap::new(),
             input_slots: BTreeMap::new(),
             output_slots: BTreeMap::new(),
+            node_order: Vec::new(),
+            node_exec_policy: BTreeMap::new(),
+            node_input_fingerprints: BTreeMap::new(),
+            output_reg_owner: BTreeMap::new(),
         };
 
         let mut patch_map: PatchMap = HashMap::new();
@@ -77,6 +82,28 @@ impl Compiler {
 
             match resolved {
                 ResolvedNode::Core(node_def) => {
+                    tape.node_order.push(node.id);
+                    tape.node_exec_policy.insert(node.id, node_def.exec_policy);
+                    tape.node_input_fingerprints.insert(
+                        node.id,
+                        node_def
+                            .signature
+                            .inputs
+                            .iter()
+                            .enumerate()
+                            .map(|(idx, port_def)| NodeInputFingerprint {
+                                port: idx as u32,
+                                kind: fingerprint_kind_for(
+                                    &port_def.data_type,
+                                    node.id,
+                                    idx as u32,
+                                    &connection_map,
+                                    &output_reg_map,
+                                ),
+                            })
+                            .collect(),
+                    );
+
                     for op_template in node_def.lowering.iter() {
                         node_had_ops = true;
 
@@ -256,6 +283,7 @@ impl Compiler {
 
                             tape.outputs.push(reg);
                             tape.output_owner.push(node.id);
+                            tape.output_reg_owner.insert(reg, node.id);
                         }
                     }
                 }
@@ -295,6 +323,26 @@ impl Compiler {
 
                     let op_base_slot = tape.inputs.len();
                     let mut port_slot_offset: usize = 0;
+
+                    tape.node_order.push(node.id);
+                    tape.node_exec_policy.insert(node.id, decl.exec_policy);
+                    tape.node_input_fingerprints.insert(
+                        node.id,
+                        decl.inputs
+                            .iter()
+                            .enumerate()
+                            .map(|(idx, port_def)| NodeInputFingerprint {
+                                port: idx as u32,
+                                kind: fingerprint_kind_for(
+                                    &port_def.data_type,
+                                    node.id,
+                                    idx as u32,
+                                    &connection_map,
+                                    &output_reg_map,
+                                ),
+                            })
+                            .collect(),
+                    );
 
                     for (port_idx_usize, port_def) in decl.inputs.iter().enumerate() {
                         let port_idx = port_idx_usize as u32;
@@ -421,6 +469,7 @@ impl Compiler {
 
                         tape.outputs.push(reg);
                         tape.output_owner.push(node.id);
+                        tape.output_reg_owner.insert(reg, node.id);
                     }
                 }
             }
@@ -456,6 +505,29 @@ fn resolve_connection_reg(
     connection_map
         .get(&(to_node, to_port))
         .and_then(|(from_node, from_port)| output_reg_map.get(&(*from_node, *from_port)).copied())
+}
+
+fn fingerprint_kind_for(
+    dtype: &PortDataType,
+    node_id: u32,
+    port_idx: u32,
+    connection_map: &HashMap<(u32, u32), (u32, u32)>,
+    output_reg_map: &HashMap<(u32, u32), u32>,
+) -> NodeFingerprintInputKind {
+    if resolve_connection_reg(connection_map, output_reg_map, node_id, port_idx).is_some() {
+        return NodeFingerprintInputKind::ValueRef;
+    }
+    match dtype {
+        PortDataType::Float | PortDataType::Int | PortDataType::Bool => {
+            NodeFingerprintInputKind::ScalarBits
+        }
+        PortDataType::Vec3 => NodeFingerprintInputKind::Vec3Bits,
+        PortDataType::String => NodeFingerprintInputKind::StringBytes,
+        PortDataType::File => NodeFingerprintInputKind::AssetRef,
+        PortDataType::Mesh | PortDataType::Object | PortDataType::Selection => {
+            NodeFingerprintInputKind::ValueRef
+        }
+    }
 }
 
 fn find_input_value(node: &NodeInstance, port: u32) -> Option<&JValue> {

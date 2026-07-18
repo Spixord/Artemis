@@ -5,7 +5,9 @@ use glam::Vec3A;
 
 pub fn transform_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let input_base = tape.input_base[op_idx] as usize;
+    let output_base = tape.output_base[op_idx] as usize;
     let reg = tape.inputs.get(input_base).copied().unwrap_or_default() as usize;
+    let out_reg = tape.outputs.get(output_base).copied().unwrap_or_default() as usize;
 
     let tx = f32::from_bits(tape.inputs.get(input_base + 1).copied().unwrap_or(0));
     let ty = f32::from_bits(tape.inputs.get(input_base + 2).copied().unwrap_or(0));
@@ -52,4 +54,6 @@ pub fn transform_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame
             Vec3A::new(sx, sy, sz),
         );
     }
+
+    frame.write_value(out_reg, PortRuntimeValue::Object(src_object_handle));
 }

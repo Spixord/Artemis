@@ -8,8 +8,6 @@ export class OutlineEffectService {
 
     setSelectedHandle(handle: number): void {
         try {
-            this.wasmLoaderService.setSelectedHandle(handle);
-
             this.wasmLoaderService.setOutlineParams(
                 handle !== NONE ? 2 : 0,
                 0.4,

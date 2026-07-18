@@ -426,16 +426,18 @@ pub fn render_frame(
     proj.copy_to(&mut proj_arr);
     view.copy_to(&mut view_arr);
 
-    let draw_items = EXECUTION_STATE.with(|state| state.borrow().runtime().borrow().draw_items());
+    let scene = EXECUTION_STATE.with(|state| {
+        let state_ref = state.borrow();
+        let rt = state_ref.runtime();
+        let resources = state_ref.resources();
+        rt.borrow().build_scene_snapshot(resources.mesh_pool())
+    });
 
-    GPU_CONTEXT.with(|g| {
-        let mut g = g.borrow_mut();
-        let gpu = g
-            .as_mut()
-            .ok_or_else(|| JsValue::from_str("GPU context missing"))?;
-
-        gpu.render_frame(viewport_id, &proj_arr, &view_arr, &draw_items)
+    with_gpu_context(|gpu| {
+        gpu.sync_scene(&scene);
+        gpu.render_frame(viewport_id, &proj_arr, &view_arr)
     })
+    .unwrap_or_else(|| Err(JsValue::from_str("GPU context missing")))
 }
 
 pub fn remove_overlay(object_handle: u32) {
@@ -511,8 +513,15 @@ pub fn get_display_node() -> u32 {
     })
 }
 
-pub fn display_mesh_handle() -> Option<u32> {
-    EXECUTION_STATE.with(|state| state.borrow().display_mesh_handle().map(|h| h.0))
+pub fn get_display_mesh_for_object(object_handle: u32) -> Option<u32> {
+    EXECUTION_STATE.with(|state| {
+        state
+            .borrow()
+            .runtime()
+            .borrow()
+            .display_mesh_for_object(ObjectHandle(object_handle))
+            .map(|h| h.0)
+    })
 }
 
 pub async fn pick_object(viewport_id: u32, pixel_x: u32, pixel_y: u32) -> u32 {
@@ -533,8 +542,6 @@ pub async fn pick_object(viewport_id: u32, pixel_x: u32, pixel_y: u32) -> u32 {
         return u32::MAX;
     };
 
-    let draw_items = EXECUTION_STATE.with(|state| state.borrow().runtime().borrow().draw_items());
-
     let promise: Option<Promise> = with_gpu_context(|gpu| {
         gpu.dispatch_object_pick(
             viewport_id,
@@ -544,7 +551,6 @@ pub async fn pick_object(viewport_id: u32, pixel_x: u32, pixel_y: u32) -> u32 {
             canvas_height,
             pixel_x,
             pixel_y,
-            &draw_items,
         )
         .ok()?;
 

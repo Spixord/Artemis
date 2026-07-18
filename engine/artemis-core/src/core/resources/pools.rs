@@ -1,4 +1,4 @@
-use crate::core::mesh::Mesh;
+use crate::core::resources::mesh::Mesh;
 use artemis_plugin_api::MeshHandle;
 use std::collections::VecDeque;
 

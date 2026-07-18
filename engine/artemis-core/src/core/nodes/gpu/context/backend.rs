@@ -1,13 +1,14 @@
 use crate::core::debugging::overlay2d::{DrawList, Overlay2dPass};
 use crate::core::debugging::tex_inspector::TexInspector;
-use crate::core::mesh::Mesh;
-use crate::core::nodes::gpu::context::utils::{
-    MODEL_MATRIX_BYTES, make_vertex_buffer_layouts, pack_camera_uniform,
+use crate::core::nodes::gpu::context::utils::{make_vertex_buffer_layouts, pack_camera_uniform};
+use crate::core::nodes::gpu::context::{
+    geometry, indirect, outline, overlay, scene, shading, viewport,
 };
-use crate::core::nodes::gpu::context::{geometry, outline, overlay, shading, viewport};
 use crate::core::nodes::types::OpCode;
 use crate::core::picking::mesh_elements::render::render_overlay;
 use crate::core::picking::mesh_elements::state::OverlayMode;
+use crate::core::resources::mesh::Mesh;
+use crate::core::resources::scene_object::SceneSnapshot;
 use crate::core::shading::shading::ShadingMode;
 use crate::core::shading::wgsl::{assemble_shader, mode_needs_group1};
 use artemis_plugin_api::{MeshHandle, ObjectHandle};
@@ -16,15 +17,13 @@ use js_sys::{Array, Promise, Uint8Array};
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
 use web_sys::{
-    GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
-    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBinding,
-    GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor, GpuCanvasContext,
-    GpuColorDict, GpuColorTargetState, GpuCommandEncoderDescriptor, GpuCompareFunction,
-    GpuDepthStencilState, GpuDevice, GpuFragmentState, GpuIndexFormat, GpuLoadOp,
-    GpuMultisampleState, GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuQueue,
-    GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor,
-    GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp,
-    GpuTextureFormat, GpuTextureView, GpuVertexState, gpu_buffer_usage, gpu_shader_stage,
+    GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCanvasContext, GpuColorDict,
+    GpuColorTargetState, GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState,
+    GpuDevice, GpuFragmentState, GpuIndexFormat, GpuLoadOp, GpuMultisampleState,
+    GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuQueue, GpuRenderPassColorAttachment,
+    GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor, GpuRenderPipeline,
+    GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat,
+    GpuTextureView, GpuVertexState,
 };
 
 pub struct GpuContext {
@@ -35,18 +34,15 @@ pub struct GpuContext {
     shading: shading::ShadingState,
     overlay: overlay::OverlayState,
     outline: outline::OutlineState,
-
     viewports: HashMap<u32, viewport::ViewportState>,
+    scene: scene::SceneState,
+    indirect: indirect::IndirectState,
 
     render_pipelines: HashMap<ShadingMode, GpuRenderPipeline>,
 
     selected_handle: Option<ObjectHandle>,
     object_overlay_modes: HashMap<ObjectHandle, u8>,
     edit_mode: bool,
-
-    model_matrix_layout: GpuBindGroupLayout,
-    model_matrix_buffer: GpuBuffer,
-    model_matrix_bind_group: GpuBindGroup,
 
     debug_overlay: Option<Overlay2dPass>,
     pub debug_draw_list: DrawList,
@@ -55,53 +51,20 @@ pub struct GpuContext {
 
 impl GpuContext {
     pub fn new(device: GpuDevice, queue: GpuQueue) -> Result<Self, JsValue> {
-        let model_matrix_layout = {
-            let entries = Array::new();
-            let e = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::VERTEX);
-
-            let bl = GpuBufferBindingLayout::new();
-            bl.set_type(GpuBufferBindingType::ReadOnlyStorage);
-            bl.set_min_binding_size(64.0);
-
-            e.set_buffer(&bl);
-            entries.push(&e);
-
-            let desc = GpuBindGroupLayoutDescriptor::new(&entries);
-            desc.set_label("model_matrix_layout");
-            device.create_bind_group_layout(&desc)
-        }?;
-
-        const INITIAL_MODEL_CAPACITY: u32 = 256;
-
-        let model_matrix_buffer = device.create_buffer(&GpuBufferDescriptor::new(
-            MODEL_MATRIX_BYTES as f64 * INITIAL_MODEL_CAPACITY as f64,
-            gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_DST,
-        ))?;
-
-        let model_entries = Array::new();
-        let model_binding = GpuBufferBinding::new(&model_matrix_buffer);
-        model_binding.set_size((MODEL_MATRIX_BYTES as f64) * (INITIAL_MODEL_CAPACITY as f64));
-        model_entries.push(&GpuBindGroupEntry::new(0, &model_binding));
-
-        let model_bg_desc = GpuBindGroupDescriptor::new(&model_entries, &model_matrix_layout);
-        model_bg_desc.set_label("model_matrix_bg");
-        let model_matrix_bind_group = device.create_bind_group(&model_bg_desc);
-
         Ok(Self {
             geometry: geometry::GeometryState::new(&device)?,
             overlay: overlay::OverlayState::new(),
             outline: outline::OutlineState::new(),
             shading: shading::ShadingState::new(),
             viewports: HashMap::new(),
+            scene: scene::SceneState::new(&device, 65535, 65535)?,
+            indirect: indirect::IndirectState::new(&device, 4096)?,
             device,
             queue,
             render_pipelines: HashMap::new(),
             selected_handle: None,
             object_overlay_modes: HashMap::new(),
             edit_mode: false,
-            model_matrix_layout,
-            model_matrix_buffer,
-            model_matrix_bind_group,
             debug_overlay: None,
             debug_draw_list: DrawList::new(),
             tex_inspector: TexInspector::new(),
@@ -226,12 +189,16 @@ impl GpuContext {
         self.edit_mode = active;
     }
 
+    pub fn sync_scene(&mut self, scene: &SceneSnapshot) {
+        self.scene.upload_snapshot(&self.queue, scene);
+        self.indirect.upload_batches(&self.queue, &scene.batches);
+    }
+
     pub fn render_frame(
         &mut self,
         viewport_id: u32,
         proj: &[f32; 16],
         view: &[f32; 16],
-        draw_items: &[(ObjectHandle, MeshHandle, [f32; 16])],
     ) -> Result<(), JsValue> {
         self.ensure_viewport(viewport_id)?;
         let active_mode = self.shading.active_mode();
@@ -271,155 +238,129 @@ impl GpuContext {
         let swap_tex = canvas_ctx.get_current_texture()?;
         let swap_view = swap_tex.create_view()?;
 
-        {
-            let encoder = self
-                .device
-                .create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
+        let encoder = self
+            .device
+            .create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
 
-            let sample_count = viewport.sample_count();
+        let sample_count = viewport.sample_count();
 
-            // Grid pass
-            let inv_vp = (Mat4::from_cols_array(proj) * Mat4::from_cols_array(view))
-                .inverse()
-                .to_cols_array();
-            viewport.write_uniform(&self.queue, &inv_vp, 0.5)?;
+        // Grid pass
+        let inv_vp = (Mat4::from_cols_array(proj) * Mat4::from_cols_array(view))
+            .inverse()
+            .to_cols_array();
+        viewport.write_uniform(&self.queue, &inv_vp, 0.5)?;
 
-            let grid_target = if sample_count > 1 {
-                viewport
-                    .msaa_color_view()
-                    .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?
-            } else {
-                &swap_view
-            };
+        let grid_target = if sample_count > 1 {
+            viewport
+                .msaa_color_view()
+                .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?
+        } else {
+            &swap_view
+        };
 
-            let grid_att =
-                GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, grid_target);
-            grid_att.set_clear_value(&GpuColorDict::new(0.0, 0.0, 0.0, 1.0));
+        let grid_att =
+            GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, grid_target);
+        grid_att.set_clear_value(&GpuColorDict::new(0.0, 0.0, 0.0, 1.0));
 
-            let grid_atts = Array::new();
-            grid_atts.push(&grid_att);
+        let grid_atts = Array::new();
+        grid_atts.push(&grid_att);
 
-            let grid_pass = encoder.begin_render_pass(&GpuRenderPassDescriptor::new(&grid_atts))?;
-            grid_pass.set_pipeline(viewport.grid_pipeline()?);
-            grid_pass.set_bind_group(0, Some(viewport.grid_bind_group()));
-            grid_pass.draw(3u32);
-            grid_pass.end();
+        let grid_pass = encoder.begin_render_pass(&GpuRenderPassDescriptor::new(&grid_atts))?;
+        grid_pass.set_pipeline(viewport.grid_pipeline()?);
+        grid_pass.set_bind_group(0, Some(viewport.grid_bind_group()));
+        grid_pass.draw(3u32);
+        grid_pass.end();
 
-            // Load color, clear depth so objects occlude the grid.
-            let color_att = if sample_count > 1 {
-                let msaa_view = viewport
-                    .msaa_color_view()
-                    .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?;
-                let att = GpuRenderPassColorAttachment::new(
-                    GpuLoadOp::Load,
-                    GpuStoreOp::Store,
-                    msaa_view,
-                );
-                att.set_resolve_target(&swap_view);
-                att
-            } else {
-                GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, &swap_view)
-            };
+        let color_att = if sample_count > 1 {
+            let msaa_view = viewport
+                .msaa_color_view()
+                .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?;
+            let att =
+                GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, msaa_view);
+            att.set_resolve_target(&swap_view);
+            att
+        } else {
+            GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, &swap_view)
+        };
 
-            let color_atts = Array::new();
-            color_atts.push(&color_att);
+        let color_atts = Array::new();
+        color_atts.push(&color_att);
 
-            let geom_depth_view = if sample_count > 1 {
-                viewport
-                    .msaa_depth_view()
-                    .ok_or_else(|| JsValue::from_str("MSAA depth view missing"))?
-            } else {
-                viewport
-                    .depth_view()
-                    .ok_or_else(|| JsValue::from_str("depth view missing"))?
-            };
+        let geom_depth_view = if sample_count > 1 {
+            viewport
+                .msaa_depth_view()
+                .ok_or_else(|| JsValue::from_str("MSAA depth view missing"))?
+        } else {
+            viewport
+                .depth_view()
+                .ok_or_else(|| JsValue::from_str("depth view missing"))?
+        };
 
-            let depth_att = GpuRenderPassDepthStencilAttachment::new(geom_depth_view);
-            depth_att.set_depth_load_op(GpuLoadOp::Clear);
-            depth_att.set_depth_store_op(GpuStoreOp::Store);
-            depth_att.set_depth_clear_value(1.0);
+        let depth_att = GpuRenderPassDepthStencilAttachment::new(geom_depth_view);
+        depth_att.set_depth_load_op(GpuLoadOp::Clear);
+        depth_att.set_depth_store_op(GpuStoreOp::Store);
+        depth_att.set_depth_clear_value(1.0);
 
-            let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
-            pass_desc.set_depth_stencil_attachment(&depth_att);
+        let Some(scene) = self.scene.snapshot() else {
+            return Ok(());
+        };
 
-            let pass = encoder.begin_render_pass(&pass_desc)?;
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, Some(camera_bg));
+        let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+        pass_desc.set_depth_stencil_attachment(&depth_att);
 
-            let matcap_bind_group = self.shading.matcap_bind_group();
+        let pass = encoder.begin_render_pass(&pass_desc)?;
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, Some(camera_bg));
+        pass.set_bind_group(1, Some(&self.scene.object_bg));
+        pass.set_bind_group(2, Some(&self.scene.transform_bg));
 
-            if mode_needs_group1(active_mode) {
-                if let Some(bg2) = matcap_bind_group {
-                    pass.set_bind_group(2, Some(bg2));
-                }
+        let matcap_bind_group = self.shading.matcap_bind_group();
+
+        if mode_needs_group1(active_mode) {
+            if let Some(bg2) = matcap_bind_group {
+                pass.set_bind_group(3, Some(bg2));
             }
-
-            pass.set_bind_group(1, Some(&self.model_matrix_bind_group));
-
-            for (i, (_, mesh_handle, model)) in draw_items.iter().enumerate() {
-                let model_index = i as u32;
-                let offset = model_index * MODEL_MATRIX_BYTES;
-
-                self.queue.write_buffer_with_f64_and_u8_array(
-                    &self.model_matrix_buffer,
-                    offset as f64,
-                    &Uint8Array::from(bytemuck::bytes_of(model)),
-                )?;
-
-                let Some(gm) = self.geometry.mesh(*mesh_handle) else {
-                    continue;
-                };
-
-                let (Some(pos), Some(norm), Some(uv)) =
-                    (&gm.position_buffer, &gm.normal_buffer, &gm.uv_buffer)
-                else {
-                    continue;
-                };
-
-                pass.set_vertex_buffer(0, Some(pos));
-                pass.set_vertex_buffer(1, Some(norm));
-                pass.set_vertex_buffer(2, Some(uv));
-
-                if let Some(idx_buf) = &gm.index_buffer {
-                    pass.set_index_buffer_with_f64_and_f64(
-                        idx_buf,
-                        GpuIndexFormat::Uint32,
-                        0.0,
-                        (gm.index_count * 4) as f64,
-                    );
-                    pass.draw_indexed_with_instance_count_and_first_index_and_base_vertex_and_first_instance(
-                        gm.index_count,
-                        1,
-                        0,
-                        0,
-                        model_index,
-                    );
-                } else {
-                    pass.draw_with_instance_count_and_first_vertex_and_first_instance(
-                        gm.vertex_count,
-                        1,
-                        0,
-                        model_index,
-                    );
-                }
-            }
-
-            pass.end();
-
-            let cmds = Array::new();
-            cmds.push(&encoder.finish());
-            self.queue.submit(&cmds);
         }
+
+        for batch in &scene.batches {
+            let Some(gm) = self.geometry.mesh(MeshHandle(batch.mesh_id)) else {
+                continue;
+            };
+
+            let (Some(pos), Some(norm), Some(uv)) =
+                (&gm.position_buffer, &gm.normal_buffer, &gm.uv_buffer)
+            else {
+                continue;
+            };
+
+            pass.set_vertex_buffer(0, Some(pos));
+            pass.set_vertex_buffer(1, Some(norm));
+            pass.set_vertex_buffer(2, Some(uv));
+
+            if let Some(idx_buf) = &gm.index_buffer {
+                pass.set_index_buffer_with_f64_and_f64(
+                    idx_buf,
+                    GpuIndexFormat::Uint32,
+                    0.0,
+                    (gm.index_count * 4) as f64,
+                );
+
+                pass.draw_indexed_indirect_with_f64(
+                    &self.indirect.args_buf,
+                    (size_of::<indirect::IndirectDrawIndexedArgs>() as u32
+                        * (batch.first_instance / batch.instance_count)) as f64,
+                );
+            }
+        }
+
+        pass.end();
+
+        let cmds = Array::new();
+        cmds.push(&encoder.finish());
+        self.queue.submit(&cmds);
 
         if self.edit_mode {
             if let Some(pipelines) = self.overlay.overlay_pipelines() {
-                let handle_indices: Vec<usize> = match crate::display_mesh_handle() {
-                    Some(sel) if self.overlay.overlay_handle(sel as usize).is_some() => {
-                        vec![sel as usize]
-                    }
-                    _ => vec![],
-                };
-
                 let camera_bg = viewport.camera_bind_group()?;
 
                 let (overlay_color_view, overlay_depth_view) = if viewport.sample_count() > 1 {
@@ -433,56 +374,59 @@ impl GpuContext {
                     )
                 } else {
                     (
-                        &swap_view, // non-MSAA path
+                        &swap_view,
                         viewport
                             .depth_view()
                             .ok_or_else(|| JsValue::from_str("depth view missing"))?,
                     )
                 };
 
-                for idx in handle_indices {
-                    let handle = match self.overlay.overlay_handle(idx) {
-                        Some(h) => h,
-                        None => continue,
-                    };
+                let resolve = if viewport.sample_count() > 1 {
+                    Some(&swap_view)
+                } else {
+                    None
+                };
 
-                    let gm = match self.geometry.meshes().get(idx).and_then(|o| o.as_ref()) {
-                        Some(g) => g,
-                        None => continue,
-                    };
+                let Some(selected_object) = self.selected_handle else {
+                    return Ok(());
+                };
 
-                    let pos_buf = match gm.position_buffer.as_ref() {
-                        Some(b) => b,
-                        None => continue,
-                    };
+                let Some(mesh_handle) = crate::get_display_mesh_for_object(selected_object.0)
+                else {
+                    return Ok(());
+                };
 
-                    let resolve = if viewport.sample_count() > 1 {
-                        Some(&swap_view)
-                    } else {
-                        None
-                    };
+                let Some(handle) = self.overlay.overlay_handle(mesh_handle as usize) else {
+                    return Ok(());
+                };
 
-                    let model_index = draw_items
-                        .iter()
-                        .position(|(_, mh, _)| mh.0 as usize == idx)
-                        .map(|i| i as u32)
-                        .unwrap_or(0);
+                let Some(gm) = self.geometry.mesh(MeshHandle(mesh_handle)) else {
+                    return Ok(());
+                };
 
-                    let _ = render_overlay(
-                        handle,
-                        pipelines,
-                        &self.queue,
-                        &self.device,
-                        overlay_color_view,
-                        overlay_depth_view,
-                        camera_bg,
-                        &self.model_matrix_bind_group,
-                        model_index,
-                        pos_buf,
-                        gm.vertex_count,
-                        resolve,
-                    );
-                }
+                let Some(pos_buf) = gm.position_buffer.as_ref() else {
+                    return Ok(());
+                };
+
+                let Some(object_index) = self.scene.object_index_for_object_id(selected_object.0)
+                else {
+                    return Ok(());
+                };
+
+                let _ = render_overlay(
+                    handle,
+                    pipelines,
+                    &self.queue,
+                    &self.device,
+                    overlay_color_view,
+                    overlay_depth_view,
+                    camera_bg,
+                    &self.scene.transform_bg,
+                    object_index,
+                    pos_buf,
+                    gm.vertex_count,
+                    resolve,
+                );
             }
         }
 
@@ -505,7 +449,6 @@ impl GpuContext {
                 &camera_bg,
                 &camera_layout,
                 &swap_view,
-                draw_items,
             );
         }
 
@@ -559,11 +502,14 @@ impl GpuContext {
         depth.set_depth_compare(GpuCompareFunction::Less);
 
         let camera_layout = viewport.camera_layout();
+        let object_layout = &self.scene.object_layout;
+        let transform_layout = &self.scene.transform_layout;
         let matcap_layout = self.shading.matcap_layout();
 
         let bgls = Array::new();
         bgls.push(camera_layout);
-        bgls.push(&self.model_matrix_layout);
+        bgls.push(object_layout);
+        bgls.push(transform_layout);
         if mode_needs_group1(mode) {
             bgls.push(
                 matcap_layout
@@ -605,7 +551,7 @@ impl GpuContext {
             &self.device,
             &self.queue,
             camera_layout,
-            &self.model_matrix_layout,
+            &self.scene.transform_layout,
             sample_count,
             Some(swapchain_format),
             mesh_handle,
@@ -650,9 +596,11 @@ impl GpuContext {
         canvas_height: u32,
         pixel_x: u32,
         pixel_y: u32,
-        draw_items: &[(ObjectHandle, MeshHandle, [f32; 16])],
     ) -> Result<(), JsValue> {
         let geometry_layout = self.geometry.geometry_layout_ro().clone();
+        let Some(scene) = self.scene.snapshot() else {
+            return Ok(());
+        };
         let gpu_meshes = self.geometry.meshes();
 
         self.overlay.dispatch_object_pick(
@@ -662,13 +610,14 @@ impl GpuContext {
             &camera_bind_group,
             &camera_layout,
             &geometry_layout,
-            &self.model_matrix_buffer,
-            &self.model_matrix_bind_group,
-            &self.model_matrix_layout,
+            &self.scene.object_bg,
+            &self.scene.object_layout,
+            &self.scene.transform_bg,
+            &self.scene.transform_layout,
             canvas_width,
             canvas_height,
             gpu_meshes,
-            draw_items,
+            &scene.batches,
             pixel_x,
             pixel_y,
         )?;
@@ -705,23 +654,37 @@ impl GpuContext {
         swapchain_format: GpuTextureFormat,
         canvas_width: u32,
         canvas_height: u32,
-        mesh_handle: u32,
+        object_handle: ObjectHandle,
         pixel_x: u32,
         pixel_y: u32,
     ) -> Result<(), JsValue> {
+        let Some(object_index) = self.scene.object_index_for_object_id(object_handle.0) else {
+            return Ok(());
+        };
+
+        let Some(scene) = self.scene.snapshot() else {
+            return Ok(());
+        };
+
+        let Some(scene_obj) = scene.objects.get(object_index as usize) else {
+            return Ok(());
+        };
+
+        let mesh_id = scene_obj.mesh_id;
         let gpu_meshes = self.geometry.meshes();
 
         self.overlay.dispatch_pick_overlay(
             &self.device,
             &self.queue,
             viewport_id,
-            mesh_handle,
+            mesh_id,
+            object_index,
             pixel_x,
             pixel_y,
             &camera_bind_group,
             &camera_layout,
-            &self.model_matrix_bind_group,
-            &self.model_matrix_layout,
+            &self.scene.transform_bg,
+            &self.scene.transform_layout,
             sample_count,
             Some(&swapchain_format),
             canvas_width,
@@ -757,27 +720,41 @@ impl GpuContext {
         swapchain_format: GpuTextureFormat,
         canvas_width: u32,
         canvas_height: u32,
-        mesh_handle: u32,
+        object_handle: ObjectHandle,
         x0: u32,
         y0: u32,
         x1: u32,
         y1: u32,
     ) -> Result<(GpuBuffer, u32, u32), JsValue> {
+        let Some(object_index) = self.scene.object_index_for_object_id(object_handle.0) else {
+            return Err(JsValue::from_str("Object not found"));
+        };
+
+        let Some(scene) = self.scene.snapshot() else {
+            return Err(JsValue::from_str("Scene unavailable"));
+        };
+
+        let Some(scene_obj) = scene.objects.get(object_index as usize) else {
+            return Err(JsValue::from_str("Scene unavailable"));
+        };
+
+        let mesh_id = scene_obj.mesh_id;
         let gpu_meshes = self.geometry.meshes();
 
         let out = self.overlay.dispatch_box_pick(
             &self.device,
             &self.queue,
             viewport_id,
-            mesh_handle,
+            mesh_id,
+            object_index,
             x0,
             y0,
             x1,
             y1,
             &camera_bind_group,
             &camera_layout,
-            &self.model_matrix_bind_group,
-            &self.model_matrix_layout,
+            &self.scene.transform_bg,
+            &self.scene.transform_layout,
             sample_count,
             Some(&swapchain_format),
             canvas_width,
@@ -839,23 +816,20 @@ impl GpuContext {
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
         swap_view: &GpuTextureView,
-        draw_items: &[(ObjectHandle, MeshHandle, [f32; 16])],
     ) -> Result<(), JsValue> {
         let selected_object = match self.selected_handle {
             Some(h) => h,
             None => return Ok(()),
         };
 
+        let Some(object_index) = self.scene.object_index_for_object_id(selected_object.0) else {
+            return Ok(());
+        };
+
         let mesh_indices = self.geometry.mesh_indices_for_object(selected_object);
         if mesh_indices.is_empty() {
             return Ok(());
         }
-
-        let model_index = self
-            .selected_handle
-            .and_then(|sel| draw_items.iter().position(|(oh, _, _)| *oh == sel))
-            .map(|i| i as u32)
-            .unwrap_or(0);
 
         self.outline.render_jfa_outline(
             &self.device,
@@ -866,9 +840,9 @@ impl GpuContext {
             swapchain_format,
             camera_bind_group,
             camera_layout,
-            &self.model_matrix_bind_group,
-            model_index,
-            &self.model_matrix_layout,
+            &self.scene.transform_bg,
+            &self.scene.transform_layout,
+            object_index,
             &mesh_indices,
             self.geometry.meshes(),
         )

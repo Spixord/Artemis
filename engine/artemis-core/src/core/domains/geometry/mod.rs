@@ -1,7 +1,8 @@
 use crate::core::domains::ids::{
-    CATEGORY_GEOMETRY_PRIMITIVE, CATEGORY_GEOMETRY_TRANSFORM, DOMAIN_GEOMETRY,
-    NODE_GEOMETRY_PRIMITIVE_CONE, NODE_GEOMETRY_PRIMITIVE_CUBE, NODE_GEOMETRY_PRIMITIVE_CYLINDER,
-    NODE_GEOMETRY_PRIMITIVE_PLANE, NODE_GEOMETRY_PRIMITIVE_SPHERE, NODE_GEOMETRY_PRIMITIVE_TORUS,
+    CATEGORY_GEOMETRY_IMAGE, CATEGORY_GEOMETRY_PRIMITIVE, CATEGORY_GEOMETRY_TRANSFORM,
+    DOMAIN_GEOMETRY, NODE_GEOMETRY_IMAGE_REFERENCE, NODE_GEOMETRY_PRIMITIVE_CONE,
+    NODE_GEOMETRY_PRIMITIVE_CUBE, NODE_GEOMETRY_PRIMITIVE_CYLINDER, NODE_GEOMETRY_PRIMITIVE_PLANE,
+    NODE_GEOMETRY_PRIMITIVE_SPHERE, NODE_GEOMETRY_PRIMITIVE_TORUS,
     NODE_GEOMETRY_TRANSFORM_TRANSFORM,
 };
 use crate::core::nodes::gpu::shader::{ShaderDefinition, ShaderLayoutType};
@@ -11,7 +12,10 @@ use crate::core::nodes::types::{
 };
 use crate::core::registry::CoreRegistryBuilder;
 use crate::core::runtime::executor::handler::OpRegistry;
-use artemis_plugin_api::{DisplayBinding, PortDataType, PortDefaultValue, ViewSemantics};
+use artemis_plugin_api::{
+    DisplayBinding, ExecutionPolicy, PortDataType, PortDefaultValue, PortInputWidget,
+    PortSelectOption, ViewSemantics,
+};
 
 pub mod runtime;
 
@@ -80,6 +84,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 overlay: DisplayBinding::Output { port: 0 },
                 pickable: false,
             },
+            exec_policy: ExecutionPolicy::Incremental,
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateCube,
@@ -146,6 +151,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 overlay: DisplayBinding::Output { port: 0 },
                 pickable: false,
             },
+            exec_policy: ExecutionPolicy::Incremental,
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GeneratePlane,
@@ -205,6 +211,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 overlay: DisplayBinding::Output { port: 0 },
                 pickable: false,
             },
+            exec_policy: ExecutionPolicy::Incremental,
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateSphere,
@@ -285,6 +292,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 overlay: DisplayBinding::Output { port: 0 },
                 pickable: false,
             },
+            exec_policy: ExecutionPolicy::Incremental,
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateCylinder,
@@ -358,6 +366,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 overlay: DisplayBinding::Output { port: 0 },
                 pickable: false,
             },
+            exec_policy: ExecutionPolicy::Incremental,
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateCone,
@@ -424,6 +433,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 overlay: DisplayBinding::Output { port: 0 },
                 pickable: false,
             },
+            exec_policy: ExecutionPolicy::Incremental,
         });
         builder.register_shader(ShaderDefinition {
             opcode: OpCode::GenerateTorus,
@@ -489,6 +499,93 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 overlay: DisplayBinding::Output { port: 0 },
                 pickable: false,
             },
+            exec_policy: ExecutionPolicy::Incremental,
         })
     }
+
+    static LO: [OpTemplate; 1] = [OpTemplate {
+        op: OpCode::ReferenceImage,
+        inputs: &[0, 1, 2, 3, 4, 5],
+        outputs: &[0],
+    }];
+
+    builder.register_node(NodeDef {
+        id: NODE_GEOMETRY_IMAGE_REFERENCE,
+        metadata: NodeMetadata {
+            label: "Reference Image",
+            description: "Import an image and place it on a plane",
+            category: CATEGORY_GEOMETRY_IMAGE,
+            visible: None,
+        },
+        signature: NodeSignature {
+            inputs: vec![
+                InputPort {
+                    name: "File",
+                    data_type: PortDataType::File,
+                    default_value: None,
+                    widget: None,
+                    options: None,
+                },
+                InputPort {
+                    name: "Width",
+                    data_type: PortDataType::Float,
+                    default_value: Some(PortDefaultValue::Float(2.0)),
+                    widget: None,
+                    options: None,
+                },
+                InputPort {
+                    name: "Height",
+                    data_type: PortDataType::Float,
+                    default_value: Some(PortDefaultValue::Float(2.0)),
+                    widget: None,
+                    options: None,
+                },
+                InputPort {
+                    name: "Fit Mode",
+                    data_type: PortDataType::Int,
+                    default_value: Some(PortDefaultValue::Int(0)),
+                    widget: Some(PortInputWidget::Select),
+                    options: Some(vec![
+                        PortSelectOption {
+                            value: 0,
+                            label: "Auto",
+                        },
+                        PortSelectOption {
+                            value: 1,
+                            label: "Contain",
+                        },
+                        PortSelectOption {
+                            value: 2,
+                            label: "Exact",
+                        },
+                    ]),
+                },
+                InputPort {
+                    name: "Opacity",
+                    data_type: PortDataType::Float,
+                    default_value: Some(PortDefaultValue::Float(1.0)),
+                    widget: None,
+                    options: None,
+                },
+                InputPort {
+                    name: "Depth Test",
+                    data_type: PortDataType::Bool,
+                    default_value: Some(PortDefaultValue::Bool(false)),
+                    widget: None,
+                    options: None,
+                },
+            ],
+            outputs: vec![OutputPort {
+                name: "Object",
+                data_type: PortDataType::Object,
+            }],
+        },
+        lowering: &LO,
+        view: ViewSemantics {
+            display: DisplayBinding::Output { port: 0 },
+            overlay: DisplayBinding::Output { port: 0 },
+            pickable: false,
+        },
+        exec_policy: ExecutionPolicy::Incremental,
+    });
 }

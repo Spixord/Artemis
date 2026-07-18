@@ -89,6 +89,7 @@ export class ObjectSelectionService extends BaseThreeService {
 
         this.selectedObject.set({ objectHandle, nodeId });
 
+        this.wasmLoaderService.setSelectedHandle(objectHandle);
         this.outlineEffectService.setSelectedHandle(objectHandle);
     }
 
@@ -115,12 +116,12 @@ export class ObjectSelectionService extends BaseThreeService {
             this.overlayService.clearSelection(objectHandle);
         }
         this.selectedObject.set({ objectHandle: NONE, nodeId: NONE });
-        this.outlineEffectService.setSelectedHandle(NONE);
         try {
             this.wasmLoaderService.setSelectedHandle(NONE);
         } catch {
             /* not ready */
         }
+        this.outlineEffectService.setSelectedHandle(NONE);
     }
 
     clearSelection(): void {

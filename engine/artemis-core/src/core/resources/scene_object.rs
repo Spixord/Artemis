@@ -1,4 +1,5 @@
 use artemis_plugin_api::ObjectHandle;
+use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3A};
 use std::collections::HashMap;
 
@@ -73,6 +74,34 @@ impl Default for SceneObject {
     fn default() -> Self {
         Self::new("")
     }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable, Debug)]
+pub struct MeshBatchRecord {
+    pub mesh_id: u32,
+    pub first_instance: u32,
+    pub instance_count: u32,
+    pub index_count: u32,
+    pub first_index: u32,
+    pub base_vertex: i32,
+    pub _pad0: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable, Debug)]
+pub struct SceneObjectRecord {
+    pub object_id: u32,
+    pub mesh_id: u32,
+    pub transform_index: u32,
+    pub _pad0: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct SceneSnapshot {
+    pub objects: Vec<SceneObjectRecord>,
+    pub transforms: Vec<[f32; 16]>,
+    pub batches: Vec<MeshBatchRecord>,
 }
 
 pub struct SceneObjectPool {

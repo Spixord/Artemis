@@ -1,5 +1,5 @@
-use crate::core::mesh::Mesh;
 use crate::core::nodes::types::OpCode;
+use crate::core::resources::mesh::Mesh;
 use crate::core::runtime::types::{
     ExecutionContext, ExecutionResources, ExecutionRuntimeState, Tape, ValueStore,
 };

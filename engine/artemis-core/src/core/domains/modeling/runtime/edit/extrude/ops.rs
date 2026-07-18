@@ -1,57 +1,13 @@
-use crate::core::domains::modeling::runtime::edit::plans::{
-    DIR_CUSTOM_AXIS, ExtrudePlanKey, apply_plan_full, apply_plan_positions_only, build_edge_plan,
-    build_individual_plan, build_region_plan, build_vertex_plan,
+use crate::core::domains::modeling::runtime::edit::extrude::plans::{
+    apply_extrude_plan_full, apply_extrude_plan_positions_only, build_edge_extrude_plan,
+    build_individual_extrude_plan, build_region_extrude_plan, build_vertex_extrude_plan,
 };
+use crate::core::domains::modeling::runtime::edit::utils::make_key;
 use crate::core::nodes::types::OpPlan;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::{SelectionValue, Tape};
 use artemis_plugin_api::ObjectHandle;
 use glam::Vec3A;
-
-fn fnv1a_u32_slice(data: &[u32]) -> u64 {
-    let mut h: u64 = 14_695_981_039_346_656_037;
-    for &v in data {
-        for b in v.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(1_099_511_628_211);
-        }
-    }
-    h
-}
-
-fn make_key(
-    src_topology_version: u32,
-    selected_elements: &[u32],
-    element_type: u8,
-    dir_mode: u32,
-    individual_faces: bool,
-    create_caps: bool,
-    custom_axis: Vec3A,
-) -> ExtrudePlanKey {
-    let mut sorted = selected_elements.to_vec();
-    sorted.sort_unstable();
-    let selection_fingerprint = fnv1a_u32_slice(&sorted);
-
-    let custom_axis_bits = if dir_mode == DIR_CUSTOM_AXIS {
-        [
-            custom_axis.x.to_bits(),
-            custom_axis.y.to_bits(),
-            custom_axis.z.to_bits(),
-        ]
-    } else {
-        [0, 0, 0]
-    };
-
-    ExtrudePlanKey {
-        src_topology_version,
-        selection_fingerprint,
-        element_type,
-        dir_mode: dir_mode as u8,
-        individual_faces,
-        create_caps,
-        custom_axis_bits,
-    }
-}
 
 pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let ib = tape.input_base[op_idx] as usize;
@@ -96,9 +52,7 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
     };
 
     let selected_elements = selection.indices;
-
     let out_handle = frame.ensure_output_mesh_for_node(node_id, out_reg);
-
     let current_object_handle = frame.runtime().current_object_handle();
 
     if let Some(object_handle) = current_object_handle {
@@ -160,88 +114,64 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
     if plan_valid {
         let plan = frame.runtime_mut().take_op_plan(node_id);
         if let Some(plan) = plan {
-            let OpPlan::Extrude(ref extrude_plan) = plan;
-            if let Some(out_mesh) = frame.resources_mut().mesh_pool_mut().get_mut(out_handle) {
-                apply_plan_positions_only(extrude_plan, &src_positions, out_mesh, distance);
+            if let Some(extrude_plan) = plan.as_extrude() {
+                if let Some(out_mesh) = frame.resources_mut().mesh_pool_mut().get_mut(out_handle) {
+                    apply_extrude_plan_positions_only(
+                        extrude_plan,
+                        &src_positions,
+                        out_mesh,
+                        distance,
+                    );
+                }
             }
             frame.runtime_mut().set_op_plan(node_id, plan);
         }
     } else {
-        let face_normals: Vec<Vec3A> = {
+        let plan = {
             let src_mesh = frame.resources().mesh_pool().get(src_handle).unwrap();
             src_mesh.with_topology_mut(|topo| {
-                topo.ensure_geom_caches(src_mesh.positions());
-                topo.face_normals()
-                    .map(|ns| ns.to_vec())
-                    .unwrap_or_default()
-            })
-        };
+                topo.invalidate_caches();
+                topo.ensure_topology_caches();
+                topo.ensure_geom_caches(&src_positions);
 
-        let (src_loops, src_face_counts) = {
-            let src_mesh = frame.resources().mesh_pool().get(src_handle).unwrap();
-            (src_mesh.loops().to_vec(), src_mesh.face_counts().to_vec())
-        };
-
-        let plan = match elem_type {
-            0 => build_vertex_plan(
-                desired_key,
-                &src_positions,
-                &src_loops,
-                &src_face_counts,
-                &face_normals,
-                &selected_elements,
-                dir_mode,
-                custom_axis,
-            ),
-
-            1 => {
-                let edge_pairs: Vec<u32> = frame
-                    .resources()
-                    .mesh_pool()
-                    .get(src_handle)
-                    .map(|m| m.with_topology(|t| t.edge_pairs().to_vec()))
-                    .unwrap_or_default();
-
-                build_edge_plan(
-                    desired_key,
-                    &src_positions,
-                    &src_loops,
-                    &src_face_counts,
-                    &face_normals,
-                    &edge_pairs,
-                    &selected_elements,
-                    dir_mode,
-                    custom_axis,
-                )
-            }
-
-            _ => {
-                if individual_faces {
-                    build_individual_plan(
+                match elem_type {
+                    0 => build_vertex_extrude_plan(
                         desired_key,
-                        &src_positions,
-                        &src_loops,
-                        &src_face_counts,
-                        &face_normals,
+                        topo,
                         &selected_elements,
                         dir_mode,
                         custom_axis,
-                        create_caps,
-                    )
-                } else {
-                    build_region_plan(
+                    ),
+                    1 => build_edge_extrude_plan(
                         desired_key,
-                        &src_positions,
-                        &src_loops,
-                        &src_face_counts,
-                        &face_normals,
+                        topo,
                         &selected_elements,
                         dir_mode,
                         custom_axis,
-                        create_caps,
-                    )
+                    ),
+                    _ => {
+                        if individual_faces {
+                            build_individual_extrude_plan(
+                                desired_key,
+                                topo,
+                                &selected_elements,
+                                dir_mode,
+                                custom_axis,
+                                create_caps,
+                            )
+                        } else {
+                            build_region_extrude_plan(
+                                desired_key,
+                                topo,
+                                &selected_elements,
+                                dir_mode,
+                                custom_axis,
+                                create_caps,
+                            )
+                        }
+                    }
                 }
-            }
+            })
         };
 
         let cpu_mesh = {
@@ -250,7 +180,7 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
                 .mesh_pool_mut()
                 .get_mut(out_handle)
                 .expect("out mesh missing");
-            apply_plan_full(&plan, &src_positions, out_mesh, distance);
+            apply_extrude_plan_full(&plan, &src_positions, out_mesh, distance);
             out_mesh.clone()
         };
 

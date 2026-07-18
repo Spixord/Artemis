@@ -1,6 +1,6 @@
 use crate::error::PluginResult;
-use artemis_shared::handles::MeshHandle;
-use artemis_shared::node::ViewSemantics;
+use artemis_shared::handles::{MeshHandle, ObjectHandle};
+use artemis_shared::node::{ExecutionPolicy, ViewSemantics};
 use artemis_shared::port::{PortDataType, PortDefaultValue, PortRuntimeValue};
 
 #[derive(Debug, Clone)]
@@ -20,6 +20,7 @@ pub struct NodeDeclaration {
     pub inputs: &'static [PortDeclaration],
     pub outputs: &'static [PortDeclaration],
     pub view: ViewSemantics,
+    pub exec_policy: ExecutionPolicy,
     /// The actual computation. Context gives access to allocated resources.
     pub eval_fn: NodeEvalFn,
 }
@@ -31,6 +32,7 @@ pub type NodeEvalFn = fn(
 
 pub struct NodeEvalContext<'a> {
     pub mesh_allocator: &'a mut dyn MeshAllocator,
+    pub object_allocator: &'a mut dyn ObjectAllocator,
     pub node_state: &'a mut dyn NodeState,
     pub plugin_id: u32,
     pub handle_counter: &'a mut u64,
@@ -41,7 +43,15 @@ pub trait MeshAllocator {
     fn free_mesh(&mut self, handle: MeshHandle);
 }
 
+pub trait ObjectAllocator {
+    fn alloc_object(&mut self, mesh: MeshHandle) -> ObjectHandle;
+    fn set_object_mesh(&mut self, object: ObjectHandle, mesh: MeshHandle);
+}
+
 pub trait NodeState {
     fn get(&self, key: &str) -> Option<Vec<u8>>;
     fn set(&mut self, key: &str, value: Vec<u8>);
+    fn revision(&self) -> u64 {
+        0
+    }
 }

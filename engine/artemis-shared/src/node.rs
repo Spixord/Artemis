@@ -36,3 +36,10 @@ impl Default for ViewSemantics {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum ExecutionPolicy {
+    #[default]
+    Always,
+    Incremental,
+}

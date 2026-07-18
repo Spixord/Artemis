@@ -1,4 +1,4 @@
-use crate::core::topology::Topology;
+use crate::core::resources::topology::Topology;
 use glam::{Vec2, Vec3A};
 use std::cell::{Ref, RefCell, RefMut};
 

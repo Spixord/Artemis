@@ -90,7 +90,7 @@ impl OverlayPipelines {
     pub fn new(
         device: &GpuDevice,
         camera_layout: &GpuBindGroupLayout,
-        model_layout: &GpuBindGroupLayout,
+        transform_layout: &GpuBindGroupLayout,
         format: GpuTextureFormat,
         sample_count: u32,
     ) -> Result<Self, JsValue> {
@@ -99,7 +99,7 @@ impl OverlayPipelines {
 
         let vertex_pipeline = build_pipeline(
             device,
-            &[camera_layout, model_layout, &sel_layout, &topo_layout],
+            &[camera_layout, transform_layout, &sel_layout, &topo_layout],
             format,
             sample_count,
             include_str!("shaders/overlay/vertex.wgsl"),
@@ -113,7 +113,7 @@ impl OverlayPipelines {
 
         let edge_pipeline = build_pipeline(
             device,
-            &[camera_layout, model_layout, &sel_layout, &topo_layout],
+            &[camera_layout, transform_layout, &sel_layout, &topo_layout],
             format,
             sample_count,
             include_str!("shaders/overlay/edge.wgsl"),
@@ -127,7 +127,7 @@ impl OverlayPipelines {
 
         let face_pipeline = build_pipeline(
             device,
-            &[camera_layout, model_layout, &sel_layout, &topo_layout],
+            &[camera_layout, transform_layout, &sel_layout, &topo_layout],
             format,
             sample_count,
             include_str!("shaders/overlay/face.wgsl"),
@@ -346,8 +346,8 @@ pub fn render_overlay(
     color_view: &GpuTextureView,
     depth_view: &GpuTextureView,
     camera_bg: &GpuBindGroup,
-    model_bg: &GpuBindGroup,
-    model_index: u32,
+    transform_bg: &GpuBindGroup,
+    object_index: u32,
     pos_buf: &GpuBuffer,
     vertex_count: u32,
     resolve_target: Option<&GpuTextureView>,
@@ -377,7 +377,7 @@ pub fn render_overlay(
 
     let pass = encoder.begin_render_pass(&pass_desc)?;
     pass.set_bind_group(0, Some(camera_bg));
-    pass.set_bind_group(1, Some(model_bg));
+    pass.set_bind_group(1, Some(transform_bg));
 
     match handle.mode {
         OverlayMode::Vertex => {
@@ -399,11 +399,12 @@ pub fn render_overlay(
                 pass.set_pipeline(&pipelines.vertex_pipeline);
                 pass.set_bind_group(2, Some(sel_bg));
                 pass.set_bind_group(3, Some(&topo_bg));
+
                 pass.draw_with_instance_count_and_first_vertex_and_first_instance(
                     vertex_count * 6,
                     1,
                     0,
-                    model_index,
+                    object_index,
                 );
             }
         }
@@ -415,11 +416,12 @@ pub fn render_overlay(
                 pass.set_pipeline(&pipelines.edge_pipeline);
                 pass.set_bind_group(2, Some(sel_bg));
                 pass.set_bind_group(3, Some(&topo_bg));
+
                 pass.draw_with_instance_count_and_first_vertex_and_first_instance(
                     handle.gpu.edge_count * 6,
                     1,
                     0,
-                    model_index,
+                    object_index,
                 );
             }
         }
@@ -433,6 +435,7 @@ pub fn render_overlay(
                 pass.set_pipeline(&pipelines.face_pipeline);
                 pass.set_bind_group(2, Some(sel_bg));
                 pass.set_bind_group(3, Some(&topo_bg));
+
                 pass.draw(handle.gpu.face_tri_count * 3);
             }
 
@@ -445,6 +448,7 @@ pub fn render_overlay(
                 pass.set_pipeline(&pipelines.edge_pipeline);
                 pass.set_bind_group(2, Some(zero_bg)); // edges always dark in face mode
                 pass.set_bind_group(3, Some(&topo_bg));
+
                 pass.draw(handle.gpu.edge_count * 6);
             }
         }

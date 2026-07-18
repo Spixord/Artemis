@@ -4,12 +4,24 @@ struct Camera {
     proj:     mat4x4<f32>,
 }
 
+struct SceneObject {
+    object_id: u32,
+    mesh_id: u32,
+    transform_index: u32,
+    _pad0: u32,
+}
+
+struct SceneObjects {
+    data: array<SceneObject>,
+}
+
 struct ModelMatrices {
     data: array<mat4x4<f32>>,
 };
 
 @group(0) @binding(0) var<uniform> camera: Camera;
-@group(1) @binding(0) var<storage, read> models: ModelMatrices;
+@group(1) @binding(0) var<storage, read> objects: SceneObjects;
+@group(2) @binding(0) var<storage, read> models: ModelMatrices;
 
 struct SurfaceData {
     world_normal: vec3<f32>,
@@ -24,7 +36,6 @@ struct VSIn {
     @location(0) pos:  vec3<f32>,
     @location(1) norm: vec3<f32>,
     @location(2) uv:   vec2<f32>,
-    @builtin(instance_index) instance_idx: u32,
 }
 
 struct VSOut {
@@ -34,8 +45,9 @@ struct VSOut {
 }
 
 @vertex
-fn vs(in: VSIn) -> VSOut {
-    let model = models.data[in.instance_idx];
+fn vs(in: VSIn, @builtin(instance_index) instance_idx: u32) -> VSOut {
+    let obj = objects.data[instance_idx];
+    let model = models.data[obj.transform_index];
     let world_pos = model * vec4<f32>(in.pos, 1.0);
 
     var out: VSOut;

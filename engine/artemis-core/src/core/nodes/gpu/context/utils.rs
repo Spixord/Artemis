@@ -4,8 +4,6 @@ use web_sys::{
     GpuExtent3dDict, GpuVertexAttribute, GpuVertexBufferLayout, GpuVertexFormat, GpuVertexStepMode,
 };
 
-pub(crate) const MODEL_MATRIX_BYTES: u32 = 64;
-
 /// Pack view and proj matrices into the 128-byte camera uniform.
 pub(super) fn pack_camera_uniform(view: Mat4, proj: Mat4, width: f32, height: f32) -> [u8; 144] {
     let mut buf = [0u8; 144];

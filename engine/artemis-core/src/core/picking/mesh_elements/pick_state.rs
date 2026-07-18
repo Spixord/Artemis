@@ -22,13 +22,18 @@ impl GpuPickPipelines {
     pub fn new(
         device: &GpuDevice,
         camera_layout: &GpuBindGroupLayout,
-        model_layout: &GpuBindGroupLayout,
+        transform_layout: &GpuBindGroupLayout,
         selection_layout: &GpuBindGroupLayout,
         topo_layout: &GpuBindGroupLayout,
     ) -> Result<Self, JsValue> {
         let vertex = build_pick_pipeline(
             device,
-            &[camera_layout, model_layout, selection_layout, topo_layout],
+            &[
+                camera_layout,
+                transform_layout,
+                selection_layout,
+                topo_layout,
+            ],
             include_str!("shaders/pick/vertex_pick.wgsl"),
             GpuPrimitiveTopology::TriangleList,
             "pick_vertex",
@@ -36,7 +41,12 @@ impl GpuPickPipelines {
 
         let edge = build_pick_pipeline(
             device,
-            &[camera_layout, model_layout, selection_layout, topo_layout],
+            &[
+                camera_layout,
+                transform_layout,
+                selection_layout,
+                topo_layout,
+            ],
             include_str!("shaders/pick/edge_pick.wgsl"),
             GpuPrimitiveTopology::TriangleList,
             "pick_edge",
@@ -44,7 +54,12 @@ impl GpuPickPipelines {
 
         let face = build_pick_pipeline(
             device,
-            &[camera_layout, model_layout, selection_layout, topo_layout],
+            &[
+                camera_layout,
+                transform_layout,
+                selection_layout,
+                topo_layout,
+            ],
             include_str!("shaders/pick/face_pick.wgsl"),
             GpuPrimitiveTopology::TriangleList,
             "pick_face",
@@ -180,10 +195,11 @@ impl GpuPickState {
         device: &GpuDevice,
         queue: &GpuQueue,
         camera_bg: &GpuBindGroup,
-        model_bg: &GpuBindGroup,
+        transform_bg: &GpuBindGroup,
         zero_sel_bg: &GpuBindGroup,
         topo_bg: &GpuBindGroup,
         draw_count: u32,
+        object_index: u32,
         pixel_x: u32,
         pixel_y: u32,
     ) -> Result<(), JsValue> {
@@ -234,11 +250,16 @@ impl GpuPickState {
 
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, Some(camera_bg));
-        pass.set_bind_group(1, Some(model_bg));
+        pass.set_bind_group(1, Some(transform_bg));
         pass.set_bind_group(2, Some(zero_sel_bg));
         pass.set_bind_group(3, Some(topo_bg));
 
-        pass.draw(draw_count);
+        pass.draw_with_instance_count_and_first_vertex_and_first_instance(
+            draw_count,
+            1,
+            0,
+            object_index,
+        );
         pass.end();
 
         let src = GpuTexelCopyTextureInfo::new(pick_tex);
@@ -288,10 +309,11 @@ impl GpuPickState {
         device: &GpuDevice,
         queue: &GpuQueue,
         camera_bg: &GpuBindGroup,
-        model_bg: &GpuBindGroup,
+        transform_bg: &GpuBindGroup,
         zero_sel_bg: &GpuBindGroup,
         topo_bg: &GpuBindGroup,
         draw_count: u32,
+        object_index: u32,
         x0: u32,
         y0: u32,
         x1: u32,
@@ -368,11 +390,19 @@ impl GpuPickState {
 
             let pass = encoder.begin_render_pass(&pass_desc)?;
             pass.set_pipeline(pipeline);
+
             pass.set_bind_group(0, Some(camera_bg));
-            pass.set_bind_group(1, Some(model_bg));
+            pass.set_bind_group(1, Some(transform_bg));
             pass.set_bind_group(2, Some(zero_sel_bg));
             pass.set_bind_group(3, Some(topo_bg));
-            pass.draw(draw_count);
+
+            pass.draw_with_instance_count_and_first_vertex_and_first_instance(
+                draw_count,
+                1,
+                0,
+                object_index,
+            );
+
             pass.end();
         }
 

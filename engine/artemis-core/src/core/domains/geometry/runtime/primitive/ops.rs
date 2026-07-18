@@ -1,5 +1,5 @@
-use crate::core::mesh::Mesh;
 use crate::core::nodes::types::OpCode;
+use crate::core::resources::mesh::Mesh;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::Tape;
 use crate::request_mesh_buffers;

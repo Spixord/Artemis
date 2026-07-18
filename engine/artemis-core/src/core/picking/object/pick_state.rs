@@ -1,24 +1,22 @@
 use crate::core::nodes::gpu::context::utils::extent2d;
 use crate::core::nodes::gpu::gmesh::GMesh;
-use artemis_plugin_api::{MeshHandle, ObjectHandle};
-use js_sys::{Array, Promise, Uint8Array};
+use crate::core::resources::scene_object::MeshBatchRecord;
+use js_sys::{Array, Promise};
 use wasm_bindgen::JsValue;
 use web_sys::{
-    GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
-    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBinding,
-    GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor, GpuColorTargetState,
+    GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuBufferDescriptor, GpuColorTargetState,
     GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState, GpuDevice,
-    GpuFragmentState, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
+    GpuFragmentState, GpuIndexFormat, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
     GpuPrimitiveState, GpuPrimitiveTopology, GpuQueue, GpuRenderPassColorAttachment,
     GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor, GpuRenderPipeline,
     GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp, GpuTexture,
-    GpuTextureDescriptor, GpuTextureFormat, GpuTextureView, GpuVertexState, gpu_buffer_usage,
-    gpu_shader_stage, gpu_texture_usage,
+    GpuTextureDescriptor, GpuTextureFormat, GpuTextureView, GpuVertexAttribute,
+    GpuVertexBufferLayout, GpuVertexFormat, GpuVertexState, GpuVertexStepMode, gpu_buffer_usage,
+    gpu_texture_usage,
 };
 
 pub(crate) struct ObjectPickPipelines {
     pipeline: GpuRenderPipeline,
-    object_layout: GpuBindGroupLayout,
 }
 
 pub(crate) struct ObjectPickState {
@@ -27,8 +25,6 @@ pub(crate) struct ObjectPickState {
     depth_texture: Option<GpuTexture>,
     depth_view: Option<GpuTextureView>,
     readback_buf: GpuBuffer,
-    object_id_buf: GpuBuffer,
-    object_id_bg: GpuBindGroup,
     tex_width: u32,
     tex_height: u32,
 }
@@ -37,39 +33,36 @@ impl ObjectPickPipelines {
     pub fn new(
         device: &GpuDevice,
         camera_layout: &GpuBindGroupLayout,
-        model_matrix_layout: &GpuBindGroupLayout,
-        geometry_layout_ro: &GpuBindGroupLayout,
+        object_layout: &GpuBindGroupLayout,
+        transform_layout: &GpuBindGroupLayout,
     ) -> Result<Self, JsValue> {
         let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(include_str!(
             "pick_shader.wgsl"
         )));
 
-        let object_entries = Array::new();
-        let e0 =
-            GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::VERTEX | gpu_shader_stage::FRAGMENT);
-        let bl0 = GpuBufferBindingLayout::new();
-        bl0.set_type(GpuBufferBindingType::Uniform);
-        e0.set_buffer(&bl0);
-        object_entries.push(&e0);
-
-        let object_layout_desc = GpuBindGroupLayoutDescriptor::new(&object_entries);
-        object_layout_desc.set_label("object_pick_layout");
-        let object_layout = device.create_bind_group_layout(&object_layout_desc)?;
-
         let layouts = Array::new();
         layouts.push(camera_layout);
-        layouts.push(&object_layout);
-        layouts.push(model_matrix_layout);
-        layouts.push(geometry_layout_ro);
+        layouts.push(object_layout);
+        layouts.push(transform_layout);
         let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&layouts));
+
+        let attrs = Array::new();
+        attrs.push(&GpuVertexAttribute::new(
+            GpuVertexFormat::Float32x3,
+            0f64,
+            0,
+        ));
+        let vbl = GpuVertexBufferLayout::new(12f64, &attrs);
+        vbl.set_step_mode(GpuVertexStepMode::Vertex);
+        let vertex_layouts = Array::new();
+        vertex_layouts.push(&vbl);
 
         let vs = GpuVertexState::new(&sm);
         vs.set_entry_point("vs");
+        vs.set_buffers(&vertex_layouts);
 
         let targets = Array::new();
-        let ct = GpuColorTargetState::new(GpuTextureFormat::R32uint);
-        targets.push(&ct);
-
+        targets.push(&GpuColorTargetState::new(GpuTextureFormat::R32uint));
         let fs = GpuFragmentState::new(&sm, &targets);
         fs.set_entry_point("fs");
 
@@ -92,19 +85,12 @@ impl ObjectPickPipelines {
 
         let pipeline = device.create_render_pipeline(&desc)?;
 
-        Ok(Self {
-            pipeline,
-            object_layout,
-        })
-    }
-
-    pub fn object_layout(&self) -> &GpuBindGroupLayout {
-        &self.object_layout
+        Ok(Self { pipeline })
     }
 }
 
 impl ObjectPickState {
-    pub fn new(device: &GpuDevice, object_layout: &GpuBindGroupLayout) -> Result<Self, JsValue> {
+    pub fn new(device: &GpuDevice) -> Result<Self, JsValue> {
         let readback_buf = device.create_buffer(&{
             let d = GpuBufferDescriptor::new(
                 4.0,
@@ -114,32 +100,12 @@ impl ObjectPickState {
             d
         })?;
 
-        let object_id_buf = device.create_buffer(&{
-            let d = GpuBufferDescriptor::new(
-                32.0,
-                gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
-            );
-            d.set_label("object_pick_id_buf");
-            d
-        })?;
-
-        let entries = Array::new();
-        entries.push(&GpuBindGroupEntry::new(
-            0,
-            &GpuBufferBinding::new(&object_id_buf),
-        ));
-        let desc = GpuBindGroupDescriptor::new(&entries, object_layout);
-        desc.set_label("object_pick_id_bg");
-        let object_id_bg = device.create_bind_group(&desc);
-
         Ok(Self {
             pick_texture: None,
             pick_view: None,
             depth_texture: None,
             depth_view: None,
             readback_buf,
-            object_id_buf,
-            object_id_bg,
             tex_width: 0,
             tex_height: 0,
         })
@@ -180,33 +146,21 @@ impl ObjectPickState {
         Ok(())
     }
 
-    fn set_object_id(&self, queue: &GpuQueue, object_id: u32) {
-        let bytes = object_id.to_le_bytes();
-        let _ = queue.write_buffer_with_f64_and_u8_array(
-            &self.object_id_buf,
-            0.0,
-            &Uint8Array::from(bytes.as_slice()),
-        );
-    }
-
     pub fn dispatch(
         &mut self,
         pipelines: &ObjectPickPipelines,
         device: &GpuDevice,
         queue: &GpuQueue,
         camera_bg: &GpuBindGroup,
-        model_matrix_buf: &GpuBuffer,
-        model_matrix_bg: &GpuBindGroup,
-        geometry_layout_bg: &GpuBindGroupLayout, // not used here
+        objects_bg: &GpuBindGroup,
+        transform_bg: &GpuBindGroup,
         gpu_meshes: &[Option<GMesh>],
-        draw_items: &[(ObjectHandle, MeshHandle, [f32; 16])],
+        batches: &[MeshBatchRecord],
         pixel_x: u32,
         pixel_y: u32,
         width: u32,
         height: u32,
     ) -> Result<(), JsValue> {
-        let _ = geometry_layout_bg;
-
         self.ensure_textures(device, width, height)?;
 
         let pick_view = self
@@ -246,43 +200,38 @@ impl ObjectPickState {
         pass_desc.set_depth_stencil_attachment(&depth_att);
 
         let pass = encoder.begin_render_pass(&pass_desc)?;
-
         pass.set_pipeline(&pipelines.pipeline);
         pass.set_bind_group(0, Some(camera_bg));
-        pass.set_bind_group(2, Some(model_matrix_bg));
+        pass.set_bind_group(1, Some(objects_bg));
+        pass.set_bind_group(2, Some(transform_bg));
 
-        for (i, (object_handle, mesh_handle, model)) in draw_items.iter().enumerate() {
+        for batch in batches {
             let Some(gm) = gpu_meshes
-                .get(mesh_handle.0 as usize)
+                .get(batch.mesh_id as usize)
                 .and_then(|o| o.as_ref())
             else {
                 continue;
             };
 
-            let Some(pos_bg) = gm.bind_group_ro.as_ref() else {
+            let (Some(pos), Some(idx_buf)) = (&gm.position_buffer, &gm.index_buffer) else {
                 continue;
             };
 
-            self.set_object_id(queue, object_handle.0.saturating_add(1));
+            pass.set_vertex_buffer(0, Some(pos));
 
-            let model_index = i as u32;
-            let offset = model_index * 64;
-
-            queue.write_buffer_with_f64_and_u8_array(
-                model_matrix_buf,
-                offset as f64,
-                &Uint8Array::from(bytemuck::bytes_of(model)),
-            )?;
-
-            pass.set_bind_group(1, Some(&self.object_id_bg));
-            pass.set_bind_group(3, Some(pos_bg));
+            pass.set_index_buffer_with_f64_and_f64(
+                idx_buf,
+                GpuIndexFormat::Uint32,
+                0.0,
+                (batch.index_count * 4) as f64,
+            );
 
             pass.draw_indexed_with_instance_count_and_first_index_and_base_vertex_and_first_instance(
-                gm.index_count,
-                1,
-                0,
-                0,
-                model_index,
+                batch.index_count,
+                batch.instance_count,
+                batch.first_index,
+                batch.base_vertex,
+                batch.first_instance,
             );
         }
 
@@ -321,7 +270,7 @@ impl ObjectPickState {
         let hit = view.get_index(0);
         self.readback_buf.unmap();
 
-        if hit == 0 { None } else { Some(hit - 1) }
+        if hit == 0 { None } else { Some(hit) }
     }
 
     pub fn pick_texture(&self) -> Option<&GpuTexture> {

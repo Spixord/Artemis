@@ -1,8 +1,4 @@
-use artemis_plugin_api::{
-    DisplayBinding, NodeDeclaration, NodeEvalContext, Plugin, PluginContext, PluginError,
-    PluginManifest, PluginResult, PortDataType, PortDeclaration, PortDefaultValue,
-    PortRuntimeValue, ViewSemantics, register_plugin,
-};
+use artemis_plugin_api::{DisplayBinding, NodeDeclaration, NodeEvalContext, Plugin, PluginContext, PluginError, PluginManifest, PluginResult, PortDataType, PortDeclaration, PortDefaultValue, PortRuntimeValue, ViewSemantics, register_plugin, ExecutionPolicy};
 
 #[derive(Default)]
 pub struct GltfPlugin {
@@ -32,7 +28,7 @@ impl Plugin for GltfPlugin {
         vec![NodeDeclaration {
             domain: "Geometry",
             name: "StepLoad",
-            display_name: "Load CAD File",
+            display_name: "Load GLTF File",
             category: "Import",
             inputs: &[
                 PortDeclaration {
@@ -73,6 +69,7 @@ impl Plugin for GltfPlugin {
                 overlay: DisplayBinding::None,
                 pickable: false,
             },
+            exec_policy: ExecutionPolicy::Incremental,
             eval_fn: none,
         }]
     }

@@ -1,5 +1,5 @@
-@group(2) @binding(0) var matcap_tex:     texture_2d<f32>;
-@group(2) @binding(1) var matcap_sampler: sampler;
+@group(3) @binding(0) var matcap_tex:     texture_2d<f32>;
+@group(3) @binding(1) var matcap_sampler: sampler;
 
 fn shade(surface: SurfaceData) -> vec4<f32> {
     let n = normalize(surface.view_normal);

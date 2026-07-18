@@ -1,14 +1,17 @@
 use crate::core::nodes::gpu::context::backend::GpuContext;
 use crate::core::nodes::types::{OpCode, OpPlan};
 use crate::core::resources::pools::MeshPool;
-use crate::core::resources::scene_object::{SceneObject, SceneObjectPool};
-use artemis_plugin_api::{DisplayBinding, ObjectHandle, PortDataType, ViewSemantics};
-use artemis_plugin_api::{MeshHandle, PortRuntimeValue};
+use crate::core::resources::scene_object::{
+    MeshBatchRecord, SceneObject, SceneObjectPool, SceneObjectRecord, SceneSnapshot,
+};
+use artemis_plugin_api::{ExecutionPolicy, MeshHandle, PortRuntimeValue};
+use artemis_plugin_api::{ObjectHandle, PortDataType, ViewSemantics};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 use wasm_bindgen::JsValue;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +55,27 @@ pub struct PatchEntry {
 
 pub type PatchMap = HashMap<(u32, u32), PatchEntry>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NodeFingerprintInputKind {
+    ScalarBits,
+    Vec3Bits,
+    ValueRef,
+    StringBytes,
+    AssetRef,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct NodeInputFingerprint {
+    pub port: u32,
+    pub kind: NodeFingerprintInputKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NodeExecState {
+    pub fingerprint: u64,
+    pub revision: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Tape {
     pub opcodes: Vec<u32>,
@@ -69,6 +93,10 @@ pub struct Tape {
     pub view_semantics: BTreeMap<u32, ViewSemantics>,
     pub input_slots: BTreeMap<u64, u32>,
     pub output_slots: BTreeMap<u64, u32>,
+    pub node_order: Vec<u32>,
+    pub node_exec_policy: BTreeMap<u32, ExecutionPolicy>,
+    pub node_input_fingerprints: BTreeMap<u32, Vec<NodeInputFingerprint>>,
+    pub output_reg_owner: BTreeMap<u32, u32>,
 }
 
 pub struct ValueStore {
@@ -124,6 +152,9 @@ pub struct ExecutionRuntimeState {
     display_revision: u64,
     pending_selection_pick: Option<PendingSelectionPick>,
     pending_box_pick: Option<PendingBoxPick>,
+    node_state: HashMap<u32, HashMap<String, Vec<u8>>>,
+    node_state_revision: HashMap<u32, u64>,
+    node_exec_state: HashMap<u32, NodeExecState>,
 }
 
 pub struct ExecutionResources {
@@ -164,6 +195,9 @@ impl Default for ExecutionRuntimeState {
             display_revision: 0,
             pending_selection_pick: None,
             pending_box_pick: None,
+            node_state: HashMap::new(),
+            node_state_revision: HashMap::new(),
+            node_exec_state: HashMap::new(),
         }
     }
 }
@@ -198,10 +232,6 @@ impl ValueStore {
     }
 }
 
-fn pack_node_port(node_id: u32, port: u32) -> u64 {
-    ((node_id as u64) << 32) | port as u64
-}
-
 impl ExecutionState {
     pub fn split_mut(
         &mut self,
@@ -223,37 +253,8 @@ impl ExecutionState {
         self.runtime.clone()
     }
 
-    fn resolve_binding(
-        &self,
-        tape: &Tape,
-        node_id: u32,
-        binding: DisplayBinding,
-    ) -> Option<MeshHandle> {
-        let reg = match binding {
-            DisplayBinding::None => return None,
-
-            DisplayBinding::Input { port } => {
-                let slot = *tape.input_slots.get(&pack_node_port(node_id, port))? as usize;
-                *tape.inputs.get(slot)? as usize
-            }
-
-            DisplayBinding::Output { port } => {
-                let slot = *tape.output_slots.get(&pack_node_port(node_id, port))? as usize;
-                *tape.outputs.get(slot)? as usize
-            }
-        };
-
-        match self.resources.values().get(reg) {
-            Some(PortRuntimeValue::Mesh(h)) => Some(*h),
-            _ => None,
-        }
-    }
-
-    pub fn display_mesh_handle(&self) -> Option<MeshHandle> {
-        let node_id = self.runtime.borrow().display_node()?;
-        let tape = self.tape.as_ref()?;
-        let view = tape.view_semantics.get(&node_id)?;
-        self.resolve_binding(tape, node_id, view.display)
+    pub fn resources(&self) -> &ExecutionResources {
+        &self.resources
     }
 }
 
@@ -320,6 +321,10 @@ impl ExecutionRuntimeState {
         self.node_to_mesh.insert(node_id, mesh_handle);
     }
 
+    pub fn display_mesh_for_object(&self, object_handle: ObjectHandle) -> Option<MeshHandle> {
+        self.display_mesh_by_object.get(&object_handle).copied()
+    }
+
     pub fn set_display_mesh_for_object(
         &mut self,
         object_handle: ObjectHandle,
@@ -341,24 +346,78 @@ impl ExecutionRuntimeState {
         self.scene_objects.reset_all_transforms();
     }
 
-    pub fn draw_items(&self) -> Vec<(ObjectHandle, MeshHandle, [f32; 16])> {
-        self.display_mesh_by_object
-            .iter()
-            .filter_map(|(&object_handle, &mesh_handle)| {
-                let obj = self.scene_objects.get(object_handle)?;
-                if !obj.visible {
-                    return None;
-                }
+    pub fn build_scene_snapshot(&self, mesh_pool: &MeshPool) -> SceneSnapshot {
+        let mut groups: BTreeMap<u32, Vec<ObjectHandle>> = BTreeMap::new();
 
-                Some((
-                    object_handle,
-                    mesh_handle,
+        for (&object_handle, mesh_handle) in &self.display_mesh_by_object {
+            let Some(scene_obj) = self.scene_objects.get(object_handle) else {
+                continue;
+            };
+            if !scene_obj.visible {
+                continue;
+            }
+            groups.entry(mesh_handle.0).or_default().push(object_handle);
+        }
+
+        let mut objects = Vec::new();
+        let mut transforms = Vec::new();
+        let mut batches = Vec::new();
+
+        for (mesh_id, mut handles) in groups {
+            handles.sort_by_key(|h| h.0);
+
+            let first_instance = objects.len() as u32;
+
+            let Some(mesh) = mesh_pool.get(MeshHandle(mesh_id)) else {
+                continue;
+            };
+
+            let index_count = mesh.indices().len() as u32;
+            let first_index = 0u32;
+            let base_vertex = 0i32;
+
+            for object_handle in handles {
+                let Some(scene_obj) = self.scene_objects.get(object_handle) else {
+                    continue;
+                };
+
+                let Some(&mesh_handle) = self.display_mesh_by_object.get(&object_handle) else {
+                    continue;
+                };
+
+                let transform_index = transforms.len() as u32;
+                transforms.push(
                     self.scene_objects
                         .world_matrix(object_handle)
                         .to_cols_array(),
-                ))
-            })
-            .collect()
+                );
+
+                objects.push(SceneObjectRecord {
+                    object_id: object_handle.0,
+                    mesh_id: mesh_handle.0,
+                    transform_index,
+                    _pad0: 0,
+                });
+            }
+
+            let instance_count = objects.len() as u32 - first_instance;
+
+            batches.push(MeshBatchRecord {
+                mesh_id,
+                first_instance,
+                instance_count,
+                index_count,
+                first_index,
+                base_vertex,
+                _pad0: 0,
+            });
+        }
+
+        SceneSnapshot {
+            objects,
+            transforms,
+            batches,
+        }
     }
 
     pub fn set_display_node(&mut self, node_id: Option<u32>) {
@@ -388,6 +447,64 @@ impl ExecutionRuntimeState {
 
     pub fn take_pending_box_pick(&mut self) -> Option<PendingBoxPick> {
         self.pending_box_pick.take()
+    }
+
+    pub fn clear_graph_exec_state(&mut self) {
+        self.node_state.clear();
+        self.node_state_revision.clear();
+        self.node_exec_state.clear();
+    }
+
+    pub fn node_state_get(&self, node_id: u32, key: &str) -> Option<Vec<u8>> {
+        self.node_state
+            .get(&node_id)
+            .and_then(|m| m.get(key).cloned())
+    }
+
+    pub fn node_state_set(&mut self, node_id: u32, key: String, value: Vec<u8>) {
+        self.node_state
+            .entry(node_id)
+            .or_default()
+            .insert(key, value);
+        *self.node_state_revision.entry(node_id).or_insert(0) += 1;
+    }
+
+    pub fn node_state_revision(&self, node_id: u32) -> u64 {
+        self.node_state_revision.get(&node_id).copied().unwrap_or(0)
+    }
+
+    pub fn node_revision(&self, node_id: u32) -> u64 {
+        self.node_exec_state
+            .get(&node_id)
+            .map(|s| s.revision)
+            .unwrap_or(0)
+    }
+
+    pub fn node_fingerprint(&self, node_id: u32) -> Option<u64> {
+        self.node_exec_state.get(&node_id).map(|s| s.fingerprint)
+    }
+
+    pub fn commit_node_exec(&mut self, node_id: u32, fingerprint: u64, policy: ExecutionPolicy) {
+        let entry = self
+            .node_exec_state
+            .entry(node_id)
+            .or_insert(NodeExecState {
+                fingerprint: 0,
+                revision: 0,
+            });
+
+        match policy {
+            ExecutionPolicy::Always => {
+                entry.fingerprint = fingerprint;
+                entry.revision = entry.revision.wrapping_add(1);
+            }
+            ExecutionPolicy::Incremental => {
+                if entry.revision == 0 || entry.fingerprint != fingerprint {
+                    entry.fingerprint = fingerprint;
+                    entry.revision = entry.revision.wrapping_add(1);
+                }
+            }
+        }
     }
 }
 

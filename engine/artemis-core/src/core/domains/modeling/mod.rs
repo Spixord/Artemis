@@ -1,6 +1,6 @@
 use crate::core::domains::ids::{
     CATEGORY_MODELING_EDIT, CATEGORY_MODELING_INPUT, CATEGORY_MODELING_SELECTION, DOMAIN_MODELING,
-    NODE_MODELING_EDIT_EXTRUDE, NODE_MODELING_SELECTION_SELECTION_GROUP,
+    NODE_MODELING_EDIT_BEVEL, NODE_MODELING_EDIT_EXTRUDE, NODE_MODELING_SELECTION_SELECTION_GROUP,
     NODE_MODELING_SOURCE_PROXY,
 };
 use crate::core::nodes::types::{
@@ -10,8 +10,8 @@ use crate::core::nodes::types::{
 use crate::core::registry::CoreRegistryBuilder;
 use crate::core::runtime::executor::handler::OpRegistry;
 use artemis_plugin_api::{
-    DisplayBinding, PortDataType, PortDefaultValue, PortInputWidget, PortSelectOption,
-    ViewSemantics,
+    DisplayBinding, ExecutionPolicy, PortDataType, PortDefaultValue, PortInputWidget,
+    PortSelectOption, ViewSemantics,
 };
 
 pub mod runtime;
@@ -83,6 +83,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 overlay: DisplayBinding::Output { port: 0 },
                 pickable: false,
             },
+            exec_policy: ExecutionPolicy::Always,
         });
     }
 
@@ -168,6 +169,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 overlay: DisplayBinding::Input { port: 0 },
                 pickable: true,
             },
+            exec_policy: ExecutionPolicy::Always,
         });
     }
 
@@ -269,6 +271,74 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 overlay: DisplayBinding::Output { port: 0 },
                 pickable: false,
             },
+            exec_policy: ExecutionPolicy::Incremental,
+        });
+    }
+    {
+        static BEVEL_LOWERING: [OpTemplate; 1] = [OpTemplate {
+            op: OpCode::Bevel,
+            inputs: &[0, 1, 2],
+            outputs: &[0],
+        }];
+
+        builder.register_node(NodeDef {
+            id: NODE_MODELING_EDIT_BEVEL,
+            metadata: NodeMetadata {
+                label: "Bevel",
+                description: "Chamfer selected vertices, edges, or faces",
+                category: CATEGORY_MODELING_EDIT,
+                visible: None,
+            },
+            signature: NodeSignature {
+                inputs: vec![
+                    InputPort {
+                        name: "Selection",
+                        data_type: PortDataType::Selection,
+                        default_value: None,
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Amount",
+                        data_type: PortDataType::Float,
+                        default_value: Some(PortDefaultValue::Float(0.1)),
+                        widget: Some(PortInputWidget::Text),
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Segments",
+                        data_type: PortDataType::Int,
+                        default_value: Some(PortDefaultValue::Int(1)),
+                        widget: Some(PortInputWidget::Text),
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Profile",
+                        data_type: PortDataType::Float,
+                        default_value: Some(PortDefaultValue::Float(0.5)),
+                        widget: Some(PortInputWidget::Text),
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Clamp Overlap",
+                        data_type: PortDataType::Bool,
+                        default_value: Some(PortDefaultValue::Bool(true)),
+                        widget: None,
+                        options: None,
+                    },
+                ],
+                outputs: vec![OutputPort {
+                    name: "Mesh",
+                    data_type: PortDataType::Mesh,
+                }],
+            },
+            lowering: &BEVEL_LOWERING,
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
+            },
+            exec_policy: ExecutionPolicy::Incremental,
         });
     }
 }

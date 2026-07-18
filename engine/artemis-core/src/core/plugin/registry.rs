@@ -3,17 +3,19 @@ use crate::core::nodes::types::{CategoryDef, NodeMetadata};
 use crate::core::registry::CORE_REGISTRY;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::graph::compiler::pack_node_port;
-use crate::core::runtime::types::{ExecutionResources, Tape};
+use crate::core::runtime::types::{ExecutionResources, ExecutionRuntimeState, Tape};
 use crate::core::schema::{
     CategorySchema, DomainSchema, LoweringSchema, NodeSchema, NodeSignatureSchema, PortSchema,
     data_type_schema, default_value_schema,
 };
 use artemis_plugin_api::{
     CategoryId, MeshAllocator, MeshHandle, NodeDeclaration, NodeEvalContext, NodeId, NodeState,
-    Plugin, PluginContext, PortDataType, PortDeclaration, PortRuntimeValue,
-    registration::PluginRegistrar,
+    ObjectAllocator, ObjectHandle, Plugin, PluginContext, PortDataType, PortDeclaration,
+    PortRuntimeValue, registration::PluginRegistrar,
 };
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 const CORE_OPCODE_RANGE_END: u32 = 1000;
 const OPCODES_PER_PLUGIN: u32 = 512; // max 512 node types per plugin
@@ -30,18 +32,34 @@ pub struct PluginRegistry {
     opcode_map: HashMap<u32, usize>,
 }
 
-struct NoopNodeState;
+struct RuntimeNodeState {
+    runtime: Rc<RefCell<ExecutionRuntimeState>>,
+    node_id: u32,
+}
 
-impl NodeState for NoopNodeState {
-    fn get(&self, _key: &str) -> Option<Vec<u8>> {
-        None
+impl NodeState for RuntimeNodeState {
+    fn get(&self, key: &str) -> Option<Vec<u8>> {
+        self.runtime.borrow().node_state_get(self.node_id, key)
     }
 
-    fn set(&mut self, _key: &str, _value: Vec<u8>) {}
+    fn set(&mut self, key: &str, value: Vec<u8>) {
+        self.runtime
+            .borrow_mut()
+            .node_state_set(self.node_id, key.to_string(), value);
+    }
+
+    fn revision(&self) -> u64 {
+        self.runtime.borrow().node_state_revision(self.node_id)
+    }
 }
 
 struct CoreMeshAllocator<'a> {
     resources: &'a mut ExecutionResources,
+}
+
+struct CoreObjectAllocator {
+    runtime: Rc<RefCell<ExecutionRuntimeState>>,
+    node_id: u32,
 }
 
 impl<'a> MeshAllocator for CoreMeshAllocator<'a> {
@@ -49,7 +67,7 @@ impl<'a> MeshAllocator for CoreMeshAllocator<'a> {
         let handle = self
             .resources
             .mesh_pool_mut()
-            .insert(crate::core::mesh::Mesh::new());
+            .insert(crate::core::resources::mesh::Mesh::new());
 
         if let Some(mesh) = self.resources.mesh_pool_mut().get_mut(handle) {
             let positions = vertices
@@ -67,7 +85,7 @@ impl<'a> MeshAllocator for CoreMeshAllocator<'a> {
             };
 
             mesh.replace_geometry(positions, normals, uvs, indices, face_counts);
-            mesh.rebuild_derived();
+            // mesh.rebuild_derived();
         }
 
         handle
@@ -75,6 +93,22 @@ impl<'a> MeshAllocator for CoreMeshAllocator<'a> {
 
     fn free_mesh(&mut self, handle: MeshHandle) {
         self.resources.mesh_pool_mut().delete(handle);
+    }
+}
+
+impl ObjectAllocator for CoreObjectAllocator {
+    fn alloc_object(&mut self, mesh: MeshHandle) -> ObjectHandle {
+        let mut rt = self.runtime.borrow_mut();
+        let handle = rt.ensure_object_handle_for_node(self.node_id);
+        rt.set_display_mesh_for_object(handle, mesh);
+        rt.set_current_object_handle(Some(handle));
+        handle
+    }
+
+    fn set_object_mesh(&mut self, object: ObjectHandle, mesh: MeshHandle) {
+        let mut rt = self.runtime.borrow_mut();
+        rt.set_display_mesh_for_object(object, mesh);
+        rt.set_current_object_handle(Some(object));
     }
 }
 
@@ -299,14 +333,23 @@ impl PluginRegistry {
             inputs.push(value);
         }
 
-        let mut allocator = CoreMeshAllocator {
+        let runtime = frame.runtime_handle();
+
+        let mut mesh_allocator = CoreMeshAllocator {
             resources: frame.resources_mut(),
         };
-        let mut node_state = NoopNodeState;
+
+        let mut object_allocator = CoreObjectAllocator {
+            runtime: runtime.clone(),
+            node_id,
+        };
+
+        let mut node_state = RuntimeNodeState { runtime, node_id };
         let mut handle_counter = 0_u64;
 
         let mut eval_ctx = NodeEvalContext {
-            mesh_allocator: &mut allocator,
+            mesh_allocator: &mut mesh_allocator,
+            object_allocator: &mut object_allocator,
             node_state: &mut node_state,
             plugin_id: rp.plugin_id,
             handle_counter: &mut handle_counter,
@@ -325,13 +368,35 @@ impl PluginRegistry {
         for (ordinal, value) in outputs.into_iter().enumerate() {
             let reg = tape.outputs[out_base + ordinal] as usize;
 
-            if let PortRuntimeValue::Mesh(mesh_handle) = &value {
-                if let Some(mesh) = frame.resources().mesh_pool().get(*mesh_handle).cloned() {
-                    if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
-                        gpu.set_mesh_to_object(*mesh_handle, object_handle);
-                        let _ = gpu.upload_cpu_mesh(*mesh_handle, &mesh);
+            match &value {
+                PortRuntimeValue::Mesh(mesh_handle) => {
+                    frame
+                        .runtime_mut()
+                        .set_display_mesh_for_object(object_handle, *mesh_handle);
+
+                    if let Some(mesh) = frame.resources().mesh_pool().get(*mesh_handle).cloned() {
+                        if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
+                            gpu.set_mesh_to_object(*mesh_handle, object_handle);
+                            let _ = gpu.upload_cpu_mesh(*mesh_handle, &mesh);
+                        }
                     }
                 }
+
+                PortRuntimeValue::Object(object_handle) => {
+                    let mesh_handle = frame.runtime().display_mesh_for_object(*object_handle);
+
+                    if let Some(mesh_handle) = mesh_handle {
+                        if let Some(mesh) = frame.resources().mesh_pool().get(mesh_handle).cloned()
+                        {
+                            if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
+                                gpu.set_mesh_to_object(mesh_handle, *object_handle);
+                                let _ = gpu.upload_cpu_mesh(mesh_handle, &mesh);
+                            }
+                        }
+                    }
+                }
+
+                _ => {}
             }
 
             frame.write_value(reg, value);

@@ -1,4 +1,3 @@
-use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::gmesh::GMesh;
 use crate::core::picking::mesh_elements::pick_state::{GpuPickPipelines, GpuPickState};
 use crate::core::picking::mesh_elements::render::{
@@ -6,7 +5,8 @@ use crate::core::picking::mesh_elements::render::{
 };
 use crate::core::picking::mesh_elements::state::{OverlayCpuData, OverlayHandle, OverlayMode};
 use crate::core::picking::object::pick_state::{ObjectPickPipelines, ObjectPickState};
-use artemis_plugin_api::{MeshHandle, ObjectHandle};
+use crate::core::resources::mesh::Mesh;
+use crate::core::resources::scene_object::MeshBatchRecord;
 use js_sys::Promise;
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
@@ -42,7 +42,7 @@ impl OverlayState {
         &mut self,
         device: &GpuDevice,
         camera_layout: &GpuBindGroupLayout,
-        model_layout: &GpuBindGroupLayout,
+        transform_layout: &GpuBindGroupLayout,
         sample_count: u32,
         swapchain_format: Option<&GpuTextureFormat>,
     ) -> Result<(), JsValue> {
@@ -55,7 +55,7 @@ impl OverlayState {
         self.overlay_pipelines = Some(OverlayPipelines::new(
             device,
             camera_layout,
-            model_layout,
+            transform_layout,
             *format,
             sample_count,
         )?);
@@ -67,7 +67,7 @@ impl OverlayState {
         device: &GpuDevice,
         queue: &GpuQueue,
         camera_layout: &GpuBindGroupLayout,
-        model_layout: &GpuBindGroupLayout,
+        transform_layout: &GpuBindGroupLayout,
         sample_count: u32,
         swapchain_format: Option<&GpuTextureFormat>,
         mesh_handle: u32,
@@ -121,7 +121,7 @@ impl OverlayState {
         let _ = self.ensure_overlay_pipelines(
             device,
             camera_layout,
-            model_layout,
+            transform_layout,
             sample_count,
             swapchain_format,
         );
@@ -178,7 +178,7 @@ impl OverlayState {
         &mut self,
         device: &GpuDevice,
         camera_layout: &GpuBindGroupLayout,
-        model_layout: &GpuBindGroupLayout,
+        transform_layout: &GpuBindGroupLayout,
     ) -> Result<(), JsValue> {
         if self.gpu_pick_pipelines.is_some() {
             return Ok(());
@@ -191,9 +191,9 @@ impl OverlayState {
         self.gpu_pick_pipelines = Some(GpuPickPipelines::new(
             device,
             camera_layout, // group 0
-            model_layout,
-            &overlay.selection_layout, // group 1
-            &overlay.topo_layout,      // group 2
+            transform_layout,
+            &overlay.selection_layout,
+            &overlay.topo_layout,
         )?);
 
         Ok(())
@@ -205,12 +205,13 @@ impl OverlayState {
         queue: &GpuQueue,
         viewport_id: u32,
         mesh_handle: u32,
+        object_index: u32,
         pixel_x: u32,
         pixel_y: u32,
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
-        model_bg: &GpuBindGroup,
-        model_layout: &GpuBindGroupLayout,
+        transform_bg: &GpuBindGroup,
+        transform_layout: &GpuBindGroupLayout,
         sample_count: u32,
         swapchain_format: Option<&GpuTextureFormat>,
         canvas_width: u32,
@@ -220,11 +221,11 @@ impl OverlayState {
         self.ensure_overlay_pipelines(
             device,
             camera_layout,
-            model_layout,
+            transform_layout,
             sample_count,
             swapchain_format,
         )?;
-        self.ensure_pick_pipelines(device, camera_layout, model_layout)?;
+        self.ensure_pick_pipelines(device, camera_layout, transform_layout)?;
 
         let idx = mesh_handle as usize;
 
@@ -313,10 +314,11 @@ impl OverlayState {
             device,
             queue,
             &camera_bg,
-            model_bg,
+            transform_bg,
             &zero_sel_bg,
             &topo_bg,
             draw_count,
+            object_index,
             pixel_x,
             pixel_y,
         )
@@ -370,14 +372,15 @@ impl OverlayState {
         queue: &GpuQueue,
         viewport_id: u32,
         mesh_handle: u32,
+        object_index: u32,
         x0: u32,
         y0: u32,
         x1: u32,
         y1: u32,
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
-        model_bg: &GpuBindGroup,
-        model_layout: &GpuBindGroupLayout,
+        transform_bg: &GpuBindGroup,
+        transform_layout: &GpuBindGroupLayout,
         sample_count: u32,
         swapchain_format: Option<&GpuTextureFormat>,
         canvas_width: u32,
@@ -387,11 +390,11 @@ impl OverlayState {
         self.ensure_overlay_pipelines(
             device,
             camera_layout,
-            model_layout,
+            transform_layout,
             sample_count,
             swapchain_format,
         )?;
-        self.ensure_pick_pipelines(device, camera_layout, model_layout)?;
+        self.ensure_pick_pipelines(device, camera_layout, transform_layout)?;
 
         let idx = mesh_handle as usize;
 
@@ -485,10 +488,11 @@ impl OverlayState {
                 device,
                 queue,
                 &camera_bind_group,
-                model_bg,
+                transform_bg,
                 &zero_sel_bg,
                 &topo_bg,
                 draw_count,
+                object_index,
                 x0,
                 y0,
                 x1,
@@ -566,7 +570,8 @@ impl OverlayState {
         &mut self,
         device: &GpuDevice,
         camera_layout: &GpuBindGroupLayout,
-        model_matrix_layout: &GpuBindGroupLayout,
+        object_layout: &GpuBindGroupLayout,
+        transform_layout: &GpuBindGroupLayout,
         geometry_layout: &GpuBindGroupLayout,
     ) -> Result<(), JsValue> {
         if self.object_pick_pipelines.is_some() {
@@ -576,8 +581,8 @@ impl OverlayState {
         self.object_pick_pipelines = Some(ObjectPickPipelines::new(
             device,
             camera_layout,
-            model_matrix_layout,
-            geometry_layout,
+            object_layout,
+            transform_layout,
         )?);
 
         Ok(())
@@ -591,33 +596,28 @@ impl OverlayState {
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
         geometry_layout: &GpuBindGroupLayout,
-        model_matrix_buf: &GpuBuffer,
-        model_matrix_bg: &GpuBindGroup,
-        model_matrix_layout: &GpuBindGroupLayout,
+        object_bg: &GpuBindGroup,
+        object_layout: &GpuBindGroupLayout,
+        transform_bg: &GpuBindGroup,
+        transform_layout: &GpuBindGroupLayout,
         canvas_width: u32,
         canvas_height: u32,
         gpu_meshes: &[Option<GMesh>],
-        draw_items: &[(ObjectHandle, MeshHandle, [f32; 16])],
+        batches: &[MeshBatchRecord],
         pixel_x: u32,
         pixel_y: u32,
     ) -> Result<(), JsValue> {
         self.ensure_object_pick_pipelines(
             device,
             camera_layout,
-            model_matrix_layout,
+            object_layout,
+            transform_layout,
             geometry_layout,
         )?;
 
         if !self.object_pick_states.contains_key(&viewport_id) {
-            let pipelines = self
-                .object_pick_pipelines
-                .as_ref()
-                .ok_or_else(|| JsValue::from_str("dispatch_object_pick: pipelines missing"))?;
-
-            self.object_pick_states.insert(
-                viewport_id,
-                ObjectPickState::new(device, &pipelines.object_layout())?,
-            );
+            self.object_pick_states
+                .insert(viewport_id, ObjectPickState::new(device)?);
         }
 
         let pipelines = self
@@ -635,16 +635,17 @@ impl OverlayState {
             device,
             queue,
             camera_bind_group,
-            model_matrix_buf,
-            model_matrix_bg,
-            geometry_layout,
+            object_bg,
+            transform_bg,
             gpu_meshes,
-            &draw_items,
+            batches,
             pixel_x,
             pixel_y,
             canvas_width,
             canvas_height,
-        )
+        )?;
+
+        Ok(())
     }
 
     pub(super) fn map_object_pick_readback(&self, viewport_id: u32) -> Result<Promise, JsValue> {

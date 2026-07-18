@@ -1,4 +1,4 @@
-use crate::core::mesh::Mesh;
+use crate::core::resources::mesh::Mesh;
 use glam::Vec3A;
 use std::collections::HashMap;
 
@@ -36,6 +36,7 @@ pub struct Topology {
     edge_boundary_flags: Option<Vec<u8>>,
     face_centers: Option<Vec<Vec3A>>,
     face_normals: Option<Vec<Vec3A>>,
+    vertex_normals: Option<Vec<Vec3A>>,
     vertex_face_offsets: Option<Vec<u32>>,
     vertex_faces: Option<Vec<u32>>,
 
@@ -228,6 +229,7 @@ impl Topology {
             edge_boundary_flags: None,
             face_centers: None,
             face_normals: None,
+            vertex_normals: None,
             vertex_face_offsets: None,
             vertex_faces: None,
             edge_pairs: Vec::new(),
@@ -289,6 +291,10 @@ impl Topology {
         self.face_centers.as_deref()
     }
 
+    pub fn vertex_normals(&self) -> Option<&[Vec3A]> {
+        self.vertex_normals.as_deref()
+    }
+
     pub fn vertex_face_offset(&self, face_id: Id) -> Option<u32> {
         self.vertex_face_offsets
             .as_ref()?
@@ -316,24 +322,29 @@ impl Topology {
         &self.edge_faces
     }
 
-    pub fn face_vertices(&self, face_id: Id) -> Vec<Id> {
-        let mut v_ids = Vec::new();
+    pub fn face_vertices_into(&self, face_id: Id, out: &mut Vec<Id>) {
+        out.clear();
         let Some(face) = self.faces.get(face_id as usize) else {
-            return v_ids;
+            return;
         };
         if face.halfedge == NONE {
-            return v_ids;
+            return;
         }
 
-        let mut curr = face.halfedge;
+        let start = face.halfedge;
+        let mut curr = start;
         loop {
-            let he = &self.halfedges[curr as usize];
-            v_ids.push(he.vert);
-            curr = he.next;
-            if curr == face.halfedge {
+            out.push(self.halfedges[curr as usize].vert);
+            curr = self.halfedges[curr as usize].next;
+            if curr == start {
                 break;
             }
         }
+    }
+
+    pub fn face_vertices(&self, face_id: Id) -> Vec<Id> {
+        let mut v_ids = Vec::new();
+        self.face_vertices_into(face_id, &mut v_ids);
         v_ids
     }
 
@@ -410,6 +421,7 @@ impl Topology {
                 normal.y += (cur.z - next.z) * (cur.x + next.x);
                 normal.z += (cur.x - next.x) * (cur.y + next.y);
             }
+
             let len = normal.length();
             normals.push(if len > 1e-8 {
                 normal / len
@@ -420,6 +432,38 @@ impl Topology {
 
         self.face_centers = Some(centers);
         self.face_normals = Some(normals);
+    }
+
+    fn recompute_vertex_normals(&mut self) {
+        let Some(face_normals) = self.face_normals.as_ref() else {
+            self.vertex_normals = None;
+            return;
+        };
+
+        let mut out = vec![Vec3A::ZERO; self.vertices.len()];
+        let mut face_verts = Vec::new();
+
+        for fi in 0..self.faces.len() {
+            let fn_ = face_normals.get(fi).copied().unwrap_or(Vec3A::Y);
+            self.face_vertices_into(fi as Id, &mut face_verts);
+
+            for &v in &face_verts {
+                if let Some(slot) = out.get_mut(v as usize) {
+                    *slot += fn_;
+                }
+            }
+        }
+
+        for n in &mut out {
+            let len = n.length();
+            if len > 1e-7 {
+                *n /= len;
+            } else {
+                *n = Vec3A::Y;
+            }
+        }
+
+        self.vertex_normals = Some(out);
     }
 
     pub fn build_edge_pairs_and_faces(&mut self) {
@@ -506,12 +550,16 @@ impl Topology {
         if self.face_centers.is_none() || self.face_normals.is_none() {
             self.recompute_face_centers_normals(positions);
         }
+        if self.vertex_normals.is_none() {
+            self.recompute_vertex_normals();
+        }
     }
 
     pub fn invalidate_caches(&mut self) {
         self.edge_boundary_flags = None;
         self.face_centers = None;
         self.face_normals = None;
+        self.vertex_normals = None;
         self.vertex_face_offsets = None;
         self.vertex_faces = None;
     }

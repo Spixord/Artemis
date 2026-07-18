@@ -24,6 +24,8 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
         _ => return,
     };
 
+    let current_object_handle = frame.runtime().current_object_handle();
+
     let topo_version = frame
         .resources()
         .mesh_pool()
@@ -91,7 +93,7 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
                             swapchain_format,
                             canvas_width,
                             canvas_height,
-                            mesh_handle.0,
+                            current_object_handle.unwrap_or_default(),
                             bp.x0,
                             bp.y0,
                             bp.x1,
@@ -184,7 +186,7 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
                     swapchain_format,
                     canvas_width,
                     canvas_height,
-                    mesh_handle.0,
+                    current_object_handle.unwrap_or_default(),
                     pick.pixel_x,
                     pick.pixel_y,
                 )

@@ -1,8 +1,8 @@
-use crate::core::mesh::Mesh;
 use crate::core::nodes::gpu::gmesh::GMesh;
 use crate::core::nodes::gpu::shader::ShaderLayoutType;
 use crate::core::nodes::types::OpCode;
 use crate::core::registry::CORE_REGISTRY;
+use crate::core::resources::mesh::Mesh;
 use artemis_plugin_api::{MeshHandle, ObjectHandle};
 use glam::Vec3A;
 use js_sys::{Array, Uint8Array};
@@ -26,7 +26,6 @@ pub(super) struct GeometryState {
     param_buffer: GpuBuffer,
 }
 
-#[allow(dead_code)]
 impl GeometryState {
     pub(super) fn new(device: &GpuDevice) -> Result<Self, JsValue> {
         let geometry_layout = Self::make_geometry_layout(&device)?;
@@ -362,26 +361,12 @@ impl GeometryState {
             .and_then(|m| m.as_ref())
     }
 
-    pub(super) fn mesh_mut(&mut self, handle: MeshHandle) -> Option<&mut GMesh> {
-        self.gpu_meshes
-            .get_mut(handle.0 as usize)
-            .and_then(|m| m.as_mut())
-    }
-
     pub(super) fn meshes(&self) -> &[Option<GMesh>] {
         &self.gpu_meshes
     }
 
-    pub(super) fn geometry_layout(&self) -> &GpuBindGroupLayout {
-        &self.geometry_layout
-    }
-
     pub(super) fn geometry_layout_ro(&self) -> &GpuBindGroupLayout {
         &self.geometry_layout_ro
-    }
-
-    pub(super) fn param_buffer(&self) -> &GpuBuffer {
-        &self.param_buffer
     }
 
     pub(super) fn set_mesh_to_object(
@@ -398,26 +383,6 @@ impl GeometryState {
             .filter_map(|(mesh_handle, &obj_handle)| {
                 if obj_handle == object_handle {
                     Some(mesh_handle.0 as usize)
-                } else {
-                    None
-                }
-            })
-            .collect()
-    }
-
-    pub(super) fn mesh_object_pairs(&self) -> Vec<(ObjectHandle, usize)> {
-        self.mesh_to_object
-            .iter()
-            .filter_map(|(&mesh_handle, &object_handle)| {
-                let idx = mesh_handle.0 as usize;
-                let ready = self
-                    .gpu_meshes
-                    .get(idx)
-                    .and_then(|o| o.as_ref())
-                    .map(|gm| gm.bind_group.is_some())
-                    .unwrap_or(false);
-                if ready {
-                    Some((object_handle, idx))
                 } else {
                     None
                 }
