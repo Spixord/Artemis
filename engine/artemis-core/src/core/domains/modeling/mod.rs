@@ -1,7 +1,7 @@
 use crate::core::domains::ids::{
     CATEGORY_MODELING_EDIT, CATEGORY_MODELING_INPUT, CATEGORY_MODELING_SELECTION, DOMAIN_MODELING,
-    NODE_MODELING_EDIT_BEVEL, NODE_MODELING_EDIT_EXTRUDE, NODE_MODELING_SELECTION_SELECTION_GROUP,
-    NODE_MODELING_SOURCE_PROXY,
+    NODE_MODELING_EDIT_BEVEL, NODE_MODELING_EDIT_EXTRUDE, NODE_MODELING_EDIT_INSET,
+    NODE_MODELING_SELECTION_SELECTION_GROUP, NODE_MODELING_SOURCE_PROXY,
 };
 use crate::core::nodes::types::{
     CategoryDef, DomainDef, InputPort, NodeDef, NodeMetadata, NodeSignature, OpCode, OpTemplate,
@@ -275,6 +275,52 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
         });
     }
     {
+        static INSET_LOWERING: [OpTemplate; 1] = [OpTemplate {
+            op: OpCode::Inset,
+            inputs: &[0, 1],
+            outputs: &[0],
+        }];
+
+        builder.register_node(NodeDef {
+            id: NODE_MODELING_EDIT_INSET,
+            metadata: NodeMetadata {
+                label: "Inset",
+                description: "Inset selected loops",
+                category: CATEGORY_MODELING_EDIT,
+                visible: None,
+            },
+            signature: NodeSignature {
+                inputs: vec![
+                    InputPort {
+                        name: "Selection",
+                        data_type: PortDataType::Selection,
+                        default_value: None,
+                        widget: None,
+                        options: None,
+                    },
+                    InputPort {
+                        name: "Distance",
+                        data_type: PortDataType::Float,
+                        default_value: Some(PortDefaultValue::Float(1.0)),
+                        widget: Some(PortInputWidget::Text),
+                        options: None,
+                    },
+                ],
+                outputs: vec![OutputPort {
+                    name: "Mesh",
+                    data_type: PortDataType::Mesh,
+                }],
+            },
+            lowering: &INSET_LOWERING,
+            view: ViewSemantics {
+                display: DisplayBinding::Output { port: 0 },
+                overlay: DisplayBinding::Output { port: 0 },
+                pickable: false,
+            },
+            exec_policy: ExecutionPolicy::Incremental,
+        })
+    }
+    {
         static BEVEL_LOWERING: [OpTemplate; 1] = [OpTemplate {
             op: OpCode::Bevel,
             inputs: &[0, 1, 2],
@@ -285,7 +331,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
             id: NODE_MODELING_EDIT_BEVEL,
             metadata: NodeMetadata {
                 label: "Bevel",
-                description: "Chamfer selected vertices, edges, or faces",
+                description: "Bevel selected vertices, edges, or faces",
                 category: CATEGORY_MODELING_EDIT,
                 visible: None,
             },

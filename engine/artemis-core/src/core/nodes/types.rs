@@ -1,5 +1,6 @@
 use crate::core::domains::modeling::runtime::edit::bevel::plans::BevelPlan;
 use crate::core::domains::modeling::runtime::edit::extrude::plans::ExtrudePlan;
+use crate::core::domains::modeling::runtime::edit::inset::plans::InsetPlan;
 use artemis_plugin_api::{
     CategoryId, DomainId, ExecutionPolicy, NodeId, PortDataType, PortDefaultValue, PortInputWidget,
     PortSelectOption, ViewSemantics,
@@ -70,7 +71,8 @@ pub enum OpCode {
     Extrude = 20,
     Transform = 21,
     ReferenceImage = 22,
-    Bevel = 23,
+    Inset = 23,
+    Bevel = 24,
 }
 
 impl TryFrom<u32> for OpCode {
@@ -89,7 +91,8 @@ impl TryFrom<u32> for OpCode {
             20 => Ok(OpCode::Extrude),
             21 => Ok(OpCode::Transform),
             22 => Ok(OpCode::ReferenceImage),
-            23 => Ok(OpCode::Bevel),
+            23 => Ok(OpCode::Inset),
+            24 => Ok(OpCode::Bevel),
             _ => Err(()),
         }
     }
@@ -104,6 +107,7 @@ pub struct OpTemplate {
 
 pub enum OpPlan {
     Extrude(ExtrudePlan),
+    Inset(InsetPlan),
     Bevel(BevelPlan),
 }
 
@@ -114,6 +118,14 @@ impl OpPlan {
             _ => None,
         }
     }
+
+    pub fn as_inset(&self) -> Option<&InsetPlan> {
+        match self {
+            OpPlan::Inset(plan) => Some(plan),
+            _ => None,
+        }
+    }
+
     pub fn as_bevel(&self) -> Option<&BevelPlan> {
         match self {
             OpPlan::Bevel(plan) => Some(plan),

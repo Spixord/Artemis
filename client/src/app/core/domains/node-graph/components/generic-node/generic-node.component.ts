@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, inject, input, output } from '@angu
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
-    FileImporterKind,
     GraphNode,
     HeaderAction,
     IDomainConfig,
@@ -16,7 +15,13 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { tablerX } from '@ng-icons/tabler-icons';
 import { lucideEye, lucideEyeOff } from '@ng-icons/lucide';
 import { DraggableNumberInputComponent } from './draggable-number-input/draggable-number-input.component';
-import { getNumericBounds, getNumericStep, isIntegerInput, isNumericInput } from '../../utils/node-input.utils';
+import {
+    getInputKind,
+    getNumericBounds,
+    getNumericStep,
+    isDropdownInput,
+    isIntegerInput,
+} from '../../utils/node-input.utils';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
 
 type VectorAxis = 'x' | 'y' | 'z' | 'w';
@@ -99,23 +104,19 @@ export class GenericNodeComponent {
     }
 
     getScalarInputs(): NodeInput[] {
-        return this.node().inputs?.filter((i) => !['vector2', 'vector3', 'vector4'].includes(i.type)) || [];
+        return this.node().inputs?.filter((i) => getInputKind(i) !== 'vector') || [];
     }
 
     getVectorInputs(): NodeInput[] {
-        return this.node().inputs?.filter((i) => this.isVectorInput(i)) || [];
+        return this.node().inputs?.filter((i) => getInputKind(i) === 'vector') || [];
     }
 
-    private isVectorInput(nodeInput: NodeInput): boolean {
-        return ['vector2', 'vector3', 'vector4', 'Vec3'].includes(nodeInput.type);
-    }
-
-    isDropdownInput(nodeInput: NodeInput): boolean {
-        return nodeInput.widget === 'select' || (nodeInput.options?.length ?? 0) > 0;
+    inputKind(nodeInput: NodeInput) {
+        return getInputKind(nodeInput);
     }
 
     isNumericInput(nodeInput: NodeInput): boolean {
-        return isNumericInput(nodeInput);
+        return getInputKind(nodeInput) === 'numeric';
     }
 
     isIntegerInput(nodeInput: NodeInput): boolean {
@@ -131,8 +132,9 @@ export class GenericNodeComponent {
     }
 
     getOrderedScalarInputs(): NodeInput[] {
-        const inputs = this.node().inputs?.filter((i) => !this.isVectorInput(i)) || [];
-        return [...inputs].sort((a, b) => Number(this.isDropdownInput(b)) - Number(this.isDropdownInput(a)));
+        const inputs = this.getScalarInputs();
+        const selectLike = (i: NodeInput) => ['boolean', 'dropdown'].includes(getInputKind(i));
+        return [...inputs].sort((a, b) => Number(selectLike(b)) - Number(selectLike(a)));
     }
 
     getSocketColor(type: string): string {
@@ -205,10 +207,7 @@ export class GenericNodeComponent {
             socketType: socket.type,
             type,
             event,
-            socketPos: {
-                x: socketRect.left + socketRect.width / 2,
-                y: socketRect.top + socketRect.height / 2,
-            },
+            socketPos: { x: socketRect.left + socketRect.width / 2, y: socketRect.top + socketRect.height / 2 },
         });
     }
 
@@ -220,10 +219,7 @@ export class GenericNodeComponent {
             socketType: socket.type,
             type,
             event,
-            socketPos: {
-                x: socketRect.left + socketRect.width / 2,
-                y: socketRect.top + socketRect.height / 2,
-            },
+            socketPos: { x: socketRect.left + socketRect.width / 2, y: socketRect.top + socketRect.height / 2 },
         });
     }
 
@@ -246,10 +242,7 @@ export class GenericNodeComponent {
             socketType: socket.type,
             type,
             event,
-            socketPos: {
-                x: socketRect.left + socketRect.width / 2,
-                y: socketRect.top + socketRect.height / 2,
-            },
+            socketPos: { x: socketRect.left + socketRect.width / 2, y: socketRect.top + socketRect.height / 2 },
         });
     }
 
@@ -260,32 +253,16 @@ export class GenericNodeComponent {
         }
 
         const value = this.parseInputValue(target.value, inputType);
-
-        this.inputValueChange.emit({
-            nodeId: this.node().nodeId,
-            inputName,
-            value,
-            inputType,
-        });
+        this.inputValueChange.emit({ nodeId: this.node().nodeId, inputName, value, inputType });
     }
 
     onDraggableValueChange(inputName: string, value: number, inputType: string): void {
-        this.inputValueChange.emit({
-            nodeId: this.node().nodeId,
-            inputName,
-            value,
-            inputType,
-        });
+        this.inputValueChange.emit({ nodeId: this.node().nodeId, inputName, value, inputType });
     }
 
     onSelectValueChange(inputName: string, value: any, inputType: string): void {
         const parsed = this.parseInputValue(value, inputType);
-        this.inputValueChange.emit({
-            nodeId: this.node().nodeId,
-            inputName,
-            value: parsed,
-            inputType,
-        });
+        this.inputValueChange.emit({ nodeId: this.node().nodeId, inputName, value: parsed, inputType });
     }
 
     async onFileInputChange(inputName: string, event: Event, inputType: string): Promise<void> {
@@ -298,12 +275,7 @@ export class GenericNodeComponent {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const vfsPath = await this.wasmLoaderService.writeOcctTempFile(file.name, bytes);
 
-        this.inputValueChange.emit({
-            nodeId: this.node().nodeId,
-            inputName,
-            value: vfsPath,
-            inputType,
-        });
+        this.inputValueChange.emit({ nodeId: this.node().nodeId, inputName, value: vfsPath, inputType });
 
         if (target) {
             target.value = '';
@@ -383,10 +355,13 @@ export class GenericNodeComponent {
 
             case 'bool':
             case 'boolean':
+            case 'Bool':
                 return typeof raw === 'boolean' ? raw : raw === 'true';
 
             default:
                 return raw;
         }
     }
+
+    protected readonly isDropdownInput = isDropdownInput;
 }

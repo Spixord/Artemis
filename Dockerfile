@@ -1,6 +1,14 @@
-FROM node:22.13.1-alpine
+FROM node:25-alpine AS base
 
-WORKDIR /app
+WORKDIR /app/client
+
+COPY client/package.json client/package-lock.json ./
+
+RUN node -v && npm -v
+
+RUN npm install
+
+COPY client/ ./
 
 EXPOSE 4200
 

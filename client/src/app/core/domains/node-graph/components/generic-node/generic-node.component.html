@@ -93,63 +93,66 @@
 
                             @if (!input.connected) {
                                 <div class="ml-2 flex-1">
-                                    <ng-container [ngSwitch]="input.type">
-                                        <ng-container *ngSwitchDefault>
-                                            @if (isDropdownInput(input)) {
-                                                <select
-                                                    class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
-                                                    [ngModel]="input.value"
-                                                    (ngModelChange)="onSelectValueChange(input.name, $event, input.type)"
-                                                >
-                                                    @for (option of input.options ?? []; track option.value) {
-                                                        <option [ngValue]="option.value">{{ option.label }}</option>
-                                                    }
-                                                </select>
-                                            } @else if (isNumericInput(input)) {
-                                                <app-draggable-number-input
-                                                    [inputType]="['int', 'Int', 'integer'].includes(input.type) ? 'integer' : 'float'"
-                                                    [max]="getNumericBounds(input).max"
-                                                    [min]="getNumericBounds(input).min"
-                                                    [softmax]="getNumericBounds(input).softmax"
-                                                    [softmin]="getNumericBounds(input).softmin"
-                                                    [step]="getNumericStep(input)"
-                                                    [value]="input.value ?? 0"
-                                                    (click)="$event.stopPropagation()"
-                                                    (mousedown)="$event.stopPropagation()"
-                                                    (pointerdown)="$event.stopPropagation()"
-                                                    (valueChange)="onDraggableValueChange(input.name, $event, input.type)"
-                                                />
-                                            } @else if (input.type === 'File') {
-                                                <div class="flex-1 min-w-0">
-                                                    <div class="flex items-center gap-2">
-                                                        <input
-                                                            #fileInput
-                                                            class="hidden"
-                                                            type="file"
-                                                            (change)="onFileInputChange(input.name, $event, input.type)"
-                                                        />
-                                                        <button
-                                                            class="h-6 px-2 text-xs rounded bg-neutral-700 text-neutral-100 ring-1 ring-neutral-500 hover:bg-neutral-600"
-                                                            type="button"
-                                                            (click)="fileInput.click()"
-                                                        >
-                                                            Browse
-                                                        </button>
-                                                        <span class="text-xs truncate">
-                                                            {{ displayFileName(input.value) }}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            } @else {
-                                                <input
-                                                    class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
-                                                    type="text"
-                                                    [value]="input.value ?? ''"
-                                                    (blur)="onInputValueChange(input.name, $event, input.type)"
-                                                    (keydown.enter)="onInputValueChange(input.name, $event, input.type)"
-                                                />
+                                    <ng-container [ngSwitch]="inputKind(input)">
+                                        <select
+                                            *ngSwitchCase="'boolean'"
+                                            class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
+                                            [ngModel]="input.value ?? false"
+                                            (ngModelChange)="onSelectValueChange(input.name, $event, input.type)"
+                                        >
+                                            <option [ngValue]="true">True</option>
+                                            <option [ngValue]="false">False</option>
+                                        </select>
+
+                                        <select
+                                            *ngSwitchCase="'dropdown'"
+                                            class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
+                                            [ngModel]="input.value"
+                                            (ngModelChange)="onSelectValueChange(input.name, $event, input.type)"
+                                        >
+                                            @for (option of input.options ?? []; track option.value) {
+                                                <option [ngValue]="option.value">{{ option.label }}</option>
                                             }
-                                        </ng-container>
+                                        </select>
+
+                                        <app-draggable-number-input
+                                            *ngSwitchCase="'numeric'"
+                                            [inputType]="isIntegerInput(input) ? 'integer' : 'float'"
+                                            [max]="getNumericBounds(input).max"
+                                            [min]="getNumericBounds(input).min"
+                                            [softmax]="getNumericBounds(input).softmax"
+                                            [softmin]="getNumericBounds(input).softmin"
+                                            [step]="getNumericStep(input)"
+                                            [value]="input.value ?? 0"
+                                            (click)="$event.stopPropagation()"
+                                            (mousedown)="$event.stopPropagation()"
+                                            (pointerdown)="$event.stopPropagation()"
+                                            (valueChange)="onDraggableValueChange(input.name, $event, input.type)"
+                                        />
+                                        
+                                        <div *ngSwitchCase="'file'" class="flex-1 min-w-0">
+                                            <div class="flex items-center gap-2">
+                                                <input #fileInput class="hidden" type="file"
+                                                       (change)="onFileInputChange(input.name, $event, input.type)"/>
+                                                <button
+                                                    class="h-6 px-2 text-xs rounded bg-neutral-700 text-neutral-100 ring-1 ring-neutral-500 hover:bg-neutral-600"
+                                                    type="button"
+                                                    (click)="fileInput.click()"
+                                                >
+                                                    Browse
+                                                </button>
+                                                <span class="text-xs truncate">{{ displayFileName(input.value) }}</span>
+                                            </div>
+                                        </div>
+
+                                        <input
+                                            *ngSwitchDefault
+                                            class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
+                                            type="text"
+                                            [value]="input.value ?? ''"
+                                            (blur)="onInputValueChange(input.name, $event, input.type)"
+                                            (keydown.enter)="onInputValueChange(input.name, $event, input.type)"
+                                        />
                                     </ng-container>
                                 </div>
                             }
