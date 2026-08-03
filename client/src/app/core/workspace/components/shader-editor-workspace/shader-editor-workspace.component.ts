@@ -1,13 +1,15 @@
-import { ChangeDetectionStrategy, Component, inject, input, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { BaseWorkspaceComponent } from '@core/workspace/components/base-workspace/base-workspace.component';
-import { WorkspaceContainer } from '@core/workspace/models/workspace';
-import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
-import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
-import { VisibilityService } from '@services/visibility-service';
-import { Subject, takeUntil } from 'rxjs';
-import { NodeEditorStateService } from '@core/domains/materialx/services/node-editor-state.service';
-import { ShaderNodeEditorComponent } from '@core/domains/materialx/components/materialx-node-editor/shader-node-editor.component';
+import {ChangeDetectionStrategy, Component, inject, input, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import {CommonModule} from '@angular/common';
+import {BaseWorkspaceComponent} from '@core/workspace/components/base-workspace/base-workspace.component';
+import {WorkspaceContainer} from '@core/workspace/models/workspace';
+import {MaterialXWasmService} from '@core/domains/materialx/services/materialx-wasm.service';
+import {MaterialXShaderService} from '@core/domains/materialx/services/materialx-shader.service';
+import {VisibilityService} from '@services/visibility-service';
+import {Subject, takeUntil} from 'rxjs';
+import {
+    ShaderNodeEditorComponent
+} from '@core/domains/materialx/components/materialx-node-editor/shader-node-editor.component';
+import {MaterialXNodeOperationsService} from '@core/domains/materialx/services/graph/materialx-node-operations.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -23,16 +25,18 @@ export class ShaderEditorWorkspaceComponent implements OnInit, OnDestroy {
     private destroy$ = new Subject<void>();
     private readonly materialXWasmService = inject(MaterialXWasmService);
     private readonly materialXShaderService = inject(MaterialXShaderService);
-    private readonly nodeEditorStateService = inject(NodeEditorStateService);
+    private readonly materialXNodeService = inject(MaterialXNodeOperationsService);
     private readonly visibilityService = inject(VisibilityService);
     readonly container = input.required<WorkspaceContainer>();
     readonly active = input<boolean>(false);
 
     async ngOnInit(): Promise<void> {
         if (!this.materialXWasmService.module) {
-            // await this.materialXWasmService.initialize();
-            // await this.materialXShaderService.initDefaultConfig();
+            await this.materialXWasmService.initialize();
+            await this.materialXShaderService.initDefaultConfig();
         }
+
+        this.materialXNodeService.onWasmReady();
         this.isInitialized = true;
 
         // Setup subscriptions after initialization
@@ -97,6 +101,5 @@ export class ShaderEditorWorkspaceComponent implements OnInit, OnDestroy {
     ngOnDestroy(): void {
         this.destroy$.next();
         this.destroy$.complete();
-        this.nodeEditorStateService.resetViewState();
     }
 }

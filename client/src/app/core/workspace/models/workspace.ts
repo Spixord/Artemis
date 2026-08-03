@@ -38,7 +38,7 @@ export type WorkspaceTab = {
     workspaceId: string;
     title: string;
     isPinned?: boolean;
-    viewportId: number;
+    viewportId?: number;
 };
 
 export type ContainerTabs = {

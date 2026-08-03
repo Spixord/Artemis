@@ -96,7 +96,6 @@
                         "port": 4200,
                         "liveReload": true,
                         "watch": true,
-                        "poll": 1000,
                         "servePath": "/editor/",
                         "allowedHosts": ["localhost", "127.0.0.1", "nginx-reverse-proxy"],
                         "hmr": true,

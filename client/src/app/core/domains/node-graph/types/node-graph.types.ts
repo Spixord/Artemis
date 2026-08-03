@@ -1,21 +1,7 @@
-import { IConnectionHandler } from '@core/domains/node-graph/interfaces/connection-handler.interface';
+import {IConnectionHandler} from '@core/domains/node-graph/interfaces/connection-handler.interface';
 
 // eslint-disable-next-line no-bitwise
 export const NONE = 0xffffffff >>> 0;
-
-export type DomainDef = {
-    id: number;
-    name: string;
-    description: string;
-};
-
-export type CategoryDef = {
-    id: number;
-    domain: number;
-    parents: number[];
-    name: string;
-    description: string;
-};
 
 export type WasmNodeDef = {
     id: number;
@@ -77,16 +63,6 @@ export type WasmDefaultValue =
     | { kind: 'Float'; value: number }
     | { kind: 'Vec3'; value: [number, number, number] };
 
-export type DomainSchema = {
-    domain: DomainDef;
-    categories: CategorySchema[];
-};
-
-export type CategorySchema = {
-    category: CategoryDef;
-    nodes: WasmNodeDef[];
-};
-
 export type WasmSchema = {
     domains: DomainSchema[];
 };
@@ -110,9 +86,37 @@ export type WasmConnection = {
     to_port: number;
 };
 
+export type DomainDef = {
+    id: number;
+    name: string;
+    description: string;
+};
+
+export type CategoryDef = {
+    id: number;
+    domain: number;
+    parents: number[];
+    name: string;
+    description: string;
+};
+
+export type DomainSchema = {
+    domain: DomainDef;
+    categories: CategorySchema[];
+};
+
+export type CategorySchema = {
+    category: CategoryDef;
+    nodes: WasmNodeDef[];
+};
+
 export type NodeGraphType = string;
 
 export type InputWidget = 'text' | 'select';
+
+export type PortAttributes = Record<string, any> & {
+    portKey?: string;
+};
 
 export type SelectOption = {
     value: number;
@@ -131,7 +135,7 @@ export type NodeInput = {
     value?: any;
     connected: boolean;
     connectionId?: number;
-    attributes?: Record<string, any>;
+    attributes?: PortAttributes;
     widget?: InputWidget;
     options?: SelectOption[];
 };
@@ -141,7 +145,7 @@ export type NodeOutput = {
     name: string;
     type: string;
     connections: string[];
-    attributes?: Record<string, any>;
+    attributes?: PortAttributes;
 };
 
 export type NodeConnection = {
@@ -156,6 +160,9 @@ export type NodeConnection = {
 
     fromOutputId: string;
     toInputId: string;
+
+    fromPortKey?: string;
+    toPortKey?: string;
 
     type: string;
 };
@@ -315,11 +322,57 @@ export type ConnectionSnapTarget = {
 
 export type FileImporterKind = 'occt' | 'image' | 'generic';
 
-export type FileInputValue = {
-    kind: 'file';
-    importer: FileImporterKind;
-    ref: string; // vfs path or asset id
+export type StableUuid = string;
+
+export type PersistedGraphNode = {
+    uuid: StableUuid;
     name: string;
-    mimeType: string;
-    size: number;
+    category: string;
+    nodeDefId: string;
+    position: { x: number; y: number };
+    collapsed: boolean;
+    attributes: Record<string, any>;
+    inputs: {
+        name: string;
+        type: string;
+        portKey: string;
+        value: any;
+        connected: boolean;
+        attributes: PortAttributes;
+    }[];
+};
+
+export type PersistedGraphConnection = {
+    uuid: StableUuid;
+    fromNodeUuid: StableUuid;
+    fromPortKey: string;
+    toNodeUuid: StableUuid;
+    toPortKey: string;
+};
+
+export type PersistedGraph = {
+    graphUuid: StableUuid;
+    objectUuid: StableUuid;
+    domain: 'Geometry' | 'Modeling' | 'Material' | string;
+    nodes: PersistedGraphNode[];
+    connections: PersistedGraphConnection[];
+    // ui: {
+    //     zoom?: number;
+    //     pan?: { x: number; y: number };
+    // };
+};
+
+export type PersistedSceneDocument = {
+    schema_version: number;
+    scene_uuid: StableUuid;
+    objects: {
+        objectUuid: StableUuid;
+        name: string;
+        graphs: {
+            geometry?: StableUuid;
+            modeling?: StableUuid;
+            material?: StableUuid;
+        };
+    }[];
+    graphs: PersistedGraph[];
 };

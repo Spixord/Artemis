@@ -48,7 +48,7 @@ pub fn transform_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame
         .scene_objects_mut()
         .get_mut(src_object_handle)
     {
-        obj.transform.apply_delta(
+        obj.transform.set_local(
             Vec3A::new(tx, ty, tz),
             Vec3A::new(rx, ry, rz),
             Vec3A::new(sx, sy, sz),

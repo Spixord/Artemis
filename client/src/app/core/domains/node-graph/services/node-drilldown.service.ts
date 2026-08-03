@@ -2,45 +2,46 @@ import { computed, Injectable, signal } from '@angular/core';
 import { NodeGraphType } from '../types/node-graph.types';
 
 export type DrillDownEntry = {
-  label: string;
-  domain: NodeGraphType;
-  nodeId: number | null;
+    label: string;
+    domain: NodeGraphType;
+    nodeUuid: string;
+    nodeId?: number;
 };
 
 @Injectable({ providedIn: 'root' })
 export class NodeDrillDownService {
-  private readonly _stack = signal<DrillDownEntry[]>([]);
+    private readonly _stack = signal<DrillDownEntry[]>([]);
 
-  readonly stack = computed(() => this._stack());
-  readonly isNested = computed(() => this._stack().length > 0);
-  readonly current = computed(() => {
-    const s = this._stack();
-    return s.length > 0 ? s[s.length - 1] : null;
-  });
-
-  push(entry: DrillDownEntry): void {
-    this._stack.update((s) => {
-      return [...s, entry];
+    readonly stack = computed(() => this._stack());
+    readonly isNested = computed(() => this._stack().length > 0);
+    readonly current = computed(() => {
+        const s = this._stack();
+        return s.length > 0 ? s[s.length - 1] : null;
     });
-  }
 
-  pop(): DrillDownEntry | null {
-    const s = this._stack();
-    if (s.length === 0) {
-      return null;
+    push(entry: DrillDownEntry): void {
+        this._stack.update((s) => {
+            return [...s, entry];
+        });
     }
-    const popped = s[s.length - 1];
-    this._stack.update((prev) => prev.slice(0, -1));
-    return popped;
-  }
 
-  clear(): void {
-    this._stack.set([]);
-  }
+    pop(): DrillDownEntry | null {
+        const s = this._stack();
+        if (s.length === 0) {
+            return null;
+        }
+        const popped = s[s.length - 1];
+        this._stack.update((prev) => prev.slice(0, -1));
+        return popped;
+    }
 
-  /** Returns the root entry (index 0), or null if at root. */
-  get root(): DrillDownEntry | null {
-    const s = this._stack();
-    return s.length > 0 ? s[0] : null;
-  }
+    clear(): void {
+        this._stack.set([]);
+    }
+
+    /** Returns the root entry (index 0), or null if at root. */
+    get root(): DrillDownEntry | null {
+        const s = this._stack();
+        return s.length > 0 ? s[0] : null;
+    }
 }

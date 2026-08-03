@@ -9,6 +9,10 @@ import {
     NodeInput,
     NodeOutput,
     NodePosition,
+    PersistedGraph,
+    PersistedGraphConnection,
+    PersistedGraphNode,
+    PersistedSceneDocument,
     WasmNodeDef,
     WasmSchema,
 } from '@core/domains/node-graph/types/node-graph.types';
@@ -34,6 +38,11 @@ export class GraphCoreService {
     private schemaIndexByNumericId = new Map<number, WasmNodeDef>();
     private schemaDomainsByName = new Map<NodeGraphType, DomainSchema>();
 
+    private readonly nodeIdByUuid = new Map<string, number>();
+    private readonly nodeUuidById = new Map<number, string>();
+
+    private schemaLoadPromise: Promise<void> | null = null;
+
     private nextNodeId = 1;
     private nextConnectionId = 1;
 
@@ -44,13 +53,24 @@ export class GraphCoreService {
 
     private readonly wasmLoaderService = inject(WasmLoaderService);
 
-    ensureSchemaLoaded(): void {
+    async ensureSchemaLoaded(): Promise<void> {
         if (this.schema) {
             return;
         }
-        const raw = this.wasmLoaderService.getRegistrySchema();
-        this.schema = JSON.parse(raw);
-        this.buildIndex();
+        if (this.schemaLoadPromise) {
+            return this.schemaLoadPromise;
+        }
+
+        this.schemaLoadPromise = (async () => {
+            await this.wasmLoaderService.ready();
+            const raw = this.wasmLoaderService.getRegistrySchema();
+            this.schema = JSON.parse(raw);
+            this.buildIndex();
+        })().finally(() => {
+            this.schemaLoadPromise = null;
+        });
+
+        return this.schemaLoadPromise;
     }
 
     private buildIndex(): void {
@@ -70,6 +90,36 @@ export class GraphCoreService {
                 }
             }
         }
+    }
+
+    private indexNode(node: GraphNode): void {
+        this.nodeIdByUuid.set(node.uuid, node.nodeId);
+        this.nodeUuidById.set(node.nodeId, node.uuid);
+    }
+
+    private unindexNode(node: GraphNode): void {
+        this.nodeIdByUuid.delete(node.uuid);
+        this.nodeUuidById.delete(node.nodeId);
+    }
+
+    private reindexAllNodes(): void {
+        this.nodeIdByUuid.clear();
+        this.nodeUuidById.clear();
+        for (const map of this.domainGraphsMap.values()) {
+            for (const graph of map.values()) {
+                for (const node of graph.nodes.values()) {
+                    this.indexNode(node);
+                }
+            }
+        }
+    }
+
+    getNodeUuidById(nodeId: number): string | null {
+        return this.nodeUuidById.get(nodeId) ?? null;
+    }
+
+    getNodeIdByUuid(nodeUuid: string): number | null {
+        return this.nodeIdByUuid.get(nodeUuid) ?? null;
     }
 
     get currentGraph(): NodeGraph {
@@ -188,11 +238,6 @@ export class GraphCoreService {
         this._graph.set(graphsMap.get(this.GLOBAL_GEOMETRY_ID)!);
     }
 
-    enterGeometryGraph(): NodeGraph {
-        this.switchDomain('Geometry');
-        return this.currentGraph;
-    }
-
     private createEmptyGraph(): NodeGraph {
         return {
             id: 'empty',
@@ -270,10 +315,10 @@ export class GraphCoreService {
     populateSubgraph(nodes: GraphNode[], connections: NodeConnection[]): void {
         const next = this.cloneGraph(this.currentGraph);
 
-        // Clear and populate nodes and connections
         next.nodes.clear();
         for (const node of nodes) {
             next.nodes.set(node.nodeId, node);
+            this.indexNode(node);
         }
 
         next.connections.clear();
@@ -366,6 +411,195 @@ export class GraphCoreService {
         this.displayNodeCache.set(key, nodeId);
     }
 
+    exportGraphDocument(): PersistedSceneDocument {
+        this.ensureSchemaLoaded();
+
+        const graphs: PersistedGraph[] = [];
+        const objects: PersistedSceneDocument['objects'] = [];
+
+        for (const [domain, map] of this.domainGraphsMap.entries()) {
+            for (const [objectUuid, graph] of map.entries()) {
+                const persisted = this.exportSingleGraph(domain, objectUuid, graph);
+                graphs.push(persisted);
+
+                let obj = objects.find((o) => o.objectUuid === objectUuid);
+                if (!obj) {
+                    obj = { objectUuid, name: graph.name, graphs: {} };
+                    objects.push(obj);
+                }
+
+                if (domain === 'Geometry') {
+                    obj.graphs.geometry = persisted.graphUuid;
+                } else if (domain === 'Modeling') {
+                    obj.graphs.modeling = persisted.graphUuid;
+                } else if (domain === 'Material') {
+                    obj.graphs.material = persisted.graphUuid;
+                }
+            }
+        }
+
+        return {
+            schema_version: 1,
+            scene_uuid: this.currentObjectUuid ?? this.GLOBAL_GEOMETRY_ID,
+            objects,
+            graphs,
+        };
+    }
+
+    private exportSingleGraph(domain: NodeGraphType, objectUuid: string, graph: NodeGraph): PersistedGraph {
+        const nodes: PersistedGraphNode[] = [...graph.nodes.values()].map((n) => ({
+            uuid: n.uuid,
+            name: n.name,
+            category: n.category,
+            nodeDefId: n.nodeDefId,
+            position: { ...n.position },
+            collapsed: !!n.collapsed,
+            attributes: structuredClone(n.attributes ?? {}),
+            inputs: n.inputs.map((inp) => ({
+                name: inp.name,
+                type: inp.type,
+                portKey: inp.attributes?.portKey ?? inp.name,
+                value: inp.value,
+                connected: inp.connected,
+                attributes: structuredClone(inp.attributes ?? {}),
+            })),
+        }));
+
+        const nodeByUuid = new Map<string, GraphNode>();
+        for (const n of graph.nodes.values()) {
+            nodeByUuid.set(n.uuid, n);
+        }
+
+        const connections: PersistedGraphConnection[] = [...graph.connections.values()].map((c) => {
+            const fromNode = nodeByUuid.get(c.fromNodeUuid);
+            const toNode = nodeByUuid.get(c.toNodeUuid);
+
+            const fromOutput = fromNode?.outputs.find((o) => o.id === c.fromOutputId);
+            const toInput = toNode?.inputs.find((i) => i.id === c.toInputId);
+
+            return {
+                uuid: c.uuid,
+                fromNodeUuid: c.fromNodeUuid,
+                fromPortKey: c.fromPortKey ?? fromOutput?.attributes?.portKey ?? fromOutput?.name ?? '',
+                toNodeUuid: c.toNodeUuid,
+                toPortKey: c.toPortKey ?? toInput?.attributes?.portKey ?? toInput?.name ?? '',
+            };
+        });
+
+        return {
+            graphUuid: graph.id,
+            objectUuid,
+            domain,
+            nodes,
+            connections,
+        };
+    }
+
+    importGraphDocument(doc: PersistedSceneDocument): void {
+        const nextDomainGraphs = new Map<NodeGraphType, Map<string, NodeGraph>>();
+
+        for (const g of doc.graphs) {
+            const graph = this.importSingleGraph(g);
+            const map = nextDomainGraphs.get(g.domain as NodeGraphType) ?? new Map<string, NodeGraph>();
+            map.set(g.objectUuid, graph);
+            nextDomainGraphs.set(g.domain as NodeGraphType, map);
+        }
+
+        this.domainGraphsMap = nextDomainGraphs;
+        this.reseedRuntimeCounters();
+        this.reindexAllNodes();
+
+        const current =
+            this.domainGraphsMap.get(this._currentDomain())?.get(this.currentObjectUuid ?? '') ??
+            this.createEmptyGraph();
+
+        this._graph.set(current);
+    }
+
+    private importSingleGraph(doc: PersistedGraph): NodeGraph {
+        const nodes = new Map<number, GraphNode>();
+        const nodeByUuid = new Map<string, GraphNode>();
+
+        for (const p of doc.nodes) {
+            const nodeId = this.generateNodeId();
+
+            const node: GraphNode = {
+                uuid: p.uuid,
+                nodeId,
+                nodeDefId: String(p.nodeDefId),
+                name: p.name,
+                category: p.category,
+                position: { ...p.position },
+                inputs: this.buildInputsFromSchema(p.nodeDefId, nodeId, p.inputs),
+                outputs: this.buildOutputsFromSchema(p.nodeDefId, nodeId),
+                collapsed: p.collapsed,
+                attributes: structuredClone(p.attributes ?? {}),
+            };
+
+            nodes.set(nodeId, node);
+            nodeByUuid.set(node.uuid, node);
+        }
+
+        const inputByNodeUuidAndKey = new Map<string, Map<string, NodeInput>>();
+        const outputByNodeUuidAndKey = new Map<string, Map<string, NodeOutput>>();
+
+        for (const node of nodeByUuid.values()) {
+            const inputMap = new Map<string, NodeInput>();
+            for (const inp of node.inputs) {
+                inputMap.set(inp.attributes?.portKey ?? inp.name, inp);
+            }
+            inputByNodeUuidAndKey.set(node.uuid, inputMap);
+
+            const outputMap = new Map<string, NodeOutput>();
+            for (const out of node.outputs) {
+                outputMap.set(out.attributes?.portKey ?? out.name, out);
+            }
+            outputByNodeUuidAndKey.set(node.uuid, outputMap);
+        }
+
+        const connections = new Map<number, NodeConnection>();
+
+        for (const c of doc.connections) {
+            const fromNode = nodeByUuid.get(c.fromNodeUuid);
+            const toNode = nodeByUuid.get(c.toNodeUuid);
+            if (!fromNode || !toNode) {
+                continue;
+            }
+
+            const fromOutput = outputByNodeUuidAndKey.get(c.fromNodeUuid)?.get(c.fromPortKey);
+            const toInput = inputByNodeUuidAndKey.get(c.toNodeUuid)?.get(c.toPortKey);
+            if (!fromOutput || !toInput) {
+                continue;
+            }
+
+            const conn: NodeConnection = {
+                uuid: c.uuid,
+                connectionId: this.generateConnectionId(),
+                fromNodeUuid: fromNode.uuid,
+                fromNodeId: fromNode.nodeId,
+                toNodeUuid: toNode.uuid,
+                toNodeId: toNode.nodeId,
+                fromOutputId: fromOutput.id,
+                toInputId: toInput.id,
+                type: 'default',
+                fromPortKey: c.fromPortKey,
+                toPortKey: c.toPortKey,
+            };
+
+            connections.set(conn.connectionId, conn);
+        }
+
+        return {
+            id: doc.graphUuid,
+            name: 'Graph',
+            type: doc.domain as NodeGraphType,
+            nodes,
+            connections,
+            selectedNodes: new Set(),
+            selectedConnections: new Set(),
+        };
+    }
+
     getDomainCategories(domain: NodeGraphType): CategorySchema[] {
         this.ensureSchemaLoaded();
         return this.schemaDomainsByName.get(domain)?.categories ?? [];
@@ -420,27 +654,106 @@ export class GraphCoreService {
         return node.outputs.find((o) => o.type === outputType) ?? null;
     }
 
-    /**
-     * Returns the first immediate downstream neighbor of `nodeId` whose
-     * output type matches `outputType`, traversing connections in O(connections).
-     * Used to find e.g. an existing SelectionGroup downstream of the display node.
-     */
-    findDownstreamNodeWithOutputType(graph: NodeGraph, nodeId: number, outputType: string): GraphNode | null {
-        for (const conn of graph.connections.values()) {
-            if (conn.fromNodeId !== nodeId) {
-                continue;
-            }
-            const downstream = graph.nodes.get(conn.toNodeId);
-            if (downstream && this.nodeHasOutputType(downstream, outputType)) {
-                return downstream;
-            }
-        }
-        return null;
-    }
-
     /** First input port matching inputType, or null. */
     getFirstInputOfType(node: GraphNode, inputType: string): NodeInput | null {
         return node.inputs.find((i) => i.type === inputType) ?? null;
+    }
+
+    private getPortKeyFromInput(input: NodeInput): string {
+        return input.attributes?.portKey ?? input.name;
+    }
+
+    private getPortKeyFromOutput(output: NodeOutput): string {
+        return output.attributes?.portKey ?? output.name;
+    }
+
+    private reseedRuntimeCounters(): void {
+        let maxNodeId = 0;
+        let maxConnectionId = 0;
+
+        for (const map of this.domainGraphsMap.values()) {
+            for (const graph of map.values()) {
+                for (const node of graph.nodes.values()) {
+                    if (node.nodeId > maxNodeId) {
+                        maxNodeId = node.nodeId;
+                    }
+                }
+                for (const conn of graph.connections.values()) {
+                    if (conn.connectionId > maxConnectionId) {
+                        maxConnectionId = conn.connectionId;
+                    }
+                }
+            }
+        }
+
+        this.nextNodeId = maxNodeId + 1;
+        this.nextConnectionId = maxConnectionId + 1;
+    }
+
+    private buildOutputsFromSchema(nodeDefId: string, nodeId: number): NodeOutput[] {
+        this.ensureSchemaLoaded();
+        const def = this.schemaIndexByNumericId.get(Number(nodeDefId));
+        if (!def) {
+            return [];
+        }
+
+        return (def.signature?.outputs ?? []).map((o, idx) => ({
+            id: `${nodeId}_out_${idx}`,
+            name: o.name,
+            type: o.data_type ?? 'Any',
+            connections: [],
+            attributes: {
+                portKey: o.name,
+            },
+        }));
+    }
+
+    private buildInputsFromSchema(
+        nodeDefId: string,
+        nodeId: number,
+        persistedInputs: PersistedGraphNode['inputs'],
+    ): NodeInput[] {
+        this.ensureSchemaLoaded();
+        const def = this.schemaIndexByNumericId.get(Number(nodeDefId));
+        if (!def) {
+            return [];
+        }
+
+        const persistedByKey = new Map(persistedInputs.map((p) => [p.attributes.portKey, p]));
+
+        return (def.signature?.inputs ?? []).map((i, idx) => {
+            const persisted = persistedByKey.get(i.name);
+            return {
+                id: `${nodeId}_in_${idx}`,
+                name: i.name,
+                type: i.data_type ?? 'Any',
+                value: persisted?.value ?? this.extractDefaultFromPort(i),
+                connected: persisted?.connected ?? false,
+                attributes: {
+                    ...(persisted?.attributes ?? {}),
+                    portKey: i.name,
+                },
+                widget: i.widget ?? 'text',
+                options: i.options ?? [],
+            };
+        });
+    }
+
+    private normalizeConnection(connection: NodeConnection): NodeConnection {
+        const fromNode = this.currentGraph.nodes.get(connection.fromNodeId);
+        const toNode = this.currentGraph.nodes.get(connection.toNodeId);
+
+        const fromOutput = fromNode?.outputs.find((o) => o.id === connection.fromOutputId);
+        const toInput = toNode?.inputs.find((i) => i.id === connection.toInputId);
+
+        return {
+            ...connection,
+            fromPortKey:
+                connection.fromPortKey ??
+                this.getPortKeyFromOutput(fromOutput ?? fromNode?.outputs[0] ?? ({} as NodeOutput)),
+            toPortKey:
+                connection.toPortKey ?? this.getPortKeyFromInput(toInput ?? toNode?.inputs[0] ?? ({} as NodeInput)),
+        };
     }
 
     createGeometryNode(wasmNodeDefId: number, position: NodePosition, attributes: Record<string, any> = {}): GraphNode {
@@ -454,26 +767,29 @@ export class GraphCoreService {
         const domain = this._currentDomain();
         const nodeId = this.generateNodeId();
         const label = def.metadata?.label ?? `node_${wasmNodeDefId}`;
-
         const category = this.resolveCategoryName(domain, def.metadata?.category);
 
-        const inputs: NodeInput[] = (def.signature?.inputs ?? []).map((i: any) => ({
-            id: `${nodeId}_in_${i.name}`,
+        const inputs: NodeInput[] = (def.signature?.inputs ?? []).map((i: any, idx: number) => ({
+            id: `${nodeId}_in_${idx}`,
             name: i.name,
             type: i.data_type ?? 'Any',
             value: this.extractDefaultFromPort(i),
             connected: false,
-            attributes: {},
+            attributes: {
+                portKey: i.name,
+            },
             widget: i.widget ?? 'text',
             options: i.options ?? [],
         }));
 
-        const outputs: NodeOutput[] = (def.signature?.outputs ?? []).map((o: any) => ({
-            id: `${nodeId}_out_${o.name}`,
+        const outputs: NodeOutput[] = (def.signature?.outputs ?? []).map((o: any, idx: number) => ({
+            id: `${nodeId}_out_${idx}`,
             name: o.name,
             type: o.data_type ?? 'Any',
             connections: [],
-            attributes: {},
+            attributes: {
+                portKey: o.name,
+            },
         }));
 
         const node: GraphNode = {
@@ -498,6 +814,7 @@ export class GraphCoreService {
         const next = this.cloneGraph(this.currentGraph);
         next.nodes.set(node.nodeId, node);
         this.setGraph(next);
+        this.indexNode(node);
     }
 
     updateNode(nodeId: number, nextNode: GraphNode): boolean {
@@ -517,10 +834,16 @@ export class GraphCoreService {
     }
 
     removeNode(nodeId: number): void {
+        const node = this.currentGraph.nodes.get(nodeId);
+
         const next = this.cloneGraph(this.currentGraph);
         next.nodes.delete(nodeId);
         next.selectedNodes.delete(nodeId);
         this.setGraph(next);
+
+        if (node) {
+            this.unindexNode(node);
+        }
     }
 
     selectNode(nodeId: number, addToSelection = false): void {
@@ -532,18 +855,6 @@ export class GraphCoreService {
         }
 
         next.selectedNodes.add(nodeId);
-        this.setGraph(next);
-    }
-
-    addConnection(connection: NodeConnection): void {
-        const next = this.cloneGraph(this.currentGraph);
-        next.connections.set(connection.connectionId, connection);
-        this.setGraph(next);
-    }
-
-    removeConnection(connectionId: number): void {
-        const next = this.cloneGraph(this.currentGraph);
-        next.connections.delete(connectionId);
         this.setGraph(next);
     }
 
@@ -593,6 +904,18 @@ export class GraphCoreService {
         const nextGraph = { ...current, nodes: nextNodes };
         this.setGraph(nextGraph);
         return true;
+    }
+
+    addConnection(connection: NodeConnection): void {
+        const next = this.cloneGraph(this.currentGraph);
+        next.connections.set(connection.connectionId, this.normalizeConnection(connection));
+        this.setGraph(next);
+    }
+
+    removeConnection(connectionId: number): void {
+        const next = this.cloneGraph(this.currentGraph);
+        next.connections.delete(connectionId);
+        this.setGraph(next);
     }
 
     private generateUuid(): string {

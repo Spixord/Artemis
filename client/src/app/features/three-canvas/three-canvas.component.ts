@@ -32,6 +32,7 @@ import { ToolOperationSessionService } from '@core/tools/services/tool-operation
 import { OperationBeginContext } from '@core/tools/types/operation.types';
 import { DebugPanelComponent } from '@core/debugging/components/debug-panel.component';
 import { ViewportGizmoComponent } from '@components/viewport-gizmo/viewport-gizmo.component';
+import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,6 +60,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
     private readonly viewportContextService = inject(ViewportExecutionContextService);
     private readonly toolOperationSessionService = inject(ToolOperationSessionService);
+    private readonly graphCoreService = inject(GraphCoreService);
 
     // Pointer/drag tracking
     private pointerDownPos: { x: number; y: number } | null = null;
@@ -272,20 +274,25 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         const nodeId = this.objectSelectionService.getSelectedNodeId();
 
         if (nodeId !== NONE) {
+            const nodeUuid = this.graphCoreService.getNodeUuidById(nodeId);
+            if (!nodeUuid) {
+                console.error('[ThreeCanvasComponent] No uuid indexed for nodeId', nodeId);
+                return;
+            }
+
             this.nodeDrillDownService.push({
                 label: 'Object',
                 domain: 'Geometry',
+                nodeUuid,
                 nodeId,
             });
 
-            await this.modelingGraphBootstrapService.openObjectModelGraph(nodeId);
-
+            await this.modelingGraphBootstrapService.openObjectModelGraph(Number(nodeId));
             await this.tapeExecutorService.execute('topology');
-        }
 
-        if (objectHandle !== NONE) {
-            await this.showTopologyOverlay(objectHandle);
-            this.overlayControllerService.restorePersistedType(Number(objectHandle));
+            if (objectHandle !== NONE) {
+                await this.showTopologyOverlay(objectHandle);
+            }
         }
     }
 

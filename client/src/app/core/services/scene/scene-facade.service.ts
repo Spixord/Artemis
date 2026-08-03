@@ -18,6 +18,7 @@ import { RendererService } from '@services/core/renderer.service';
 import { CanvasResizeService } from '@services/core/canvas-resize.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
 import { setCanvasSize } from '@core/utils/canvas-utils';
+import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 
 @Injectable({
     providedIn: 'root',
@@ -41,6 +42,7 @@ export class SceneFacadeService {
     private readonly materialXWasmService = inject(MaterialXWasmService);
     private readonly materialXShaderService = inject(MaterialXShaderService);
     private readonly rendererService = inject(RendererService);
+    private readonly graphCoreService = inject(GraphCoreService);
 
     get sceneCore(): SceneCoreService {
         return this.sceneCoreService;
@@ -170,7 +172,8 @@ export class SceneFacadeService {
         await this.sceneHelpersService.updateGrid();
         this.objectSelectionService.initialize();
         await this.initializeOutlineEffects(container);
-        await this.ensureWasmReady();
+        // await this.ensureWasmReady();
+        await this.graphCoreService.ensureSchemaLoaded();
     }
 
     ensureWasmReady(): Promise<void> {
@@ -220,10 +223,6 @@ export class SceneFacadeService {
     }
 
     prepareLocalEmptyScene(name?: string): void {
-        while (this.scene.children.length) {
-            this.scene.remove(this.scene.children[0]);
-        }
-
         (this.scene as any).userData = (this.scene as any).userData || {};
         (this.scene as any).userData.editorId ||= `scene-${Date.now().toString(36)}`;
         if (name) {
@@ -239,13 +238,14 @@ export class SceneFacadeService {
     }
 
     async createWorkingSnapshot(sceneId: string, message = 'Working changes') {
-        await firstValueFrom(this.sceneReady$.pipe(filter((r) => !!r)));
-        return this.serializerService.serializeSceneForCommit(this.scene).then(({ snapshot }) =>
-            this.sceneApiService.createWorkingSnapshot(sceneId, {
-                snapshot,
-                message,
-            }),
-        );
+        await firstValueFrom(this.sceneReady$.pipe(filter((r) => r)));
+
+        const { document } = await this.serializerService.serializeScene(sceneId);
+
+        return this.sceneApiService.createWorkingSnapshot(sceneId, {
+            snapshot: document,
+            message,
+        });
     }
 
     async commitWorkingSnapshot(sceneId: string, workingSnapshotId: string, message = 'Commit changes') {
@@ -293,12 +293,12 @@ export class SceneFacadeService {
             render: this.render.bind(this),
             updateSceneTree: this.updateSceneTree.bind(this),
         };
-
-        try {
-            await this.ensureWasmReady();
-        } catch (e) {
-            console.warn('MaterialX WASM not ready - skipping MaterialX assign', e);
-        }
+        //
+        // try {
+        //     await this.ensureWasmReady();
+        // } catch (e) {
+        //     console.warn('MaterialX WASM not ready - skipping MaterialX assign', e);
+        // }
 
         return this.sceneLoaderService.loadScene(sceneId, context, loadWorkingSnapshot);
     }
@@ -336,12 +336,16 @@ export class SceneFacadeService {
                         if (mat[k] && mat[k] instanceof THREE.Texture) {
                             try {
                                 mat[k].dispose();
-                            } catch {}
+                            } catch {
+                                /* empty */
+                            }
                         }
                     });
                     try {
                         mat.dispose();
-                    } catch {}
+                    } catch {
+                        /* empty */
+                    }
                 });
             }
         });

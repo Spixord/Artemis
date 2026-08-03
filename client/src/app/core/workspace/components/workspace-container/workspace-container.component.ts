@@ -62,10 +62,15 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
     }
 
     getTabInputs(tab: WorkspaceTab): Record<string, unknown> {
-        return {
+        const inputs: Record<string, unknown> = {
             container: this.container(),
             active: tab.id === this.containerTabs.activeTabId,
-            viewportId: tab.viewportId,
         };
+
+        if (tab.viewportId !== undefined) {
+            inputs['viewportId'] = tab.viewportId;
+        }
+
+        return inputs;
     }
 }

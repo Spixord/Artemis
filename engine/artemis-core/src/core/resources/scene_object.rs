@@ -29,19 +29,15 @@ impl Transform {
         )
     }
 
-    pub fn apply_delta(&mut self, translation: Vec3A, rotation_euler: Vec3A, scale_delta: Vec3A) {
-        self.translation += translation;
-
-        let delta_rot = Quat::from_euler(
+    pub fn set_local(&mut self, translation: Vec3A, rotation_euler: Vec3A, scale: Vec3A) {
+        self.translation = translation;
+        self.rotation = Quat::from_euler(
             glam::EulerRot::XYZ,
             rotation_euler.x,
             rotation_euler.y,
             rotation_euler.z,
         );
-
-        self.rotation = delta_rot * self.rotation;
-
-        self.scale *= scale_delta;
+        self.scale = scale;
     }
 }
 
@@ -186,12 +182,6 @@ impl SceneObjectPool {
         }
 
         recurse(self, handle)
-    }
-
-    pub fn reset_all_transforms(&mut self) {
-        for obj in self.objects.values_mut() {
-            obj.transform = Transform::default();
-        }
     }
 
     pub fn len(&self) -> usize {

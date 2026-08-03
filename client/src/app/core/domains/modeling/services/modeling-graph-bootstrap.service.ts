@@ -17,7 +17,7 @@ export class ModelingGraphBootstrapService {
             return false;
         }
 
-        this.graphCoreService.enterModelingGraph(String(sourceNodeId));
+        this.graphCoreService.enterModelingGraph(String(sourceNode.uuid));
         const restored = this.graphCoreService.getCachedDisplayNodeForGraph();
         this.tapeExecutorService.setDisplayNode(restored);
 

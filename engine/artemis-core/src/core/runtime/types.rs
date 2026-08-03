@@ -334,16 +334,8 @@ impl ExecutionRuntimeState {
             .insert(object_handle, mesh_handle);
     }
 
-    pub fn scene_objects(&self) -> &SceneObjectPool {
-        &self.scene_objects
-    }
-
     pub fn scene_objects_mut(&mut self) -> &mut SceneObjectPool {
         &mut self.scene_objects
-    }
-
-    pub fn reset_all_object_transforms(&mut self) {
-        self.scene_objects.reset_all_transforms();
     }
 
     pub fn build_scene_snapshot(&self, mesh_pool: &MeshPool) -> SceneSnapshot {

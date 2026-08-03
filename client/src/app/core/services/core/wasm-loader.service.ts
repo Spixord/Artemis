@@ -45,6 +45,16 @@ export class WasmLoaderService {
         return this.initialized;
     }
 
+    async ready(): Promise<void> {
+        if (this.initialized) {
+            return;
+        }
+        if (!this.initPromise) {
+            throw new Error('WasmLoaderService.ready() called before init()');
+        }
+        return this.initPromise;
+    }
+
     async ensureOcctBridge(): Promise<void> {
         if (this.occtBridge) {
             return;

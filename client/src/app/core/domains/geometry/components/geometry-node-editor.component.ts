@@ -137,15 +137,24 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
         this.objectSelectionService.setSelectionLocked(true);
         this.sceneFacadeService.outlineEffect.setSelectedHandle(NONE);
 
-        if (event.nodeId !== NONE) {
-            this.nodeDrillDownService.push({
-                label: event.nodeLabel,
-                domain: currentDomain,
-                nodeId: event.nodeId,
-            });
+        if (event.nodeId === NONE) {
+            return;
         }
 
-        const opened = await this.modelingGraphBootstrapService.openObjectModelGraph(event.nodeId);
+        const nodeUuid = this.graphCoreService.getNodeUuidById(event.nodeId);
+        if (!nodeUuid) {
+            console.error('[GeometryNodeEditor] No uuid indexed for nodeId', event.nodeId);
+            return;
+        }
+
+        this.nodeDrillDownService.push({
+            label: event.nodeLabel,
+            domain: currentDomain,
+            nodeUuid,
+            nodeId: event.nodeId,
+        });
+
+        const opened = await this.modelingGraphBootstrapService.openObjectModelGraph(Number(event.nodeId));
 
         if (!opened) {
             return;

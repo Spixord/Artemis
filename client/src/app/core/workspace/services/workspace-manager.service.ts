@@ -42,7 +42,11 @@ export class WorkspaceManagerService {
             const removed = current.tabs.filter((t) => t.workspaceId === id);
             const kept = current.tabs.filter((t) => t.workspaceId !== id);
 
-            removed.forEach((t) => this.viewportIdService.release(t.viewportId));
+            removed.forEach((t) => {
+                if (t.viewportId !== undefined) {
+                    this.viewportIdService.release(t.viewportId);
+                }
+            });
 
             let newActiveId = current.activeTabId;
             if (newActiveId && !kept.find((t) => t.id === newActiveId)) {
@@ -63,7 +67,8 @@ export class WorkspaceManagerService {
         }
 
         const tabId = `tab-${this.tabIdCounter++}`;
-        const viewportId = this.viewportIdService.allocate();
+
+        const viewportId = workspace.id === 'viewport' ? this.viewportIdService.allocate() : undefined;
 
         const newTab: WorkspaceTab = {
             id: tabId,
@@ -95,7 +100,9 @@ export class WorkspaceManagerService {
         const closedTab = current.tabs[tabIndex];
         const filteredTabs = current.tabs.filter((t) => t.id !== tabId);
 
-        this.viewportIdService.release(closedTab.viewportId);
+        if (closedTab.viewportId !== undefined) {
+            this.viewportIdService.release(closedTab.viewportId);
+        }
 
         let newActiveId = current.activeTabId;
         if (current.activeTabId === tabId) {
@@ -235,7 +242,11 @@ export class WorkspaceManagerService {
             // Release any tabs that were added after the snapshot was taken
             current.tabs
                 .filter((t) => !snapshotIds.has(t.id))
-                .forEach((t) => this.viewportIdService.release(t.viewportId));
+                .forEach((t) => {
+                    if (t.viewportId !== undefined) {
+                        this.viewportIdService.release(t.viewportId);
+                    }
+                });
             this.containerTabs$[container].next(snapshot.get(container) ?? { tabs: [], activeTabId: null });
         });
     }
