@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { AssetDependencyService } from './asset-dependency.service';
 import { SerializationContext } from '@features/extensions/base-extension';
 import { PersistedSceneDocument } from '@core/domains/node-graph/types/node-graph.types';

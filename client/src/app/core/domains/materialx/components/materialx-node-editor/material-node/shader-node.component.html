@@ -11,17 +11,17 @@
           (click)="onMaterialToggle($event)"
         >
           <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke-width="1.5"
-            stroke="currentColor"
             class="size-4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            viewBox="0 0 24 24"
+            xmlns="http://www.w3.org/2000/svg"
           >
             <path
+              d="m4.5 12.75 6 6 9-13.5"
               stroke-linecap="round"
               stroke-linejoin="round"
-              d="m4.5 12.75 6 6 9-13.5"
             />
           </svg>
         </button>
@@ -33,7 +33,7 @@
         title="Delete node"
         (click)="onDeleteClick($event)"
       >
-        <ng-icon name="tablerX" size="16" class="stroke-red-600"></ng-icon>
+        <ng-icon class="stroke-red-600" name="tablerX" size="16" />
       </button>
     </div>
 
@@ -53,16 +53,16 @@
             <span class="text-xs text-right">{{ formatName(output.name) }}</span>
             <div
               class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center"
-              [style.backgroundColor]="getSocketColor(output.type)"
+              [attr.data-node-id]="node.nodeId"
               [attr.data-socket-id]="output.id"
               [attr.data-socket-type]="'output'"
-              [attr.data-node-id]="node.nodeId"
               [ngClass]="{ 'ring-2': output.connections.length > 0 }"
+              [style.backgroundColor]="getSocketColor(output.type)"
+              [title]="output.name + ' (' + output.type + ')'"
               (mousedown)="onSocketMouseDown('output', output, $event)"
               (mouseenter)="onSocketMouseEnter('output', output, $event)"
               (mouseleave)="onSocketMouseLeave('output', output, $event)"
               (mouseup)="onSocketMouseUp('output', output, $event)"
-              [title]="output.name + ' (' + output.type + ')'"
             ></div>
           </div>
         }
@@ -78,16 +78,16 @@
         <div class="flex items-center justify-between min-h-6 gap-2">
           <div
             class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center flex-shrink-0"
-            [style.backgroundColor]="getSocketColor(input.type)"
+            [attr.data-node-id]="node.nodeId"
             [attr.data-socket-id]="input.id"
             [attr.data-socket-type]="'input'"
-            [attr.data-node-id]="node.nodeId"
             [ngClass]="{ 'ring-2': input.connected }"
+            [style.backgroundColor]="getSocketColor(input.type)"
+            [title]="input.name + ' (' + input.type + ')'"
             (mousedown)="onSocketMouseDown('input', input, $event)"
             (mouseenter)="onSocketMouseEnter('input', input, $event)"
             (mouseleave)="onSocketMouseLeave('input', input, $event)"
             (mouseup)="onSocketMouseUp('input', input, $event)"
-            [title]="input.name + ' (' + input.type + ')'"
           ></div>
 
           <div class="flex-1 min-w-0">
@@ -101,39 +101,41 @@
                   @switch (input.type) {
                     @case ('float') {
                       <app-draggable-number-input
-                        [value]="input.value || 0"
-                        [step]="getNumericStep(input)"
                         [inputType]="'float'"
-                        [min]="getNumericBounds(input).min"
                         [max]="getNumericBounds(input).max"
-                        [softmin]="getNumericBounds(input).softmin"
+                        [min]="getNumericBounds(input).min"
                         [softmax]="getNumericBounds(input).softmax"
-                        (valueChange)="onInputValueChange(input.name, $event, input.type)"
-                        (mousedown)="$event.stopPropagation()"
+                        [softmin]="getNumericBounds(input).softmin"
+                        [step]="getNumericStep(input)"
+                        [value]="input.value || 0"
                         (click)="$event.stopPropagation()"
-                      ></app-draggable-number-input>
+                        (mousedown)="$event.stopPropagation()"
+                        (pointerdown)="$event.stopPropagation()"
+                        (valueChange)="onInputValueChange(input.name, $event, input.type)"
+                      />
                     }
                     @case ('integer') {
                       <app-draggable-number-input
-                        [value]="input.value || 0"
-                        [step]="getNumericStep(input)"
                         [inputType]="'integer'"
-                        [min]="getNumericBounds(input).min"
                         [max]="getNumericBounds(input).max"
-                        [softmin]="getNumericBounds(input).softmin"
+                        [min]="getNumericBounds(input).min"
                         [softmax]="getNumericBounds(input).softmax"
-                        (valueChange)="onInputValueChange(input.name, $event, input.type)"
-                        (mousedown)="$event.stopPropagation()"
+                        [softmin]="getNumericBounds(input).softmin"
+                        [step]="getNumericStep(input)"
+                        [value]="input.value || 0"
                         (click)="$event.stopPropagation()"
-                      ></app-draggable-number-input>
+                        (mousedown)="$event.stopPropagation()"
+                        (pointerdown)="$event.stopPropagation()"
+                        (valueChange)="onInputValueChange(input.name, $event, input.type)"
+                      />
                     }
                     @case ('boolean') {
                       <label class="relative inline-flex items-center cursor-pointer">
                         <input
+                          class="sr-only peer"
                           type="checkbox"
                           [checked]="input.value || false"
                           (change)="onInputValueChange(input.name, $event, input.type)"
-                          class="sr-only peer"
                         />
                         <div
                           class="w-11 h-6 ring ring-purple-500 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-500"
@@ -142,34 +144,34 @@
                     }
                     @case ('color3') {
                       <app-color-input
-                        [value]="input.value || [1, 1, 1]"
                         [hasAlpha]="false"
+                        [value]="input.value || [1, 1, 1]"
                         (valueChange)="onInputValueChange(input.name, $event, input.type)"
-                      ></app-color-input>
+                      />
                     }
                     @case ('color4') {
                       <app-color-input
-                        [value]="input.value || [1, 1, 1, 1]"
                         [hasAlpha]="true"
+                        [value]="input.value || [1, 1, 1, 1]"
                         (valueChange)="onInputValueChange(input.name, $event, input.type)"
-                      ></app-color-input>
+                      />
                     }
                     @case ('filename') {
                       <div class="w-32 h-6">
                         <input
+                          #fileInput
+                          class="hidden"
                           type="file"
                           [accept]="getFileAcceptTypes()"
                           (change)="onFileChange(input.name, $event, input.type)"
-                          class="hidden"
-                          #fileInput
                         />
                         @if (input.value) {
                           <div
                             class="w-full flex items-center justify-center space-x-1 text-xs ring ring-purple-500 rounded p-1 cursor-pointer hover:bg-purple-500">
                             <button
-                              (click)="fileInput.click()"
                               class="text-xs truncate w-full"
                               [title]="input.value"
+                              (click)="fileInput.click()"
                             >
                               {{ getFileName(input.value) }}
                             </button>
@@ -180,8 +182,8 @@
                           </div>
                         } @else {
                           <button
-                            (click)="fileInput.click()"
                             class="w-full h-full flex justify-center items-center space-x-1 ring ring-purple-500 rounded cursor-pointer hover:bg-purple-500"
+                            (click)="fileInput.click()"
                           >
                             <span class="text-xs">upload</span>
                             <ng-icon name="tablerFileUpload"/>
@@ -192,22 +194,22 @@
                     @case ('string') {
                       @if (input.attributes?.['enum']) {
                         <select
+                          class="w-full h-6 px-2 text-xs ring-1 ring-purple-500 text-center rounded focus:outline-none bg-transparent"
                           [(ngModel)]="input.value"
                           (ngModelChange)="onEnumChange(input.name, $event, input.type, input.attributes?.['enum'].split(','))"
-                          class="w-full h-6 px-2 text-xs ring-1 ring-purple-500 text-center rounded focus:outline-none bg-transparent"
                         >
                           @for (option of input.attributes?.['enum'].split(','); track $index) {
-                            <option [value]="option.trim()" class="bg-neutral-800">
+                            <option class="bg-neutral-800" [value]="option.trim()">
                               {{ option.trim() }}
                             </option>
                           }
                         </select>
                       } @else {
                         <input
+                          class="w-full h-6 px-2 text-xs ring-1 ring-purple-500 rounded focus:outline-none bg-transparent"
                           type="text"
                           [value]="input.value || ''"
                           (change)="onInputValueChange(input.name, $event, input.type)"
-                          class="w-full h-6 px-2 text-xs ring-1 ring-purple-500 rounded focus:outline-none bg-transparent"
                         />
                       }
                     }
@@ -225,16 +227,16 @@
           <div class="flex items-center justify-between min-h-6 gap-2 p-2 bg-neutral-700/30 rounded">
             <div
               class="w-4 h-4 rounded-full border-2 border-white cursor-pointer transition-all hover:scale-110 flex items-center justify-center flex-shrink-0"
-              [style.backgroundColor]="getSocketColor(input.type)"
+              [attr.data-node-id]="node.nodeId"
               [attr.data-socket-id]="input.id"
               [attr.data-socket-type]="'input'"
-              [attr.data-node-id]="node.nodeId"
               [ngClass]="{ 'ring-2': input.connected }"
+              [style.backgroundColor]="getSocketColor(input.type)"
+              [title]="input.name + ' (' + input.type + ')'"
               (mousedown)="onSocketMouseDown('input', input, $event)"
               (mouseenter)="onSocketMouseEnter('input', input, $event)"
               (mouseleave)="onSocketMouseLeave('input', input, $event)"
               (mouseup)="onSocketMouseUp('input', input, $event)"
-              [title]="input.name + ' (' + input.type + ')'"
             ></div>
             <span class="text-xs shrink-0">{{ formatName(input.name) }}</span>
 
@@ -243,24 +245,24 @@
                 @switch (input.type) {
                   @case ('vector2') {
                     <app-vector-input
-                      [value]="input.value || [0, 0]"
                       [components]="2"
+                      [value]="input.value || [0, 0]"
                       (valueChange)="onInputValueChange(input.name, $event, input.type)"
-                    ></app-vector-input>
+                    />
                   }
                   @case ('vector3') {
                     <app-vector-input
-                      [value]="input.value || [0, 0, 0]"
                       [components]="3"
+                      [value]="input.value || [0, 0, 0]"
                       (valueChange)="onInputValueChange(input.name, $event, input.type)"
-                    ></app-vector-input>
+                    />
                   }
                   @case ('vector4') {
                     <app-vector-input
-                      [value]="input.value || [0, 0, 0, 0]"
                       [components]="4"
+                      [value]="input.value || [0, 0, 0, 0]"
                       (valueChange)="onInputValueChange(input.name, $event, input.type)"
-                    ></app-vector-input>
+                    />
                   }
                 }
               </div>

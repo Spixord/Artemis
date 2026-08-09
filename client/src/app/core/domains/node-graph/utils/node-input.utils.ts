@@ -52,19 +52,32 @@ export function isIntegerInput(input: NodeInput): boolean {
     return INTEGER_TYPES.has(input.type);
 }
 
-export function getNumericStep(input: NodeInput): number {
-    const uiMin = input.attributes?.['uisoftmin'];
-    const uiMax = input.attributes?.['uisoftmax'];
-    if (uiMin != null && uiMax != null) {
-        return (Number(uiMax) - Number(uiMin)) / 100;
-    }
-    return isIntegerInput(input) ? 1 : 0.01;
+export function getNumericBounds(input: NodeInput): { min: number; max: number; softmin?: number; softmax?: number } {
+    const attrs = input.attributes ?? {};
+    const uimin = attrs['uimin'];
+    const uimax = attrs['uimax'];
+    const uisoftmin = attrs['uisoftmin'];
+    const uisoftmax = attrs['uisoftmax'];
+
+    const min = uimin !== null ? Number(uimin) : -99999;
+    const max = uimax !== null ? Number(uimax) : 99999;
+    const softmin = uisoftmin !== null ? Number(uisoftmin) : uimin !== null ? min : undefined;
+    const softmax = uisoftmax !== null ? Number(uisoftmax) : uimax !== null ? max : undefined;
+
+    return { min, max, softmin, softmax };
 }
 
-export function getNumericBounds(input: NodeInput): { min: number; max: number; softmin?: number; softmax?: number } {
-    const rawMin = input.attributes?.['uisoftmin'];
-    const rawMax = input.attributes?.['uisoftmax'];
-    const softmin = rawMin !== null && rawMin !== undefined ? Number(rawMin) : undefined;
-    const softmax = rawMax !== null && rawMax !== undefined ? Number(rawMax) : undefined;
-    return { min: softmin ?? -99999, max: softmax ?? 99999, softmin, softmax };
+export function getNumericStep(input: NodeInput): number {
+    const uistep = input.attributes?.['uistep'];
+    if (uistep !== null) {
+        return Number(uistep);
+    }
+
+    const { softmin, softmax, min, max } = getNumericBounds(input);
+    const lo = softmin ?? min;
+    const hi = softmax ?? max;
+    if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo) {
+        return isIntegerInput(input) ? Math.max(1, Math.round((hi - lo) / 100)) : (hi - lo) / 100;
+    }
+    return isIntegerInput(input) ? 1 : 0.01;
 }

@@ -1,13 +1,13 @@
-import { inject, Injectable } from '@angular/core';
-import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
-import { ViewportShadingService } from '@services/viewport-shading.service';
-import { ShaderBallUtilsService } from '@core/domains/materialx/services/shader-ball-utils.service';
-import { MaterialXNodeOperationsService } from './materialx-node-operations.service';
-import { SceneCoreService } from '@core/services/scene/scene-core.service';
-import * as THREE from 'three';
-import { MaterialXUniformService } from '@core/domains/materialx/services/materialx-uniforms.service';
-import { NodeGraph } from '@core/domains/node-graph/types/node-graph.types';
-import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import {inject, Injectable} from '@angular/core';
+import {MaterialXShaderService} from '@core/domains/materialx/services/materialx-shader.service';
+import {ViewportShadingService} from '@services/viewport-shading.service';
+import {ShaderBallUtilsService} from '@core/domains/materialx/services/shader-ball-utils.service';
+import {MaterialXNodeOperationsService} from './materialx-node-operations.service';
+import {SceneCoreService} from '@core/services/scene/scene-core.service';
+import * as THREE from 'three/webgpu';
+import {MaterialXUniformService} from '@core/domains/materialx/services/materialx-uniforms.service';
+import {NodeGraph} from '@core/domains/node-graph/types/node-graph.types';
+import {GraphCoreService} from '@core/domains/node-graph/services/graph-core.service';
 
 @Injectable({
     providedIn: 'root',
@@ -46,13 +46,14 @@ export class ShaderIntegrationService {
     }
 
     private updateMaterialUniforms(
-        material: THREE.RawShaderMaterial,
+        material: THREE.NodeMaterial,
         nodeId: number,
         inputName: string,
         value: any,
         type: string,
     ): boolean {
-        if (!material?.uniforms) {
+        const args = material?.userData?.['mxArgs'];
+        if (!args) {
             return false;
         }
 
@@ -64,10 +65,9 @@ export class ShaderIntegrationService {
             this.uniformLocationCache.set(cacheKey, uniformName);
         }
 
-        const uniform = material.uniforms[uniformName];
-
-        if (uniform) {
-            this.updateMaterialUniform(uniform, value, type);
+        const node = args[uniformName];
+        if (node) {
+            this.updateMaterialUniform(node, value, type);
             return true;
         }
 
@@ -146,8 +146,8 @@ export class ShaderIntegrationService {
 
         const material =
             this.viewportShadingService.currentMode === 'material'
-                ? (selectedObject.material as THREE.RawShaderMaterial)
-                : (selectedObject.userData['MaterialX'] as THREE.RawShaderMaterial);
+                ? (selectedObject.material as THREE.NodeMaterial)
+                : (selectedObject.userData['MaterialX'] as THREE.NodeMaterial);
 
         if (this.updateMaterialUniforms(material, nodeId, inputName, value, type)) {
             this.updateMaterialCache(connectedMaterialId, material);
@@ -157,24 +157,26 @@ export class ShaderIntegrationService {
         this.updateShaderBallUniforms(nodeId, inputName, value, type);
     }
 
-    private updateMaterialCache(materialId: number, material: THREE.RawShaderMaterial): void {
-        if (this.materialXShaderService.materialXCache.has(String(materialId))) {
-            const cachedMaterial = this.materialXShaderService.materialXCache.get(String(materialId));
-            if (cachedMaterial?.uniforms) {
-                Object.keys(material.uniforms).forEach((uniformKey) => {
-                    if (cachedMaterial.uniforms[uniformKey]) {
-                        cachedMaterial.uniforms[uniformKey].value = material.uniforms[uniformKey].value;
-                    }
-                });
-            }
+    private updateMaterialCache(materialId: number, material: THREE.NodeMaterial): void {
+        const cachedMaterial = this.materialXShaderService.materialXCache.get(String(materialId));
+        const sourceArgs = material.userData?.['mxArgs'];
+        const cachedArgs = cachedMaterial?.userData?.['mxArgs'];
+        if (!sourceArgs || !cachedArgs) {
+            return;
         }
+        Object.keys(sourceArgs).forEach((key) => {
+            if (cachedArgs[key]) {
+                cachedArgs[key].value = sourceArgs[key].value;
+            }
+        });
     }
 
     updateShaderBallUniforms(nodeId: number, inputName: string, value: any, type: string): void {
         const child = this.materialXShaderService.shaderBall;
-        if (child instanceof THREE.Mesh && child.material instanceof THREE.RawShaderMaterial) {
+        if (child instanceof THREE.Mesh && child.material instanceof THREE.NodeMaterial) {
             if (this.updateMaterialUniforms(child.material, nodeId, inputName, value, type)) {
                 this.shaderBallUtilsService.render();
+                console.log(child.material);
             }
         }
     }
@@ -269,13 +271,13 @@ export class ShaderIntegrationService {
         this.cacheValid = false;
     }
 
-    private updateMaterialUniform(uniform: any, value: any, type: string): void {
+    private updateMaterialUniform(node: any, value: any, type: string): void {
         switch (type) {
             case 'float':
             case 'integer':
             case 'boolean':
             case 'string':
-                uniform.value = value?.uniformValue || value;
+                node.value = value?.uniformValue ?? value;
                 break;
             case 'vector2':
             case 'vector3':
@@ -283,7 +285,13 @@ export class ShaderIntegrationService {
             case 'color3':
             case 'color4':
                 if (Array.isArray(value)) {
-                    uniform.value = value;
+                    if (Array.isArray(node.value)) {
+                        node.value.splice(0, node.value.length, ...value);
+                    } else if (node.value?.fromArray) {
+                        node.value.fromArray(value);
+                    } else {
+                        node.value = value;
+                    }
                 }
                 break;
         }

@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { BehaviorSubject } from 'rxjs';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { RenderControlService } from '@services/render-control.service';
@@ -105,7 +105,7 @@ export class ViewportShadingService extends BaseThreeService {
         //     return;
         // }
         if (mesh.userData['MaterialX']) {
-            mesh.material = (mesh.userData['MaterialX'] as THREE.RawShaderMaterial).clone();
+            mesh.material = (mesh.userData['MaterialX'] as THREE.NodeMaterial).clone();
             mesh.material.needsUpdate = true;
             return;
         }

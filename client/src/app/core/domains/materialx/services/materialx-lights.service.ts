@@ -208,7 +208,6 @@ export class MaterialXLightsService {
             THREE.RGBAFormat,
             THREE.FloatType,
             renderer,
-            // renderer.capabilities, //Does not supports in WebGPU
         );
 
         this.radianceTexture = this.prepareEnvTexture(
@@ -218,7 +217,6 @@ export class MaterialXLightsService {
             THREE.RGBAFormat,
             THREE.FloatType,
             renderer,
-            // renderer.capabilities, //Does not supports in WebGPU
         );
 
         loadedTexture.mapping = THREE.EquirectangularReflectionMapping;

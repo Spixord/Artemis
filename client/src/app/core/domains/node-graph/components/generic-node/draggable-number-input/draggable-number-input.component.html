@@ -1,11 +1,11 @@
 <div class="relative w-full">
   <div
-    [title]="title"
     #dragElement
     class="w-full h-6 px-2 text-xs ring-1 ring-purple-500 text-center rounded text-white cursor-ew-resize flex items-center justify-center select-none relative overflow-hidden"
     [class.cursor-text]="isEditing"
-    (mousedown)="onMouseDown($event)"
+    [title]="title"
     (dblclick)="startEditing()"
+    (mousedown)="onMouseDown($event)"
   >
     <!-- Background fill -->
     <div
@@ -18,13 +18,13 @@
       @if (isEditing) {
         <input
           #inputElement
+          class="w-full bg-transparent text-center outline-none text-white"
           type="number"
           [step]="step"
           [value]="displayValue"
           (blur)="stopEditing()"
-          (keydown)="onKeyDown($event)"
-          class="w-full bg-transparent text-center outline-none text-white"
           (click)="$event.stopPropagation()"
+          (keydown)="onKeyDown($event)"
         />
       }
       @if (!isEditing) {

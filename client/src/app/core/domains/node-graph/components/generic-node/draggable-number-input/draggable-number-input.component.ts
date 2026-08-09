@@ -1,9 +1,9 @@
-// draggable-number-input.component.ts
-import { Component, ElementRef, EventEmitter, Input, Output, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, Output, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 @Component({
+    changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'app-draggable-number-input',
     standalone: true,
     imports: [CommonModule, FormsModule],
@@ -50,13 +50,13 @@ export class DraggableNumberInputComponent {
     }
 
     get title(): string {
-        if (this.softmin != null && this.softmax != null) {
+        if (this.softmin !== null && this.softmax !== null) {
             return `softmin(${this.softmin}) - softmax(${this.softmax})`;
         }
-        if (this.softmin != null) {
+        if (this.softmin !== null) {
             return `softmin(${this.softmin})`;
         }
-        if (this.softmax != null) {
+        if (this.softmax !== null) {
             return `softmax(${this.softmax})`;
         }
         return '';
