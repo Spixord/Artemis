@@ -1,5 +1,5 @@
 use crate::core::nodes::gpu::context::backend::GpuContext;
-use crate::core::nodes::types::{OpCode, OpPlan};
+use crate::core::nodes::types::{GeometryRequirements, OpCode, OpPlan};
 use crate::core::resources::pools::MeshPool;
 use crate::core::resources::scene_object::{
     MeshBatchRecord, SceneObject, SceneObjectPool, SceneObjectRecord, SceneSnapshot,
@@ -11,7 +11,6 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::rc::Rc;
-use std::sync::Arc;
 use wasm_bindgen::JsValue;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +95,7 @@ pub struct Tape {
     pub node_order: Vec<u32>,
     pub node_exec_policy: BTreeMap<u32, ExecutionPolicy>,
     pub node_input_fingerprints: BTreeMap<u32, Vec<NodeInputFingerprint>>,
+    pub node_geometry_requirements: BTreeMap<u32, GeometryRequirements>,
     pub output_reg_owner: BTreeMap<u32, u32>,
 }
 
@@ -388,7 +388,7 @@ impl ExecutionRuntimeState {
                     object_id: object_handle.0,
                     mesh_id: mesh_handle.0,
                     transform_index,
-                    _pad0: 0,
+                    material_index: scene_obj.material_index,
                 });
             }
 

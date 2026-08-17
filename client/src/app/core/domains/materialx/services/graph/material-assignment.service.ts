@@ -38,7 +38,7 @@ export class MaterialAssignmentService {
         }
 
         // Update shader
-        this.materialXShaderService.updateShaderForGeometry(obj, this.viewportShadingService.currentMode);
+        this.materialXShaderService.updateShaderForGeometry(obj, this.viewportShadingService.currentMode());
     }
 
     clearMaterialAssignment(assignName: string): void {

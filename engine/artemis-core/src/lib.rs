@@ -195,6 +195,7 @@ pub fn set_mesh_buffers(
     pos: GpuBuffer,
     norm: GpuBuffer,
     uv: GpuBuffer,
+    tangent: GpuBuffer,
     index: GpuBuffer,
     vertex_count: u32,
     index_count: u32,
@@ -206,6 +207,7 @@ pub fn set_mesh_buffers(
                 pos,
                 norm,
                 uv,
+                tangent,
                 index,
                 vertex_count,
                 index_count,
@@ -230,6 +232,7 @@ pub fn upload_matcap(rgba: &Uint8Array, width: u32, height: u32) -> Result<(), J
 pub fn set_shading_mode(mode: &str) -> Result<(), JsValue> {
     let shading_mode = match mode {
         "matcap" => ShadingMode::Matcap,
+        "material" => ShadingMode::Material,
         other => {
             return Err(JsValue::from_str(&format!(
                 "Unknown shading mode: {}",
@@ -244,6 +247,172 @@ pub fn set_shading_mode(mode: &str) -> Result<(), JsValue> {
         } else {
             Err(JsValue::from_str("GPU context not initialized"))
         }
+    })
+}
+
+pub fn upload_material_shader(
+    material_id: u32,
+    fragment_wgsl: String,
+    manifest_json: String,
+) -> Result<(), JsValue> {
+    with_gpu_context(|gpu| gpu.upload_material_shader(material_id, &fragment_wgsl, &manifest_json))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_f32(material_id: u32, name: String, value: f32) -> Result<(), JsValue> {
+    with_gpu_context(|gpu| gpu.update_material_uniform_f32(material_id, &name, value))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_i32(material_id: u32, name: String, value: i32) -> Result<(), JsValue> {
+    with_gpu_context(|gpu| gpu.update_material_uniform_i32(material_id, &name, value))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_u32(material_id: u32, name: String, value: u32) -> Result<(), JsValue> {
+    with_gpu_context(|gpu| gpu.update_material_uniform_u32(material_id, &name, value))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_vec3(
+    material_id: u32,
+    name: String,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Result<(), JsValue> {
+    with_gpu_context(|gpu| gpu.update_material_uniform_vec3(material_id, &name, [x, y, z]))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_mat4(
+    material_id: u32,
+    name: String,
+    values: js_sys::Float32Array,
+) -> Result<(), JsValue> {
+    if values.length() != 16 {
+        return Err(JsValue::from_str("mat4 requires 16 values"));
+    }
+
+    let mut data = [0.0_f32; 16];
+    values.copy_to(&mut data);
+
+    with_gpu_context(|gpu| gpu.update_material_uniform_mat4(material_id, &name, data))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_bytes(
+    material_id: u32,
+    name: String,
+    bytes: Uint8Array,
+) -> Result<(), JsValue> {
+    let data = bytes.to_vec();
+
+    with_gpu_context(|gpu| gpu.update_material_uniform_bytes(material_id, &name, &data))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_texture_rgba8(
+    material_id: u32,
+    name: String,
+    rgba: Uint8Array,
+    width: u32,
+    height: u32,
+) -> Result<(), JsValue> {
+    let data = rgba.to_vec();
+
+    with_gpu_context(|gpu| {
+        gpu.update_material_texture_rgba8(material_id, &name, &data, width, height)
+    })
+    .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_texture_rgba16f(
+    material_id: u32,
+    name: String,
+    data: Uint8Array,
+    width: u32,
+    height: u32,
+) -> Result<(), JsValue> {
+    let bytes = data.to_vec();
+
+    with_gpu_context(|gpu| {
+        gpu.update_material_texture_rgba16f(material_id, &name, &bytes, width, height)
+    })
+    .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_light_data(material_id: u32, data: Uint8Array) -> Result<(), JsValue> {
+    let bytes = data.to_vec();
+
+    with_gpu_context(|gpu| gpu.update_material_light_data(material_id, &bytes))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_light_count(material_id: u32, count: i32) -> Result<(), JsValue> {
+    with_gpu_context(|gpu| gpu.update_material_light_count(material_id, count))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_env_matrix(material_id: u32, values: Float32Array) -> Result<(), JsValue> {
+    if values.length() != 16 {
+        return Err(JsValue::from_str("u_envMatrix requires 16 floats"));
+    }
+
+    let mut matrix = [0.0_f32; 16];
+    values.copy_to(&mut matrix);
+
+    with_gpu_context(|gpu| gpu.update_material_env_matrix(material_id, matrix))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_env_intensity(material_id: u32, value: f32) -> Result<(), JsValue> {
+    with_gpu_context(|gpu| gpu.update_material_env_intensity(material_id, value))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_env_mips(material_id: u32, value: i32) -> Result<(), JsValue> {
+    with_gpu_context(|gpu| gpu.update_material_env_mips(material_id, value))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_env_samples(material_id: u32, value: i32) -> Result<(), JsValue> {
+    with_gpu_context(|gpu| gpu.update_material_env_samples(material_id, value))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_refraction_two_sided(material_id: u32, value: u32) -> Result<(), JsValue> {
+    with_gpu_context(|gpu| gpu.update_material_refraction_two_sided(material_id, value))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn update_material_view_position(
+    material_id: u32,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Result<(), JsValue> {
+    with_gpu_context(|gpu| gpu.update_material_view_position(material_id, [x, y, z]))
+        .unwrap_or_else(|| Err(JsValue::from_str("GPU context not initialized")))
+}
+
+pub fn debug_dump_material(material_id: u32) -> Promise {
+    let prepared = with_gpu_context(|gpu| gpu.collect_material_debug_targets(material_id));
+
+    let (device, queue, targets) = match prepared {
+        Some(Ok(v)) => v,
+        Some(Err(e)) => return future_to_promise(async move { Err(e) }),
+        None => {
+            return future_to_promise(async {
+                Err(JsValue::from_str("GPU context not initialized"))
+            });
+        }
+    };
+
+    future_to_promise(async move {
+        crate::core::nodes::gpu::context::materialx::debug_dump_material(device, queue, targets)
+            .await?;
+        Ok(JsValue::UNDEFINED)
     })
 }
 

@@ -776,6 +776,7 @@ export class GraphCoreService {
             value: this.extractDefaultFromPort(i),
             connected: false,
             attributes: {
+                ...(i.attributes ?? {}),
                 portKey: i.name,
             },
             widget: i.widget ?? 'text',

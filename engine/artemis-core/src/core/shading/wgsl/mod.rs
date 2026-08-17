@@ -1,33 +1,34 @@
-mod common;
 mod modes;
 
 use crate::core::shading::shading::ShadingMode;
-pub(crate) use crate::core::shading::wgsl::common::{WGSL_COMMON, WGSL_FRAGMENT_MAIN, WGSL_VERTEX};
 
-/// Assembles a complete WGSL shader source for the given ShadingMode.
-/// Called once per mode during pipeline construction, result is handed
-/// directly to create_shader_module
+const WGSL_COMMON: &str = include_str!("common.wgsl");
+const WGSL_MATERIAL_VERTEX: &str = include_str!("modes/material.wgsl");
+
 pub fn assemble_shader(mode: ShadingMode) -> String {
+    match mode {
+        ShadingMode::Matcap => {
+            format!(
+                "{common}\n{mode}",
+                common = WGSL_COMMON,
+                mode = include_str!("modes/matcap.wgsl"),
+            )
+        }
+
+        ShadingMode::Material => {
+            panic!(
+                "MaterialX requires runtime fragment WGSL; \
+                 call assemble_materialx_shader()"
+            );
+        }
+    }
+}
+
+pub fn assemble_materialx_shader(fragment_wgsl: &str) -> String {
     format!(
-        "{common}\n{mode}\n{vertex}\n{fragment}",
+        "{common}\n{vertex}\n{fragment}",
         common = WGSL_COMMON,
-        mode = mode_wgsl(mode),
-        vertex = WGSL_VERTEX,
-        fragment = WGSL_FRAGMENT_MAIN,
+        vertex = WGSL_MATERIAL_VERTEX,
+        fragment = fragment_wgsl,
     )
-}
-
-/// Whether this mode needs a group(1) bind group (mode-specific resources like textures).
-/// Backend uses this to build the correct pipeline layout — no group(1) means
-/// the pipeline layout only has one bind group layout entry.
-pub fn mode_needs_group1(mode: ShadingMode) -> bool {
-    match mode {
-        ShadingMode::Matcap => true,
-    }
-}
-
-fn mode_wgsl(mode: ShadingMode) -> &'static str {
-    match mode {
-        ShadingMode::Matcap => include_str!("modes/matcap.wgsl"),
-    }
 }

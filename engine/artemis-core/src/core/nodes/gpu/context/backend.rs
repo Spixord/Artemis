@@ -10,7 +10,7 @@ use crate::core::picking::mesh_elements::state::OverlayMode;
 use crate::core::resources::mesh::Mesh;
 use crate::core::resources::scene_object::SceneSnapshot;
 use crate::core::shading::shading::ShadingMode;
-use crate::core::shading::wgsl::{assemble_shader, mode_needs_group1};
+use crate::core::shading::wgsl::assemble_shader;
 use artemis_plugin_api::{MeshHandle, ObjectHandle};
 use glam::Mat4;
 use js_sys::{Array, Promise, Uint8Array};
@@ -102,6 +102,7 @@ impl GpuContext {
         pos: GpuBuffer,
         norm: GpuBuffer,
         uv: GpuBuffer,
+        tangent: GpuBuffer,
         index: GpuBuffer,
         vertex_count: u32,
         index_count: u32,
@@ -112,6 +113,7 @@ impl GpuContext {
             pos,
             norm,
             uv,
+            tangent,
             index,
             vertex_count,
             index_count,
@@ -133,15 +135,18 @@ impl GpuContext {
         self.ensure_viewport(viewport_id)?;
 
         let device = self.device.clone();
+
         let active_mode = self.shading.active_mode();
         let should_ensure_pipeline =
-            !mode_needs_group1(active_mode) || self.shading.matcap_layout().is_some();
+            matches!(active_mode, ShadingMode::Matcap) && self.shading.matcap_layout().is_some();
 
-        let viewport = self.viewport_mut(viewport_id)?;
-        viewport.set_canvas_context(&device, ctx, format, width, height)?;
+        {
+            let viewport = self.viewport_mut(viewport_id)?;
+            viewport.set_canvas_context(&device, ctx, format, width, height)?;
+        }
 
         if should_ensure_pipeline {
-            self.ensure_pipeline(viewport_id, active_mode)?;
+            self.ensure_pipeline(viewport_id, ShadingMode::Matcap)?;
         }
 
         self.ensure_debug_overlay(format)?;
@@ -201,24 +206,42 @@ impl GpuContext {
         view: &[f32; 16],
     ) -> Result<(), JsValue> {
         self.ensure_viewport(viewport_id)?;
+
         let active_mode = self.shading.active_mode();
-        self.ensure_pipeline(viewport_id, active_mode)?;
 
-        let viewport = self.viewport_ref(viewport_id)?;
+        if matches!(active_mode, ShadingMode::Matcap) {
+            self.ensure_pipeline(viewport_id, ShadingMode::Matcap)?;
+        }
 
-        let canvas_ctx = viewport
-            .canvas_context()
-            .ok_or_else(|| JsValue::from_str("canvas context not set"))?;
+        let (
+            canvas_ctx,
+            camera_bg,
+            camera_buffer,
+            canvas_width,
+            canvas_height,
+            sample_count,
+            camera_layout,
+            swapchain_format,
+        ) = {
+            let viewport = self.viewport_ref(viewport_id)?;
 
-        let pipeline = self
-            .render_pipelines
-            .get(&active_mode)
-            .ok_or_else(|| JsValue::from_str("pipeline not ready"))?;
-
-        let camera_bg = viewport.camera_bind_group()?;
-
-        let canvas_width = viewport.canvas_width();
-        let canvas_height = viewport.canvas_height();
+            (
+                viewport
+                    .canvas_context()
+                    .cloned()
+                    .ok_or_else(|| JsValue::from_str("canvas context not set"))?,
+                viewport.camera_bind_group()?.clone(),
+                viewport.camera_buffer().clone(),
+                viewport.canvas_width(),
+                viewport.canvas_height(),
+                viewport.sample_count(),
+                viewport.camera_layout().clone(),
+                viewport
+                    .swapchain_format()
+                    .cloned()
+                    .ok_or_else(|| JsValue::from_str("swapchain format missing"))?,
+            )
+        };
 
         let cam = pack_camera_uniform(
             Mat4::from_cols_array(view),
@@ -227,14 +250,12 @@ impl GpuContext {
             canvas_height as f32,
         );
 
-        let camera_buffer = viewport.camera_buffer();
         self.queue.write_buffer_with_f64_and_u8_array(
-            camera_buffer,
+            &camera_buffer,
             0.0,
             &Uint8Array::from(cam.as_slice()),
         )?;
 
-        // Acquire swap-chain texture once for the entire frame.
         let swap_tex = canvas_ctx.get_current_texture()?;
         let swap_view = swap_tex.create_view()?;
 
@@ -242,61 +263,74 @@ impl GpuContext {
             .device
             .create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
 
-        let sample_count = viewport.sample_count();
-
-        // Grid pass
         let inv_vp = (Mat4::from_cols_array(proj) * Mat4::from_cols_array(view))
             .inverse()
             .to_cols_array();
-        viewport.write_uniform(&self.queue, &inv_vp, 0.5)?;
+
+        {
+            let viewport = self.viewport_ref(viewport_id)?;
+            viewport.write_uniform(&self.queue, &inv_vp, 0.5)?;
+        }
 
         let grid_target = if sample_count > 1 {
-            viewport
+            self.viewport_ref(viewport_id)?
                 .msaa_color_view()
                 .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?
+                .clone()
         } else {
-            &swap_view
+            swap_view.clone()
         };
 
         let grid_att =
-            GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, grid_target);
+            GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, &grid_target);
         grid_att.set_clear_value(&GpuColorDict::new(0.0, 0.0, 0.0, 1.0));
 
         let grid_atts = Array::new();
         grid_atts.push(&grid_att);
 
         let grid_pass = encoder.begin_render_pass(&GpuRenderPassDescriptor::new(&grid_atts))?;
-        grid_pass.set_pipeline(viewport.grid_pipeline()?);
-        grid_pass.set_bind_group(0, Some(viewport.grid_bind_group()));
+
+        {
+            let viewport = self.viewport_ref(viewport_id)?;
+            grid_pass.set_pipeline(viewport.grid_pipeline()?);
+            grid_pass.set_bind_group(0, Some(viewport.grid_bind_group()));
+        }
+
         grid_pass.draw(3u32);
         grid_pass.end();
 
-        let color_att = if sample_count > 1 {
-            let msaa_view = viewport
+        let color_target = if sample_count > 1 {
+            self.viewport_ref(viewport_id)?
                 .msaa_color_view()
-                .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?;
-            let att =
-                GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, msaa_view);
-            att.set_resolve_target(&swap_view);
-            att
+                .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?
+                .clone()
         } else {
-            GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, &swap_view)
+            swap_view.clone()
         };
+
+        let color_att =
+            GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, &color_target);
+
+        if sample_count > 1 {
+            color_att.set_resolve_target(&swap_view);
+        }
 
         let color_atts = Array::new();
         color_atts.push(&color_att);
 
-        let geom_depth_view = if sample_count > 1 {
-            viewport
+        let depth_view = if sample_count > 1 {
+            self.viewport_ref(viewport_id)?
                 .msaa_depth_view()
                 .ok_or_else(|| JsValue::from_str("MSAA depth view missing"))?
+                .clone()
         } else {
-            viewport
+            self.viewport_ref(viewport_id)?
                 .depth_view()
                 .ok_or_else(|| JsValue::from_str("depth view missing"))?
+                .clone()
         };
 
-        let depth_att = GpuRenderPassDepthStencilAttachment::new(geom_depth_view);
+        let depth_att = GpuRenderPassDepthStencilAttachment::new(&depth_view);
         depth_att.set_depth_load_op(GpuLoadOp::Clear);
         depth_att.set_depth_store_op(GpuStoreOp::Store);
         depth_att.set_depth_clear_value(1.0);
@@ -309,47 +343,142 @@ impl GpuContext {
         pass_desc.set_depth_stencil_attachment(&depth_att);
 
         let pass = encoder.begin_render_pass(&pass_desc)?;
-        pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, Some(camera_bg));
-        pass.set_bind_group(1, Some(&self.scene.object_bg));
-        pass.set_bind_group(2, Some(&self.scene.transform_bg));
 
-        let matcap_bind_group = self.shading.matcap_bind_group();
+        match active_mode {
+            ShadingMode::Matcap => {
+                let pipeline = self
+                    .render_pipelines
+                    .get(&ShadingMode::Matcap)
+                    .ok_or_else(|| JsValue::from_str("Matcap pipeline not ready"))?;
 
-        if mode_needs_group1(active_mode) {
-            if let Some(bg2) = matcap_bind_group {
-                pass.set_bind_group(3, Some(bg2));
+                pass.set_pipeline(pipeline);
+                pass.set_bind_group(0, Some(&camera_bg));
+                pass.set_bind_group(1, Some(&self.scene.object_bg));
+                pass.set_bind_group(2, Some(&self.scene.transform_bg));
+
+                let matcap_bg = self
+                    .shading
+                    .matcap_bind_group()
+                    .ok_or_else(|| JsValue::from_str("Matcap bind group not available"))?;
+
+                pass.set_bind_group(3, Some(matcap_bg));
+
+                for batch in &scene.batches {
+                    let Some(gm) = self.geometry.mesh(MeshHandle(batch.mesh_id)) else {
+                        continue;
+                    };
+
+                    let (Some(pos), Some(norm), Some(uv)) =
+                        (&gm.position_buffer, &gm.normal_buffer, &gm.uv_buffer)
+                    else {
+                        continue;
+                    };
+
+                    pass.set_vertex_buffer(0, Some(pos));
+                    pass.set_vertex_buffer(1, Some(norm));
+                    pass.set_vertex_buffer(2, Some(uv));
+
+                    if let Some(idx_buf) = &gm.index_buffer {
+                        pass.set_index_buffer_with_f64_and_f64(
+                            idx_buf,
+                            GpuIndexFormat::Uint32,
+                            0.0,
+                            (gm.index_count * 4) as f64,
+                        );
+
+                        pass.draw_indexed_indirect_with_f64(
+                            &self.indirect.args_buf,
+                            (size_of::<indirect::IndirectDrawIndexedArgs>() as u32
+                                * (batch.first_instance / batch.instance_count))
+                                as f64,
+                        );
+                    }
+                }
             }
-        }
 
-        for batch in &scene.batches {
-            let Some(gm) = self.geometry.mesh(MeshHandle(batch.mesh_id)) else {
-                continue;
-            };
+            ShadingMode::Material => {
+                for batch in &scene.batches {
+                    let Some(gm) = self.geometry.mesh(MeshHandle(batch.mesh_id)) else {
+                        continue;
+                    };
 
-            let (Some(pos), Some(norm), Some(uv)) =
-                (&gm.position_buffer, &gm.normal_buffer, &gm.uv_buffer)
-            else {
-                continue;
-            };
+                    let (Some(pos), Some(norm), Some(tangent)) =
+                        (&gm.position_buffer, &gm.normal_buffer, &gm.tangent_buffer)
+                    else {
+                        continue;
+                    };
 
-            pass.set_vertex_buffer(0, Some(pos));
-            pass.set_vertex_buffer(1, Some(norm));
-            pass.set_vertex_buffer(2, Some(uv));
+                    let start = batch.first_instance as usize;
+                    let end = start + batch.instance_count as usize;
 
-            if let Some(idx_buf) = &gm.index_buffer {
-                pass.set_index_buffer_with_f64_and_f64(
-                    idx_buf,
-                    GpuIndexFormat::Uint32,
-                    0.0,
-                    (gm.index_count * 4) as f64,
-                );
+                    if end > scene.objects.len() {
+                        return Err(JsValue::from_str(
+                            "MaterialX batch instance range exceeds scene object snapshot",
+                        ));
+                    }
 
-                pass.draw_indexed_indirect_with_f64(
-                    &self.indirect.args_buf,
-                    (size_of::<indirect::IndirectDrawIndexedArgs>() as u32
-                        * (batch.first_instance / batch.instance_count)) as f64,
-                );
+                    let objects = &scene.objects[start..end];
+                    let mut run_start = 0usize;
+
+                    while run_start < objects.len() {
+                        let material_id = objects[run_start].material_index;
+                        let mut run_end = run_start + 1;
+
+                        while run_end < objects.len()
+                            && objects[run_end].material_index == material_id
+                        {
+                            run_end += 1;
+                        }
+
+                        let run_count = (run_end - run_start) as u32;
+                        let first_instance = batch.first_instance + run_start as u32;
+
+                        let pipeline = self.shading.materialx.pipeline_for(
+                            &self.device,
+                            viewport_id,
+                            swapchain_format,
+                            sample_count,
+                            material_id,
+                            &camera_layout,
+                            &self.scene.object_layout,
+                            &self.scene.transform_layout,
+                        )?;
+
+                        pass.set_pipeline(&pipeline);
+
+                        self.shading.materialx.bind_material(&pass, material_id)?;
+
+                        pass.set_bind_group(1, Some(&camera_bg));
+                        pass.set_bind_group(2, Some(&self.scene.object_bg));
+                        pass.set_bind_group(3, Some(&self.scene.transform_bg));
+
+                        pass.set_vertex_buffer(0, Some(pos));
+                        pass.set_vertex_buffer(1, Some(norm));
+                        pass.set_vertex_buffer(2, Some(tangent));
+
+                        let Some(idx_buf) = &gm.index_buffer else {
+                            run_start = run_end;
+                            continue;
+                        };
+
+                        pass.set_index_buffer_with_f64_and_f64(
+                            idx_buf,
+                            GpuIndexFormat::Uint32,
+                            0.0,
+                            (gm.index_count * 4) as f64,
+                        );
+
+                        pass.draw_indexed_with_instance_count_and_first_index_and_base_vertex_and_first_instance(
+                            gm.index_count,
+                            run_count,
+                            0,
+                            0,
+                            first_instance,
+                        );
+
+                        run_start = run_end;
+                    }
+                }
             }
         }
 
@@ -361,28 +490,29 @@ impl GpuContext {
 
         if self.edit_mode {
             if let Some(pipelines) = self.overlay.overlay_pipelines() {
-                let camera_bg = viewport.camera_bind_group()?;
-
-                let (overlay_color_view, overlay_depth_view) = if viewport.sample_count() > 1 {
-                    (
-                        viewport
-                            .msaa_color_view()
-                            .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?,
-                        viewport
-                            .msaa_depth_view()
-                            .ok_or_else(|| JsValue::from_str("MSAA depth view missing"))?,
-                    )
+                let overlay_color_view = if sample_count > 1 {
+                    self.viewport_ref(viewport_id)?
+                        .msaa_color_view()
+                        .ok_or_else(|| JsValue::from_str("MSAA color view missing"))?
+                        .clone()
                 } else {
-                    (
-                        &swap_view,
-                        viewport
-                            .depth_view()
-                            .ok_or_else(|| JsValue::from_str("depth view missing"))?,
-                    )
+                    swap_view.clone()
                 };
 
-                let resolve = if viewport.sample_count() > 1 {
-                    Some(&swap_view)
+                let overlay_depth_view = if sample_count > 1 {
+                    self.viewport_ref(viewport_id)?
+                        .msaa_depth_view()
+                        .ok_or_else(|| JsValue::from_str("MSAA depth view missing"))?
+                        .clone()
+                } else {
+                    self.viewport_ref(viewport_id)?
+                        .depth_view()
+                        .ok_or_else(|| JsValue::from_str("depth view missing"))?
+                        .clone()
+                };
+
+                let resolve_view = if sample_count > 1 {
+                    Some(swap_view.clone())
                 } else {
                     None
                 };
@@ -413,39 +543,33 @@ impl GpuContext {
                     return Ok(());
                 };
 
-                let _ = render_overlay(
+                render_overlay(
                     handle,
                     pipelines,
                     &self.queue,
                     &self.device,
-                    overlay_color_view,
-                    overlay_depth_view,
-                    camera_bg,
+                    &overlay_color_view,
+                    &overlay_depth_view,
+                    &camera_bg,
                     &self.scene.transform_bg,
                     object_index,
                     pos_buf,
                     gm.vertex_count,
-                    resolve,
-                );
+                    resolve_view.as_ref(),
+                )?;
             }
         }
 
-        let (w, h, swapchain_format, camera_layout) = {
-            let vp = self.viewport_ref(viewport_id)?;
-            (
-                vp.canvas_width(),
-                vp.canvas_height(),
-                vp.swapchain_format().cloned(),
-                vp.camera_layout().clone(),
-            )
+        let (w, h) = {
+            let viewport = self.viewport_ref(viewport_id)?;
+            (viewport.canvas_width(), viewport.canvas_height())
         };
-        let camera_bg = self.viewport_ref(viewport_id)?.camera_bind_group()?.clone();
 
         if self.selected_handle.is_some() {
             let _ = self.render_jfa_outline(
                 w,
                 h,
-                swapchain_format.as_ref(),
+                Some(&swapchain_format),
                 &camera_bg,
                 &camera_layout,
                 &swap_view,
@@ -454,7 +578,7 @@ impl GpuContext {
 
         if let Some(pass) = &self.debug_overlay {
             if !self.debug_draw_list.is_empty() {
-                let _ = pass.render(&self.device, &self.queue, &swap_view, &self.debug_draw_list);
+                pass.render(&self.device, &self.queue, &swap_view, &self.debug_draw_list)?;
             }
         }
 
@@ -462,18 +586,23 @@ impl GpuContext {
     }
 
     fn ensure_pipeline(&mut self, viewport_id: u32, mode: ShadingMode) -> Result<(), JsValue> {
-        let viewport = self.viewport_ref(viewport_id)?;
-
-        let swapchain_format = viewport.swapchain_format();
-
-        if self.render_pipelines.contains_key(&mode) {
+        if !matches!(mode, ShadingMode::Matcap) {
             return Ok(());
         }
-        let format = swapchain_format
+
+        let viewport = self.viewport_ref(viewport_id)?;
+
+        if self.render_pipelines.contains_key(&ShadingMode::Matcap) {
+            return Ok(());
+        }
+
+        let format = viewport
+            .swapchain_format()
             .ok_or_else(|| JsValue::from_str("set_canvas_context not called yet"))?;
 
-        let pipeline = self.compile_render_pipeline(viewport, mode, *format)?;
-        self.render_pipelines.insert(mode, pipeline);
+        let pipeline = self.compile_render_pipeline(viewport, ShadingMode::Matcap, *format)?;
+
+        self.render_pipelines.insert(ShadingMode::Matcap, pipeline);
 
         Ok(())
     }
@@ -484,8 +613,17 @@ impl GpuContext {
         mode: ShadingMode,
         format: GpuTextureFormat,
     ) -> Result<GpuRenderPipeline, JsValue> {
-        let sm_desc = GpuShaderModuleDescriptor::new(&assemble_shader(mode));
-        sm_desc.set_label(&format!("shader_{:?}", mode));
+        if !matches!(mode, ShadingMode::Matcap) {
+            return Err(JsValue::from_str(
+                "compile_render_pipeline is only for built-in shading modes",
+            ));
+        }
+
+        let shader_source = assemble_shader(ShadingMode::Matcap);
+
+        let sm_desc = GpuShaderModuleDescriptor::new(&shader_source);
+        sm_desc.set_label("shader_Matcap");
+
         let module = self.device.create_shader_module(&sm_desc);
 
         let vs = GpuVertexState::new(&module);
@@ -504,31 +642,38 @@ impl GpuContext {
         let camera_layout = viewport.camera_layout();
         let object_layout = &self.scene.object_layout;
         let transform_layout = &self.scene.transform_layout;
-        let matcap_layout = self.shading.matcap_layout();
+        let matcap_layout = self
+            .shading
+            .matcap_layout()
+            .ok_or_else(|| JsValue::from_str("upload_matcap() required for Matcap mode"))?;
 
         let bgls = Array::new();
+
+        // Matcap ABI:
+        // group 0 = camera
+        // group 1 = objects
+        // group 2 = transforms
+        // group 3 = matcap
         bgls.push(camera_layout);
         bgls.push(object_layout);
         bgls.push(transform_layout);
-        if mode_needs_group1(mode) {
-            bgls.push(
-                matcap_layout
-                    .ok_or_else(|| JsValue::from_str("upload_matcap() required for matcap mode"))?,
-            );
-        }
-        let pl = self
+
+        bgls.push(matcap_layout);
+
+        let pipeline_layout = self
             .device
             .create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
 
-        let desc = GpuRenderPipelineDescriptor::new(&pl, &vs);
-        let ms = GpuMultisampleState::new();
-        ms.set_count(viewport.sample_count());
-        desc.set_multisample(&ms);
-        desc.set_fragment(&fs);
-        desc.set_primitive(&GpuPrimitiveState::new());
-        desc.set_depth_stencil(&depth);
-        desc.set_label(&format!("render_pipeline_{:?}", mode));
-        self.device.create_render_pipeline(&desc)
+        let descriptor = GpuRenderPipelineDescriptor::new(&pipeline_layout, &vs);
+        let multisample = GpuMultisampleState::new();
+        multisample.set_count(viewport.sample_count());
+        descriptor.set_multisample(&multisample);
+        descriptor.set_fragment(&fs);
+        descriptor.set_primitive(&GpuPrimitiveState::new());
+        descriptor.set_depth_stencil(&depth);
+        descriptor.set_label("render_pipeline_Matcap");
+
+        Ok(self.device.create_render_pipeline(&descriptor)?)
     }
 
     pub fn mesh_indices_for_object(&self, object_handle: ObjectHandle) -> Vec<usize> {
@@ -873,6 +1018,207 @@ impl GpuContext {
             width,
             height,
         )
+    }
+
+    pub fn upload_material_shader(
+        &mut self,
+        material_id: u32,
+        fragment_wgsl: &str,
+        manifest_json: &str,
+    ) -> Result<(), JsValue> {
+        self.shading.materialx.upload_material_shader(
+            &self.device,
+            material_id,
+            fragment_wgsl,
+            manifest_json,
+        )
+    }
+
+    pub fn update_material_uniform_f32(
+        &mut self,
+        material_id: u32,
+        name: &str,
+        value: f32,
+    ) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_uniform_f32(&self.queue, material_id, name, value)
+    }
+
+    pub fn update_material_uniform_i32(
+        &mut self,
+        material_id: u32,
+        name: &str,
+        value: i32,
+    ) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_uniform_i32(&self.queue, material_id, name, value)
+    }
+
+    pub fn update_material_uniform_u32(
+        &mut self,
+        material_id: u32,
+        name: &str,
+        value: u32,
+    ) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_uniform_u32(&self.queue, material_id, name, value)
+    }
+
+    pub fn update_material_uniform_vec3(
+        &mut self,
+        material_id: u32,
+        name: &str,
+        value: [f32; 3],
+    ) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_uniform_vec3(&self.queue, material_id, name, value)
+    }
+
+    pub fn update_material_uniform_mat4(
+        &mut self,
+        material_id: u32,
+        name: &str,
+        value: [f32; 16],
+    ) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_uniform_mat4(&self.queue, material_id, name, value)
+    }
+
+    pub fn update_material_uniform_bytes(
+        &mut self,
+        material_id: u32,
+        name: &str,
+        bytes: &[u8],
+    ) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_uniform_bytes(&self.queue, material_id, name, bytes)
+    }
+
+    pub fn update_material_texture_rgba8(
+        &mut self,
+        material_id: u32,
+        name: &str,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<(), JsValue> {
+        self.shading.materialx.update_texture_rgba8(
+            &self.device,
+            &self.queue,
+            material_id,
+            name,
+            rgba,
+            width,
+            height,
+        )
+    }
+
+    pub fn update_material_light_data(
+        &mut self,
+        material_id: u32,
+        data: &[u8],
+    ) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_light_data(&self.device, &self.queue, material_id, data)
+    }
+
+    pub fn update_material_light_count(&self, material_id: u32, count: i32) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_light_count(&self.queue, material_id, count)
+    }
+
+    pub fn update_material_env_matrix(
+        &self,
+        material_id: u32,
+        matrix: [f32; 16],
+    ) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_env_matrix(&self.queue, material_id, matrix)
+    }
+
+    pub fn update_material_env_intensity(
+        &self,
+        material_id: u32,
+        value: f32,
+    ) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_env_light_intensity(&self.queue, material_id, value)
+    }
+
+    pub fn update_material_env_mips(&self, material_id: u32, value: i32) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_env_radiance_mips(&self.queue, material_id, value)
+    }
+
+    pub fn update_material_env_samples(&self, material_id: u32, value: i32) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_env_radiance_samples(&self.queue, material_id, value)
+    }
+
+    pub fn update_material_refraction_two_sided(
+        &self,
+        material_id: u32,
+        value: u32,
+    ) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_refraction_two_sided(&self.queue, material_id, value)
+    }
+
+    pub fn update_material_view_position(
+        &self,
+        material_id: u32,
+        position: [f32; 3],
+    ) -> Result<(), JsValue> {
+        self.shading
+            .materialx
+            .update_view_position(&self.queue, material_id, position)
+    }
+
+    pub fn update_material_texture_rgba16f(
+        &mut self,
+        material_id: u32,
+        name: &str,
+        data: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<(), JsValue> {
+        self.shading.materialx.update_texture_rgba16f(
+            &self.device,
+            &self.queue,
+            material_id,
+            name,
+            data,
+            width,
+            height,
+        )
+    }
+
+    pub fn collect_material_debug_targets(
+        &self,
+        material_id: u32,
+    ) -> Result<
+        (
+            GpuDevice,
+            GpuQueue,
+            Vec<crate::core::nodes::gpu::context::materialx::DebugTarget>,
+        ),
+        JsValue,
+    > {
+        let targets = self.shading.materialx.collect_debug_targets(material_id)?;
+        Ok((self.device.clone(), self.queue.clone(), targets))
     }
 
     pub fn ensure_debug_overlay(&mut self, format: GpuTextureFormat) -> Result<(), JsValue> {

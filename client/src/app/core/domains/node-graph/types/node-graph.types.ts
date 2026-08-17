@@ -1,4 +1,4 @@
-import {IConnectionHandler} from '@core/domains/node-graph/interfaces/connection-handler.interface';
+import { IConnectionHandler } from '@core/domains/node-graph/interfaces/connection-handler.interface';
 
 // eslint-disable-next-line no-bitwise
 export const NONE = 0xffffffff >>> 0;
@@ -39,6 +39,7 @@ export type WasmInputPort = {
     default?: WasmDefaultValue;
     widget?: InputWidget | null;
     options?: SelectOption[] | null;
+    attributes?: PortAttributes | null;
 };
 
 export type WasmOutputPort = {

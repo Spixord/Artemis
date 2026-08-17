@@ -1,5 +1,6 @@
 use crate::core::nodes::types::{
     CategoryDef, DomainDef, InputPort, NodeDef, NodeMetadata, OpTemplate, OutputPort,
+    PortAttributes,
 };
 use artemis_plugin_api::NodeId;
 use artemis_plugin_api::{PortDataType, PortDefaultValue, PortInputWidget, PortSelectOption};
@@ -47,6 +48,8 @@ pub struct PortSchema {
     pub widget: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<PortSelectOption>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attributes: Option<PortAttributes>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -109,6 +112,7 @@ pub fn core_input_port_schema(port: &InputPort) -> PortSchema {
         default: port.default_value.as_ref().map(default_value_schema),
         widget: widget_schema(port.widget),
         options: port.options.clone(),
+        attributes: port.attributes.clone(),
     }
 }
 
@@ -119,6 +123,7 @@ pub fn core_output_port_schema(port: &OutputPort) -> PortSchema {
         default: None,
         widget: None,
         options: None,
+        attributes: None,
     }
 }
 

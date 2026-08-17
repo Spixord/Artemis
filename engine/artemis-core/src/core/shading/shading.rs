@@ -2,6 +2,5 @@
 pub enum ShadingMode {
     #[default]
     Matcap,
-    // Pbr,
-    // MaterialX,
+    Material,
 }

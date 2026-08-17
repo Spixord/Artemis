@@ -1,13 +1,13 @@
-import {inject, Injectable} from '@angular/core';
-import {MaterialXShaderService} from '@core/domains/materialx/services/materialx-shader.service';
-import {ViewportShadingService} from '@services/viewport-shading.service';
-import {ShaderBallUtilsService} from '@core/domains/materialx/services/shader-ball-utils.service';
-import {MaterialXNodeOperationsService} from './materialx-node-operations.service';
-import {SceneCoreService} from '@core/services/scene/scene-core.service';
+import { inject, Injectable } from '@angular/core';
+import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
+import { ViewportShadingService } from '@services/viewport-shading.service';
+import { ShaderBallUtilsService } from '@core/domains/materialx/services/shader-ball-utils.service';
+import { MaterialXNodeOperationsService } from './materialx-node-operations.service';
+import { SceneCoreService } from '@core/services/scene/scene-core.service';
 import * as THREE from 'three/webgpu';
-import {MaterialXUniformService} from '@core/domains/materialx/services/materialx-uniforms.service';
-import {NodeGraph} from '@core/domains/node-graph/types/node-graph.types';
-import {GraphCoreService} from '@core/domains/node-graph/services/graph-core.service';
+import { MaterialXUniformService } from '@core/domains/materialx/services/materialx-uniforms.service';
+import { NodeGraph } from '@core/domains/node-graph/types/node-graph.types';
+import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 
 @Injectable({
     providedIn: 'root',
@@ -129,7 +129,7 @@ export class ShaderIntegrationService {
         if (selectedObject && type === 'filename') {
             this.materialXShaderService.updateShaderForGeometry(
                 selectedObject,
-                this.viewportShadingService.currentMode,
+                this.viewportShadingService.currentMode(),
             );
             return;
         }
@@ -145,7 +145,7 @@ export class ShaderIntegrationService {
         }
 
         const material =
-            this.viewportShadingService.currentMode === 'material'
+            this.viewportShadingService.currentMode() === 'material'
                 ? (selectedObject.material as THREE.NodeMaterial)
                 : (selectedObject.userData['MaterialX'] as THREE.NodeMaterial);
 
@@ -176,7 +176,6 @@ export class ShaderIntegrationService {
         if (child instanceof THREE.Mesh && child.material instanceof THREE.NodeMaterial) {
             if (this.updateMaterialUniforms(child.material, nodeId, inputName, value, type)) {
                 this.shaderBallUtilsService.render();
-                console.log(child.material);
             }
         }
     }

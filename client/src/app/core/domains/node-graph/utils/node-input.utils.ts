@@ -1,4 +1,4 @@
-import { NodeInput } from '../types/node-graph.types';
+import {NodeInput} from '../types/node-graph.types';
 
 const INTEGER_TYPES = new Set(['int', 'Int', 'integer']);
 const NUMERIC_TYPES = new Set(['float', 'Float', 'int', 'Int', 'integer', 'number']);
@@ -52,32 +52,61 @@ export function isIntegerInput(input: NodeInput): boolean {
     return INTEGER_TYPES.has(input.type);
 }
 
-export function getNumericBounds(input: NodeInput): { min: number; max: number; softmin?: number; softmax?: number } {
+export function getNumericBounds(input: NodeInput): {
+    min: number;
+    max: number;
+    softmin?: number;
+    softmax?: number;
+} {
     const attrs = input.attributes ?? {};
-    const uimin = attrs['uimin'];
-    const uimax = attrs['uimax'];
-    const uisoftmin = attrs['uisoftmin'];
-    const uisoftmax = attrs['uisoftmax'];
 
-    const min = uimin !== null ? Number(uimin) : -99999;
-    const max = uimax !== null ? Number(uimax) : 99999;
-    const softmin = uisoftmin !== null ? Number(uisoftmin) : uimin !== null ? min : undefined;
-    const softmax = uisoftmax !== null ? Number(uisoftmax) : uimax !== null ? max : undefined;
+    const toNumber = (value: unknown): number | undefined => {
+        if (value === null || value === undefined || value === '') {
+            return undefined;
+        }
 
-    return { min, max, softmin, softmax };
+        const number = Number(value);
+        return Number.isFinite(number) ? number : undefined;
+    };
+
+    const uimin = toNumber(attrs['uimin']);
+    const uimax = toNumber(attrs['uimax']);
+    const uisoftmin = toNumber(attrs['uisoftmin']);
+    const uisoftmax = toNumber(attrs['uisoftmax']);
+
+    const min = uimin ?? -99999;
+    const max = uimax ?? 99999;
+
+    const softmin = uisoftmin ?? (uimin !== undefined ? min : undefined);
+    const softmax = uisoftmax ?? (uimax !== undefined ? max : undefined);
+
+    return {
+        min,
+        max,
+        softmin,
+        softmax,
+    };
 }
 
 export function getNumericStep(input: NodeInput): number {
-    const uistep = input.attributes?.['uistep'];
-    if (uistep !== null) {
-        return Number(uistep);
+    const rawStep = input.attributes?.['uistep'];
+
+    if (rawStep !== null && rawStep !== undefined && rawStep !== '') {
+        const step = Number(rawStep);
+
+        if (Number.isFinite(step) && step > 0) {
+            return step;
+        }
     }
 
     const { softmin, softmax, min, max } = getNumericBounds(input);
+
     const lo = softmin ?? min;
     const hi = softmax ?? max;
+
     if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo) {
         return isIntegerInput(input) ? Math.max(1, Math.round((hi - lo) / 100)) : (hi - lo) / 100;
     }
+
     return isIntegerInput(input) ? 1 : 0.01;
 }

@@ -41,6 +41,7 @@ impl Compiler {
             node_order: Vec::new(),
             node_exec_policy: BTreeMap::new(),
             node_input_fingerprints: BTreeMap::new(),
+            node_geometry_requirements: BTreeMap::new(),
             output_reg_owner: BTreeMap::new(),
         };
 
@@ -103,6 +104,8 @@ impl Compiler {
                             })
                             .collect(),
                     );
+                    tape.node_geometry_requirements
+                        .insert(node.id, node_def.geometry_requirements);
 
                     for op_template in node_def.lowering.iter() {
                         node_had_ops = true;

@@ -67,11 +67,21 @@ pub fn set_mesh_buffers(
     pos: GpuBuffer,
     norm: GpuBuffer,
     uv: GpuBuffer,
+    tangent: GpuBuffer,
     index: GpuBuffer,
     vertex_count: u32,
     index_count: u32,
 ) {
-    core::set_mesh_buffers(handle, pos, norm, uv, index, vertex_count, index_count);
+    core::set_mesh_buffers(
+        handle,
+        pos,
+        norm,
+        uv,
+        tangent,
+        index,
+        vertex_count,
+        index_count,
+    );
 }
 
 #[wasm_bindgen]
@@ -91,6 +101,131 @@ pub fn render_frame(
 #[wasm_bindgen]
 pub fn set_shading_mode(mode: &str) -> Result<(), JsValue> {
     core::set_shading_mode(mode)
+}
+
+#[wasm_bindgen]
+pub fn upload_material_shader(
+    material_id: u32,
+    fragment_wgsl: String,
+    manifest_json: String,
+) -> Result<(), JsValue> {
+    core::upload_material_shader(material_id, fragment_wgsl, manifest_json)
+}
+
+#[wasm_bindgen]
+pub fn update_material_f32(material_id: u32, name: String, value: f32) -> Result<(), JsValue> {
+    core::update_material_f32(material_id, name, value)
+}
+
+#[wasm_bindgen]
+pub fn update_material_i32(material_id: u32, name: String, value: i32) -> Result<(), JsValue> {
+    core::update_material_i32(material_id, name, value)
+}
+
+#[wasm_bindgen]
+pub fn update_material_u32(material_id: u32, name: String, value: u32) -> Result<(), JsValue> {
+    core::update_material_u32(material_id, name, value)
+}
+
+#[wasm_bindgen]
+pub fn update_material_vec3(
+    material_id: u32,
+    name: String,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Result<(), JsValue> {
+    core::update_material_vec3(material_id, name, x, y, z)
+}
+
+#[wasm_bindgen]
+pub fn update_material_mat4(
+    material_id: u32,
+    name: String,
+    values: js_sys::Float32Array,
+) -> Result<(), JsValue> {
+    core::update_material_mat4(material_id, name, values)
+}
+
+#[wasm_bindgen]
+pub fn update_material_bytes(
+    material_id: u32,
+    name: String,
+    bytes: Uint8Array,
+) -> Result<(), JsValue> {
+    core::update_material_bytes(material_id, name, bytes)
+}
+
+#[wasm_bindgen]
+pub fn update_material_texture_rgba8(
+    material_id: u32,
+    name: String,
+    rgba: Uint8Array,
+    width: u32,
+    height: u32,
+) -> Result<(), JsValue> {
+    core::update_material_texture_rgba8(material_id, name, rgba, width, height)
+}
+
+#[wasm_bindgen]
+pub fn update_material_texture_rgba16f(
+    material_id: u32,
+    name: String,
+    data: Uint8Array,
+    width: u32,
+    height: u32,
+) -> Result<(), JsValue> {
+    core::update_material_texture_rgba16f(material_id, name, data, width, height)
+}
+
+#[wasm_bindgen]
+pub fn update_material_light_data(material_id: u32, data: Uint8Array) -> Result<(), JsValue> {
+    core::update_material_light_data(material_id, data)
+}
+
+#[wasm_bindgen]
+pub fn update_material_light_count(material_id: u32, count: i32) -> Result<(), JsValue> {
+    core::update_material_light_count(material_id, count)
+}
+
+#[wasm_bindgen]
+pub fn update_material_env_matrix(material_id: u32, values: Float32Array) -> Result<(), JsValue> {
+    core::update_material_env_matrix(material_id, values)
+}
+
+#[wasm_bindgen]
+pub fn update_material_env_intensity(material_id: u32, value: f32) -> Result<(), JsValue> {
+    core::update_material_env_intensity(material_id, value)
+}
+
+#[wasm_bindgen]
+pub fn update_material_env_mips(material_id: u32, value: i32) -> Result<(), JsValue> {
+    core::update_material_env_mips(material_id, value)
+}
+
+#[wasm_bindgen]
+pub fn update_material_env_samples(material_id: u32, value: i32) -> Result<(), JsValue> {
+    core::update_material_env_samples(material_id, value)
+}
+
+#[wasm_bindgen]
+pub fn update_material_refraction_two_sided(material_id: u32, value: u32) -> Result<(), JsValue> {
+    core::update_material_refraction_two_sided(material_id, value)
+}
+
+#[wasm_bindgen]
+pub fn update_material_view_position(
+    material_id: u32,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Result<(), JsValue> {
+    core::update_material_view_position(material_id, x, y, z)
+}
+
+#[wasm_bindgen]
+pub fn debug_dump_material(material_id: u32) -> js_sys::Promise {
+    core::debug_dump_material(material_id)
 }
 
 #[wasm_bindgen]

@@ -132,7 +132,7 @@ export class GraphModelService {
                     ) {
                         this.materialXShaderService.updateShaderForGeometry(
                             obj,
-                            this.viewportShadingService.currentMode,
+                            this.viewportShadingService.currentMode(),
                         );
                     }
                 }

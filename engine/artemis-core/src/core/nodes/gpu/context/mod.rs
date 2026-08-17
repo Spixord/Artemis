@@ -3,6 +3,7 @@ mod canvas;
 mod geometry;
 mod grid;
 pub mod indirect;
+pub mod materialx;
 mod outline;
 mod overlay;
 pub mod scene;

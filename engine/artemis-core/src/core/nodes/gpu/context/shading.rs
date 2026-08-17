@@ -1,3 +1,4 @@
+use crate::core::nodes::gpu::context::materialx::MaterialXState;
 use crate::core::nodes::gpu::context::utils::extent2d;
 use crate::core::shading::shading::ShadingMode;
 use js_sys::{Array, Uint8Array};
@@ -21,6 +22,8 @@ pub(super) struct ShadingState {
     matcap_view: Option<GpuTextureView>,
     matcap_sampler: Option<GpuSampler>,
 
+    pub(super) materialx: MaterialXState,
+
     active_mode: ShadingMode,
 }
 
@@ -32,6 +35,7 @@ impl ShadingState {
             matcap_texture: None,
             matcap_view: None,
             matcap_sampler: None,
+            materialx: MaterialXState::new(),
             active_mode: ShadingMode::default(),
         }
     }
@@ -137,6 +141,14 @@ impl ShadingState {
         Ok(())
     }
 
+    pub(super) fn matcap_bind_group(&self) -> Option<&GpuBindGroup> {
+        self.matcap_bind_group.as_ref()
+    }
+
+    pub(super) fn matcap_layout(&self) -> Option<&GpuBindGroupLayout> {
+        self.matcap_layout.as_ref()
+    }
+
     /// Switch shading mode at runtime. Compiles the pipeline on first use.
     pub(super) fn set_shading_mode(&mut self, mode: ShadingMode) {
         self.active_mode = mode;
@@ -144,13 +156,5 @@ impl ShadingState {
 
     pub(super) fn active_mode(&self) -> ShadingMode {
         self.active_mode
-    }
-
-    pub(super) fn matcap_bind_group(&self) -> Option<&GpuBindGroup> {
-        self.matcap_bind_group.as_ref()
-    }
-
-    pub(super) fn matcap_layout(&self) -> Option<&GpuBindGroupLayout> {
-        self.matcap_layout.as_ref()
     }
 }

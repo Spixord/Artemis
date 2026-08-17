@@ -30,6 +30,38 @@ pub(super) fn make_vertex_buffer_layouts() -> Array {
     layouts
 }
 
+pub fn make_materialx_vertex_buffer_layouts() -> Array {
+    let layouts = Array::new();
+
+    // MaterialX VertexInputs:
+    //
+    // @location(0) i_position: vec3<f32>
+    // @location(1) i_normal:   vec3<f32>
+    // @location(2) i_tangent:  vec3<f32>
+
+    for (loc, stride) in [
+        (0u32, 12f64), // position
+        (1u32, 12f64), // normal
+        (2u32, 12f64), // tangent
+    ] {
+        let attrs = Array::new();
+
+        attrs.push(&GpuVertexAttribute::new(
+            GpuVertexFormat::Float32x3,
+            0.0,
+            loc,
+        ));
+
+        let vbl = GpuVertexBufferLayout::new(stride, &attrs);
+
+        vbl.set_step_mode(GpuVertexStepMode::Vertex);
+
+        layouts.push(&vbl);
+    }
+
+    layouts
+}
+
 /// Create an Extent3D for a 2-D texture
 pub(crate) fn extent2d(width: u32, height: u32) -> GpuExtent3dDict {
     let e = GpuExtent3dDict::new(width);

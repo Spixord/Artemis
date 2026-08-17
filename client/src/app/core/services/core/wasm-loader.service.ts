@@ -156,6 +156,7 @@ export class WasmLoaderService {
         position: GPUBuffer,
         normal: GPUBuffer,
         uv: GPUBuffer,
+        tangent: GPUBuffer,
         index: GPUBuffer,
         vertexCount: number,
         indexCount: number,
@@ -164,7 +165,7 @@ export class WasmLoaderService {
             throw new Error('WASM: set_mesh_buffers not exported');
         }
 
-        this.exports.set_mesh_buffers(handle, position, normal, uv, index, vertexCount, indexCount);
+        this.exports.set_mesh_buffers(handle, position, normal, uv, tangent, index, vertexCount, indexCount);
     }
 
     async uploadMatcap(url: string): Promise<void> {
@@ -190,11 +191,110 @@ export class WasmLoaderService {
         }
     }
 
-    setShadingMode(mode: 'matcap'): void {
+    setShadingMode(mode: string): void {
         if (!this.exports?.set_shading_mode) {
             throw new Error('WASM: set_shading_mode not exported');
         }
         this.exports.set_shading_mode(mode);
+    }
+
+    uploadMaterialShader(materialId: number, fragmentWgsl: string, manifestJson: string): void {
+        if (!this.exports.upload_material_shader) {
+            throw new Error('WASM: upload_material_shader not exported');
+        }
+
+        this.exports.upload_material_shader(materialId, fragmentWgsl, manifestJson);
+    }
+
+    updateMaterialUniformF32(materialId: number, name: string, value: number): void {
+        if (!this.exports.update_material_f32) {
+            throw new Error('WASM: update_material_uniform_f32 not exported');
+        }
+        this.exports.update_material_f32(materialId, name, value);
+    }
+
+    updateMaterialUniformVec3(materialId: number, name: string, value: [number, number, number]): void {
+        if (!this.exports.update_material_vec3) {
+            throw new Error('WASM: update_material_vec3 not exported');
+        }
+
+        this.exports.update_material_vec3(materialId, name, value[0], value[1], value[2]);
+    }
+
+    updateMaterialLightData(materialId: number, data: Uint8Array): void {
+        if (!this.exports.update_material_light_data) {
+            throw new Error('WASM: update_material_light_data not exported');
+        }
+        this.exports.update_material_light_data(materialId, data);
+    }
+
+    updateMaterialLightCount(materialId: number, count: number): void {
+        if (!this.exports.update_material_light_count) {
+            throw new Error('WASM: update_material_light_count not exported');
+        }
+        this.exports.update_material_light_count(materialId, count);
+    }
+
+    updateMaterialEnvMatrix(materialId: number, matrix: ArrayLike<number>): void {
+        if (!this.exports.update_material_env_matrix) {
+            throw new Error('WASM: update_material_env_matrix not exported');
+        }
+        this.exports.update_material_env_matrix(materialId, Float32Array.from(matrix));
+    }
+
+    updateMaterialEnvIntensity(materialId: number, intensity: number): void {
+        if (!this.exports.update_material_env_intensity) {
+            throw new Error('WASM: update_material_env_intensity not exported');
+        }
+        this.exports.update_material_env_intensity(materialId, intensity);
+    }
+
+    updateMaterialEnvMips(materialId: number, mips: number): void {
+        if (!this.exports.update_material_env_mips) {
+            throw new Error('WASM: update_material_env_mips not exported');
+        }
+        this.exports.update_material_env_mips(materialId, mips);
+    }
+
+    updateMaterialEnvSamples(materialId: number, samples: number): void {
+        if (!this.exports.update_material_env_samples) {
+            throw new Error('WASM: update_material_env_samples not exported');
+        }
+        this.exports.update_material_env_samples(materialId, samples);
+    }
+
+    updateMaterialRefractionTwoSided(materialId: number, enabled: boolean): void {
+        if (!this.exports.update_material_refraction_two_sided) {
+            throw new Error('WASM: update_material_refraction_two_sided not exported');
+        }
+        this.exports.update_material_refraction_two_sided(materialId, enabled ? 1 : 0);
+    }
+
+    updateMaterialViewPosition(materialId: number, position: [number, number, number]): void {
+        if (!this.exports.update_material_view_position) {
+            throw new Error('WASM: update_material_view_position not exported');
+        }
+        this.exports.update_material_view_position(materialId, position[0], position[1], position[2]);
+    }
+
+    updateMaterialTextureRgba16f(
+        materialId: number,
+        name: string,
+        data: Uint8Array,
+        width: number,
+        height: number,
+    ): void {
+        if (!this.exports.update_material_texture_rgba16f) {
+            throw new Error('WASM: update_material_texture_rgba16f not exported');
+        }
+        this.exports.update_material_texture_rgba16f(materialId, name, data, width, height);
+    }
+
+    async debugDumpMaterial(materialId: number): Promise<void> {
+        if (!this.exports.debug_dump_material) {
+            throw new Error('WASM: debug_dump_material not exported');
+        }
+        await this.exports.debug_dump_material(materialId);
     }
 
     setEditMode(active: boolean): void {

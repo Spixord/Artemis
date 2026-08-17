@@ -150,30 +150,48 @@ export class RendererService {
             const vcount = Math.max(1, Math.floor(vertex_count));
             const icount = Math.max(0, Math.floor(index_count));
 
-            const commonUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST; // eslint-disable-line no-bitwise
+            // eslint-disable-next-line no-bitwise
+            const vertexUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST;
+
+            // eslint-disable-next-line no-bitwise
+            const indexUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST;
 
             const posBuf = device.createBuffer({
                 size: vcount * 3 * 4,
-                usage: commonUsage,
+                usage: vertexUsage,
             });
 
             const normBuf = device.createBuffer({
                 size: vcount * 3 * 4,
-                usage: commonUsage,
+                usage: vertexUsage,
             });
 
             const uvBuf = device.createBuffer({
                 size: vcount * 2 * 4,
-                usage: commonUsage,
+                usage: vertexUsage,
+            });
+
+            const tangentBuf = device.createBuffer({
+                size: vcount * 3 * 4,
+                usage: vertexUsage,
             });
 
             const indexBuf = device.createBuffer({
                 size: Math.max(4, icount * 4),
-                usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST, // eslint-disable-line no-bitwise
+                usage: indexUsage,
             });
 
             try {
-                this.wasmLoaderService.setMeshBuffers(mesh_handle, posBuf, normBuf, uvBuf, indexBuf, vcount, icount);
+                this.wasmLoaderService.setMeshBuffers(
+                    mesh_handle,
+                    posBuf,
+                    normBuf,
+                    uvBuf,
+                    tangentBuf,
+                    indexBuf,
+                    vcount,
+                    icount,
+                );
             } catch (e) {
                 console.error('set_mesh_buffers threw', e);
             }
