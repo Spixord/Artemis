@@ -88,7 +88,7 @@ fn vertexMain(
         worldPosition;
 
     output.normalWorld = normalWorld;
-    output.tangentWorld = vec3<f32>(1.0, 0.0, 0.0);
+    output.tangentWorld = tangentWorld;
     output.positionWorld = worldPosition.xyz;
     output.material_index = object.material_index;
 

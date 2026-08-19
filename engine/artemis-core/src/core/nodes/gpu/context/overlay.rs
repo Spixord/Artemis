@@ -73,7 +73,9 @@ impl OverlayState {
         mesh_handle: u32,
         mesh: &mut Mesh,
     ) {
-        mesh.ensure_topology_and_caches();
+        mesh.ensure_indices();
+        mesh.ensure_face_metadata();
+        mesh.ensure_topology();
 
         let topo_version = mesh.topology_version();
 

@@ -2,11 +2,81 @@ use crate::core::resources::topology::Topology;
 use glam::{Vec2, Vec3A};
 use std::cell::{Ref, RefCell, RefMut};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct MeshDirty(u8);
+
+impl MeshDirty {
+    pub const NONE: Self = Self(0);
+    pub const POSITIONS: Self = Self(1 << 0);
+    pub const NORMALS: Self = Self(1 << 1);
+    pub const UVS: Self = Self(1 << 2);
+    pub const TANGENTS: Self = Self(1 << 3);
+    pub const INDICES: Self = Self(1 << 4);
+    pub const TOPOLOGY: Self = Self(1 << 5);
+
+    pub const ALL: Self = Self(
+        Self::POSITIONS.0
+            | Self::NORMALS.0
+            | Self::UVS.0
+            | Self::TANGENTS.0
+            | Self::INDICES.0
+            | Self::TOPOLOGY.0,
+    );
+
+    #[inline]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    #[inline]
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+
+    #[inline]
+    pub const fn intersects(self, other: Self) -> bool {
+        (self.0 & other.0) != 0
+    }
+
+    #[inline]
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+
+    #[inline]
+    fn insert(&mut self, flags: Self) {
+        self.0 |= flags.0;
+    }
+
+    #[inline]
+    fn remove(&mut self, flags: Self) {
+        self.0 &= !flags.0;
+    }
+}
+
+impl std::ops::BitOr for MeshDirty {
+    type Output = MeshDirty;
+
+    #[inline]
+    fn bitor(self, rhs: MeshDirty) -> MeshDirty {
+        MeshDirty(self.0 | rhs.0)
+    }
+}
+
+impl std::ops::BitOrAssign for MeshDirty {
+    #[inline]
+    fn bitor_assign(&mut self, rhs: MeshDirty) {
+        self.0 |= rhs.0;
+    }
+}
+
 #[derive(Debug)]
 pub struct Mesh {
     positions: Vec<Vec3A>,
     normals: Vec<Vec3A>,
     uvs: Vec<Vec2>,
+    tangents: Vec<Vec3A>,
     indices: Vec<u32>,
 
     loops: Vec<u32>,
@@ -18,7 +88,13 @@ pub struct Mesh {
     topology_version: u32,
     pub geom_version: u32,
 
-    dirty: bool,
+    positions_revision: u64,
+    normals_revision: u64,
+    uvs_revision: u64,
+    tangents_revision: u64,
+    indices_revision: u64,
+
+    dirty_mask: MeshDirty,
 }
 
 #[allow(dead_code)]
@@ -28,6 +104,7 @@ impl Mesh {
             positions: Vec::new(),
             normals: Vec::new(),
             uvs: Vec::new(),
+            tangents: Vec::new(),
             indices: Vec::new(),
             loops: Vec::new(),
             face_counts: Vec::new(),
@@ -36,7 +113,12 @@ impl Mesh {
             topology: RefCell::new(None),
             topology_version: 0,
             geom_version: 0,
-            dirty: false,
+            positions_revision: 0,
+            normals_revision: 0,
+            uvs_revision: 0,
+            tangents_revision: 0,
+            indices_revision: 0,
+            dirty_mask: MeshDirty::NONE,
         }
     }
 
@@ -50,6 +132,10 @@ impl Mesh {
 
     pub fn uvs(&self) -> &[Vec2] {
         &self.uvs
+    }
+
+    pub fn tangents(&self) -> &[Vec3A] {
+        &self.tangents
     }
 
     pub fn indices(&self) -> &[u32] {
@@ -72,68 +158,83 @@ impl Mesh {
         &self.face_ids
     }
 
-    pub fn positions_mut(&mut self) -> &mut Vec<Vec3A> {
-        self.mark_dirty();
-        &mut self.positions
-    }
-
-    pub fn normals_mut(&mut self) -> &mut Vec<Vec3A> {
-        self.mark_dirty();
-        &mut self.normals
-    }
-
-    pub fn uvs_mut(&mut self) -> &mut Vec<Vec2> {
-        self.mark_dirty();
-        &mut self.uvs
-    }
-
-    pub fn indices_mut(&mut self) -> &mut Vec<u32> {
-        self.mark_dirty();
-        &mut self.indices
-    }
-
-    pub fn loops_mut(&mut self) -> &mut Vec<u32> {
-        self.mark_dirty();
-        &mut self.loops
-    }
-
-    pub fn face_counts_mut(&mut self) -> &mut Vec<u32> {
-        self.mark_dirty();
-        &mut self.face_counts
-    }
-
-    pub fn triangle_face_id_mut(&mut self) -> &mut Vec<u32> {
-        self.mark_dirty();
-        &mut self.triangle_face_id
-    }
-
-    pub fn face_ids_mut(&mut self) -> &mut Vec<u32> {
-        self.mark_dirty();
-        &mut self.face_ids
+    pub fn with_topology<R>(&self, f: impl FnOnce(&Topology) -> R) -> R {
+        if self.topology.borrow().is_none() {
+            *self.topology.borrow_mut() = Some(Topology::from_mesh(self));
+        }
+        f(&*Ref::map(self.topology.borrow(), |o| o.as_ref().unwrap()))
     }
 
     pub fn topology_version(&self) -> u32 {
         self.topology_version
     }
 
-    pub fn dirty(&self) -> bool {
-        self.dirty
+    pub fn positions_revision(&self) -> u64 {
+        self.positions_revision
     }
 
-    pub fn mark_dirty(&mut self) {
-        self.dirty = true;
-        self.topology_version = self.topology_version.wrapping_add(1);
-        *self.topology.get_mut() = None;
-        self.triangle_face_id.clear();
-        self.face_ids.clear();
+    pub fn normals_revision(&self) -> u64 {
+        self.normals_revision
     }
 
-    pub fn mark_positions_dirty(&mut self) {
-        self.dirty = true;
+    pub fn uvs_revision(&self) -> u64 {
+        self.uvs_revision
     }
 
-    pub fn mark_clean(&mut self) {
-        self.dirty = false;
+    pub fn tangents_revision(&self) -> u64 {
+        self.tangents_revision
+    }
+
+    pub fn indices_revision(&self) -> u64 {
+        self.indices_revision
+    }
+
+    pub fn positions_mut(&mut self) -> &mut Vec<Vec3A> {
+        self.positions_revision = self.positions_revision.wrapping_add(1);
+        self.mark_normals_dirty();
+        &mut self.positions
+    }
+
+    pub fn normals_mut(&mut self) -> &mut Vec<Vec3A> {
+        self.normals_revision = self.normals_revision.wrapping_add(1);
+        self.mark_normals_dirty();
+        &mut self.normals
+    }
+
+    pub fn uvs_mut(&mut self) -> &mut Vec<Vec2> {
+        self.uvs_revision = self.uvs_revision.wrapping_add(1);
+        self.mark_uvs_dirty();
+        &mut self.uvs
+    }
+
+    pub fn tangents_mut(&mut self) -> &mut Vec<Vec3A> {
+        self.tangents_revision = self.tangents_revision.wrapping_add(1);
+        self.mark_tangents_dirty();
+        &mut self.tangents
+    }
+
+    pub fn indices_mut(&mut self) -> &mut Vec<u32> {
+        self.indices_revision = self.indices_revision.wrapping_add(1);
+        self.mark_indices_dirty();
+        &mut self.indices
+    }
+
+    pub fn loops_mut(&mut self) -> &mut Vec<u32> {
+        self.mark_topology_dirty();
+        &mut self.loops
+    }
+
+    pub fn face_counts_mut(&mut self) -> &mut Vec<u32> {
+        self.mark_topology_dirty();
+        &mut self.face_counts
+    }
+
+    pub fn triangle_face_id_mut(&mut self) -> &mut Vec<u32> {
+        &mut self.triangle_face_id
+    }
+
+    pub fn face_ids_mut(&mut self) -> &mut Vec<u32> {
+        &mut self.face_ids
     }
 
     pub fn topology_mut(&mut self) -> &mut Topology {
@@ -141,13 +242,6 @@ impl Mesh {
             *self.topology.get_mut() = Some(Topology::from_mesh(self));
         }
         self.topology.get_mut().as_mut().unwrap()
-    }
-
-    pub fn with_topology<R>(&self, f: impl FnOnce(&Topology) -> R) -> R {
-        if self.topology.borrow().is_none() {
-            *self.topology.borrow_mut() = Some(Topology::from_mesh(self));
-        }
-        f(&*Ref::map(self.topology.borrow(), |o| o.as_ref().unwrap()))
     }
 
     pub fn with_topology_mut<R>(&self, f: impl FnOnce(&mut Topology) -> R) -> R {
@@ -159,26 +253,131 @@ impl Mesh {
         }))
     }
 
-    pub fn ensure_topology_and_caches(&mut self) {
-        if self.topology.borrow().is_none() {
-            *self.topology.get_mut() = Some(Topology::from_mesh(self));
+    pub fn mark_positions_dirty(&mut self) {
+        self.dirty_mask
+            .insert(MeshDirty::POSITIONS | MeshDirty::NORMALS | MeshDirty::TANGENTS);
+
+        if let Some(topology) = self.topology.get_mut().as_mut() {
+            topology.invalidate_geometry_caches();
+        }
+    }
+
+    pub fn mark_normals_dirty(&mut self) {
+        self.dirty_mask.insert(MeshDirty::NORMALS);
+        self.dirty_mask.insert(MeshDirty::TANGENTS);
+    }
+
+    pub fn mark_uvs_dirty(&mut self) {
+        self.dirty_mask.insert(MeshDirty::UVS);
+        self.dirty_mask.insert(MeshDirty::TANGENTS);
+    }
+
+    pub fn mark_tangents_dirty(&mut self) {
+        self.dirty_mask.insert(MeshDirty::TANGENTS);
+    }
+
+    pub fn mark_indices_dirty(&mut self) {
+        self.dirty_mask.insert(MeshDirty::INDICES);
+        self.dirty_mask.insert(MeshDirty::TANGENTS);
+    }
+
+    pub fn mark_topology_dirty(&mut self) {
+        self.dirty_mask.insert(MeshDirty::TOPOLOGY);
+        self.dirty_mask.insert(MeshDirty::INDICES);
+        self.dirty_mask.insert(MeshDirty::NORMALS);
+        self.dirty_mask.insert(MeshDirty::TANGENTS);
+
+        self.topology_version = self.topology_version.wrapping_add(1);
+        *self.topology.get_mut() = None;
+
+        self.triangle_face_id.clear();
+        self.face_ids.clear();
+    }
+
+    pub fn ensure_indices(&mut self) {
+        if !self.dirty_mask.contains(MeshDirty::INDICES) {
+            return;
         }
 
         self.indices = self.triangulate_loops();
+        self.indices_revision = self.indices_revision.wrapping_add(1);
 
-        self.rebuild_face_metadata();
+        self.dirty_mask.remove(MeshDirty::INDICES);
+    }
 
-        if let Some(t) = self.topology.get_mut().as_mut() {
-            t.ensure_topology_caches();
+    pub fn ensure_normals(&mut self) {
+        if !self.dirty_mask.contains(MeshDirty::NORMALS) {
+            return;
         }
 
-        self.mark_clean();
+        self.ensure_topology_geometry();
+
+        let normals = self
+            .topology
+            .get_mut()
+            .as_mut()
+            .and_then(|topology| topology.vertex_normals().map(|normals| normals.to_vec()));
+
+        if let Some(normals) = normals {
+            if normals.len() == self.positions.len() {
+                self.normals = normals;
+                self.normals_revision = self.normals_revision.wrapping_add(1);
+                self.dirty_mask.remove(MeshDirty::NORMALS);
+                return;
+            }
+        }
+
+        self.dirty_mask.remove(MeshDirty::NORMALS);
+    }
+
+    pub fn ensure_tangents(&mut self) {
+        if !self.dirty_mask.contains(MeshDirty::TANGENTS) {
+            return;
+        }
+
+        self.ensure_indices();
+        self.ensure_normals();
+
+        self.rebuild_tangents();
+
+        self.tangents_revision = self.tangents_revision.wrapping_add(1);
+        self.dirty_mask.remove(MeshDirty::TANGENTS);
+    }
+
+    pub fn ensure_face_metadata(&mut self) {
+        if !self.dirty_mask.intersects(MeshDirty::TOPOLOGY) {
+            return;
+        }
+
+        self.rebuild_face_metadata();
+        self.dirty_mask.remove(MeshDirty::TOPOLOGY);
+    }
+
+    pub fn ensure_topology(&mut self) {
+        if self.topology.borrow().is_none() {
+            *self.topology.get_mut() = Some(Topology::from_mesh(self));
+
+            if let Some(topology) = self.topology.get_mut().as_mut() {
+                topology.ensure_topology_caches();
+            }
+        }
+
+        self.dirty_mask.remove(MeshDirty::TOPOLOGY);
+    }
+
+    pub fn ensure_topology_geometry(&mut self) {
+        self.ensure_topology();
+
+        if let Some(topology) = self.topology.get_mut().as_mut() {
+            topology.ensure_geom_caches(&self.positions);
+        }
     }
 
     pub fn copy_from(&mut self, other: &Mesh) {
         self.positions = other.positions.clone();
         self.normals = other.normals.clone();
         self.uvs = other.uvs.clone();
+        self.tangents = other.tangents.clone();
         self.indices = other.indices.clone();
         self.loops = other.loops.clone();
         self.face_counts = other.face_counts.clone();
@@ -187,12 +386,20 @@ impl Mesh {
 
         self.topology_version = other.topology_version;
         self.geom_version = other.geom_version;
-        self.dirty = other.dirty;
+
+        self.positions_revision = other.positions_revision;
+        self.normals_revision = other.normals_revision;
+        self.uvs_revision = other.uvs_revision;
+        self.tangents_revision = other.tangents_revision;
+        self.indices_revision = other.indices_revision;
 
         *self.topology.get_mut() = None;
+
+        // Preserve the source mesh's CPU validity state.
+        self.dirty_mask = other.dirty_mask;
     }
 
-    pub fn replace_geometry(
+    pub fn set_geometry(
         &mut self,
         positions: Vec<Vec3A>,
         normals: Vec<Vec3A>,
@@ -203,26 +410,26 @@ impl Mesh {
         self.positions = positions;
         self.normals = normals;
         self.uvs = uvs;
+
+        self.positions_revision = self.positions_revision.wrapping_add(1);
+        self.normals_revision = self.normals_revision.wrapping_add(1);
+        self.uvs_revision = self.uvs_revision.wrapping_add(1);
+
+        // These are derived from the new geometry/topology and must be rebuilt lazily.
+        self.tangents.clear();
+        self.indices.clear();
+        self.triangle_face_id.clear();
+        self.face_ids.clear();
+
         self.loops = loops;
         self.face_counts = face_counts;
 
-        self.indices = self.triangulate_loops();
-        self.mark_dirty();
-    }
+        // Topology mutation invalidates topology-dependent derived data:
+        // indices, normals, tangents, topology itself.
+        self.mark_topology_dirty();
 
-    pub fn rebuild_derived(&mut self) {
-        self.indices = self.triangulate_loops();
-        self.rebuild_face_metadata();
-
-        if self.topology.borrow().is_none() {
-            *self.topology.get_mut() = Some(Topology::from_mesh(self));
-        }
-        if let Some(t) = self.topology.get_mut().as_mut() {
-            t.ensure_topology_caches();
-            t.ensure_geom_caches(&self.positions);
-        }
-
-        self.mark_clean();
+        self.dirty_mask
+            .remove(MeshDirty::POSITIONS | MeshDirty::NORMALS | MeshDirty::UVS);
     }
 
     pub fn triangulate_loops(&self) -> Vec<u32> {
@@ -245,44 +452,111 @@ impl Mesh {
         triangles
     }
 
-    pub fn positions_update_mut(&mut self) -> &mut Vec<Vec3A> {
-        self.dirty = true;
-        // Topology intentionally not cleared; structure didn't change
-        &mut self.positions
-    }
+    /// Rebuild per-vertex tangent vectors from positions, normals,
+    /// UVs and triangle indices.
+    ///
+    /// This generates a 3-component tangent because the current
+    /// MaterialX vertex ABI consumes:
+    ///
+    ///     @location(2) i_tangent: vec3<f32>
+    ///
+    /// The tangent is orthogonalized against the vertex normal.
+    /// Degenerate UV triangles and invalid input receive a stable
+    /// fallback tangent derived from the normal.
+    pub fn rebuild_tangents(&mut self) {
+        let vertex_count = self.positions.len();
 
-    pub fn triangulated_indices(&self) -> Vec<u32> {
-        if self.indices.is_empty() && !self.face_counts.is_empty() {
+        if vertex_count == 0 {
+            self.tangents.clear();
+            return;
+        }
+
+        if self.normals.len() != vertex_count || self.uvs.len() != vertex_count {
+            self.tangents = self.fallback_tangents();
+
+            return;
+        }
+
+        let indices = if self.indices.is_empty() {
             self.triangulate_loops()
         } else {
             self.indices.clone()
+        };
+
+        if indices.len() < 3 {
+            self.tangents = self.fallback_tangents();
+
+            return;
         }
+
+        let mut accum = vec![Vec3A::ZERO; vertex_count];
+
+        for triangle in indices.chunks_exact(3) {
+            let i0 = triangle[0] as usize;
+            let i1 = triangle[1] as usize;
+            let i2 = triangle[2] as usize;
+
+            if i0 >= vertex_count || i1 >= vertex_count || i2 >= vertex_count {
+                continue;
+            }
+
+            let p0 = self.positions[i0];
+            let p1 = self.positions[i1];
+            let p2 = self.positions[i2];
+
+            let uv0 = self.uvs[i0];
+            let uv1 = self.uvs[i1];
+            let uv2 = self.uvs[i2];
+
+            let edge1 = p1 - p0;
+            let edge2 = p2 - p0;
+
+            let duv1 = uv1 - uv0;
+            let duv2 = uv2 - uv0;
+
+            let determinant = duv1.x * duv2.y - duv1.y * duv2.x;
+
+            // Degenerate UV mapping: tangent direction cannot be
+            // derived from UVs, so skip this triangle.
+            if determinant.abs() < 1e-8 {
+                continue;
+            }
+
+            let inv_det = 1.0 / determinant;
+
+            let tangent = (edge1 * duv2.y - edge2 * duv1.y) * inv_det;
+
+            accum[i0] += tangent;
+            accum[i1] += tangent;
+            accum[i2] += tangent;
+        }
+
+        let mut tangents = vec![Vec3A::ZERO; vertex_count];
+
+        for i in 0..vertex_count {
+            let normal = self.normals[i];
+
+            let tangent = accum[i];
+
+            let projected = tangent - normal * tangent.dot(normal);
+
+            let len = projected.length();
+
+            tangents[i] = if len > 1e-8 {
+                projected / len
+            } else {
+                fallback_tangent(normal)
+            };
+        }
+
+        self.tangents = tangents;
     }
 
-    pub fn flat_normals(&self) -> Vec<Vec3A> {
-        let mut out = vec![Vec3A::ZERO; self.positions.len()];
-
-        self.with_topology_mut(|topo| {
-            topo.ensure_topology_caches();
-            topo.ensure_geom_caches(&self.positions);
-
-            if let Some(face_normals) = topo.face_normals() {
-                let mut offset = 0usize;
-                for (fi, &count) in self.face_counts.iter().enumerate() {
-                    let n = count as usize;
-                    let fn_ = face_normals.get(fi).copied().unwrap_or(Vec3A::Y);
-                    for i in 0..n {
-                        let vid = self.loops[offset + i] as usize;
-                        if let Some(slot) = out.get_mut(vid) {
-                            *slot = fn_;
-                        }
-                    }
-                    offset += n;
-                }
-            }
-        });
-
-        out
+    fn fallback_tangents(&self) -> Vec<Vec3A> {
+        self.normals
+            .iter()
+            .map(|&normal| fallback_tangent(normal))
+            .collect()
     }
 
     fn rebuild_face_metadata(&mut self) {
@@ -294,6 +568,28 @@ impl Mesh {
                 self.triangle_face_id.push(fi as u32);
             }
         }
+    }
+}
+
+fn fallback_tangent(normal: Vec3A) -> Vec3A {
+    let n = if normal.length_squared() > 1e-12 {
+        normal.normalize()
+    } else {
+        Vec3A::Y
+    };
+
+    let reference = if n.y.abs() < 0.999 {
+        Vec3A::Y
+    } else {
+        Vec3A::X
+    };
+
+    let tangent = reference.cross(n);
+
+    if tangent.length_squared() > 1e-12 {
+        tangent.normalize()
+    } else {
+        Vec3A::Z
     }
 }
 
@@ -309,6 +605,7 @@ impl Clone for Mesh {
             positions: self.positions.clone(),
             normals: self.normals.clone(),
             uvs: self.uvs.clone(),
+            tangents: self.tangents.clone(),
             indices: self.indices.clone(),
             loops: self.loops.clone(),
             face_counts: self.face_counts.clone(),
@@ -317,7 +614,12 @@ impl Clone for Mesh {
             face_ids: Vec::new(),
             geom_version: self.geom_version,
             topology_version: self.topology_version,
-            dirty: true,
+            positions_revision: self.positions_revision,
+            normals_revision: self.normals_revision,
+            uvs_revision: self.uvs_revision,
+            tangents_revision: self.tangents_revision,
+            indices_revision: self.indices_revision,
+            dirty_mask: MeshDirty::ALL,
         }
     }
 }

@@ -1,8 +1,5 @@
-use crate::core::nodes::types::OpCode;
-use crate::core::resources::mesh::Mesh;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::Tape;
-use crate::request_mesh_buffers;
 use artemis_plugin_api::PortRuntimeValue;
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3A};
@@ -50,18 +47,6 @@ pub struct TorusParams {
     pub tubular_segments: u32,
 }
 
-fn sync_mesh(
-    mesh: &mut Mesh,
-    positions: Vec<Vec3A>,
-    normals: Vec<Vec3A>,
-    uvs: Vec<Vec2>,
-    loops: Vec<u32>,
-    face_counts: Vec<u32>,
-) {
-    mesh.replace_geometry(positions, normals, uvs, loops, face_counts);
-    mesh.rebuild_derived();
-}
-
 pub fn generate_cube_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let size = read_f32(tape, op_idx, 0, 2.0);
 
@@ -74,17 +59,6 @@ pub fn generate_cube_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpF
         out_reg,
         PortRuntimeValue::Object(bound_output.object_handle),
     );
-
-    request_mesh_buffers(bound_output.mesh_handle.0, 24, 36);
-
-    if let Some(gpu_ctx) = frame.ctx_mut().gpu.as_mut() {
-        let params = CubeParams { size };
-        gpu_ctx.dispatch_geometry(
-            OpCode::GenerateCube,
-            bytemuck::bytes_of(&params),
-            bound_output.mesh_handle,
-        );
-    }
 
     if let Some(mesh) = frame
         .resources_mut()
@@ -149,7 +123,15 @@ pub fn generate_cube_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpF
 
         let face_counts = vec![4; 6];
 
-        sync_mesh(mesh, positions, normals, uvs, loops, face_counts);
+        mesh.set_geometry(positions, normals, uvs, loops, face_counts);
+
+        let mesh_handle = bound_output.mesh_handle;
+        //
+        // if let Some(mesh) = frame.resources().mesh_pool().get(mesh_handle).cloned() {
+        //     if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
+        //         let _ = gpu.upload_cpu_mesh(mesh_handle, &mesh);
+        //     }
+        // }
     }
 }
 
@@ -165,23 +147,6 @@ pub fn generate_plane_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut Op
     let bound_output = frame.bind_output_mesh(node_id, out_reg);
 
     let num_quads = x_segments * y_segments;
-    let vertex_count = num_quads * 4;
-    let index_count = num_quads * 6;
-    request_mesh_buffers(bound_output.mesh_handle.0, vertex_count, index_count);
-
-    if let Some(gpu_ctx) = frame.ctx_mut().gpu.as_mut() {
-        let params = PlaneParams {
-            width,
-            height,
-            x_segments,
-            y_segments,
-        };
-        gpu_ctx.dispatch_geometry(
-            OpCode::GeneratePlane,
-            bytemuck::bytes_of(&params),
-            bound_output.mesh_handle,
-        );
-    }
 
     if let Some(mesh) = frame
         .resources_mut()
@@ -230,7 +195,7 @@ pub fn generate_plane_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut Op
             }
         }
 
-        sync_mesh(mesh, positions, normals, uvs, loops, face_counts);
+        mesh.set_geometry(positions, normals, uvs, loops, face_counts);
     }
 }
 
@@ -245,23 +210,6 @@ pub fn generate_sphere_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut O
     let bound_output = frame.bind_output_mesh(node_id, out_reg);
 
     let num_quads = u_segments * v_segments;
-    let vertex_count = num_quads * 4;
-    let index_count = num_quads * 6;
-    request_mesh_buffers(bound_output.mesh_handle.0, vertex_count, index_count);
-
-    if let Some(gpu_ctx) = frame.ctx_mut().gpu.as_mut() {
-        let params = SphereParams {
-            radius,
-            u_segments,
-            v_segments,
-            _pad: 0,
-        };
-        gpu_ctx.dispatch_geometry(
-            OpCode::GenerateSphere,
-            bytemuck::bytes_of(&params),
-            bound_output.mesh_handle,
-        );
-    }
 
     if let Some(mesh) = frame
         .resources_mut()
@@ -323,7 +271,7 @@ pub fn generate_sphere_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut O
             }
         }
 
-        sync_mesh(mesh, positions, normals, uvs, loops, face_counts);
+        mesh.set_geometry(positions, normals, uvs, loops, face_counts);
     }
 }
 
@@ -338,24 +286,6 @@ pub fn generate_cylinder_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut
 
     let bound_output = frame.bind_output_mesh(node_id, out_reg);
 
-    let vertex_count = segments * 10;
-    let index_count = segments * 12;
-    request_mesh_buffers(bound_output.mesh_handle.0, vertex_count, index_count);
-
-    if let Some(gpu_ctx) = frame.ctx_mut().gpu.as_mut() {
-        let params = CylinderParams {
-            top_radius,
-            bottom_radius,
-            height,
-            segments,
-        };
-        gpu_ctx.dispatch_geometry(
-            OpCode::GenerateCylinder,
-            bytemuck::bytes_of(&params),
-            bound_output.mesh_handle,
-        );
-    }
-
     if let Some(mesh) = frame
         .resources_mut()
         .mesh_pool_mut()
@@ -363,7 +293,7 @@ pub fn generate_cylinder_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut
     {
         let (positions, normals, uvs, loops, face_counts) =
             build_cylinder(top_radius, bottom_radius, height, segments);
-        sync_mesh(mesh, positions, normals, uvs, loops, face_counts);
+        mesh.set_geometry(positions, normals, uvs, loops, face_counts);
     }
 }
 
@@ -380,24 +310,6 @@ pub fn generate_cone_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpF
 
     let bound_output = frame.bind_output_mesh(node_id, out_reg);
 
-    let vertex_count = segments * 10;
-    let index_count = segments * 12;
-    request_mesh_buffers(bound_output.mesh_handle.0, vertex_count, index_count);
-
-    if let Some(gpu_ctx) = frame.ctx_mut().gpu.as_mut() {
-        let params = CylinderParams {
-            top_radius,
-            bottom_radius,
-            height,
-            segments,
-        };
-        gpu_ctx.dispatch_geometry(
-            OpCode::GenerateCone,
-            bytemuck::bytes_of(&params),
-            bound_output.mesh_handle,
-        );
-    }
-
     if let Some(mesh) = frame
         .resources_mut()
         .mesh_pool_mut()
@@ -405,7 +317,7 @@ pub fn generate_cone_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpF
     {
         let (positions, normals, uvs, loops, face_counts) =
             build_cylinder(top_radius, bottom_radius, height, segments);
-        sync_mesh(mesh, positions, normals, uvs, loops, face_counts);
+        mesh.set_geometry(positions, normals, uvs, loops, face_counts);
     }
 }
 
@@ -421,23 +333,6 @@ pub fn generate_torus_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut Op
     let bound_output = frame.bind_output_mesh(node_id, out_reg);
 
     let num_quads = radial_segments * tubular_segments;
-    let vertex_count = num_quads * 4;
-    let index_count = num_quads * 6;
-    request_mesh_buffers(bound_output.mesh_handle.0, vertex_count, index_count);
-
-    if let Some(gpu_ctx) = frame.ctx_mut().gpu.as_mut() {
-        let params = TorusParams {
-            major_radius,
-            minor_radius,
-            radial_segments,
-            tubular_segments,
-        };
-        gpu_ctx.dispatch_geometry(
-            OpCode::GenerateTorus,
-            bytemuck::bytes_of(&params),
-            bound_output.mesh_handle,
-        );
-    }
 
     if let Some(mesh) = frame
         .resources_mut()
@@ -496,7 +391,7 @@ pub fn generate_torus_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut Op
             }
         }
 
-        sync_mesh(mesh, positions, normals, uvs, loops, face_counts);
+        mesh.set_geometry(positions, normals, uvs, loops, face_counts);
     }
 }
 

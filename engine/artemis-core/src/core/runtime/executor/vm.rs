@@ -1,4 +1,4 @@
-use crate::core::nodes::types::OpCode;
+use crate::core::nodes::types::{GeometryRequirements, OpCode};
 use crate::core::plugin::registry::PluginRegistry;
 use crate::core::registry::CORE_REGISTRY;
 use crate::core::runtime::executor::handler::{OpFrame, OpRegistry};
@@ -7,7 +7,7 @@ use crate::core::runtime::types::{
     ExecKind, ExecutionContext, ExecutionResources, ExecutionRuntimeState,
     NodeFingerprintInputKind, Tape, ValueStore,
 };
-use artemis_plugin_api::ExecutionPolicy;
+use artemis_plugin_api::{ExecutionPolicy, MeshHandle, PortRuntimeValue};
 use std::cell::RefCell;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
@@ -80,6 +80,11 @@ impl Tape {
             let end = cutoff.map_or(range.end as usize, |limit| (range.end as usize).min(limit));
 
             if start < end {
+                {
+                    let rt = runtime.borrow();
+                    self.ensure_node_geometry_requirements(node_id, resources, &rt);
+                }
+
                 self.run_range(
                     viewport_id,
                     start..end,
@@ -89,12 +94,20 @@ impl Tape {
                     op_registry,
                     plugin_registry,
                 );
+
+                if let Some(mesh_handle) = runtime.borrow().mesh_for_node(node_id) {
+                    resources.mark_gpu_mesh_pending(mesh_handle);
+                }
             }
 
             runtime
                 .borrow_mut()
                 .commit_node_exec(node_id, fingerprint, policy);
             last_kind = Some(kind);
+        }
+
+        if let Some(gpu) = ctx.gpu.as_deref_mut() {
+            resources.synchronize_gpu_meshes(gpu);
         }
     }
 
@@ -206,6 +219,86 @@ impl Tape {
             }
         }
         ExecKind::Cpu
+    }
+
+    fn ensure_node_geometry_requirements(
+        &self,
+        node_id: u32,
+        resources: &mut ExecutionResources,
+        runtime: &ExecutionRuntimeState,
+    ) {
+        let requirements = self
+            .node_geometry_requirements
+            .get(&node_id)
+            .copied()
+            .unwrap_or_default();
+
+        let Some(mesh_handle) =
+            self.resolve_geometry_input(node_id, requirements, resources, runtime)
+        else {
+            return;
+        };
+
+        let Some(mesh) = resources.mesh_pool_mut().get_mut(mesh_handle) else {
+            return;
+        };
+
+        if requirements.topology {
+            mesh.ensure_topology();
+        }
+
+        if requirements.topology_geometry {
+            mesh.ensure_topology_geometry();
+        }
+
+        if requirements.indices {
+            mesh.ensure_indices();
+        }
+
+        if requirements.normals {
+            mesh.ensure_normals();
+        }
+
+        if requirements.tangents {
+            mesh.ensure_tangents();
+        }
+    }
+
+    fn resolve_geometry_input(
+        &self,
+        node_id: u32,
+        requirements: GeometryRequirements,
+        resources: &ExecutionResources,
+        runtime: &ExecutionRuntimeState,
+    ) -> Option<MeshHandle> {
+        let input_port = requirements.input_port?;
+
+        let input_slot = *self.input_slots.get(&pack_node_port(node_id, input_port))? as usize;
+
+        let input_value = self.inputs.get(input_slot).copied()?;
+
+        // The input itself may already correspond to a mesh runtime value.
+        if let Some(PortRuntimeValue::Mesh(mesh_handle)) =
+            resources.values().get(input_value as usize)
+        {
+            return Some(*mesh_handle);
+        }
+
+        // Most graph-connected modeling inputs currently arrive as a register
+        // whose producer owns the selection/mesh runtime state.
+        let producer_id = self.owner_of_reg(input_value)?;
+
+        if let Some(selection) = runtime.node_selection(producer_id) {
+            return Some(selection.owner_mesh);
+        }
+
+        // Fallback: producer output is a mesh.
+        let output_slot = self.outputs.iter().position(|&reg| reg == input_value)?;
+
+        match resources.values().get(output_slot) {
+            Some(PortRuntimeValue::Mesh(mesh_handle)) => Some(*mesh_handle),
+            _ => None,
+        }
     }
 
     pub fn node_op_end(&self, node_id: u32) -> Option<usize> {

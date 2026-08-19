@@ -4,7 +4,6 @@ use crate::core::nodes::types::OpCode;
 use crate::core::registry::CORE_REGISTRY;
 use crate::core::resources::mesh::Mesh;
 use artemis_plugin_api::{MeshHandle, ObjectHandle};
-use glam::Vec3A;
 use js_sys::{Array, Uint8Array};
 use std::collections::HashMap;
 use wasm_bindgen::JsValue;
@@ -120,6 +119,7 @@ impl GeometryState {
         pos: GpuBuffer,
         norm: GpuBuffer,
         uv: GpuBuffer,
+        tangent: GpuBuffer,
         index: GpuBuffer,
         vertex_count: u32,
         index_count: u32,
@@ -133,6 +133,7 @@ impl GeometryState {
             Some(pos.clone()),
             Some(norm.clone()),
             Some(uv.clone()),
+            Some(tangent.clone()),
             vertex_count,
         );
         gm.set_index_buffer(Some(index.clone()), index_count);
@@ -211,146 +212,160 @@ impl GeometryState {
         queue.submit(&cmds);
     }
 
-    pub(super) fn upload_cpu_mesh(
+    pub(super) fn upload_mesh(
         &mut self,
         device: &GpuDevice,
         queue: &GpuQueue,
         mesh_handle: MeshHandle,
-        mesh: &Mesh,
+        mesh: &mut Mesh,
     ) -> Result<(), JsValue> {
-        let vertex_count = mesh.positions().len();
-        if vertex_count == 0 {
+        if mesh.positions().is_empty() {
             return Ok(());
         }
 
-        let positions = mesh.positions();
+        // Render requirements.
+        //
+        // Do not rebuild topology or overlay metadata here. The renderer only
+        // needs render attributes and triangle indices.
+        mesh.ensure_indices();
+        mesh.ensure_normals();
+        mesh.ensure_tangents();
 
-        let normals_owned;
-        let normals: &[Vec3A] = if mesh.normals().len() == vertex_count {
-            mesh.normals()
-        } else {
-            normals_owned = mesh.flat_normals();
-            normals_owned.as_slice()
-        };
+        let vertex_count = mesh.positions().len() as u32;
+        let index_count = mesh.indices().len() as u32;
 
-        let indices_owned;
-        let indices: &[u32] = if mesh.indices().is_empty() && !mesh.face_counts().is_empty() {
-            indices_owned = mesh.triangulated_indices();
-            indices_owned.as_slice()
-        } else {
-            mesh.indices()
-        };
-
-        let index_count = indices.len();
         if index_count == 0 {
             return Ok(());
         }
 
-        let idx = mesh_handle.0 as usize;
-        if idx >= self.gpu_meshes.len() {
-            self.gpu_meshes.resize_with(idx + 1, || None);
-        }
+        self.ensure_gpu_mesh_capacity(device, mesh_handle, vertex_count, index_count)?;
 
-        let existing_counts = self
+        let idx = mesh_handle.0 as usize;
+
+        // Positions
+        let positions_revision = mesh.positions_revision();
+
+        let needs_positions = self
             .gpu_meshes
             .get(idx)
-            .and_then(|o| o.as_ref())
-            .map(|gm| (gm.vertex_count, gm.index_count));
+            .and_then(|m| m.as_ref())
+            .and_then(|gm| gm.positions_revision)
+            != Some(positions_revision);
 
-        let needs_new_buffers = existing_counts != Some((vertex_count as u32, index_count as u32));
+        if needs_positions {
+            let gm = self
+                .gpu_meshes
+                .get(idx)
+                .and_then(|m| m.as_ref())
+                .ok_or_else(|| JsValue::from_str("GPU mesh missing after allocation"))?;
 
-        if needs_new_buffers {
-            let uv_usage =
-                gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::STORAGE;
-            let vert_usage = gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST;
-            let idx_usage =
-                gpu_buffer_usage::INDEX | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::STORAGE;
-            let vert_usage_ext = vert_usage | gpu_buffer_usage::STORAGE;
+            write_positions(queue, gm, mesh)?;
 
-            let pos_buf = device.create_buffer(&{
-                let d = GpuBufferDescriptor::new((vertex_count * 12) as f64, vert_usage_ext);
-                d.set_label(&format!("cpu_pos_{}", mesh_handle.0));
-                d
-            })?;
-            let norm_buf = device.create_buffer(&{
-                let d = GpuBufferDescriptor::new((vertex_count * 12) as f64, vert_usage_ext);
-                d.set_label(&format!("cpu_norm_{}", mesh_handle.0));
-                d
-            })?;
-            let uv_buf = device.create_buffer(&{
-                let d = GpuBufferDescriptor::new((vertex_count * 8) as f64, uv_usage);
-                d.set_label(&format!("cpu_uv_{}", mesh_handle.0));
-                d
-            })?;
-            let idx_buf = device.create_buffer(&{
-                let d = GpuBufferDescriptor::new((index_count * 4) as f64, idx_usage);
-                d.set_label(&format!("cpu_idx_{}", mesh_handle.0));
-                d
-            })?;
-
-            let gm = self.gpu_meshes[idx].get_or_insert_with(GMesh::new);
-            gm.set_vertex_buffers(
-                Some(pos_buf.clone()),
-                Some(norm_buf.clone()),
-                Some(uv_buf.clone()),
-                vertex_count as u32,
-            );
-            gm.set_index_buffer(Some(idx_buf.clone()), index_count as u32);
-
-            let entries = Array::new();
-            entries.push(&GpuBindGroupEntry::new(
-                0,
-                &GpuBufferBinding::new(&self.param_buffer),
-            ));
-            entries.push(&GpuBindGroupEntry::new(1, &GpuBufferBinding::new(&pos_buf)));
-            entries.push(&GpuBindGroupEntry::new(
-                2,
-                &GpuBufferBinding::new(&norm_buf),
-            ));
-            entries.push(&GpuBindGroupEntry::new(3, &GpuBufferBinding::new(&uv_buf)));
-            entries.push(&GpuBindGroupEntry::new(4, &GpuBufferBinding::new(&idx_buf)));
-
-            let desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout);
-            desc.set_label(&format!("cpu_geo_bg_{}", mesh_handle.0));
-            gm.bind_group = Some(device.create_bind_group(&desc));
-
-            let ro_desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout_ro);
-            ro_desc.set_label(&format!("cpu_geo_bg_ro_{}", mesh_handle.0));
-            gm.bind_group_ro = Some(device.create_bind_group(&ro_desc));
+            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
+                gm.positions_revision = Some(positions_revision);
+            }
         }
 
-        let gm = self.gpu_meshes[idx].as_ref().unwrap();
+        // Normals
+        let normals_revision = mesh.normals_revision();
 
-        let pos_flat: Vec<f32> = positions.iter().flat_map(|p| [p.x, p.y, p.z]).collect();
-        queue.write_buffer_with_f64_and_u8_array(
-            gm.position_buffer.as_ref().unwrap(),
-            0.0,
-            &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&pos_flat)),
-        )?;
+        let needs_normals = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|m| m.as_ref())
+            .and_then(|gm| gm.normals_revision)
+            != Some(normals_revision);
 
-        let norm_flat: Vec<f32> = normals.iter().flat_map(|n| [n.x, n.y, n.z]).collect();
-        queue.write_buffer_with_f64_and_u8_array(
-            gm.normal_buffer.as_ref().unwrap(),
-            0.0,
-            &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&norm_flat)),
-        )?;
+        if needs_normals {
+            let gm = self
+                .gpu_meshes
+                .get(idx)
+                .and_then(|m| m.as_ref())
+                .ok_or_else(|| JsValue::from_str("GPU mesh missing after allocation"))?;
 
-        let uv_flat: Vec<f32> = if mesh.uvs().len() == vertex_count {
-            mesh.uvs().iter().flat_map(|uv| [uv.x, uv.y]).collect()
-        } else {
-            vec![0.0f32; vertex_count * 2]
-        };
-        queue.write_buffer_with_f64_and_u8_array(
-            gm.uv_buffer.as_ref().unwrap(),
-            0.0,
-            &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&uv_flat)),
-        )?;
+            write_normals(queue, gm, mesh)?;
 
-        queue.write_buffer_with_f64_and_u8_array(
-            gm.index_buffer.as_ref().unwrap(),
-            0.0,
-            &Uint8Array::from(bytemuck::cast_slice::<u32, u8>(indices)),
-        )?;
+            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
+                gm.normals_revision = Some(normals_revision);
+            }
+        }
+
+        // UVs
+        let uvs_revision = mesh.uvs_revision();
+
+        let needs_uvs = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|m| m.as_ref())
+            .and_then(|gm| gm.uvs_revision)
+            != Some(uvs_revision);
+
+        if needs_uvs {
+            let gm = self
+                .gpu_meshes
+                .get(idx)
+                .and_then(|m| m.as_ref())
+                .ok_or_else(|| JsValue::from_str("GPU mesh missing after allocation"))?;
+
+            write_uvs(queue, gm, mesh)?;
+
+            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
+                gm.uvs_revision = Some(uvs_revision);
+            }
+        }
+
+        // Tangents
+        let tangents_revision = mesh.tangents_revision();
+
+        let needs_tangents = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|m| m.as_ref())
+            .and_then(|gm| gm.tangents_revision)
+            != Some(tangents_revision);
+
+        if needs_tangents {
+            let gm = self
+                .gpu_meshes
+                .get(idx)
+                .and_then(|m| m.as_ref())
+                .ok_or_else(|| JsValue::from_str("GPU mesh missing after allocation"))?;
+
+            write_tangents(queue, gm, mesh)?;
+
+            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
+                gm.tangents_revision = Some(tangents_revision);
+            }
+        }
+
+        // Indices
+        let indices_revision = mesh.indices_revision();
+
+        let needs_indices = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|m| m.as_ref())
+            .and_then(|gm| gm.indices_revision)
+            != Some(indices_revision);
+
+        if needs_indices {
+            let gm = self
+                .gpu_meshes
+                .get(idx)
+                .and_then(|m| m.as_ref())
+                .ok_or_else(|| JsValue::from_str("GPU mesh missing after allocation"))?;
+
+            write_indices(queue, gm, mesh)?;
+
+            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
+                gm.indices_revision = Some(indices_revision);
+            }
+        }
+
+        if let Some(gm) = self.gpu_meshes[idx].as_mut() {
+            gm.vertex_count = vertex_count;
+            gm.index_count = index_count;
+        }
 
         Ok(())
     }
@@ -389,4 +404,281 @@ impl GeometryState {
             })
             .collect()
     }
+
+    fn ensure_gpu_mesh_capacity(
+        &mut self,
+        device: &GpuDevice,
+        mesh_handle: MeshHandle,
+        vertex_count: u32,
+        index_count: u32,
+    ) -> Result<(), JsValue> {
+        let idx = mesh_handle.0 as usize;
+
+        if idx >= self.gpu_meshes.len() {
+            self.gpu_meshes.resize_with(idx + 1, || None);
+        }
+
+        let needs_allocation = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|mesh| mesh.as_ref())
+            .map(|gm| {
+                vertex_count > gm.vertex_capacity
+                    || index_count > gm.index_capacity
+                    || gm.position_buffer.is_none()
+                    || gm.normal_buffer.is_none()
+                    || gm.uv_buffer.is_none()
+                    || gm.tangent_buffer.is_none()
+                    || gm.index_buffer.is_none()
+            })
+            .unwrap_or(true);
+
+        if !needs_allocation {
+            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
+                gm.vertex_count = vertex_count;
+                gm.index_count = index_count;
+            }
+
+            return Ok(());
+        }
+
+        let old_vertex_capacity = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|m| m.as_ref())
+            .map(|gm| gm.vertex_capacity)
+            .unwrap_or(0);
+
+        let old_index_capacity = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|m| m.as_ref())
+            .map(|gm| gm.index_capacity)
+            .unwrap_or(0);
+
+        let vertex_capacity = grow_capacity(old_vertex_capacity, vertex_count);
+        let index_capacity = grow_capacity(old_index_capacity, index_count);
+
+        self.allocate_gpu_mesh_buffers(
+            device,
+            mesh_handle,
+            vertex_capacity,
+            index_capacity,
+            vertex_count,
+            index_count,
+        )
+    }
+
+    fn allocate_gpu_mesh_buffers(
+        &mut self,
+        device: &GpuDevice,
+        mesh_handle: MeshHandle,
+        vertex_capacity: u32,
+        index_capacity: u32,
+        vertex_count: u32,
+        index_count: u32,
+    ) -> Result<(), JsValue> {
+        let idx = mesh_handle.0 as usize;
+
+        let uv_usage =
+            gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::STORAGE;
+
+        let vert_usage = gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST;
+
+        let idx_usage =
+            gpu_buffer_usage::INDEX | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::STORAGE;
+
+        let vert_usage_ext = vert_usage | gpu_buffer_usage::STORAGE;
+
+        let tangent_usage = gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST;
+
+        let pos_buf = device.create_buffer(&{
+            let desc =
+                GpuBufferDescriptor::new((vertex_capacity as u64 * 12) as f64, vert_usage_ext);
+            desc.set_label(&format!("mesh_position_{}", mesh_handle.0));
+            desc
+        })?;
+
+        let norm_buf = device.create_buffer(&{
+            let desc =
+                GpuBufferDescriptor::new((vertex_capacity as u64 * 12) as f64, vert_usage_ext);
+            desc.set_label(&format!("mesh_normal_{}", mesh_handle.0));
+            desc
+        })?;
+
+        let uv_buf = device.create_buffer(&{
+            let desc = GpuBufferDescriptor::new((vertex_capacity as u64 * 8) as f64, uv_usage);
+            desc.set_label(&format!("mesh_uv_{}", mesh_handle.0));
+            desc
+        })?;
+
+        let tangent_buf = device.create_buffer(&{
+            let desc =
+                GpuBufferDescriptor::new((vertex_capacity as u64 * 12) as f64, tangent_usage);
+            desc.set_label(&format!("mesh_tangent_{}", mesh_handle.0));
+            desc
+        })?;
+
+        let index_buf = device.create_buffer(&{
+            let desc = GpuBufferDescriptor::new((index_capacity as u64 * 4) as f64, idx_usage);
+            desc.set_label(&format!("mesh_index_{}", mesh_handle.0));
+            desc
+        })?;
+
+        let gm = self.gpu_meshes[idx].get_or_insert_with(GMesh::new);
+
+        gm.set_vertex_buffers(
+            Some(pos_buf.clone()),
+            Some(norm_buf.clone()),
+            Some(uv_buf.clone()),
+            Some(tangent_buf.clone()),
+            vertex_count,
+        );
+
+        gm.set_index_buffer(Some(index_buf.clone()), index_count);
+
+        gm.vertex_capacity = vertex_capacity;
+        gm.index_capacity = index_capacity;
+
+        // New buffers have no GPU contents corresponding to the CPU revisions.
+        gm.positions_revision = None;
+        gm.normals_revision = None;
+        gm.uvs_revision = None;
+        gm.tangents_revision = None;
+        gm.indices_revision = None;
+
+        let entries = Array::new();
+
+        entries.push(&GpuBindGroupEntry::new(
+            0,
+            &GpuBufferBinding::new(&self.param_buffer),
+        ));
+
+        entries.push(&GpuBindGroupEntry::new(1, &GpuBufferBinding::new(&pos_buf)));
+
+        entries.push(&GpuBindGroupEntry::new(
+            2,
+            &GpuBufferBinding::new(&norm_buf),
+        ));
+
+        entries.push(&GpuBindGroupEntry::new(3, &GpuBufferBinding::new(&uv_buf)));
+
+        entries.push(&GpuBindGroupEntry::new(
+            4,
+            &GpuBufferBinding::new(&index_buf),
+        ));
+
+        let desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout);
+
+        desc.set_label(&format!("geometry_bg_{}", mesh_handle.0));
+
+        gm.bind_group = Some(device.create_bind_group(&desc));
+
+        let ro_desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout_ro);
+
+        ro_desc.set_label(&format!("geometry_bg_ro_{}", mesh_handle.0));
+
+        gm.bind_group_ro = Some(device.create_bind_group(&ro_desc));
+
+        Ok(())
+    }
+}
+
+fn grow_capacity(current: u32, required: u32) -> u32 {
+    if current == 0 {
+        return required.max(1);
+    }
+
+    if required <= current {
+        return current;
+    }
+
+    let grown = ((current as f64) * 1.5).ceil() as u32;
+    grown.max(required)
+}
+
+fn write_positions(queue: &GpuQueue, gm: &GMesh, mesh: &Mesh) -> Result<(), JsValue> {
+    let flat: Vec<f32> = mesh
+        .positions()
+        .iter()
+        .flat_map(|p| [p.x, p.y, p.z])
+        .collect();
+
+    queue.write_buffer_with_f64_and_u8_array(
+        gm.position_buffer
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("GPU position buffer missing"))?,
+        0.0,
+        &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&flat)),
+    )?;
+
+    Ok(())
+}
+
+fn write_normals(queue: &GpuQueue, gm: &GMesh, mesh: &Mesh) -> Result<(), JsValue> {
+    let flat: Vec<f32> = mesh
+        .normals()
+        .iter()
+        .flat_map(|n| [n.x, n.y, n.z])
+        .collect();
+
+    queue.write_buffer_with_f64_and_u8_array(
+        gm.normal_buffer
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("GPU normal buffer missing"))?,
+        0.0,
+        &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&flat)),
+    )?;
+
+    Ok(())
+}
+
+fn write_uvs(queue: &GpuQueue, gm: &GMesh, mesh: &Mesh) -> Result<(), JsValue> {
+    let vertex_count = mesh.positions().len();
+
+    let flat: Vec<f32> = if mesh.uvs().len() == vertex_count {
+        mesh.uvs().iter().flat_map(|uv| [uv.x, uv.y]).collect()
+    } else {
+        vec![0.0; vertex_count * 2]
+    };
+
+    queue.write_buffer_with_f64_and_u8_array(
+        gm.uv_buffer
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("GPU UV buffer missing"))?,
+        0.0,
+        &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&flat)),
+    )?;
+
+    Ok(())
+}
+
+fn write_tangents(queue: &GpuQueue, gm: &GMesh, mesh: &Mesh) -> Result<(), JsValue> {
+    let flat: Vec<f32> = mesh
+        .tangents()
+        .iter()
+        .flat_map(|t| [t.x, t.y, t.z])
+        .collect();
+
+    queue.write_buffer_with_f64_and_u8_array(
+        gm.tangent_buffer
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("GPU tangent buffer missing"))?,
+        0.0,
+        &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&flat)),
+    )?;
+
+    Ok(())
+}
+
+fn write_indices(queue: &GpuQueue, gm: &GMesh, mesh: &Mesh) -> Result<(), JsValue> {
+    queue.write_buffer_with_f64_and_u8_array(
+        gm.index_buffer
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("GPU index buffer missing"))?,
+        0.0,
+        &Uint8Array::from(bytemuck::cast_slice::<u32, u8>(mesh.indices())),
+    )?;
+
+    Ok(())
 }

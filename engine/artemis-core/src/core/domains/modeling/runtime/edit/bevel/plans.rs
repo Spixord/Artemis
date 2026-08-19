@@ -299,8 +299,6 @@ pub fn apply_bevel_plan_full(
         clamp_overlap,
         profile,
     );
-
-    mesh.rebuild_derived();
 }
 
 pub fn apply_bevel_plan_positions_only(
@@ -312,7 +310,7 @@ pub fn apply_bevel_plan_positions_only(
     profile: f32,
 ) {
     let total = plan.src_vert_count + plan.generated.len();
-    let out_positions = mesh.positions_update_mut();
+    let out_positions = mesh.positions_mut();
     out_positions.resize(total, Vec3A::ZERO);
 
     let copy_len = plan.src_vert_count.min(src_positions.len());

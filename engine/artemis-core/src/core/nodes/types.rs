@@ -49,6 +49,50 @@ pub struct InputPort {
     pub widget: Option<PortInputWidget>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<PortSelectOption>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attributes: Option<PortAttributes>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PortAttributes {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uimin: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uimax: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uisoftmin: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uisoftmax: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uistep: Option<f64>,
+}
+
+impl PortAttributes {
+    pub const fn none() -> Self {
+        Self {
+            uimin: None,
+            uimax: None,
+            uisoftmin: None,
+            uisoftmax: None,
+            uistep: None,
+        }
+    }
+
+    pub const fn numeric(
+        uimin: Option<f64>,
+        uimax: Option<f64>,
+        uisoftmin: Option<f64>,
+        uisoftmax: Option<f64>,
+        uistep: Option<f64>,
+    ) -> Self {
+        Self {
+            uimin,
+            uimax,
+            uisoftmin,
+            uisoftmax,
+            uistep,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -134,6 +178,16 @@ impl OpPlan {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct GeometryRequirements {
+    pub input_port: Option<u32>,
+    pub topology: bool,
+    pub topology_geometry: bool,
+    pub indices: bool,
+    pub normals: bool,
+    pub tangents: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct NodeDef {
     pub id: NodeId,
@@ -142,4 +196,5 @@ pub struct NodeDef {
     pub lowering: &'static [OpTemplate],
     pub view: ViewSemantics,
     pub exec_policy: ExecutionPolicy,
+    pub geometry_requirements: GeometryRequirements,
 }

@@ -84,8 +84,7 @@ impl<'a> MeshAllocator for CoreMeshAllocator<'a> {
                 vec![indices.len() as u32]
             };
 
-            mesh.replace_geometry(positions, normals, uvs, indices, face_counts);
-            // mesh.rebuild_derived();
+            mesh.set_geometry(positions, normals, uvs, indices, face_counts);
         }
 
         handle
@@ -184,6 +183,7 @@ impl PluginRegistry {
                 default: port.default_value.as_ref().map(default_value_schema),
                 widget: None,
                 options: None,
+                attributes: None,
             }
         }
 
@@ -377,7 +377,7 @@ impl PluginRegistry {
                     if let Some(mesh) = frame.resources().mesh_pool().get(*mesh_handle).cloned() {
                         if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
                             gpu.set_mesh_to_object(*mesh_handle, object_handle);
-                            let _ = gpu.upload_cpu_mesh(*mesh_handle, &mesh);
+                            // let _ = gpu.upload_cpu_mesh(*mesh_handle, &mesh);
                         }
                     }
                 }
@@ -390,7 +390,7 @@ impl PluginRegistry {
                         {
                             if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
                                 gpu.set_mesh_to_object(mesh_handle, *object_handle);
-                                let _ = gpu.upload_cpu_mesh(mesh_handle, &mesh);
+                                // let _ = gpu.upload_cpu_mesh(mesh_handle, &mesh);
                             }
                         }
                     }

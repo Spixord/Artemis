@@ -4,8 +4,8 @@ use crate::core::domains::ids::{
     NODE_MODELING_SELECTION_SELECTION_GROUP, NODE_MODELING_SOURCE_PROXY,
 };
 use crate::core::nodes::types::{
-    CategoryDef, DomainDef, InputPort, NodeDef, NodeMetadata, NodeSignature, OpCode, OpTemplate,
-    OutputPort,
+    CategoryDef, DomainDef, GeometryRequirements, InputPort, NodeDef, NodeMetadata, NodeSignature,
+    OpCode, OpTemplate, OutputPort, PortAttributes,
 };
 use crate::core::registry::CoreRegistryBuilder;
 use crate::core::runtime::executor::handler::OpRegistry;
@@ -84,6 +84,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: false,
             },
             exec_policy: ExecutionPolicy::Always,
+            geometry_requirements: GeometryRequirements::default(),
         });
     }
 
@@ -142,6 +143,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: None,
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                     InputPort {
                         name: "Query Mode",
@@ -149,6 +151,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(0)),
                         widget: Some(PortInputWidget::Select),
                         options: Some(QUERY_OPTIONS.to_vec()),
+                        attributes: None,
                     },
                     InputPort {
                         name: "Element Type",
@@ -156,6 +159,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(2)),
                         widget: Some(PortInputWidget::Select),
                         options: Some(ELEM_OPTIONS.to_vec()),
+                        attributes: None,
                     },
                 ],
                 outputs: vec![OutputPort {
@@ -170,6 +174,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: true,
             },
             exec_policy: ExecutionPolicy::Always,
+            geometry_requirements: GeometryRequirements::default(),
         });
     }
 
@@ -223,6 +228,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: None,
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                     InputPort {
                         name: "Distance",
@@ -230,6 +236,13 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(1.0)),
                         widget: Some(PortInputWidget::Text),
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            None,
+                            None,
+                            Some(0.0),
+                            Some(100.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Direction",
@@ -237,6 +250,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(0)),
                         widget: Some(PortInputWidget::Select),
                         options: Some(EXTRUDE_DIR_OPTIONS.to_vec()),
+                        attributes: None,
                     },
                     InputPort {
                         name: "Axis",
@@ -244,6 +258,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Vec3([0., 1., 0.])),
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                     InputPort {
                         name: "Create Caps",
@@ -251,6 +266,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Bool(true)),
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                     InputPort {
                         name: "Individual Faces",
@@ -258,6 +274,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Bool(false)),
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                 ],
                 outputs: vec![OutputPort {
@@ -272,6 +289,12 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: false,
             },
             exec_policy: ExecutionPolicy::Incremental,
+            geometry_requirements: GeometryRequirements {
+                input_port: Some(0),
+                topology: true,
+                topology_geometry: true,
+                ..GeometryRequirements::default()
+            },
         });
     }
     {
@@ -297,6 +320,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: None,
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                     InputPort {
                         name: "Distance",
@@ -304,6 +328,13 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(1.0)),
                         widget: Some(PortInputWidget::Text),
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            None,
+                            None,
+                            Some(0.0),
+                            Some(100.0),
+                            Some(0.01),
+                        )),
                     },
                 ],
                 outputs: vec![OutputPort {
@@ -318,6 +349,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: false,
             },
             exec_policy: ExecutionPolicy::Incremental,
+            geometry_requirements: GeometryRequirements::default(),
         })
     }
     {
@@ -343,6 +375,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: None,
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                     InputPort {
                         name: "Amount",
@@ -350,6 +383,13 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(0.1)),
                         widget: Some(PortInputWidget::Text),
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            None,
+                            None,
+                            Some(0.0),
+                            Some(100.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Segments",
@@ -357,6 +397,13 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(1)),
                         widget: Some(PortInputWidget::Text),
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            None,
+                            None,
+                            Some(1.0),
+                            Some(100.0),
+                            Some(1.0),
+                        )),
                     },
                     InputPort {
                         name: "Profile",
@@ -364,6 +411,13 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(0.5)),
                         widget: Some(PortInputWidget::Text),
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            None,
+                            None,
+                            Some(0.0),
+                            Some(100.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Clamp Overlap",
@@ -371,6 +425,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Bool(true)),
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                 ],
                 outputs: vec![OutputPort {
@@ -385,6 +440,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: false,
             },
             exec_policy: ExecutionPolicy::Incremental,
+            geometry_requirements: GeometryRequirements::default(),
         });
     }
 }

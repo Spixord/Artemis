@@ -8,7 +8,7 @@ use artemis_plugin_api::{ExecutionPolicy, MeshHandle, PortRuntimeValue};
 use artemis_plugin_api::{ObjectHandle, PortDataType, ViewSemantics};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 use wasm_bindgen::JsValue;
@@ -160,6 +160,7 @@ pub struct ExecutionRuntimeState {
 pub struct ExecutionResources {
     values: ValueStore,
     mesh_pool: MeshPool,
+    pending_gpu_meshes: HashSet<MeshHandle>,
 }
 
 impl Default for ValueStore {
@@ -207,6 +208,7 @@ impl Default for ExecutionResources {
         Self {
             values: ValueStore::default(),
             mesh_pool: MeshPool::default(),
+            pending_gpu_meshes: HashSet::new(),
         }
     }
 }
@@ -529,6 +531,14 @@ impl ExecutionResources {
             .collect()
     }
 
+    pub fn mark_gpu_mesh_pending(&mut self, handle: MeshHandle) {
+        self.pending_gpu_meshes.insert(handle);
+    }
+
+    pub fn drain_gpu_meshes(&mut self) -> impl Iterator<Item = MeshHandle> + '_ {
+        self.pending_gpu_meshes.drain()
+    }
+
     pub fn rebuild_all_overlays(
         &mut self,
         viewport_id: u32,
@@ -562,15 +572,26 @@ impl ExecutionResources {
         Ok(())
     }
 
-    pub fn upload_dirty_meshes(&mut self, gpu: &mut GpuContext) {
-        let handles = self.mesh_handles();
+    pub fn synchronize_gpu_meshes(&mut self, gpu: &mut GpuContext) {
+        let handles: Vec<MeshHandle> = self.drain_gpu_meshes().collect();
+
         for handle in handles {
-            if let Some(mesh) = self.mesh_pool.get_mut(handle) {
-                if !mesh.positions().is_empty() {
-                    if let Err(e) = gpu.upload_cpu_mesh(handle, mesh) {
-                        web_sys::console::error_1(&e);
-                    }
-                }
+            let Some(mesh) = self.mesh_pool.get_mut(handle) else {
+                continue;
+            };
+
+            if mesh.positions().is_empty() {
+                continue;
+            }
+
+            if let Err(error) = gpu.upload_mesh(handle, mesh) {
+                web_sys::console::error_1(
+                    &format!(
+                        "GPU mesh synchronization failed for mesh {}: {:?}",
+                        handle.0, error
+                    )
+                    .into(),
+                );
             }
         }
     }

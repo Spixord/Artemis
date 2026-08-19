@@ -565,7 +565,6 @@ pub fn run_tape(viewport_id: u32) -> Result<(), JsValue> {
             );
         });
 
-        resources.upload_dirty_meshes(gpu_ref);
         resources.rebuild_all_overlays(viewport_id, gpu_ref)?;
 
         Ok(())

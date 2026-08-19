@@ -374,8 +374,6 @@ pub fn apply_extrude_plan_full(
     mesh.positions_mut()[..copy_len].copy_from_slice(&src_positions[..copy_len]);
 
     apply_extrude_cap_positions(plan, src_positions, mesh.positions_mut(), distance);
-
-    mesh.rebuild_derived();
 }
 
 pub fn apply_extrude_plan_positions_only(
@@ -385,10 +383,9 @@ pub fn apply_extrude_plan_positions_only(
     distance: f32,
 ) {
     let copy_len = plan.src_vert_count.min(src_positions.len());
-    let out_positions = mesh.positions_update_mut();
+    let out_positions = mesh.positions_mut();
     out_positions[..copy_len].copy_from_slice(&src_positions[..copy_len]);
     apply_extrude_cap_positions(plan, src_positions, out_positions, distance);
-    mesh.mark_positions_dirty();
 }
 
 fn apply_extrude_cap_positions(

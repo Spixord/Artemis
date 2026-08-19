@@ -5,10 +5,9 @@ use crate::core::domains::ids::{
     NODE_GEOMETRY_PRIMITIVE_SPHERE, NODE_GEOMETRY_PRIMITIVE_TORUS,
     NODE_GEOMETRY_TRANSFORM_TRANSFORM,
 };
-use crate::core::nodes::gpu::shader::{ShaderDefinition, ShaderLayoutType};
 use crate::core::nodes::types::{
-    CategoryDef, DomainDef, InputPort, NodeDef, NodeMetadata, NodeSignature, OpCode, OpTemplate,
-    OutputPort,
+    CategoryDef, DomainDef, GeometryRequirements, InputPort, NodeDef, NodeMetadata, NodeSignature,
+    OpCode, OpTemplate, OutputPort, PortAttributes,
 };
 use crate::core::registry::CoreRegistryBuilder;
 use crate::core::runtime::executor::handler::OpRegistry;
@@ -72,6 +71,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     default_value: Some(PortDefaultValue::Float(2.0)),
                     widget: None,
                     options: None,
+                    attributes: Some(PortAttributes::numeric(
+                        Some(0.001),
+                        Some(1000.0),
+                        Some(0.0),
+                        Some(10.0),
+                        Some(0.01),
+                    )),
                 }],
                 outputs: vec![OutputPort {
                     name: "Object",
@@ -85,12 +91,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: false,
             },
             exec_policy: ExecutionPolicy::Incremental,
-        });
-        builder.register_shader(ShaderDefinition {
-            opcode: OpCode::GenerateCube,
-            source: include_str!("runtime/primitive/shaders/cube.wgsl"),
-            layout: ShaderLayoutType::Geometry,
-            entry_point: Some("main"),
+            geometry_requirements: GeometryRequirements::default(),
         });
     }
 
@@ -117,6 +118,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(2.0)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.001),
+                            Some(1000.0),
+                            Some(0.0),
+                            Some(10.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Height",
@@ -124,6 +132,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(2.0)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.001),
+                            Some(1000.0),
+                            Some(0.0),
+                            Some(10.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "X Segments",
@@ -131,6 +146,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(1)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(1.0),
+                            Some(1000.0),
+                            Some(1.0),
+                            Some(20.0),
+                            Some(1.0),
+                        )),
                     },
                     InputPort {
                         name: "Y Segments",
@@ -138,6 +160,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(1)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(1.0),
+                            Some(1000.0),
+                            Some(1.0),
+                            Some(20.0),
+                            Some(1.0),
+                        )),
                     },
                 ],
                 outputs: vec![OutputPort {
@@ -152,12 +181,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: false,
             },
             exec_policy: ExecutionPolicy::Incremental,
-        });
-        builder.register_shader(ShaderDefinition {
-            opcode: OpCode::GeneratePlane,
-            source: include_str!("runtime/primitive/shaders/plane.wgsl"),
-            layout: ShaderLayoutType::Geometry,
-            entry_point: Some("main"),
+            geometry_requirements: GeometryRequirements::default(),
         });
     }
 
@@ -184,6 +208,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(1.0)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.001),
+                            Some(1000.0),
+                            Some(0.0),
+                            Some(10.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "U Segments",
@@ -191,6 +222,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(24)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(3.0),
+                            Some(1024.0),
+                            Some(8.0),
+                            Some(64.0),
+                            Some(1.0),
+                        )),
                     },
                     InputPort {
                         name: "V Segments",
@@ -198,6 +236,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(16)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(2.0),
+                            Some(1024.0),
+                            Some(8.0),
+                            Some(64.0),
+                            Some(1.0),
+                        )),
                     },
                 ],
                 outputs: vec![OutputPort {
@@ -212,12 +257,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: false,
             },
             exec_policy: ExecutionPolicy::Incremental,
-        });
-        builder.register_shader(ShaderDefinition {
-            opcode: OpCode::GenerateSphere,
-            source: include_str!("runtime/primitive/shaders/sphere.wgsl"),
-            layout: ShaderLayoutType::Geometry,
-            entry_point: Some("main"),
+            geometry_requirements: GeometryRequirements::default(),
         });
     }
 
@@ -244,6 +284,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(1.0)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.0),
+                            Some(1000.0),
+                            Some(0.0),
+                            Some(10.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Bottom Radius",
@@ -251,6 +298,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(1.0)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.0),
+                            Some(1000.0),
+                            Some(0.0),
+                            Some(10.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Height",
@@ -258,6 +312,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(2.0)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.001),
+                            Some(1000.0),
+                            Some(0.0),
+                            Some(10.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Radial Segments",
@@ -265,6 +326,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(24)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(3.0),
+                            Some(1024.0),
+                            Some(8.0),
+                            Some(64.0),
+                            Some(1.0),
+                        )),
                     },
                     InputPort {
                         name: "Cap Top",
@@ -272,6 +340,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Bool(true)),
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                     InputPort {
                         name: "Cap Bottom",
@@ -279,6 +348,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Bool(true)),
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                 ],
                 outputs: vec![OutputPort {
@@ -293,12 +363,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: false,
             },
             exec_policy: ExecutionPolicy::Incremental,
-        });
-        builder.register_shader(ShaderDefinition {
-            opcode: OpCode::GenerateCylinder,
-            source: include_str!("runtime/primitive/shaders/cylinder.wgsl"),
-            layout: ShaderLayoutType::Geometry,
-            entry_point: Some("main"),
+            geometry_requirements: GeometryRequirements::default(),
         });
     }
 
@@ -325,6 +390,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(1.0)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.0),
+                            Some(1000.0),
+                            Some(0.0),
+                            Some(10.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Height",
@@ -332,6 +404,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(2.0)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.001),
+                            Some(1000.0),
+                            Some(0.0),
+                            Some(10.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Radial Segments",
@@ -339,6 +418,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(24)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(3.0),
+                            Some(1024.0),
+                            Some(8.0),
+                            Some(64.0),
+                            Some(1.0),
+                        )),
                     },
                     InputPort {
                         name: "Cap Base",
@@ -346,6 +432,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Bool(true)),
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                     InputPort {
                         name: "Cap Tip",
@@ -353,6 +440,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Bool(false)),
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                 ],
                 outputs: vec![OutputPort {
@@ -367,12 +455,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: false,
             },
             exec_policy: ExecutionPolicy::Incremental,
-        });
-        builder.register_shader(ShaderDefinition {
-            opcode: OpCode::GenerateCone,
-            source: include_str!("runtime/primitive/shaders/cylinder.wgsl"),
-            layout: ShaderLayoutType::Geometry,
-            entry_point: Some("main"),
+            geometry_requirements: GeometryRequirements::default(),
         });
     }
 
@@ -399,6 +482,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(1.0)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.001),
+                            Some(1000.0),
+                            Some(0.0),
+                            Some(10.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Minor Radius",
@@ -406,6 +496,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Float(0.25)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.001),
+                            Some(500.0),
+                            Some(0.0),
+                            Some(2.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Radial Segments",
@@ -413,6 +510,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(24)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(3.0),
+                            Some(1024.0),
+                            Some(8.0),
+                            Some(64.0),
+                            Some(1.0),
+                        )),
                     },
                     InputPort {
                         name: "Tubular Segments",
@@ -420,6 +524,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Int(16)),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(3.0),
+                            Some(1024.0),
+                            Some(8.0),
+                            Some(64.0),
+                            Some(1.0),
+                        )),
                     },
                 ],
                 outputs: vec![OutputPort {
@@ -434,12 +545,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: false,
             },
             exec_policy: ExecutionPolicy::Incremental,
-        });
-        builder.register_shader(ShaderDefinition {
-            opcode: OpCode::GenerateTorus,
-            source: include_str!("runtime/primitive/shaders/torus.wgsl"),
-            layout: ShaderLayoutType::Geometry,
-            entry_point: Some("main"),
+            geometry_requirements: GeometryRequirements::default(),
         });
     }
 
@@ -465,6 +571,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: None,
                         widget: None,
                         options: None,
+                        attributes: None,
                     },
                     InputPort {
                         name: "Translate",
@@ -472,6 +579,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Vec3([0.0, 0.0, 0.0])),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.0),
+                            Some(1.0),
+                            Some(0.0),
+                            Some(1024.0),
+                            Some(0.01),
+                        )),
                     },
                     InputPort {
                         name: "Rotate",
@@ -479,6 +593,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Vec3([0.0, 0.0, 0.0])),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.0),
+                            Some(1024.0),
+                            Some(0.0),
+                            Some(1024.0),
+                            Some(1.0),
+                        )),
                     },
                     InputPort {
                         name: "Scale",
@@ -486,6 +607,13 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                         default_value: Some(PortDefaultValue::Vec3([1.0, 1.0, 1.0])),
                         widget: None,
                         options: None,
+                        attributes: Some(PortAttributes::numeric(
+                            Some(0.0),
+                            Some(1024.0),
+                            Some(0.0),
+                            Some(1024.0),
+                            Some(1.0),
+                        )),
                     },
                 ],
                 outputs: vec![OutputPort {
@@ -500,6 +628,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: false,
             },
             exec_policy: ExecutionPolicy::Incremental,
+            geometry_requirements: GeometryRequirements::default(),
         })
     }
 
@@ -525,6 +654,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     default_value: None,
                     widget: None,
                     options: None,
+                    attributes: None,
                 },
                 InputPort {
                     name: "Width",
@@ -532,6 +662,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     default_value: Some(PortDefaultValue::Float(2.0)),
                     widget: None,
                     options: None,
+                    attributes: None,
                 },
                 InputPort {
                     name: "Height",
@@ -539,6 +670,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     default_value: Some(PortDefaultValue::Float(2.0)),
                     widget: None,
                     options: None,
+                    attributes: None,
                 },
                 InputPort {
                     name: "Fit Mode",
@@ -559,6 +691,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                             label: "Exact",
                         },
                     ]),
+                    attributes: None,
                 },
                 InputPort {
                     name: "Opacity",
@@ -566,6 +699,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     default_value: Some(PortDefaultValue::Float(1.0)),
                     widget: None,
                     options: None,
+                    attributes: None,
                 },
                 InputPort {
                     name: "Depth Test",
@@ -573,6 +707,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
                     default_value: Some(PortDefaultValue::Bool(false)),
                     widget: None,
                     options: None,
+                    attributes: None,
                 },
             ],
             outputs: vec![OutputPort {
@@ -587,5 +722,6 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
             pickable: false,
         },
         exec_policy: ExecutionPolicy::Incremental,
+        geometry_requirements: GeometryRequirements::default(),
     });
 }

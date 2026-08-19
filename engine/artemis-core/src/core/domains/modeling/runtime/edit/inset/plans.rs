@@ -50,7 +50,11 @@ fn normalize_or_zero(v: Vec3A) -> Vec3A {
 
 fn orthonormal_basis(normal: Vec3A) -> (Vec3A, Vec3A) {
     let n = normalize_or_zero(normal);
-    let fallback = if n.y.abs() < 0.999 { Vec3A::Y } else { Vec3A::X };
+    let fallback = if n.y.abs() < 0.999 {
+        Vec3A::Y
+    } else {
+        Vec3A::X
+    };
     let t = normalize_or_zero(n.cross(fallback));
     let b = normalize_or_zero(n.cross(t));
     if t == Vec3A::ZERO || b == Vec3A::ZERO {
@@ -137,11 +141,7 @@ pub fn fingerprint_selection(indices: &[u32]) -> u64 {
     h
 }
 
-pub fn build_inset_plan(
-    key: InsetPlanKey,
-    topo: &Topology,
-    selected_faces: &[u32],
-) -> InsetPlan {
+pub fn build_inset_plan(key: InsetPlanKey, topo: &Topology, selected_faces: &[u32]) -> InsetPlan {
     let src_vert_count = topo.vertex_count();
 
     let mut selected_faces: Vec<u32> = selected_faces.iter().copied().collect();
@@ -150,8 +150,10 @@ pub fn build_inset_plan(
 
     let selected_set: HashSet<u32> = selected_faces.iter().copied().collect();
 
-    let mut face_loops_by_face: HashMap<u32, Vec<u32>> = HashMap::with_capacity(selected_faces.len());
-    let mut edge_to_faces: HashMap<(u32, u32), Vec<u32>> = HashMap::with_capacity(selected_faces.len() * 4);
+    let mut face_loops_by_face: HashMap<u32, Vec<u32>> =
+        HashMap::with_capacity(selected_faces.len());
+    let mut edge_to_faces: HashMap<(u32, u32), Vec<u32>> =
+        HashMap::with_capacity(selected_faces.len() * 4);
 
     let mut face_verts = Vec::new();
 
@@ -166,10 +168,7 @@ pub fn build_inset_plan(
         for i in 0..face_verts.len() {
             let a = face_verts[i];
             let b = face_verts[(i + 1) % face_verts.len()];
-            edge_to_faces
-                .entry(edge_key(a, b))
-                .or_default()
-                .push(fi);
+            edge_to_faces.entry(edge_key(a, b)).or_default().push(fi);
         }
     }
 
@@ -328,7 +327,6 @@ pub fn apply_inset_plan_full(
     mesh.positions_mut()[..copy_len].copy_from_slice(&src_positions[..copy_len]);
 
     apply_inset_plan_positions_only(plan, src_positions, mesh, distance);
-    mesh.rebuild_derived();
 }
 
 pub fn apply_inset_plan_positions_only(
@@ -338,7 +336,7 @@ pub fn apply_inset_plan_positions_only(
     distance: f32,
 ) {
     let copy_len = plan.src_vert_count.min(src_positions.len());
-    let out_positions = mesh.positions_update_mut();
+    let out_positions = mesh.positions_mut();
     out_positions[..copy_len].copy_from_slice(&src_positions[..copy_len]);
 
     let mut component_centers: Vec<Vec3A> = Vec::with_capacity(plan.components.len());

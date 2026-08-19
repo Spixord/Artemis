@@ -67,19 +67,14 @@ pub fn inset_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
             None => return,
         };
 
-        let cpu_mesh = {
-            let out_mesh = frame
-                .resources_mut()
-                .mesh_pool_mut()
-                .get_mut(out_handle)
-                .expect("out mesh missing");
-            out_mesh.copy_from(&src_mesh);
-            out_mesh.clone()
-        };
+        let out_mesh = frame
+            .resources_mut()
+            .mesh_pool_mut()
+            .get_mut(out_handle)
+            .expect("out mesh missing");
 
-        if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
-            let _ = gpu.upload_cpu_mesh(out_handle, &cpu_mesh);
-        }
+        out_mesh.copy_from(&src_mesh);
+
         return;
     }
 
@@ -115,29 +110,16 @@ pub fn inset_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     } else {
         let plan = {
             let src_mesh = frame.resources().mesh_pool().get(src_handle).unwrap();
-            src_mesh.with_topology_mut(|topo| {
-                topo.invalidate_caches();
-                topo.ensure_topology_caches();
-                topo.ensure_geom_caches(&src_positions);
-
-                build_inset_plan(desired_key, topo, &selected_faces)
-            })
+            src_mesh.with_topology(|topo| build_inset_plan(desired_key, topo, &selected_faces))
         };
 
-        let cpu_mesh = {
-            let out_mesh = frame
-                .resources_mut()
-                .mesh_pool_mut()
-                .get_mut(out_handle)
-                .expect("out mesh missing");
+        let out_mesh = frame
+            .resources_mut()
+            .mesh_pool_mut()
+            .get_mut(out_handle)
+            .expect("out mesh missing");
 
-            apply_inset_plan_full(&plan, &src_positions, out_mesh, distance);
-            out_mesh.clone()
-        };
-
-        if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
-            let _ = gpu.upload_cpu_mesh(out_handle, &cpu_mesh);
-        }
+        apply_inset_plan_full(&plan, &src_positions, out_mesh, distance);
 
         frame
             .runtime_mut()

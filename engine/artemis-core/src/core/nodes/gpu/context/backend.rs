@@ -948,9 +948,9 @@ impl GpuContext {
             .apply_overlay_selection(&self.queue, mesh_handle, mode, indices);
     }
 
-    pub fn upload_cpu_mesh(&mut self, mesh_handle: MeshHandle, mesh: &Mesh) -> Result<(), JsValue> {
+    pub fn upload_mesh(&mut self, mesh_handle: MeshHandle, mesh: &mut Mesh) -> Result<(), JsValue> {
         self.geometry
-            .upload_cpu_mesh(&self.device, &self.queue, mesh_handle, mesh)
+            .upload_mesh(&self.device, &self.queue, mesh_handle, mesh)
     }
 
     fn render_jfa_outline(

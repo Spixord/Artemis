@@ -42,7 +42,5 @@ pub fn source_proxy_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFr
             .set_display_mesh_for_object(object_handle, produced_mesh);
     }
 
-    frame
-        .values_mut()
-        .set(out_reg as usize, PortRuntimeValue::Mesh(produced_mesh));
+    frame.write_value(out_reg as usize, PortRuntimeValue::Mesh(produced_mesh));
 }

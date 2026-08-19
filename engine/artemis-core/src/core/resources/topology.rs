@@ -555,6 +555,12 @@ impl Topology {
         }
     }
 
+    pub fn invalidate_geometry_caches(&mut self) {
+        self.face_centers = None;
+        self.face_normals = None;
+        self.vertex_normals = None;
+    }
+
     pub fn invalidate_caches(&mut self) {
         self.edge_boundary_flags = None;
         self.face_centers = None;

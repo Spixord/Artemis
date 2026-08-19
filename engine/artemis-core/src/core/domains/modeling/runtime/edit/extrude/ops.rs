@@ -72,18 +72,15 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
             Some(m) => m,
             None => return,
         };
-        let cpu_mesh = {
-            let out_mesh = frame
-                .resources_mut()
-                .mesh_pool_mut()
-                .get_mut(out_handle)
-                .expect("out mesh missing");
-            out_mesh.copy_from(&src_mesh);
-            out_mesh.clone()
-        };
-        if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
-            let _ = gpu.upload_cpu_mesh(out_handle, &cpu_mesh);
-        }
+
+        let out_mesh = frame
+            .resources_mut()
+            .mesh_pool_mut()
+            .get_mut(out_handle)
+            .expect("out mesh missing");
+
+        out_mesh.copy_from(&src_mesh);
+
         return;
     }
 
@@ -128,65 +125,57 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
         }
     } else {
         let plan = {
-            let src_mesh = frame.resources().mesh_pool().get(src_handle).unwrap();
-            src_mesh.with_topology_mut(|topo| {
-                topo.invalidate_caches();
-                topo.ensure_topology_caches();
-                topo.ensure_geom_caches(&src_positions);
+            let src_mesh = frame
+                .resources_mut()
+                .mesh_pool_mut()
+                .get_mut(src_handle)
+                .unwrap();
 
-                match elem_type {
-                    0 => build_vertex_extrude_plan(
-                        desired_key,
-                        topo,
-                        &selected_elements,
-                        dir_mode,
-                        custom_axis,
-                    ),
-                    1 => build_edge_extrude_plan(
-                        desired_key,
-                        topo,
-                        &selected_elements,
-                        dir_mode,
-                        custom_axis,
-                    ),
-                    _ => {
-                        if individual_faces {
-                            build_individual_extrude_plan(
-                                desired_key,
-                                topo,
-                                &selected_elements,
-                                dir_mode,
-                                custom_axis,
-                                create_caps,
-                            )
-                        } else {
-                            build_region_extrude_plan(
-                                desired_key,
-                                topo,
-                                &selected_elements,
-                                dir_mode,
-                                custom_axis,
-                                create_caps,
-                            )
-                        }
+            src_mesh.with_topology(|topo| match elem_type {
+                0 => build_vertex_extrude_plan(
+                    desired_key,
+                    topo,
+                    &selected_elements,
+                    dir_mode,
+                    custom_axis,
+                ),
+                1 => build_edge_extrude_plan(
+                    desired_key,
+                    topo,
+                    &selected_elements,
+                    dir_mode,
+                    custom_axis,
+                ),
+                _ => {
+                    if individual_faces {
+                        build_individual_extrude_plan(
+                            desired_key,
+                            topo,
+                            &selected_elements,
+                            dir_mode,
+                            custom_axis,
+                            create_caps,
+                        )
+                    } else {
+                        build_region_extrude_plan(
+                            desired_key,
+                            topo,
+                            &selected_elements,
+                            dir_mode,
+                            custom_axis,
+                            create_caps,
+                        )
                     }
                 }
             })
         };
 
-        let cpu_mesh = {
-            let out_mesh = frame
-                .resources_mut()
-                .mesh_pool_mut()
-                .get_mut(out_handle)
-                .expect("out mesh missing");
-            apply_extrude_plan_full(&plan, &src_positions, out_mesh, distance);
-            out_mesh.clone()
-        };
-
-        if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
-            let _ = gpu.upload_cpu_mesh(out_handle, &cpu_mesh);
-        }
+        let out_mesh = frame
+            .resources_mut()
+            .mesh_pool_mut()
+            .get_mut(out_handle)
+            .expect("out mesh missing");
+        apply_extrude_plan_full(&plan, &src_positions, out_mesh, distance);
 
         frame
             .runtime_mut()

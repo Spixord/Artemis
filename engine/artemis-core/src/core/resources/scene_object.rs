@@ -48,6 +48,7 @@ pub struct SceneObject {
     pub parent: Option<ObjectHandle>,
     pub children: Vec<ObjectHandle>,
     pub visible: bool,
+    pub material_index: u32,
 }
 
 impl SceneObject {
@@ -58,6 +59,7 @@ impl SceneObject {
             parent: None,
             children: Vec::new(),
             visible: true,
+            material_index: 0,
         }
     }
 
@@ -90,7 +92,7 @@ pub struct SceneObjectRecord {
     pub object_id: u32,
     pub mesh_id: u32,
     pub transform_index: u32,
-    pub _pad0: u32,
+    pub material_index: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -182,6 +184,16 @@ impl SceneObjectPool {
         }
 
         recurse(self, handle)
+    }
+
+    pub fn set_material_index(&mut self, handle: ObjectHandle, material_index: u32) {
+        if let Some(obj) = self.objects.get_mut(&handle) {
+            obj.material_index = material_index;
+        }
+    }
+
+    pub fn material_index(&self, handle: ObjectHandle) -> Option<u32> {
+        self.objects.get(&handle).map(|o| o.material_index)
     }
 
     pub fn len(&self) -> usize {
