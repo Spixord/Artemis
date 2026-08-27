@@ -74,31 +74,47 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
         self.resources.values_mut().set(reg, value);
     }
 
+    pub fn publish_mesh_output(
+        &mut self,
+        node_id: u32,
+        mesh_handle: MeshHandle,
+        object_handle: ObjectHandle,
+    ) {
+        let mut runtime = self.runtime.borrow_mut();
+        runtime.set_mesh_for_node(node_id, mesh_handle);
+        runtime.set_display_mesh_for_object(object_handle, mesh_handle);
+        drop(runtime);
+
+        if let Some(gpu) = self.ctx.gpu.as_mut() {
+            gpu.set_mesh_to_object(mesh_handle, object_handle);
+        }
+    }
+
     pub fn ensure_output_mesh_for_node(&mut self, node_id: u32, reg: usize) -> MeshHandle {
         let existing = self.runtime.borrow().mesh_for_node(node_id);
+
         let handle = match existing {
             Some(h) => h,
             None => {
                 let h = self.resources.mesh_pool_mut().insert(Mesh::new());
+
                 self.runtime_mut().set_mesh_for_node(node_id, h);
+
                 h
             }
         };
+
         self.resources
             .values_mut()
             .set(reg, PortRuntimeValue::Mesh(handle));
+
         handle
     }
 
     pub fn bind_output_mesh(&mut self, node_id: u32, out_reg: usize) -> BoundOutput {
-        let existing = self.runtime.borrow().mesh_for_node(node_id);
-        let mesh_handle = match existing {
+        let mesh_handle = match self.runtime.borrow().mesh_for_node(node_id) {
             Some(h) => h,
-            None => {
-                let h = self.resources.mesh_pool_mut().insert(Mesh::new());
-                self.runtime_mut().set_mesh_for_node(node_id, h);
-                h
-            }
+            None => self.resources.mesh_pool_mut().insert(Mesh::new()),
         };
 
         let object_handle = self
@@ -106,12 +122,7 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
             .borrow_mut()
             .ensure_object_handle_for_node(node_id);
 
-        self.runtime_mut()
-            .set_display_mesh_for_object(object_handle, mesh_handle);
-
-        if let Some(gpu) = self.ctx.gpu.as_mut() {
-            gpu.set_mesh_to_object(mesh_handle, object_handle);
-        }
+        self.publish_mesh_output(node_id, mesh_handle, object_handle);
 
         self.write_value(out_reg, PortRuntimeValue::Object(object_handle));
 

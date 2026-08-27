@@ -12,8 +12,6 @@ import { KeyboardShortcutsService } from '@services/core/keyboard-shortcuts.serv
 import { LoadSceneContext, SceneLoaderService } from './scene-loader.service';
 import { SceneApiService } from '@services/scene/scene-api.service';
 import { SceneSerializerService } from '@services/export/scene-serializer.service';
-import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
-import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
 import { RendererService } from '@services/core/renderer.service';
 import { CanvasResizeService } from '@services/core/canvas-resize.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
@@ -24,7 +22,6 @@ import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.s
     providedIn: 'root',
 })
 export class SceneFacadeService {
-    private readyPromise: Promise<void> | null = null;
     private readonly initializedViewports = new Set<number>();
 
     private readonly sceneCoreService = inject(SceneCoreService);
@@ -39,8 +36,6 @@ export class SceneFacadeService {
     private readonly sceneLoaderService = inject(SceneLoaderService);
     private readonly sceneApiService = inject(SceneApiService);
     private readonly serializerService = inject(SceneSerializerService);
-    private readonly materialXWasmService = inject(MaterialXWasmService);
-    private readonly materialXShaderService = inject(MaterialXShaderService);
     private readonly rendererService = inject(RendererService);
     private readonly graphCoreService = inject(GraphCoreService);
 
@@ -172,22 +167,7 @@ export class SceneFacadeService {
         await this.sceneHelpersService.updateGrid();
         this.objectSelectionService.initialize();
         await this.initializeOutlineEffects(container);
-        // await this.ensureWasmReady();
         await this.graphCoreService.ensureSchemaLoaded();
-    }
-
-    ensureWasmReady(): Promise<void> {
-        if (!this.readyPromise) {
-            this.readyPromise = (async () => {
-                try {
-                    await this.materialXWasmService.initialize();
-                } catch (e) {
-                    this.readyPromise = null;
-                    throw e;
-                }
-            })();
-        }
-        return this.readyPromise;
     }
 
     async initializeOutlineEffects(container: HTMLElement): Promise<void> {

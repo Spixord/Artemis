@@ -387,10 +387,6 @@ export class WasmLoaderService {
         return this.exports.get_display_node() as number;
     }
 
-    clearDisplayNode(): void {
-        this.setDisplayNode(NONE);
-    }
-
     setOverlayMode(objectHandle: number, type: OverlayType): void {
         if (!this.exports?.set_overlay_mode) {
             throw new Error('WASM: set_overlay_mode not exported');

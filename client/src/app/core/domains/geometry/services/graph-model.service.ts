@@ -1,18 +1,18 @@
 import { inject, Injectable } from '@angular/core';
 import { NodeGraph } from '@core/domains/node-graph/types/node-graph.types';
-import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
 @Injectable({
-  providedIn: 'root',
+    providedIn: 'root',
 })
 export class GraphModelService {
-  private readonly graphCoreService = inject(GraphCoreService);
+    private readonly graphSessionService = inject(GraphSessionService);
 
-  get currentGraph(): NodeGraph {
-    return this.graphCoreService.currentGraph;
-  }
+    get currentGraph(): NodeGraph {
+        return this.graphSessionService.currentGraph;
+    }
 
-  get currentObjectUuid(): string | null {
-    return this.graphCoreService.currentObjectUuid;
-  }
+    get currentObjectUuid(): string | null {
+        return this.graphSessionService.currentObjectUuid();
+    }
 }

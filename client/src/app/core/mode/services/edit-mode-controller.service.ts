@@ -1,23 +1,26 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, OnDestroy } from '@angular/core';
 import * as THREE from 'three';
 import { Mode } from '@core/mode/models/mode.model';
 import { IModeController } from '@core/mode/types/mode-controller.types';
 import { ModeControllerRegistry } from '@core/mode/services/mode-controller-registry.service';
 import { ToolGizmoManagerService } from '@core/tools/services/tool-gizmo-manager.service';
-import { EditModeOperationsBootstrap } from '@core/mode/services/edit-mode-bootstrap';
+import { ViewportIdService } from '@core/workspace/services/viewport-id.service';
 
-@Injectable({ providedIn: 'root' })
-export class EditModeControllerService implements IModeController {
+@Injectable()
+export class EditModeControllerService implements IModeController, OnDestroy {
     readonly modeId = Mode.EDIT;
 
     private readonly toolGizmoManagerService = inject(ToolGizmoManagerService);
-    private readonly modeControllerRegistryService = inject(ModeControllerRegistry);
 
+    private readonly modeControllerRegistry = inject(ModeControllerRegistry);
+
+    private viewportId: number = ViewportIdService.NONE;
     private scene: THREE.Scene | null = null;
 
-    constructor() {
-        inject(EditModeOperationsBootstrap);
-        this.modeControllerRegistryService.register(this);
+    setViewportId(viewportId: number): void {
+        this.viewportId = viewportId;
+
+        this.modeControllerRegistry.register(viewportId, this);
     }
 
     activate(scene: THREE.Scene, _camera: THREE.Camera): void {
@@ -29,12 +32,10 @@ export class EditModeControllerService implements IModeController {
         this.scene = null;
     }
 
-    /** Called from the animation loop to keep billboarded gizmos facing the camera. */
     updateGizmoFacing(camera: THREE.Camera): void {
         this.toolGizmoManagerService.updateFacing(camera);
     }
 
-    /** Tears down any active gizmo – call on mode exit or tool switch. */
     clearGizmo(): void {
         this.toolGizmoManagerService.clear();
     }
@@ -49,5 +50,11 @@ export class EditModeControllerService implements IModeController {
 
     getScene(): THREE.Scene | null {
         return this.scene;
+    }
+
+    ngOnDestroy(): void {
+        if (this.viewportId !== ViewportIdService.NONE) {
+            this.modeControllerRegistry.unregister(this.viewportId, this.modeId);
+        }
     }
 }

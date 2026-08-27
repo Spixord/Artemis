@@ -6,22 +6,22 @@ import { MaterialXNodeRendererService } from './materialx-node-renderer.service'
 import { MaterialXInputRenderersService } from './materialx-input-renderers.service';
 import { MaterialXSocketColorsService } from './materialx-socket-colors.service';
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class MaterialXDomainConfigService {
-  private typeResolver = inject(MaterialXTypeResolverService);
-  private connectionHandler = inject(MaterialXConnectionHandlerService);
-  private nodeRenderer = inject(MaterialXNodeRendererService);
-  private inputRenderers = inject(MaterialXInputRenderersService);
-  private socketColors = inject(MaterialXSocketColorsService);
+    private typeResolver = inject(MaterialXTypeResolverService);
+    private connectionHandler = inject(MaterialXConnectionHandlerService);
+    private nodeRenderer = inject(MaterialXNodeRendererService);
+    private inputRenderers = inject(MaterialXInputRenderersService);
+    private socketColors = inject(MaterialXSocketColorsService);
 
-  getConfig(): IDomainConfig {
-    return {
-      typeResolver: this.typeResolver,
-      connectionHandler: this.connectionHandler,
-      nodeRenderer: this.nodeRenderer,
-      inputControlRenderers: this.inputRenderers.getRenderers(),
-      socketColorMap: this.socketColors.getColorMap(),
-      allowSubgraphs: true,
-    };
-  }
+    getConfig(): IDomainConfig {
+        return {
+            typeResolver: this.typeResolver,
+            connectionHandler: this.connectionHandler,
+            nodeRenderer: this.nodeRenderer,
+            inputControlRenderers: this.inputRenderers.getRenderers(),
+            socketColorMap: this.socketColors.getColorMap(),
+            allowSubgraphs: true,
+        };
+    }
 }

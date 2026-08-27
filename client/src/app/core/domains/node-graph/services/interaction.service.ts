@@ -15,7 +15,7 @@ const initialInteractionState: InteractionState = {
     snapTarget: null,
 };
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class InteractionService {
     private readonly _state = signal<InteractionState>(initialInteractionState);
 

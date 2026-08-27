@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { GraphNode, HeaderAction, INodeRenderer } from '@core/domains/node-graph/types/node-graph.types';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class ModelingNodeRendererService implements INodeRenderer {
     private readonly categoryColors = new Map<string, string>([
         ['Edit', 'bg-orange-500'],

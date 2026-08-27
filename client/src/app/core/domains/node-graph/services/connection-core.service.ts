@@ -2,12 +2,13 @@ import { inject, Injectable } from '@angular/core';
 import { ITypeResolver, NodeConnection } from '@core/domains/node-graph/types/node-graph.types';
 import { GraphCoreService } from './graph-core.service';
 import { IConnectionHandler } from '@core/domains/node-graph/interfaces/connection-handler.interface';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
-@Injectable({
-    providedIn: 'root',
-})
+@Injectable()
 export class ConnectionCoreService {
     private readonly graphCoreService = inject(GraphCoreService);
+    private readonly graphSessionService = inject(GraphSessionService);
+
     private typeResolver: ITypeResolver | null = null;
     private connectionHandler: IConnectionHandler | null = null;
 
@@ -24,7 +25,7 @@ export class ConnectionCoreService {
             return null;
         }
 
-        const graph = this.graphCoreService.currentGraph;
+        const graph = this.graphSessionService.currentGraph;
         const connectionId = this.graphCoreService.generateConnectionId();
 
         const fromNode = graph.nodes.get(fromNodeId);
@@ -78,13 +79,13 @@ export class ConnectionCoreService {
         toInput.connected = true;
         toInput.connectionId = connectionId;
 
-        this.graphCoreService.addConnection(connection);
+        this.graphSessionService.addConnection(connection);
 
         return connectionId;
     }
 
     removeConnection(connectionId: number): void {
-        const graph = this.graphCoreService.currentGraph;
+        const graph = this.graphSessionService.currentGraph;
         const connection = graph.connections.get(connectionId);
 
         if (!connection) {
@@ -113,7 +114,7 @@ export class ConnectionCoreService {
             }
         }
 
-        this.graphCoreService.removeConnection(connectionId);
+        this.graphSessionService.removeConnection(connectionId);
     }
 
     canConnect(fromNodeId: number, fromOutputId: string, toNodeId: number, toInputId: string): boolean {
@@ -122,7 +123,7 @@ export class ConnectionCoreService {
             return false;
         }
 
-        const graph = this.graphCoreService.currentGraph;
+        const graph = this.graphSessionService.currentGraph;
         const fromNode = graph.nodes.get(fromNodeId);
         const toNode = graph.nodes.get(toNodeId);
 
@@ -156,7 +157,7 @@ export class ConnectionCoreService {
     private wouldCreateCycle(fromNodeId: number, toNodeId: number): boolean {
         const visited = new Set<number>();
         const queue = [toNodeId];
-        const graph = this.graphCoreService.currentGraph;
+        const graph = this.graphSessionService.currentGraph;
 
         while (queue.length > 0) {
             const currentNodeId = queue.shift()!;

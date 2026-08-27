@@ -7,13 +7,11 @@ import { ModeToolsConfig, Tool, ToolConfig } from '@core/tools';
 import { EditModeControllerService } from '../../mode/services/edit-mode-controller.service';
 import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
 
-@Injectable({
-    providedIn: 'root',
-})
+@Injectable()
 export class ToolRegistryService {
     private readonly modeManagerService = inject(ModeManagerService);
     private readonly editModeControllerService = inject(EditModeControllerService, { optional: true });
-    private readonly toolOperationSessionService = inject(ToolOperationSessionService, { optional: true });
+    private readonly toolOperationSessionService = inject(ToolOperationSessionService);
 
     private readonly toolConfigs$ = new BehaviorSubject<Map<Mode, ModeToolsConfig>>(new Map());
     private readonly toolActions = new Map<string, () => void | Promise<void>>();

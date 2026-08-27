@@ -14,7 +14,7 @@ type SocketAnchor = {
 
 type SocketKey = `${number}:${string}:${SocketType}`;
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class SocketPositionService {
     private readonly viewportService = inject(ViewportService);
 

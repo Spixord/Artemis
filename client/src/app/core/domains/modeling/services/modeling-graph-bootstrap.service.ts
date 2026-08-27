@@ -1,47 +1,48 @@
 import { inject, Injectable } from '@angular/core';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class ModelingGraphBootstrapService {
     private readonly graphCoreService = inject(GraphCoreService);
+    private readonly graphSessionService = inject(GraphSessionService);
     private readonly tapeExecutorService = inject(TapeExecutorService);
 
     private readonly NODES = {
-        SOURCE_PROXY: 'Source',
+        SOURCE_PROXY: 'Source'
     };
 
     async openObjectModelGraph(sourceNodeId: number): Promise<boolean> {
-        const sourceNode = this.graphCoreService.currentGraph.nodes.get(sourceNodeId);
+        const sourceNode = this.graphSessionService.currentGraph.nodes.get(sourceNodeId);
+
         if (!sourceNode) {
             return false;
         }
 
-        this.graphCoreService.enterModelingGraph(String(sourceNode.uuid));
-        const restored = this.graphCoreService.getCachedDisplayNodeForGraph();
-        this.tapeExecutorService.setDisplayNode(restored);
+        this.graphSessionService.enterModelingGraph(String(sourceNode.uuid));
 
-        this.ensureBaseStructure(sourceNodeId);
+        const createdNodeId = this.ensureBaseStructure(sourceNodeId);
+        if (createdNodeId !== null && this.graphSessionService.currentGraph.displayNodeId === null) {
+            this.tapeExecutorService.setDisplayNode(createdNodeId);
+        }
 
         return true;
     }
 
-    private ensureBaseStructure(sourceNodeId: number): void {
-        const graph = this.graphCoreService.currentGraph;
+    private ensureBaseStructure(sourceNodeId: number): number | null {
+        const graph = this.graphSessionService.currentGraph;
         if (graph.nodes.size > 0) {
-            return;
+            return null;
         }
 
         const sourceDef = this.graphCoreService.findNodeDefByName('Modeling', this.NODES.SOURCE_PROXY);
         if (!sourceDef) {
             console.error('[Bootstrap] Failed to find required Modeling nodes in Registry');
-            return;
+            return null;
         }
 
-        const attributes = {
-            sourceNodeId: sourceNodeId,
-        };
-
-        this.graphCoreService.createGeometryNode(sourceDef.id, { x: 50, y: 50 }, attributes);
+        const node = this.graphSessionService.createNode(sourceDef.id, { x: 50, y: 50 }, { sourceNodeId });
+        return node.nodeId;
     }
 }

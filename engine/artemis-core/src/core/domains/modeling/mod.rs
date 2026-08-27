@@ -174,7 +174,11 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
                 pickable: true,
             },
             exec_policy: ExecutionPolicy::Always,
-            geometry_requirements: GeometryRequirements::default(),
+            geometry_requirements: GeometryRequirements {
+                input_port: Some(0),
+                indices: true,
+                ..GeometryRequirements::default()
+            },
         });
     }
 

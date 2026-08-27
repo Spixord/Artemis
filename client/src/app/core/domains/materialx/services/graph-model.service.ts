@@ -10,12 +10,12 @@ import { ShaderIntegrationService } from '@core/domains/materialx/services/graph
 import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { ConnectionCoreService } from '@core/domains/node-graph/services/connection-core.service';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
-@Injectable({
-    providedIn: 'root',
-})
+@Injectable()
 export class GraphModelService {
     private readonly graphCoreService = inject(GraphCoreService);
+    private readonly graphSessionService = inject(GraphSessionService);
     private readonly materialXNodeService = inject(MaterialXNodeOperationsService);
     private readonly connectionCoreService = inject(ConnectionCoreService);
     private readonly materialAssignmentService = inject(MaterialAssignmentService);
@@ -26,11 +26,11 @@ export class GraphModelService {
     private readonly viewportShadingService = inject(ViewportShadingService);
 
     get currentGraph(): NodeGraph {
-        return this.graphCoreService.currentGraph;
+        return this.graphSessionService.currentGraph;
     }
 
     get currentObjectUuid(): string | null {
-        return this.graphCoreService.currentObjectUuid;
+        return this.graphSessionService.currentObjectUuid();
     }
 
     switchToObjectGraph(objectUuid: string): boolean {
@@ -38,13 +38,14 @@ export class GraphModelService {
             return false;
         }
 
-        this.graphCoreService.switchToObjectGraph(objectUuid);
+        this.graphSessionService.switchToObjectGraph(objectUuid);
         this.shaderIntegrationService.invalidateConnectivityCache();
+
         return true;
     }
 
     clearObjectGraph(): void {
-        this.graphCoreService.clearObjectGraph();
+        this.graphSessionService.clearObjectGraph();
     }
 
     addNode(nodeDefId: string, position: NodePosition, name: string, category: string, type: string): number {
@@ -72,11 +73,11 @@ export class GraphModelService {
     }
 
     updateNodePosition(nodeId: number, position: NodePosition): void {
-        this.graphCoreService.updateNodePosition(nodeId, position);
+        this.graphSessionService.updateNodePosition(nodeId, position);
     }
 
     selectNode(nodeId: number, addToSelection = false): void {
-        this.graphCoreService.selectNode(nodeId, addToSelection);
+        this.graphSessionService.selectNode(nodeId, addToSelection);
     }
 
     addConnection(fromNodeId: number, fromOutputId: string, toNodeId: number, toInputId: string): number | null {
@@ -182,20 +183,20 @@ export class GraphModelService {
     }
 
     enterSubgraph(nodeId: number): boolean {
-        const success = this.graphCoreService.enterSubgraph(nodeId);
+        const success = this.graphSessionService.enterSubgraph(nodeId);
 
         if (success) {
             const subgraphData = this.materialXNodeService.getSubgraphNodes(nodeId);
-            this.graphCoreService.populateSubgraph(subgraphData.nodes, subgraphData.connections);
+            this.graphSessionService.populateSubgraph(subgraphData.nodes, subgraphData.connections);
         }
 
         return success;
     }
 
     exitSubgraph(): boolean {
-        const subgraphId = this.graphCoreService.currentObjectUuid;
+        const subgraphId = this.currentObjectUuid;
 
-        const success = this.graphCoreService.exitSubgraph();
+        const success = this.graphSessionService.exitSubgraph();
 
         if (success && subgraphId && subgraphId.endsWith('_subgraph')) {
             const parentNodeId = Number(subgraphId.replace('_subgraph', ''));
@@ -206,7 +207,7 @@ export class GraphModelService {
     }
 
     get isInSubgraph(): boolean {
-        return this.graphCoreService.isInSubgraph;
+        return this.graphSessionService.isInSubgraph;
     }
 
     updateUniformValueDirectly(
@@ -407,7 +408,7 @@ export class GraphModelService {
                     });
                 }
 
-                this.graphCoreService.addNode(graphNode);
+                this.graphSessionService.addNode(graphNode);
             });
 
             const importNodeGraphs = importDoc.getNodeGraphs();
@@ -457,7 +458,7 @@ export class GraphModelService {
                     });
                 });
 
-                this.graphCoreService.addNode(graphNode);
+                this.graphSessionService.addNode(graphNode);
             });
 
             const allImportedNodes = importDoc.getNodes();
@@ -477,8 +478,8 @@ export class GraphModelService {
                         const fromNodeGraphId = nodeIdMap.get(nodeGraphName);
 
                         if (fromNodeGraphId) {
-                            const sourceNodeGraph = this.graphCoreService.currentGraph.nodes.get(fromNodeGraphId);
-                            const targetNode = this.graphCoreService.currentGraph.nodes.get(toNodeId);
+                            const sourceNodeGraph = this.graphSessionService.currentGraph.nodes.get(fromNodeGraphId);
+                            const targetNode = this.graphSessionService.currentGraph.nodes.get(toNodeId);
 
                             if (sourceNodeGraph && targetNode) {
                                 const sourceOutput = sourceNodeGraph.outputs.find((o) => o.name === outputName);
@@ -510,8 +511,8 @@ export class GraphModelService {
                         const fromNodeId = nodeIdMap.get(connectedNodeName);
 
                         if (fromNodeId) {
-                            const sourceNode = this.graphCoreService.currentGraph.nodes.get(fromNodeId);
-                            const targetNode = this.graphCoreService.currentGraph.nodes.get(toNodeId);
+                            const sourceNode = this.graphSessionService.currentGraph.nodes.get(fromNodeId);
+                            const targetNode = this.graphSessionService.currentGraph.nodes.get(toNodeId);
 
                             if (sourceNode && targetNode) {
                                 let outputName = 'out';

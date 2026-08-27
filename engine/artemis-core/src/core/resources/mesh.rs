@@ -14,6 +14,7 @@ impl MeshDirty {
     pub const TANGENTS: Self = Self(1 << 3);
     pub const INDICES: Self = Self(1 << 4);
     pub const TOPOLOGY: Self = Self(1 << 5);
+    pub const FACE_METADATA: Self = Self(1 << 6);
 
     pub const ALL: Self = Self(
         Self::POSITIONS.0
@@ -21,7 +22,8 @@ impl MeshDirty {
             | Self::UVS.0
             | Self::TANGENTS.0
             | Self::INDICES.0
-            | Self::TOPOLOGY.0,
+            | Self::TOPOLOGY.0
+            | Self::FACE_METADATA.0,
     );
 
     #[inline]
@@ -282,12 +284,16 @@ impl Mesh {
     }
 
     pub fn mark_topology_dirty(&mut self) {
-        self.dirty_mask.insert(MeshDirty::TOPOLOGY);
-        self.dirty_mask.insert(MeshDirty::INDICES);
-        self.dirty_mask.insert(MeshDirty::NORMALS);
-        self.dirty_mask.insert(MeshDirty::TANGENTS);
+        self.dirty_mask.insert(
+            MeshDirty::TOPOLOGY
+                | MeshDirty::FACE_METADATA
+                | MeshDirty::INDICES
+                | MeshDirty::NORMALS
+                | MeshDirty::TANGENTS,
+        );
 
         self.topology_version = self.topology_version.wrapping_add(1);
+
         *self.topology.get_mut() = None;
 
         self.triangle_face_id.clear();
@@ -345,12 +351,13 @@ impl Mesh {
     }
 
     pub fn ensure_face_metadata(&mut self) {
-        if !self.dirty_mask.intersects(MeshDirty::TOPOLOGY) {
+        if !self.dirty_mask.intersects(MeshDirty::FACE_METADATA) {
             return;
         }
 
         self.rebuild_face_metadata();
-        self.dirty_mask.remove(MeshDirty::TOPOLOGY);
+
+        self.dirty_mask.remove(MeshDirty::FACE_METADATA);
     }
 
     pub fn ensure_topology(&mut self) {

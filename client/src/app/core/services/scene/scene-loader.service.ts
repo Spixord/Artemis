@@ -5,7 +5,6 @@ import { firstValueFrom } from 'rxjs';
 import { SceneApiService } from '@services/scene/scene-api.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { PersistedSceneDocument } from '@core/domains/node-graph/types/node-graph.types';
-import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 
 export type LoadSceneContext = {
     scene: THREE.Scene;
@@ -20,7 +19,6 @@ export type LoadSceneContext = {
 export class SceneLoaderService {
     private readonly sceneApiService = inject(SceneApiService);
     private readonly graphCoreService = inject(GraphCoreService);
-    private readonly tapeExecutorService = inject(TapeExecutorService);
 
     async loadScene(sceneId: string, context: LoadSceneContext, loadWorkingSnapshot = true): Promise<void> {
         const snapshot = await this.getSnapshotData(sceneId, loadWorkingSnapshot, context.scene);
@@ -34,9 +32,6 @@ export class SceneLoaderService {
         this.graphCoreService.importGraphDocument(snapshot);
 
         context.scene.userData['sceneId'] = sceneId;
-
-        this.tapeExecutorService.invalidate();
-        await this.tapeExecutorService.execute('topology');
     }
 
     private async getSnapshotData(sceneId: string, loadWorkingSnapshot: boolean, scene: THREE.Scene): Promise<any> {
@@ -85,10 +80,6 @@ export class SceneLoaderService {
         if (!Array.isArray(value.objects)) {
             return false;
         }
-        if (!Array.isArray(value.graphs)) {
-            return false;
-        }
-
-        return true;
+        return Array.isArray(value.graphs);
     }
 }

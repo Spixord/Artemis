@@ -194,6 +194,7 @@ export type NodeGraph = {
     connections: Map<number, NodeConnection>;
     selectedNodes: Set<number>;
     selectedConnections: Set<number>;
+    displayNodeId: number | null;
 };
 
 export type NodeDefinition = {
@@ -355,6 +356,7 @@ export type PersistedGraph = {
     graphUuid: StableUuid;
     objectUuid: StableUuid;
     domain: 'Geometry' | 'Modeling' | 'Material' | string;
+    displayNodeUuid?: string | null;
     nodes: PersistedGraphNode[];
     connections: PersistedGraphConnection[];
     // ui: {

@@ -555,17 +555,23 @@ pub fn run_tape(viewport_id: u32) -> Result<(), JsValue> {
 
         PLUGIN_REGISTRY.with(|r| {
             let plugin_registry = r.borrow();
+
             tape.run(
                 viewport_id,
                 resources,
-                runtime,
+                runtime.clone(),
                 &mut exec_ctx,
                 &OP_REGISTRY,
                 plugin_registry.as_ref(),
             );
         });
 
-        resources.rebuild_all_overlays(viewport_id, gpu_ref)?;
+        let display_meshes = {
+            let rt = runtime.borrow();
+            rt.display_mesh_handles()
+        };
+
+        resources.rebuild_all_overlays(viewport_id, gpu_ref, &display_meshes)?;
 
         Ok(())
     })

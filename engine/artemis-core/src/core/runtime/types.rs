@@ -327,6 +327,15 @@ impl ExecutionRuntimeState {
         self.display_mesh_by_object.get(&object_handle).copied()
     }
 
+    pub fn display_mesh_handles(&self) -> Vec<MeshHandle> {
+        self.display_mesh_by_object
+            .values()
+            .copied()
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect()
+    }
+
     pub fn set_display_mesh_for_object(
         &mut self,
         object_handle: ObjectHandle,
@@ -543,6 +552,7 @@ impl ExecutionResources {
         &mut self,
         viewport_id: u32,
         gpu: &mut GpuContext,
+        mesh_handles: &[MeshHandle],
     ) -> Result<(), JsValue> {
         let (camera_layout, sample_count, swapchain_format) = {
             let viewport = gpu.viewport_ref(viewport_id)?;
@@ -556,17 +566,18 @@ impl ExecutionResources {
             )
         };
 
-        let handles = self.mesh_handles();
-        for handle in handles {
-            if let Some(mesh) = self.mesh_pool.get_mut(handle) {
-                gpu.rebuild_overlay(
-                    &camera_layout,
-                    sample_count,
-                    &swapchain_format,
-                    handle.0,
-                    mesh,
-                );
-            }
+        for &handle in mesh_handles {
+            let Some(mesh) = self.mesh_pool.get_mut(handle) else {
+                continue;
+            };
+
+            gpu.rebuild_overlay(
+                &camera_layout,
+                sample_count,
+                &swapchain_format,
+                handle.0,
+                mesh,
+            );
         }
 
         Ok(())

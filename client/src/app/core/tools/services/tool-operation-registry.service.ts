@@ -1,15 +1,21 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
+import { OPERATION_HANDLERS } from '@core/tools/types/operation.tokens';
 import { IOperationHandler, OperationConfig } from '@core/tools/types/operation.types';
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class ToolOperationRegistryService {
     private readonly handlers = new Map<string, IOperationHandler<any, any, any>>();
 
-    register<TConfig extends OperationConfig, TState, TResult>(
-        operationId: string,
-        handler: IOperationHandler<TConfig, TState, TResult>,
-    ): void {
-        this.handlers.set(operationId, handler as IOperationHandler<any, any, any>);
+    private readonly operationHandlers = inject(OPERATION_HANDLERS, { optional: true }) ?? [];
+
+    constructor() {
+        for (const handler of this.operationHandlers) {
+            this.register(handler.id, handler);
+        }
+    }
+
+    register(operationId: string, handler: IOperationHandler<any, any, any>): void {
+        this.handlers.set(operationId, handler);
     }
 
     getHandler<TConfig extends OperationConfig = OperationConfig, TState = any, TResult = any>(

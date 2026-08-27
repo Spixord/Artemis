@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { IGizmo } from '@core/tools/types/gizmo.types';
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class ToolGizmoManagerService {
     private activeGizmo: IGizmo | null = null;
     private gizmoObject: THREE.Object3D | null = null;

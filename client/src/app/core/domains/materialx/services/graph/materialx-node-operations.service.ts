@@ -9,12 +9,12 @@ import {
 } from '@core/domains/node-graph/types/node-graph.types';
 import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
-@Injectable({
-    providedIn: 'root',
-})
+@Injectable()
 export class MaterialXNodeOperationsService {
     private readonly graphCoreService = inject(GraphCoreService);
+    private readonly graphSessionService = inject(GraphSessionService);
     private readonly materialXWasmService = inject(MaterialXWasmService);
     private _materialXDoc: any = null;
     private nodeMap = new Map<number, any>();
@@ -211,7 +211,7 @@ export class MaterialXNodeOperationsService {
             collapsed: false,
         };
 
-        this.graphCoreService.addNode(node);
+        this.graphSessionService.addNode(node);
         return nodeId;
     }
 
@@ -221,7 +221,7 @@ export class MaterialXNodeOperationsService {
             return;
         }
 
-        const node = this.graphCoreService.currentGraph.nodes.get(nodeId);
+        const node = this.graphSessionService.currentGraph.nodes.get(nodeId);
         if (!node) {
             return;
         }
@@ -280,7 +280,7 @@ export class MaterialXNodeOperationsService {
             });
         });
 
-        const graph = this.graphCoreService.currentGraph;
+        const graph = this.graphSessionService.currentGraph;
 
         node.outputs.forEach((output) => {
             const connections = Array.from(graph.connections.values()).filter(
@@ -371,12 +371,12 @@ export class MaterialXNodeOperationsService {
             collapsed: false,
         };
 
-        this.graphCoreService.addNode(node);
+        this.graphSessionService.addNode(node);
         return nodeId;
     }
 
     getCurrentNodeGraph(): any | null {
-        const currentObjectUuid = this.graphCoreService.currentObjectUuid;
+        const currentObjectUuid = this.graphSessionService.currentObjectUuid();
         if (!currentObjectUuid) {
             return null;
         }
@@ -403,7 +403,7 @@ export class MaterialXNodeOperationsService {
         }
 
         const nodeGraphs = this.materialXDoc.getNodeGraph(nodeDefId);
-        if (nodeGraphs && !this.graphCoreService.isInSubgraph) {
+        if (nodeGraphs && !this.graphSessionService.isInSubgraph) {
             return this.addNodeGraphInstance(nodeGraphs, nodeId, nodeDefId, position);
         }
 
@@ -439,7 +439,7 @@ export class MaterialXNodeOperationsService {
             collapsed: false,
         };
 
-        this.graphCoreService.addNode(node);
+        this.graphSessionService.addNode(node);
         return nodeId;
     }
 
@@ -450,7 +450,7 @@ export class MaterialXNodeOperationsService {
             this.nodeMap.delete(nodeId);
         }
 
-        this.graphCoreService.removeNode(nodeId);
+        this.graphSessionService.removeNode(nodeId);
     }
 
     updateNodeInputValue(nodeId: number, inputName: string, value: any, type: string): void {
@@ -461,7 +461,7 @@ export class MaterialXNodeOperationsService {
             const input = materialXNode.getInput(inputName);
             if (input && !input.getConnectedNode()) {
                 this.setValue(materialXNode, type, inputName, 'input', actualValue, null);
-                this.graphCoreService.updateNodeInputValue(nodeId, inputName, actualValue);
+                this.graphSessionService.updateNodeInputValue(nodeId, inputName, actualValue);
             }
         }
     }
@@ -685,7 +685,7 @@ export class MaterialXNodeOperationsService {
             collapsed: false,
         };
 
-        this.graphCoreService.addNode(node);
+        this.graphSessionService.addNode(node);
         return nodeId;
     }
 
@@ -820,7 +820,7 @@ export class MaterialXNodeOperationsService {
             inDegree.set(node.nodeId, 0);
         });
 
-        const connections = this.graphCoreService.currentGraph.connections;
+        const connections = this.graphSessionService.currentGraph.connections;
         connections.forEach((conn) => {
             if (nodes.some((n) => n.nodeId === conn.fromNodeId) && nodes.some((n) => n.nodeId === conn.toNodeId)) {
                 outgoing.get(conn.fromNodeId)!.push(conn.toNodeId);
@@ -887,7 +887,7 @@ export class MaterialXNodeOperationsService {
                 const node = nodes.find((n) => n.nodeId === nodeId)!;
 
                 node.position = { x, y };
-                this.graphCoreService.updateNodePosition(node.nodeId, node.position);
+                this.graphSessionService.updateNodePosition(node.nodeId, node.position);
             });
         });
     }
@@ -971,7 +971,7 @@ export class MaterialXNodeOperationsService {
         const currentNodeGraph = this.getCurrentNodeGraph();
         if (currentNodeGraph) {
             const internalNodes = currentNodeGraph.getNodes();
-            const graphNode = this.graphCoreService.currentGraph.nodes.get(nodeId);
+            const graphNode = this.graphSessionService.currentGraph.nodes.get(nodeId);
 
             if (graphNode) {
                 // Find the internal node by matching the name

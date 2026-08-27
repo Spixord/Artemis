@@ -24,8 +24,6 @@ import {
     NONE,
     ViewportState,
 } from '@core/domains/node-graph/types/node-graph.types';
-import { GraphModelService } from '@core/domains/geometry/services/graph-model.service';
-import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
@@ -35,6 +33,7 @@ import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { GraphStatusBarComponent } from '@core/domains/node-graph/components/generic-node/graph-status-bar/graph-status-bar.component';
 import { ContextMenuService } from '@services/core/context-menu.service';
 import { CommandRegistryService } from '@services/core/command-registry.service';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -61,8 +60,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
 
     private readonly domainRegistryService = inject(DomainRegistryService);
     private readonly visibilityService = inject(VisibilityService);
-    private readonly graphModelService = inject(GraphModelService);
-    private readonly graphCoreService = inject(GraphCoreService);
+    private readonly graphSessionService = inject(GraphSessionService);
     private readonly objectSelectionService = inject(ObjectSelectionService);
     private readonly nodeDrillDownService = inject(NodeDrillDownService);
     private readonly tapeExecutorService = inject(TapeExecutorService);
@@ -87,18 +85,9 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
         return this.visibilityService.visible.workspace;
     }
 
-    get currentId(): string | null {
-        return this.graphModelService.currentObjectUuid;
-    }
-
-    get currentLevelLabel(): string {
-        const stack = this.nodeDrillDownService.stack();
-        return stack.length > 0 ? stack[stack.length - 1].label : 'Geometry';
-    }
-
     constructor() {
         effect(() => {
-            this.graphCoreService.graph();
+            this.graphSessionService.graph();
 
             this.cdr.markForCheck();
             queueMicrotask(() => {
@@ -108,8 +97,8 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     }
 
     ngOnInit(): void {
+        this.graphSessionService.initializeGeometryGraph();
         this.domainRegistryService.switchDomain('Geometry');
-        this.graphCoreService.initializeGeometryGraph();
     }
 
     ngOnDestroy(): void {
@@ -131,7 +120,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     }
 
     async onNodeDrillDown(event: NodeDrillDownEvent): Promise<void> {
-        const currentDomain = this.domainRegistryService.currentDomain();
+        const currentDomain = this.graphSessionService.currentDomain();
 
         this.objectSelectionService.selectObjectForNode(event.nodeId);
         this.objectSelectionService.setSelectionLocked(true);
@@ -141,28 +130,24 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
             return;
         }
 
-        const nodeUuid = this.graphCoreService.getNodeUuidById(event.nodeId);
-        if (!nodeUuid) {
-            console.error('[GeometryNodeEditor] No uuid indexed for nodeId', event.nodeId);
-            return;
-        }
-
         this.nodeDrillDownService.push({
             label: event.nodeLabel,
             domain: currentDomain,
-            nodeUuid,
+            nodeUuid: event.nodeUuid,
             nodeId: event.nodeId,
         });
 
-        const opened = await this.modelingGraphBootstrapService.openObjectModelGraph(Number(event.nodeId));
+        const opened = await this.modelingGraphBootstrapService.openObjectModelGraph(event.nodeId);
 
         if (!opened) {
             return;
         }
 
         this.tapeExecutorService.invalidate();
-        this.refreshEditor();
+
         await this.modeManagerService.setMode(Mode.EDIT);
+
+        this.refreshEditor();
     }
 
     onCanvasContextMenu(event: { mouseEvent: MouseEvent; worldPosition: { x: number; y: number } }): void {
@@ -175,7 +160,6 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
         worldPosition: { x: number; y: number },
         dropData: any,
     ): Promise<void> => {
-        const currentDomain = this.domainRegistryService.currentDomain();
         const nodeDefId = Number(dropData.nodeDefId);
 
         if (!nodeDefId) {
@@ -183,20 +167,10 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
             return;
         }
 
-        if (currentDomain === 'Modeling') {
-            const objectUuid = this.graphCoreService.currentObjectUuid;
-            if (!objectUuid) {
-                console.warn('[GeometryNodeEditor] No currentObjectUuid for Modeling drop');
-                return;
-            }
-            this.graphCoreService.createGeometryNode(nodeDefId, worldPosition);
-            this.refreshEditor();
-            return;
-        }
+        this.graphSessionService.createNode(nodeDefId, worldPosition);
 
-        // Geometry domain drop
-        this.graphCoreService.initializeGeometryGraph();
-        this.graphCoreService.createGeometryNode(nodeDefId, worldPosition);
+        await this.tapeExecutorService.execute('topology');
+
         this.refreshEditor();
     };
 
@@ -205,7 +179,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
             return;
         }
 
-        const graph = this.graphCoreService.currentGraph;
+        const graph = this.graphSessionService.currentGraph;
 
         // Radio behaviour: only one MeshOutput active at a time
         for (const node of graph.nodes.values()) {
@@ -236,12 +210,12 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     }
 
     async onInputValueChange(event: InputValueChangeEvent): Promise<void> {
-        const changed = this.graphCoreService.updateNodeInputValue(event.nodeId, event.inputName, event.value);
+        const changed = this.graphSessionService.updateNodeInputValue(event.nodeId, event.inputName, event.value);
         // if (!changed) {
         //   return;
         // }
 
-        const node = this.graphCoreService.currentGraph.nodes.get(event.nodeId);
+        const node = this.graphSessionService.currentGraph.nodes.get(event.nodeId);
         const portIndex = node?.inputs.findIndex((i) => i.name === event.inputName) ?? -1;
         if (portIndex < 0) {
             return;

@@ -10,7 +10,7 @@ import {
 } from '@core/tools/types/operation.types';
 import { IGizmo } from '@core/tools/types/gizmo.types';
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class ToolOperationSessionService {
     private static readonly DRAG_THRESHOLD_PX = 5;
 

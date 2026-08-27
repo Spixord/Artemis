@@ -177,6 +177,15 @@ pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) 
             .expect("out mesh missing");
         apply_extrude_plan_full(&plan, &src_positions, out_mesh, distance);
 
+        web_sys::console::log_1(
+            &format!(
+                "indices: {:?}, triangle_face_id: {:?}",
+                out_mesh.indices(),
+                out_mesh.triangle_face_id()
+            )
+            .into(),
+        );
+
         frame
             .runtime_mut()
             .set_op_plan(node_id, OpPlan::Extrude(plan));

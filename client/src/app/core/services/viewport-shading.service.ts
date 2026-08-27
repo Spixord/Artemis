@@ -1,9 +1,10 @@
 import { inject, Injectable, signal } from '@angular/core';
 import * as THREE from 'three/webgpu';
+
 import { BaseThreeService } from '@services/core/base-three.service';
 import { RenderControlService } from '@services/render-control.service';
-import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { MaterialxRenderService } from '@core/domains/materialx/services/materialx-render.service';
 
 export type ShadingMode = 'matcap' | 'wireframe' | 'material' | 'rendered';
 
@@ -16,11 +17,12 @@ export class ViewportShadingService extends BaseThreeService {
     readonly currentMode = this._currentMode.asReadonly();
 
     private readonly renderControl = inject(RenderControlService);
-    private readonly materialXShaderService = inject(MaterialXShaderService);
+    private readonly materialXRenderService = inject(MaterialxRenderService);
     private readonly wasmLoaderService = inject(WasmLoaderService);
 
     async initMatcap(): Promise<void> {
         await this.wasmLoaderService.init();
+
         await this.wasmLoaderService.uploadMatcap('assets/matcaps/clay-default.png');
     }
 
@@ -31,13 +33,16 @@ export class ViewportShadingService extends BaseThreeService {
 
     applyModeToObjects(objects: THREE.Object3D[], mode?: ShadingMode): void {
         const targetMode = mode ?? this.currentMode();
+
         this.renderControl.pause();
 
         if (targetMode === 'material' && objects.length === 0) {
             const debugMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
 
             debugMesh.name = 'DebugMesh';
+
             debugMesh.uuid = 'debug-mesh-uuid';
+
             debugMesh.userData['isUserAsset'] = true;
 
             objects = [debugMesh];
@@ -46,11 +51,14 @@ export class ViewportShadingService extends BaseThreeService {
         switch (targetMode) {
             case 'matcap':
                 this.wasmLoaderService.setShadingMode('matcap');
+
                 this.setThreeMeshesVisible(objects, false);
+
                 break;
 
             case 'wireframe':
                 this.setThreeMeshesVisible(objects, true);
+
                 objects.forEach((obj) =>
                     obj.traverse((child) => {
                         if (child instanceof THREE.Mesh) {
@@ -58,11 +66,14 @@ export class ViewportShadingService extends BaseThreeService {
                         }
                     }),
                 );
+
                 break;
 
             case 'material':
                 this.wasmLoaderService.setShadingMode('material');
+
                 this.setThreeMeshesVisible(objects, true);
+
                 objects.forEach((obj) =>
                     obj.traverse((child) => {
                         if (child instanceof THREE.Mesh) {
@@ -70,11 +81,14 @@ export class ViewportShadingService extends BaseThreeService {
                         }
                     }),
                 );
+
                 break;
 
             case 'rendered':
                 this.wasmLoaderService.setShadingMode('matcap');
+
                 this.setThreeMeshesVisible(objects, false);
+
                 break;
         }
 
@@ -95,19 +109,24 @@ export class ViewportShadingService extends BaseThreeService {
         if (!mesh.userData['isUserAsset']) {
             return;
         }
-        mesh.material = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true });
+
+        mesh.material = new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            wireframe: true,
+        });
     }
 
     private applyMaterialMode(mesh: THREE.Mesh, groupName: string): void {
-        // if (!mesh.userData['isUserAsset']) {
-        //     return;
-        // }
-        if (mesh.userData['MaterialX']) {
-            mesh.material = (mesh.userData['MaterialX'] as THREE.NodeMaterial).clone();
+        const existingMaterial = mesh.userData['MaterialX'];
+
+        if (existingMaterial) {
+            mesh.material = (existingMaterial as THREE.NodeMaterial).clone();
+
             mesh.material.needsUpdate = true;
             return;
         }
-        this.materialXShaderService.buildMaterialForMesh(mesh, groupName);
+
+        this.materialXRenderService.buildMaterialForMesh(mesh, groupName);
     }
 
     override ngOnDestroy(): void {

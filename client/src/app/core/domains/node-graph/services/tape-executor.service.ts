@@ -1,4 +1,4 @@
-import { effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { computed, effect, inject, Injectable, untracked } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { GraphTopologyService } from '@core/domains/node-graph/services/graph-topology.service';
@@ -14,8 +14,13 @@ import {
     WasmNodeInstance,
 } from '@core/domains/node-graph/types/node-graph.types';
 import { ViewportExecutionContextService } from '@core/workspace/services/viewport-context.service';
+import { GraphSessionService } from './graph-session.service';
+import { ModeManagerService } from '@core/mode/services/mode-manager.service';
+import { Mode } from '@core/mode/models/mode.model';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
 
 export type ExecTrigger = 'topology' | 'value' | 'selection';
+export type ExecSource = 'graph' | 'viewport';
 
 type CompileCache = {
     key: string;
@@ -23,43 +28,60 @@ type CompileCache = {
     displayNodeId: number | null;
 };
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class TapeExecutorService {
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly graphCoreService = inject(GraphCoreService);
     private readonly graphTopologyService = inject(GraphTopologyService);
+    private readonly graphSessionService = inject(GraphSessionService);
+    private readonly objectSelectionService = inject(ObjectSelectionService);
+    private readonly modeManagerService = inject(ModeManagerService);
     private readonly viewportContextService = inject(ViewportExecutionContextService);
 
     private cache: CompileCache | null = null;
 
-    readonly displayNodeId = signal<number | null>(null);
+    readonly displayNodeId = computed<number | null>(() => {
+        return this.graphSessionService.currentGraph.displayNodeId;
+    });
 
     constructor() {
         effect(() => {
-            const nodeId = this.graphCoreService.lastCreatedNodeId();
+            this.graphCoreService.documentVersion();
+
+            untracked(() => {
+                this.invalidate();
+            });
+        });
+
+        effect(() => {
+            const nodeId = this.graphSessionService.lastCreatedNodeId();
+
             if (nodeId === null) {
                 return;
             }
+
             untracked(() => {
-                if (this.graphCoreService.currentDomain() !== 'Geometry') {
+                if (this.graphSessionService.currentDomain() !== 'Geometry') {
                     this.setDisplayNode(nodeId);
                 }
+
                 void this.execute('topology');
             });
         });
     }
 
     setDisplayNode(nodeId: number | null): void {
-        if (this.displayNodeId() === nodeId) {
+        if (!nodeId) {
             return;
         }
 
-        this.displayNodeId.set(nodeId);
-        this.graphCoreService.setCachedDisplayNodeForGraph(nodeId);
+        const changed = this.graphSessionService.setDisplayNode(nodeId);
 
-        if (this.wasmLoaderService.isInitialized()) {
-            this.wasmLoaderService.setDisplayNode(nodeId ?? NONE);
+        if (!changed) {
+            return;
         }
+
+        this.wasmLoaderService.setDisplayNode(nodeId);
     }
 
     clearDisplayNode(): void {
@@ -74,56 +96,58 @@ export class TapeExecutorService {
         return this.displayNodeId();
     }
 
-    async execute(trigger: ExecTrigger): Promise<boolean> {
+    async execute(trigger: ExecTrigger, source: ExecSource = 'graph'): Promise<boolean> {
         if (!this.wasmLoaderService.isInitialized()) {
             return false;
         }
 
-        this.syncDisplayNode();
+        const { domain, uuid } = this.resolveExecutionContext(source);
 
-        const domain = this.graphCoreService.currentDomain();
-        const uuid = this.resolveObjectUuid(domain);
         if (!uuid) {
             return false;
         }
 
-        const key = `${domain}:${uuid}`;
+        const graph = this.graphCoreService.getGraphForObject(domain, uuid) ?? this.graphSessionService.currentGraph;
 
-        const graph = this.graphCoreService.getGraphForObject(domain, uuid) ?? this.graphCoreService.currentGraph;
         if (!graph || graph.nodes.size === 0) {
             return false;
         }
 
         const { sorted, hasCycle } = this.graphTopologyService.topoSort(graph);
+
         if (hasCycle) {
             console.error('[TapeExecutor] Cycle detected — refusing to compile');
             return false;
         }
 
-        const currentDisplayNodeId = this.displayNodeId();
+        const currentDisplayNodeId = graph.displayNodeId;
 
         const reachable =
             currentDisplayNodeId !== null
                 ? this.graphTopologyService.treeShakeToDisplayNode(graph, currentDisplayNodeId)
                 : this.graphTopologyService.treeShake(graph, null);
 
-        const active = sorted.filter((n) => reachable.has(n.nodeId));
+        const active = sorted.filter((node) => reachable.has(node.nodeId));
+
         if (active.length === 0) {
             return false;
         }
 
-        const activeIds = new Set(active.map((n) => n.nodeId));
+        const activeIds = new Set(active.map((node) => node.nodeId));
+
         const activeConnections = [...graph.connections.values()].filter(
-            (c) => activeIds.has(c.fromNodeId) && activeIds.has(c.toNodeId),
+            (connection) => activeIds.has(connection.fromNodeId) && activeIds.has(connection.toNodeId),
         );
 
         const activeGraph: NodeGraph = {
             ...graph,
-            nodes: new Map(active.map((n) => [n.nodeId, n])),
-            connections: new Map(activeConnections.map((c) => [c.connectionId, c])),
+            nodes: new Map(active.map((node) => [node.nodeId, node])),
+            connections: new Map(activeConnections.map((connection) => [connection.connectionId, connection])),
         };
 
         const graphHash = this.graphTopologyService.graphHash(activeGraph);
+
+        const key = `${domain}:${uuid}`;
 
         const needsCompile =
             trigger === 'topology' ||
@@ -138,9 +162,14 @@ export class TapeExecutorService {
             }
         }
 
-        this.cache = { key, graphHash, displayNodeId: currentDisplayNodeId };
+        this.cache = {
+            key,
+            graphHash,
+            displayNodeId: currentDisplayNodeId,
+        };
 
         this.run();
+
         return true;
     }
 
@@ -149,17 +178,23 @@ export class TapeExecutorService {
             return;
         }
 
-        this.syncDisplayNode();
-
-        const domain = this.graphCoreService.currentDomain();
+        const domain = this.graphSessionService.currentDomain();
         const uuid = this.resolveObjectUuid(domain);
-        const key = uuid ? `${domain}:${uuid}` : null;
 
-        const node = this.graphCoreService.currentGraph.nodes.get(nodeId);
+        const graph = uuid
+            ? this.graphCoreService.getGraphForObject(domain, uuid)
+            : this.graphSessionService.currentGraph;
+
+        if (!graph) {
+            return;
+        }
+
+        const node = graph.nodes.get(nodeId);
         const inputType = node?.inputs[port]?.type as WasmDataType | undefined;
+
         const coercedValue = this.coerceValue(value, inputType);
 
-        const patched: boolean = this.wasmLoaderService.patchNodeValue(nodeId, port, JSON.stringify(coercedValue));
+        const patched = this.wasmLoaderService.patchNodeValue(nodeId, port, JSON.stringify(coercedValue));
 
         if (!patched) {
             await this.execute('topology');
@@ -167,6 +202,8 @@ export class TapeExecutorService {
         }
 
         try {
+            const displayNodeId = graph.displayNodeId;
+
             this.run();
         } catch (e) {
             console.error('[TapeExecutor] run_tape failed', e);
@@ -175,13 +212,6 @@ export class TapeExecutorService {
 
     invalidate(): void {
         this.cache = null;
-    }
-
-    private syncDisplayNode(): void {
-        if (!this.wasmLoaderService.isInitialized()) {
-            return;
-        }
-        this.wasmLoaderService.setDisplayNode(this.displayNodeId() ?? NONE);
     }
 
     private compile(activeNodes: GraphNode[], activeConnections: NodeConnection[]): boolean {
@@ -250,6 +280,54 @@ export class TapeExecutorService {
         return JSON.stringify({ nodes: wasmNodes, connections: wasmConns });
     }
 
+    private resolveExecutionContext(source: ExecSource): {
+        domain: NodeGraphType;
+        uuid: string | null;
+    } {
+        if (source === 'viewport') {
+            const domain: NodeGraphType = this.modeManagerService.isMode(Mode.EDIT) ? 'Modeling' : 'Geometry';
+
+            if (domain === 'Geometry') {
+                return {
+                    domain,
+                    uuid: this.graphCoreService.GLOBAL_GEOMETRY_ID,
+                };
+            }
+
+            const selectedNodeId = this.objectSelectionService.getSelectedNodeId();
+
+            if (selectedNodeId === NONE) {
+                return {
+                    domain,
+                    uuid: null,
+                };
+            }
+
+            const uuid = this.graphCoreService.getNodeUuidById(selectedNodeId);
+
+            if (!uuid) {
+                console.warn('[TapeExecutor] Selected viewport node has no graph UUID', selectedNodeId);
+
+                return {
+                    domain,
+                    uuid: null,
+                };
+            }
+
+            return {
+                domain,
+                uuid,
+            };
+        }
+
+        const domain = this.graphSessionService.currentDomain();
+
+        return {
+            domain,
+            uuid: this.resolveObjectUuid(domain),
+        };
+    }
+
     private coerceValue(value: any, type: WasmDataType | undefined): unknown {
         switch (type) {
             case WasmDataType.Float:
@@ -269,7 +347,7 @@ export class TapeExecutorService {
         if (domain === 'Geometry') {
             return this.graphCoreService.GLOBAL_GEOMETRY_ID;
         }
-        return this.graphCoreService.currentObjectUuid;
+        return this.graphSessionService.currentObjectUuid();
     }
 
     private resolveDefId(nodeDefId: string): number {

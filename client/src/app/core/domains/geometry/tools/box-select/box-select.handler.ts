@@ -12,7 +12,9 @@ import { WasmLoaderService } from '@app/core/services/core/wasm-loader.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 import { ConnectionCoreService } from '@core/domains/node-graph/services/connection-core.service';
-import { NodePosition } from '@core/domains/node-graph/types/node-graph.types';
+import { NodePosition, NONE } from '@core/domains/node-graph/types/node-graph.types';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
+import { ObjectSelectionService } from '@services/selection/object-selection.service';
 
 export type BoxRect = { x0: number; y0: number; x1: number; y1: number };
 
@@ -20,7 +22,7 @@ export type BoxSelectOperationState = {
     rect: BoxRect | null;
 };
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class BoxSelectOperationHandler implements IOperationHandler<
     OperationConfig,
     BoxSelectOperationState,
@@ -30,6 +32,8 @@ export class BoxSelectOperationHandler implements IOperationHandler<
     private readonly graphCoreService = inject(GraphCoreService);
     private readonly tapeExecutorService = inject(TapeExecutorService);
     private readonly connectionCoreService = inject(ConnectionCoreService);
+    private readonly graphSessionService = inject(GraphSessionService);
+    private readonly objectSelectionService = inject(ObjectSelectionService);
 
     readonly id = Operation.BOX_SELECT;
     readonly rearmOnComplete = true;
@@ -102,8 +106,26 @@ export class BoxSelectOperationHandler implements IOperationHandler<
     }
 
     private async ensureSelectionNode(context: OperationDragContext): Promise<boolean> {
-        const graph = this.graphCoreService.currentGraph;
-        const displayNodeId = this.tapeExecutorService.getDisplayNode();
+        const selectedNodeId = this.objectSelectionService.getSelectedNodeId();
+        if (selectedNodeId === NONE) {
+            return false;
+        }
+
+        const objectUuid = this.graphCoreService.getNodeUuidById(selectedNodeId);
+
+        if (!objectUuid) {
+            console.error('[BoxSelect] Selected object has no graph UUID', selectedNodeId);
+            return false;
+        }
+
+        const graph = this.graphCoreService.getGraphForObject('Modeling', objectUuid);
+
+        if (!graph || graph.nodes.size === 0) {
+            console.error('[BoxSelect] Modeling graph not found', objectUuid);
+            return false;
+        }
+
+        const displayNodeId = graph.displayNodeId;
 
         if (displayNodeId === null || !graph.nodes.has(displayNodeId)) {
             return false;
@@ -124,7 +146,7 @@ export class BoxSelectOperationHandler implements IOperationHandler<
         }
 
         // Case 2: auto-insert SelectionGroup
-        const selDef = this.graphCoreService.findNodeDefByName(this.graphCoreService.currentDomain(), selectionLabel);
+        const selDef = this.graphCoreService.findNodeDefByName('Modeling', selectionLabel);
         if (!selDef) {
             console.error('[BoxSelect] SelectionGroup node def not found in schema');
             return false;
@@ -136,7 +158,7 @@ export class BoxSelectOperationHandler implements IOperationHandler<
             y: displayNode.position.y,
         };
 
-        const newNode = this.graphCoreService.createGeometryNode(selDef.id, offset);
+        const newNode = this.graphSessionService.createNode(selDef.id, offset);
 
         const meshInput = this.graphCoreService.getFirstInputOfType(newNode, 'Mesh');
         if (!meshInput) {

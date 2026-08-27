@@ -5,9 +5,7 @@ import { ViewportShadingService } from '@services/viewport-shading.service';
 import { MaterialXNodeOperationsService } from './materialx-node-operations.service';
 import * as THREE from 'three/webgpu';
 
-@Injectable({
-    providedIn: 'root',
-})
+@Injectable()
 export class MaterialAssignmentService {
     private readonly materialXShaderService = inject(MaterialXShaderService);
     private readonly objectSelectionService = inject(ObjectSelectionService);

@@ -365,34 +365,20 @@ impl PluginRegistry {
         let object_handle = frame.runtime_mut().ensure_object_handle_for_node(node_id);
 
         let out_base = tape.output_base[op_idx] as usize;
+
         for (ordinal, value) in outputs.into_iter().enumerate() {
             let reg = tape.outputs[out_base + ordinal] as usize;
 
             match &value {
                 PortRuntimeValue::Mesh(mesh_handle) => {
-                    frame
-                        .runtime_mut()
-                        .set_display_mesh_for_object(object_handle, *mesh_handle);
-
-                    if let Some(mesh) = frame.resources().mesh_pool().get(*mesh_handle).cloned() {
-                        if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
-                            gpu.set_mesh_to_object(*mesh_handle, object_handle);
-                            // let _ = gpu.upload_cpu_mesh(*mesh_handle, &mesh);
-                        }
-                    }
+                    frame.publish_mesh_output(node_id, *mesh_handle, object_handle);
                 }
 
                 PortRuntimeValue::Object(object_handle) => {
                     let mesh_handle = frame.runtime().display_mesh_for_object(*object_handle);
 
                     if let Some(mesh_handle) = mesh_handle {
-                        if let Some(mesh) = frame.resources().mesh_pool().get(mesh_handle).cloned()
-                        {
-                            if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
-                                gpu.set_mesh_to_object(mesh_handle, *object_handle);
-                                // let _ = gpu.upload_cpu_mesh(mesh_handle, &mesh);
-                            }
-                        }
+                        frame.publish_mesh_output(node_id, mesh_handle, *object_handle);
                     }
                 }
 

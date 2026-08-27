@@ -7,11 +7,9 @@ import { SceneCoreService } from '@core/services/scene/scene-core.service';
 import * as THREE from 'three/webgpu';
 import { MaterialXUniformService } from '@core/domains/materialx/services/materialx-uniforms.service';
 import { NodeGraph } from '@core/domains/node-graph/types/node-graph.types';
-import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
-@Injectable({
-    providedIn: 'root',
-})
+@Injectable()
 export class ShaderIntegrationService {
     private readonly materialXUniformService = inject(MaterialXUniformService);
     private readonly materialXShaderService = inject(MaterialXShaderService);
@@ -19,7 +17,7 @@ export class ShaderIntegrationService {
     private readonly viewportShadingService = inject(ViewportShadingService);
     private readonly shaderBallUtilsService = inject(ShaderBallUtilsService);
     private readonly materialXNodeService = inject(MaterialXNodeOperationsService);
-    private readonly graphCoreService = inject(GraphCoreService);
+    private readonly graphSessionService = inject(GraphSessionService);
 
     private lastUniformUpdate = 0;
     private uniformUpdateCache = new Map<string, any>();
@@ -82,7 +80,7 @@ export class ShaderIntegrationService {
         }
 
         const nodeName = materialXNode.getName();
-        const currentObjectUuid = this.graphCoreService.currentObjectUuid;
+        const currentObjectUuid = this.graphSessionService.currentObjectUuid();
         let searchPath = `${nodeName}/${inputName}`;
 
         if (currentObjectUuid && currentObjectUuid.endsWith('_subgraph')) {
@@ -183,7 +181,7 @@ export class ShaderIntegrationService {
     private getConnectedMaterialId(nodeId: number): number | null {
         let nodeToCheck = nodeId;
 
-        const currentObjectUuid = this.graphCoreService.currentObjectUuid;
+        const currentObjectUuid = this.graphSessionService.currentObjectUuid();
         if (currentObjectUuid && currentObjectUuid.endsWith('_subgraph')) {
             nodeToCheck = Number(currentObjectUuid.replace('_subgraph', ''));
         }
@@ -196,7 +194,7 @@ export class ShaderIntegrationService {
     }
 
     wasConnectedToMaterialBeforeDisconnect(connectionId: number): boolean {
-        const graph = this.graphCoreService.currentGraph;
+        const graph = this.graphSessionService.currentGraph;
         const connection = graph.connections.get(connectionId);
 
         if (!connection) {
@@ -209,11 +207,11 @@ export class ShaderIntegrationService {
     private buildMaterialConnectivityCache(): void {
         this.materialConnectivityCache.clear();
         let graph: NodeGraph;
-        if (this.graphCoreService.isInSubgraph) {
-            const parentGraph = this.graphCoreService.getParentGraph();
-            graph = parentGraph || this.graphCoreService.currentGraph;
+        if (this.graphSessionService.isInSubgraph) {
+            const parentGraph = this.graphSessionService.getParentGraph();
+            graph = parentGraph || this.graphSessionService.currentGraph;
         } else {
-            graph = this.graphCoreService.currentGraph;
+            graph = this.graphSessionService.currentGraph;
         }
 
         const nodeMap = this.materialXNodeService.getNodeMap;

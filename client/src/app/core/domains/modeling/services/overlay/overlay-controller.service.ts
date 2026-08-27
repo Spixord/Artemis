@@ -1,16 +1,16 @@
 import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { OverlayService } from './overlay.service';
 import { OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
-import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 import { GraphNode, WasmDataType } from '@core/domains/node-graph/types/node-graph.types';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
 const ELEM_TYPE_PORT = 2;
 
 @Injectable({ providedIn: 'root' })
 export class OverlayControllerService {
     private readonly overlayService = inject(OverlayService);
-    private readonly graphCoreService = inject(GraphCoreService);
+    private readonly graphSessionService = inject(GraphSessionService);
     private readonly tapeExecutorService = inject(TapeExecutorService);
 
     readonly currentType = signal<OverlayType>(OverlayType.FACE);
@@ -21,7 +21,7 @@ export class OverlayControllerService {
     constructor() {
         effect(() => {
             const displayNodeId = this.tapeExecutorService.displayNodeId();
-            const graph = this.graphCoreService.graph();
+            const graph = this.graphSessionService.currentGraph;
 
             if (graph.type !== 'Modeling' || displayNodeId === null) {
                 return;
@@ -68,7 +68,7 @@ export class OverlayControllerService {
             return;
         }
 
-        const graph = this.graphCoreService.graph();
+        const graph = this.graphSessionService.currentGraph;
         if (graph.type !== 'Modeling') {
             return;
         }
@@ -85,7 +85,7 @@ export class OverlayControllerService {
 
         const intValue = overlayTypeToInt(type);
 
-        this.graphCoreService.updateNodeInputValue(displayNodeId, elemTypeInput.name, intValue);
+        this.graphSessionService.updateNodeInputValue(displayNodeId, elemTypeInput.name, intValue);
         void this.tapeExecutorService.patchAndRun(displayNodeId, ELEM_TYPE_PORT, intValue);
     }
 
@@ -93,10 +93,6 @@ export class OverlayControllerService {
         this.activeObjectHandle = objectHandle;
         this.currentType.set(this.persistedType);
         this.overlayService.reregister(objectHandle, this.persistedType);
-    }
-
-    clearActiveHandle(): void {
-        this.activeObjectHandle = null;
     }
 }
 

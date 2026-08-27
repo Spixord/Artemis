@@ -36,6 +36,7 @@ import {
 } from '../../types/node-graph.types';
 import { NodeWrapperComponent } from '@core/domains/node-graph/components/node-wrapper/node-wrapper.component';
 import { ViewportService } from '@core/domains/node-graph/services/viewport.service';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -96,7 +97,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     private readonly cdr = inject(ChangeDetectorRef);
     private readonly zone = inject(NgZone);
     private readonly viewportService = inject(ViewportService);
-    private readonly graphCoreService = inject(GraphCoreService);
+    private readonly graphSessionService = inject(GraphSessionService);
     private readonly connectionCoreService = inject(ConnectionCoreService);
     private readonly interactionService = inject(InteractionService);
     private readonly socketPositionService = inject(SocketPositionService);
@@ -105,10 +106,10 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
     readonly viewport = this.viewportService.viewport;
     readonly interaction = this.interactionService.state;
-    readonly graph = this.graphCoreService.graph;
+    readonly graph = this.graphSessionService.graph;
 
-    readonly graphNodes = computed(() => Array.from(this.graph()?.nodes.values() ?? []));
-    readonly connections = computed(() => Array.from(this.graph()?.connections.values() ?? []));
+    readonly graphNodes = computed(() => Array.from(this.graph().nodes.values() ?? []));
+    readonly connections = computed(() => Array.from(this.graph().connections.values() ?? []));
 
     constructor() {
         effect(() => {
@@ -256,7 +257,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
         if (event.button === 0) {
             const target = event.target as HTMLElement;
             if (target === this.graphContainer().nativeElement || target.tagName === 'CANVAS') {
-                this.graphCoreService.selectNode(0, false);
+                this.graphSessionService.selectNode(0, false);
             }
         }
     }
@@ -401,11 +402,11 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
             event.clientY - rect.top,
         );
 
-        this.graphCoreService.selectNode(node.nodeId);
+        this.graphSessionService.selectNode(node.nodeId);
     }
 
     onNodeSelect(nodeId: number): void {
-        this.graphCoreService.selectNode(nodeId);
+        this.graphSessionService.selectNode(nodeId);
     }
 
     onNodeDblClick(nodeId: number): void {
@@ -431,7 +432,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
             .filter((conn) => conn.fromNodeId === nodeId || conn.toNodeId === nodeId)
             .forEach((conn) => this.connectionCoreService.removeConnection(conn.connectionId));
 
-        this.graphCoreService.removeNode(nodeId);
+        this.graphSessionService.removeNode(nodeId);
     }
 
     // Runs outside Angular zone for performance
@@ -461,7 +462,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
                 y: this.dragStartWorldPos.y + (currentWorld.y - this.dragStartMouseWorld.y),
             };
 
-            this.graphCoreService.updateNodePosition(this.draggingNodeId, newPosition);
+            this.graphSessionService.updateNodePosition(this.draggingNodeId, newPosition);
             this.scheduleCanvasDraw();
         }
     };
@@ -578,7 +579,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     }
 
     onInputValueChange(event: any): void {
-        this.graphCoreService.updateNodeInputValue(event.nodeId, event.inputName, event.value);
+        this.graphSessionService.updateNodeInputValue(event.nodeId, event.inputName, event.value);
         this.inputValueChange.emit(event);
     }
 

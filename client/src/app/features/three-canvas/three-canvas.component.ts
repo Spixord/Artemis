@@ -106,6 +106,8 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
         await this.sceneFacadeService.initializeAll(this.canvasContainer()!.nativeElement, this.viewportId());
 
+        await this.tapeExecutorService.execute('topology');
+
         this.rendererService.startLoop(this.viewportId(), this.sceneFacadeService.camera);
 
         this.attachPointerHandlers();
@@ -228,7 +230,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
             const operationContext = this.buildOperationContext(event, canvas, rect);
             void this.toolOperationSessionService.pointerUp(operationContext).then((handled) => {
                 if (handled) {
-                    this.tapeExecutorService.execute('topology').catch((err) => console.error(err));
+                    this.tapeExecutorService.execute('topology', 'viewport').catch((err) => console.error(err));
                 }
             });
         } else if (!this.isDragging && this.modeManagerService.isMode(Mode.EDIT)) {
@@ -241,7 +243,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
                 Math.min(canvas.height - 1, Math.floor(((event.clientY - rect.top) * canvas.height) / rect.height)),
             );
             this.wasmLoaderService.queueSelectionPick(pixelX, pixelY, event.shiftKey);
-            this.tapeExecutorService.execute('topology').catch((err) => console.error(err));
+            this.tapeExecutorService.execute('topology', 'viewport').catch((err) => console.error(err));
         }
 
         try {
@@ -288,7 +290,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
             });
 
             await this.modelingGraphBootstrapService.openObjectModelGraph(Number(nodeId));
-            await this.tapeExecutorService.execute('topology');
+            await this.tapeExecutorService.execute('topology', 'viewport');
 
             if (objectHandle !== NONE) {
                 await this.showTopologyOverlay(objectHandle);
@@ -310,7 +312,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
         this.tapeExecutorService.clearDisplayNode();
         this.tapeExecutorService.invalidate(); // drop stale cache key
-        await this.tapeExecutorService.execute('topology');
+        await this.tapeExecutorService.execute('topology', 'viewport');
 
         const selectedObjectHandle = this.objectSelectionService.getSelectedObject();
         if (selectedObjectHandle === NONE) {

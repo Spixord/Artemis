@@ -124,14 +124,6 @@ pub fn generate_cube_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpF
         let face_counts = vec![4; 6];
 
         mesh.set_geometry(positions, normals, uvs, loops, face_counts);
-
-        let mesh_handle = bound_output.mesh_handle;
-        //
-        // if let Some(mesh) = frame.resources().mesh_pool().get(mesh_handle).cloned() {
-        //     if let Some(gpu) = frame.ctx_mut().gpu.as_mut() {
-        //         let _ = gpu.upload_cpu_mesh(mesh_handle, &mesh);
-        //     }
-        // }
     }
 }
 
