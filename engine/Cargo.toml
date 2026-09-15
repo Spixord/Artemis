@@ -5,7 +5,7 @@ members = [
     "artemis-core",
     "artemis-plugin-api",
     "artemis-plugin-gltf",
-    "artemis-plugin-import-step",
+    "artemis-plugin-cad",
     "artemis-runtime",
     "artemis-shared",
     "xtask",

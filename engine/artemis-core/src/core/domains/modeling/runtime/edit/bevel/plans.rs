@@ -324,8 +324,6 @@ pub fn apply_bevel_plan_positions_only(
         clamp_overlap,
         profile,
     );
-
-    mesh.mark_positions_dirty();
 }
 
 fn apply_bevel_generated_positions(

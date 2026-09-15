@@ -1628,7 +1628,7 @@ async fn read_buffer(
     let encoder =
         device.create_command_encoder_with_descriptor(&web_sys::GpuCommandEncoderDescriptor::new());
 
-    encoder.copy_buffer_to_buffer_with_u32_and_u32_and_u32(buffer, 0, &staging, 0, size);
+    encoder.copy_buffer_to_buffer_with_u32_and_u32_and_u32(buffer, 0, &staging, 0, size)?;
 
     queue.submit(&Array::of1(&encoder.finish()));
 

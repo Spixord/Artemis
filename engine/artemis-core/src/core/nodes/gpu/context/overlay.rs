@@ -574,7 +574,6 @@ impl OverlayState {
         camera_layout: &GpuBindGroupLayout,
         object_layout: &GpuBindGroupLayout,
         transform_layout: &GpuBindGroupLayout,
-        geometry_layout: &GpuBindGroupLayout,
     ) -> Result<(), JsValue> {
         if self.object_pick_pipelines.is_some() {
             return Ok(());
@@ -597,7 +596,6 @@ impl OverlayState {
         viewport_id: u32,
         camera_bind_group: &GpuBindGroup,
         camera_layout: &GpuBindGroupLayout,
-        geometry_layout: &GpuBindGroupLayout,
         object_bg: &GpuBindGroup,
         object_layout: &GpuBindGroupLayout,
         transform_bg: &GpuBindGroup,
@@ -609,13 +607,7 @@ impl OverlayState {
         pixel_x: u32,
         pixel_y: u32,
     ) -> Result<(), JsValue> {
-        self.ensure_object_pick_pipelines(
-            device,
-            camera_layout,
-            object_layout,
-            transform_layout,
-            geometry_layout,
-        )?;
+        self.ensure_object_pick_pipelines(device, camera_layout, object_layout, transform_layout)?;
 
         if !self.object_pick_states.contains_key(&viewport_id) {
             self.object_pick_states

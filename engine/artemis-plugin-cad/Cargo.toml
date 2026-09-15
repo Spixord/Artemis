@@ -1,5 +1,5 @@
 [package]
-name = "artemis-plugin-import-step"
+name = "artemis-plugin-cad"
 version = "0.1.0"
 edition = "2024"
 
@@ -9,5 +9,6 @@ serde.workspace = true
 serde_json.workspace = true
 js-sys.workspace = true
 wasm-bindgen.workspace = true
+web-sys.workspace = true
 
 artemis-plugin-api = { path = "../artemis-plugin-api" }

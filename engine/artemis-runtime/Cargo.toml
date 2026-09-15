@@ -13,7 +13,7 @@ web-sys.workspace = true
 wasm-bindgen-futures.workspace = true
 
 artemis-core = { path = "../artemis-core" }
-artemis-plugin-import-step = { path = "../artemis-plugin-import-step" }
+artemis-plugin-cad = { path = "../artemis-plugin-cad" }
 artemis-plugin-gltf = { path = "../artemis-plugin-gltf" }
 
 [package.metadata.wasm-pack.profile.dev.wasm-bindgen]

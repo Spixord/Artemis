@@ -450,11 +450,34 @@ pub fn compile_graph(graph_json: &str) -> Result<(), JsValue> {
         Compiler::compile(&graph, plugin_registry.as_ref())
     });
 
+    let registry = &*CORE_REGISTRY;
+
+    let node_names = graph
+        .nodes
+        .iter()
+        .map(|node| {
+            let name = if !node.name.trim().is_empty() {
+                node.name.clone()
+            } else {
+                registry
+                    .get_node(node.def_id)
+                    .map(|def| def.metadata.label.to_string())
+                    .unwrap_or_else(|| format!("Node {}", node.id))
+            };
+
+            (node.id, name)
+        })
+        .collect::<Vec<_>>();
+
     EXECUTION_STATE.with(|state| {
         let mut state = state.borrow_mut();
-        let (_, tape_slot, patch_slot, _) = state.split_mut();
+
+        let (_, tape_slot, patch_slot, runtime) = state.split_mut();
+
         *tape_slot = Some(tape);
         *patch_slot = patch_map;
+
+        runtime.borrow_mut().sync_node_names(node_names);
     });
 
     Ok(())
@@ -897,4 +920,17 @@ pub fn debug_capture_texture(name: String) -> Promise {
             ))
         }),
     }
+}
+
+pub fn get_scene_outliner_snapshot() -> String {
+    EXECUTION_STATE.with(|state| {
+        let runtime = state.borrow().runtime();
+        let snapshot = runtime.borrow_mut().scene_outliner_snapshot();
+
+        serde_json::to_string(&snapshot).unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e))
+    })
+}
+
+pub fn get_scene_outliner_revision() -> u64 {
+    EXECUTION_STATE.with(|state| state.borrow().runtime().borrow().scene_revision())
 }

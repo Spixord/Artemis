@@ -142,7 +142,7 @@ pub fn update_material_vec3(
 pub fn update_material_mat4(
     material_id: u32,
     name: String,
-    values: js_sys::Float32Array,
+    values: Float32Array,
 ) -> Result<(), JsValue> {
     core::update_material_mat4(material_id, name, values)
 }
@@ -376,4 +376,14 @@ pub fn debug_list_textures() -> String {
 #[wasm_bindgen]
 pub fn debug_capture_texture(name: String) -> js_sys::Promise {
     core::debug_capture_texture(name)
+}
+
+#[wasm_bindgen]
+pub fn get_scene_outliner_revision() -> u64 {
+    core::get_scene_outliner_revision()
+}
+
+#[wasm_bindgen]
+pub fn get_scene_outliner_snapshot() -> String {
+    core::get_scene_outliner_snapshot()
 }

@@ -385,6 +385,4 @@ pub fn apply_inset_plan_positions_only(
             *p = center + dir * remaining;
         }
     }
-
-    mesh.mark_positions_dirty();
 }

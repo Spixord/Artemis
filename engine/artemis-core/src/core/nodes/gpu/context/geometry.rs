@@ -380,10 +380,6 @@ impl GeometryState {
         &self.gpu_meshes
     }
 
-    pub(super) fn geometry_layout_ro(&self) -> &GpuBindGroupLayout {
-        &self.geometry_layout_ro
-    }
-
     pub(super) fn set_mesh_to_object(
         &mut self,
         mesh_handle: MeshHandle,

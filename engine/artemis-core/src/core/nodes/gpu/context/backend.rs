@@ -742,7 +742,6 @@ impl GpuContext {
         pixel_x: u32,
         pixel_y: u32,
     ) -> Result<(), JsValue> {
-        let geometry_layout = self.geometry.geometry_layout_ro().clone();
         let Some(scene) = self.scene.snapshot() else {
             return Ok(());
         };
@@ -754,7 +753,6 @@ impl GpuContext {
             viewport_id,
             &camera_bind_group,
             &camera_layout,
-            &geometry_layout,
             &self.scene.object_bg,
             &self.scene.object_layout,
             &self.scene.transform_bg,

@@ -109,7 +109,12 @@ pub fn inset_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
         }
     } else {
         let plan = {
-            let src_mesh = frame.resources().mesh_pool().get(src_handle).unwrap();
+            let src_mesh = frame
+                .resources_mut()
+                .mesh_pool_mut()
+                .get_mut(src_handle)
+                .unwrap();
+
             src_mesh.with_topology(|topo| build_inset_plan(desired_key, topo, &selected_faces))
         };
 
