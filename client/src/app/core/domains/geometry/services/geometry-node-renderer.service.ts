@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { GraphNode, HeaderAction, INodeRenderer } from '@core/domains/node-graph/types/node-graph.types';
+import { HeaderAction, INodeRenderer, Node } from '@core/domains/node-graph/types/node-graph.types';
 
 @Injectable({ providedIn: 'root' })
 export class GeometryNodeRendererService implements INodeRenderer {
@@ -9,7 +9,7 @@ export class GeometryNodeRendererService implements INodeRenderer {
         return this.categoryColors.get(category) ?? 'bg-neutral-600';
     }
 
-    renderNodeHeader(node: GraphNode): string {
+    renderNodeHeader(node: Node): string {
         const bgClass = this.getCategoryBgClass(node.category);
 
         return `
@@ -21,17 +21,17 @@ export class GeometryNodeRendererService implements INodeRenderer {
   `;
     }
 
-    renderNodeBody(node: GraphNode): any {
+    renderNodeBody(node: Node): any {
         return null;
     }
 
-    getNodeCSSClasses?(node: GraphNode): string {
+    getNodeCSSClasses?(node: Node): string {
         const classes: string[] = ['geometry-node'];
 
         return classes.join(' ');
     }
 
-    getHeaderActions?(node: GraphNode): HeaderAction[] {
+    getHeaderActions?(node: Node): HeaderAction[] {
         return [];
     }
 

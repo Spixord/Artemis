@@ -60,8 +60,9 @@ export class WorkspaceManagerService {
     }
 
     // Add a new tab to a container
-    addTab(workspaceId: string, container: WorkspaceContainer, makeActive = true): string | null {
+    addTab(workspaceId: string, container: WorkspaceContainer, makeActive = true, isPinned = false): string | null {
         const workspace = this.workspaces.get(workspaceId);
+
         if (!workspace || !this.canPlaceIn(workspace, container)) {
             return null;
         }
@@ -74,7 +75,7 @@ export class WorkspaceManagerService {
             id: tabId,
             workspaceId,
             title: workspace.title,
-            isPinned: false,
+            isPinned,
             viewportId,
         };
 
@@ -93,11 +94,18 @@ export class WorkspaceManagerService {
     closeTab(tabId: string, container: WorkspaceContainer): void {
         const current = this.containerTabs$[container].value;
         const tabIndex = current.tabs.findIndex((t) => t.id === tabId);
+
         if (tabIndex === -1) {
             return;
         }
 
         const closedTab = current.tabs[tabIndex];
+
+        // Primary graph is a permanent workspace.
+        if (closedTab.isPinned && closedTab.workspaceId === 'node-graph') {
+            return;
+        }
+
         const filteredTabs = current.tabs.filter((t) => t.id !== tabId);
 
         if (closedTab.viewportId !== undefined) {
@@ -105,11 +113,15 @@ export class WorkspaceManagerService {
         }
 
         let newActiveId = current.activeTabId;
+
         if (current.activeTabId === tabId) {
             newActiveId = filteredTabs.length > 0 ? filteredTabs[Math.min(tabIndex, filteredTabs.length - 1)].id : null;
         }
 
-        this.containerTabs$[container].next({ tabs: filteredTabs, activeTabId: newActiveId });
+        this.containerTabs$[container].next({
+            tabs: filteredTabs,
+            activeTabId: newActiveId,
+        });
     }
 
     // Switch active tab

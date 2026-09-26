@@ -9,6 +9,8 @@ import { GeometryDomainConfigService } from '@core/domains/geometry/services/geo
 import { provideModelingDomain } from '@core/domains/modeling/providers/modeling-domain.providers';
 import { provideNodeGraph } from '@core/domains/node-graph/providers/node-graph.providers';
 import { provideMaterialXDomain } from '@core/domains/materialx/providers/materialx-domain.providers';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
+import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session.token';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -19,6 +21,11 @@ import { provideMaterialXDomain } from '@core/domains/materialx/providers/materi
         ...provideNodeGraph(),
         ...provideModelingDomain(),
         ...provideMaterialXDomain(),
+        {
+            provide: GraphSessionService,
+            useFactory: (shared: GraphSessionService | null) => shared ?? new GraphSessionService(),
+            deps: [SHARED_GRAPH_SESSION],
+        },
     ],
     imports: [CommonModule, GeometryNodeEditorComponent, BaseWorkspaceComponent],
     templateUrl: './node-graph-workspace.component.html',

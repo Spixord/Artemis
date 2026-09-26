@@ -14,14 +14,14 @@ import {
     ViewContainerRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { GraphNode, SocketEvent } from '../../types/node-graph.types';
+import { Node, SocketEvent } from '../../types/node-graph.types';
 import { DomainRegistryService } from '../../services/domain-registry.service';
 import { GenericNodeComponent } from '@core/domains/node-graph/components/generic-node/generic-node.component';
 import { Subscription } from 'rxjs';
 
 type NodeComponentContract = {
     // Inputs
-    node: GraphNode;
+    node: Node;
     isSelected: boolean;
     isConnecting: boolean;
     connectionStart: any | null;
@@ -54,7 +54,7 @@ type NodeComponentContract = {
     styleUrl: './node-wrapper.component.css',
 })
 export class NodeWrapperComponent implements OnDestroy {
-    readonly node = input.required<GraphNode>();
+    readonly node = input.required<Node>();
     readonly isSelected = input(false);
     readonly isConnecting = input(false);
     readonly connectionStart = input<any | null>(null);

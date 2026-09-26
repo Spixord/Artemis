@@ -10,7 +10,6 @@ export type LoadSceneContext = {
     scene: THREE.Scene;
     disposeObjectRecursive: (obj: THREE.Object3D) => void;
     render: () => void;
-    updateSceneTree: () => void;
 };
 
 @Injectable({

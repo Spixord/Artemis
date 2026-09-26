@@ -94,17 +94,23 @@ export class ObjectSelectionService extends BaseThreeService {
     }
 
     selectObjectForNode(nodeId: number): void {
-        let objectHandle: number;
+        let objectHandle: number = NONE;
         try {
             objectHandle = this.wasmLoaderService.getObjectForNode(nodeId);
         } catch {
-            return;
+            objectHandle = NONE;
         }
 
-        if (objectHandle === NONE || objectHandle === 0xffffffff) {
-            return;
+        if (objectHandle === 0xffffffff) {
+            objectHandle = NONE;
         }
-        this.selectObject(objectHandle);
+
+        this.selectedObject.set({ objectHandle, nodeId });
+
+        if (objectHandle !== NONE) {
+            this.wasmLoaderService.setSelectedHandle(objectHandle);
+            this.outlineEffectService.setSelectedHandle(objectHandle);
+        }
     }
 
     /**

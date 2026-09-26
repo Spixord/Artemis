@@ -2,7 +2,7 @@ import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { OverlayService } from './overlay.service';
 import { OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
-import { GraphNode, WasmDataType } from '@core/domains/node-graph/types/node-graph.types';
+import { Node, WasmDataType } from '@core/domains/node-graph/types/node-graph.types';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
 const ELEM_TYPE_PORT = 2;
@@ -96,7 +96,7 @@ export class OverlayControllerService {
     }
 }
 
-function isSelectionNode(node: GraphNode): boolean {
+function isSelectionNode(node: Node): boolean {
     return node.outputs.some((o) => o.type === WasmDataType.Selection);
 }
 

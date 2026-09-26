@@ -45,7 +45,6 @@ export class ModelStorageService extends BaseThreeService {
 
     private readonly sceneCoreService = inject(SceneCoreService);
     private readonly sceneHelpersService = inject(SceneHelpersService);
-    private readonly sceneOutlinerService = inject(SceneOutlinerService);
     private readonly viewportShadingService = inject(ViewportShadingService);
     private readonly sceneSaveService = inject(SceneSaveService);
 
@@ -85,10 +84,6 @@ export class ModelStorageService extends BaseThreeService {
     }
 
     private initializeRxJSOperations(): void {
-        this.outlinerUpdateSubject.pipe(takeUntil(this.destroy$)).subscribe(() => {
-            this.sceneOutlinerService.buildSceneTree(this.sceneCoreService.scene);
-        });
-
         this.shadingApplySubject.pipe(takeUntil(this.destroy$)).subscribe((objects) => {
             this.viewportShadingService.applyModeToObjects(objects);
         });

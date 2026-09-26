@@ -33,6 +33,7 @@ import { OperationBeginContext } from '@core/tools/types/operation.types';
 import { DebugPanelComponent } from '@core/debugging/components/debug-panel.component';
 import { ViewportGizmoComponent } from '@components/viewport-gizmo/viewport-gizmo.component';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -61,6 +62,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     private readonly viewportContextService = inject(ViewportExecutionContextService);
     private readonly toolOperationSessionService = inject(ToolOperationSessionService);
     private readonly graphCoreService = inject(GraphCoreService);
+    private readonly graphSessionService = inject(GraphSessionService);
 
     // Pointer/drag tracking
     private pointerDownPos: { x: number; y: number } | null = null;
@@ -282,8 +284,10 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
                 return;
             }
 
+            const label = this.graphSessionService.currentGraph.nodes.get(nodeId)?.name ?? 'Object';
+
             this.nodeDrillDownService.push({
-                label: 'Object',
+                label,
                 domain: 'Geometry',
                 nodeUuid,
                 nodeId,

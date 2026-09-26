@@ -1,127 +1,103 @@
-import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit } from '@angular/core';
-import { SceneNode, SceneOutlinerService } from '@services/scene/scene-outliner.service';
-import { Subscription } from 'rxjs';
-import { NgClass, NgStyle } from '@angular/common';
-import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
-import { SceneFacadeService } from '@services/scene/scene-facade.service';
+import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
+
+import { NgClass } from '@angular/common';
+
+import { CdkDrag, CdkDragDrop, CdkDragPreview, CdkDropList } from '@angular/cdk/drag-drop';
+
+import { CdkVirtualForOf, CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
+
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronDown, lucideChevronRight, lucideGroup } from '@ng-icons/lucide';
+
+import {
+    lucideBox,
+    lucideChevronDown,
+    lucideChevronRight,
+    lucideEye,
+    lucideEyeOff,
+    lucideFolder,
+    lucideShapes,
+} from '@ng-icons/lucide';
+
+import { SceneOutlinerNode } from '@core/domains/node-graph/types/node-graph.types';
+
+import { SceneOutlinerService } from '@services/scene/scene-outliner.service';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  selector: 'app-scene-outliner',
-  templateUrl: './scene-outliner.component.html',
-  standalone: true,
-  imports: [NgClass, NgStyle, DragDropModule, NgIcon],
-  providers: [provideIcons({ lucideChevronDown, lucideChevronRight, lucideGroup })],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+
+    selector: 'app-scene-outliner',
+
+    templateUrl: './scene-outliner.component.html',
+
+    standalone: true,
+
+    imports: [
+        NgClass,
+        NgIcon,
+        ScrollingModule,
+        CdkVirtualScrollViewport,
+        CdkVirtualForOf,
+        CdkDrag,
+        CdkDragPreview,
+        CdkDropList,
+    ],
+
+    providers: [
+        provideIcons({
+            lucideBox,
+            lucideChevronDown,
+            lucideChevronRight,
+            lucideEye,
+            lucideEyeOff,
+            lucideFolder,
+            lucideShapes,
+        }),
+    ],
 })
-export class SceneOutlinerComponent implements OnInit, OnDestroy {
-  toggleAll = true;
-  flattenedNodes: SceneNode[] = [];
-  private subscriptions: Subscription[] = [];
-  private readonly sceneOutlinerService = inject(SceneOutlinerService);
-  private readonly sceneFacadeService = inject(SceneFacadeService);
+export class SceneOutlinerComponent implements OnInit {
+    readonly outliner = inject(SceneOutlinerService);
 
-  ngOnInit(): void {
-    this.subscriptions.push(
-      this.sceneOutlinerService.flattenedNodes$.subscribe((nodes) => {
-        this.flattenedNodes = nodes;
-      }),
-    );
+    /* Fixed row height is required for virtual scrolling. */
+    readonly rowHeight = 28;
+    readonly minBufferPx = this.rowHeight * 8;
+    readonly maxBufferPx = this.rowHeight * 20;
 
-    this.subscriptions.push(
-      this.sceneFacadeService.objectsDeleted.subscribe(() => {
-        this.sceneOutlinerService.resetGlobalStateTracking();
-        this.sceneOutlinerService.buildSceneTree(this.sceneFacadeService.scene);
-      }),
-    );
-
-    this.subscriptions.push(
-      this.sceneOutlinerService.globalExpandState$.subscribe((isExpanded) => {
-        this.toggleAll = isExpanded;
-      }),
-    );
-  }
-
-  onNodeSelect(nodeId: string, event?: MouseEvent): void {
-    const isShiftHeld = event?.shiftKey || false;
-
-    this.sceneOutlinerService.toggleNodeSelectionFromOutliner(nodeId, this.sceneFacadeService.scene, isShiftHeld);
-  }
-
-  toggleVisibility(nodeId: string, event: MouseEvent): void {
-    event.stopPropagation();
-
-    this.sceneOutlinerService.toggleVisibility(nodeId, this.sceneFacadeService.scene);
-  }
-
-  toggleExpand(nodeId: string, event: MouseEvent): void {
-    event.stopPropagation();
-
-    this.sceneOutlinerService.toggleNodeExpanded(nodeId);
-  }
-
-  toggleAllCollections(): void {
-    const currentState = this.sceneOutlinerService.getGlobalExpandState();
-
-    if (currentState) {
-      this.sceneOutlinerService.collapseAllNodes();
-    } else {
-      this.sceneOutlinerService.expandAllNodes();
-    }
-  }
-
-  onDrop(event: CdkDragDrop<SceneNode[]>): void {
-    if (event.previousIndex === event.currentIndex) {
-      return;
+    ngOnInit(): void {
+        void this.outliner.refresh(true);
     }
 
-    const movedNode = this.flattenedNodes[event.previousIndex];
-    const targetNode = event.currentIndex < this.flattenedNodes.length ? this.flattenedNodes[event.currentIndex] : null;
+    onNodeSelect(node: SceneOutlinerNode, event: MouseEvent): void {
+        event.stopPropagation();
 
-    if (targetNode && movedNode.id === targetNode.id) {
-      return;
+        this.outliner.select(node, event.shiftKey || event.ctrlKey || event.metaKey);
     }
 
-    let newParentId: string | null = null;
+    toggleExpand(node: SceneOutlinerNode, event: MouseEvent): void {
+        event.stopPropagation();
 
-    if (targetNode) {
-      if (targetNode.children.length > 0 && targetNode.expanded) {
-        newParentId = targetNode.id;
-      } else {
-        newParentId = targetNode.parentId || null;
-      }
+        this.outliner.toggleExpanded(node);
     }
 
-    this.sceneOutlinerService.rearrangeNodes(movedNode.id, newParentId, this.sceneFacadeService.scene);
-  }
+    async toggleVisibility(node: SceneOutlinerNode, event: MouseEvent): Promise<void> {
+        event.stopPropagation();
 
-  getNodeIcon(node: SceneNode): string {
-    const type = node.type.toLowerCase();
-
-    if (type === 'model') {
-      return 'model';
-    }
-    if (type.includes('mesh')) {
-      return 'cube';
-    }
-    if (type.includes('light')) {
-      return 'lightbulb';
-    }
-    if (type.includes('camera')) {
-      return 'camera';
-    }
-    if (type.includes('group') || type.includes('group')) {
-      return 'folder';
-    }
-    if (type === 'material') {
-      return 'palette';
+        await this.outliner.toggleVisibility(node);
     }
 
-    return 'shape';
-  }
+    async onDrop(event: CdkDragDrop<unknown>): Promise<void> {
+        if (!event.isPointerOverContainer) {
+            return;
+        }
 
-  ngOnDestroy(): void {
-    this.subscriptions.forEach((sub) => sub.unsubscribe());
-  }
+        // Resolve the row under the pointer; currentIndex is meaningless with sorting off + virtual scroll.
+        const key = document.elementFromPoint(event.dropPoint.x, event.dropPoint.y)?.closest<HTMLElement>('[data-key]')
+            ?.dataset['key'];
+
+        const target = key ? this.outliner.getNode(key) : undefined;
+
+        // No row under the pointer means "move to root".
+        await this.outliner.reparent(event.item.data as SceneOutlinerNode, target ?? null);
+    }
+
+    readonly trackNode = (_index: number, node: SceneOutlinerNode): string => node.key;
 }

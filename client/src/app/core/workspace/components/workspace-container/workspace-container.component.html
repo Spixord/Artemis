@@ -10,6 +10,7 @@
                         [class.bg-neutral-700]="tab.id === containerTabs.activeTabId"
                         [class.hover:bg-neutral-700]="tab.id !== containerTabs.activeTabId"
                         [class.hover:text-neutral-200]="tab.id !== containerTabs.activeTabId"
+                        [class.pr-2]="tab.isPinned"
                         [class.text-neutral-100]="tab.id === containerTabs.activeTabId"
                         [class.text-neutral-400]="tab.id !== containerTabs.activeTabId"
                         (click)="selectTab(tab.id)"
@@ -23,13 +24,15 @@
                         <span class="truncate max-w-[120px]">{{ tab.title }}</span>
 
                         <!-- Close button -->
-                        <button
-                            class="flex justify-center ml-1 p-0.5 rounded-full hover:bg-neutral-600/50 opacity-0 group-hover:opacity-100 transition-opacity"
-                            type="button"
-                            (click)="closeTab($event, tab.id)"
-                        >
-                            <ng-icon name="lucideX"/>
-                        </button>
+                        @if (!tab.isPinned) {
+                            <button
+                                class="flex justify-center ml-1 p-0.5 rounded-full hover:bg-neutral-600/50 opacity-0 group-hover:opacity-100 transition-opacity"
+                                type="button"
+                                (click)="closeTab($event, tab.id)"
+                            >
+                                <ng-icon name="lucideX"/>
+                            </button>
+                        }
                     </button>
                 }
             </div>
@@ -49,7 +52,7 @@
                 @let workspace = getWorkspaceForTab(tab);
                 @if (workspace) {
                     <ng-container
-                        *ngComponentOutlet="workspace.component; inputs: getTabInputs(tab)"
+                        *ngComponentOutlet="workspace.component; inputs: getTabInputs(tab); injector: getTabInjector(tab)"
                     />
                 }
             </div>

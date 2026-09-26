@@ -39,6 +39,15 @@ export class NodeDrillDownService {
         this._stack.set([]);
     }
 
+    popTo(index: number): DrillDownEntry | null {
+        const s = this._stack();
+        if (index < 0 || index >= s.length) {
+            return null;
+        }
+        this._stack.set(s.slice(0, index + 1));
+        return s[index];
+    }
+
     /** Returns the root entry (index 0), or null if at root. */
     get root(): DrillDownEntry | null {
         const s = this._stack();

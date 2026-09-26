@@ -1,23 +1,23 @@
 import { inject, Injectable } from '@angular/core';
-import { GraphNode, HeaderAction, INodeRenderer } from '@core/domains/node-graph/types/node-graph.types';
+import { HeaderAction, INodeRenderer, Node } from '@core/domains/node-graph/types/node-graph.types';
 import { GraphModelService } from './graph-model.service';
 import { ShaderNodeComponent } from '@core/domains/materialx/components/materialx-node-editor/material-node/shader-node.component';
 
 @Injectable()
 export class MaterialXNodeRendererService implements INodeRenderer {
-    renderNodeHeader(node: GraphNode): any {
+    renderNodeHeader(node: Node): any {
         return null;
     }
 
-    renderNodeBody(node: GraphNode): any {
+    renderNodeBody(node: Node): any {
         return null;
     }
 
-    getNodeCSSClasses(node: GraphNode): string {
+    getNodeCSSClasses(node: Node): string {
         return node.category === 'material' ? 'materialx-material-node' : '';
     }
 
-    getHeaderActions(node: GraphNode): HeaderAction[] {
+    getHeaderActions(node: Node): HeaderAction[] {
         if (node.category !== 'material') {
             return [];
         }

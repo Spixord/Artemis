@@ -115,6 +115,8 @@ export type NodeGraphType = string;
 
 export type InputWidget = 'text' | 'select';
 
+export type NodeKind = 'collection' | 'object' | 'mesh';
+
 export type PortAttributes = Record<string, any> & {
     portKey?: string;
 };
@@ -168,7 +170,7 @@ export type NodeConnection = {
     type: string;
 };
 
-export type GraphNode = {
+export type Node = {
     uuid: string;
     nodeId: number;
     nodeDefId: string;
@@ -177,12 +179,14 @@ export type GraphNode = {
     position: NodePosition;
     inputs: NodeInput[];
     outputs: NodeOutput[];
+    kind: NodeKind;
+    subgraphId?: string | null;
     collapsed?: boolean;
     attributes?: Record<string, any>;
 };
 
 export type SubgraphData = {
-    nodes: GraphNode[];
+    nodes: Node[];
     connections: NodeConnection[];
 };
 
@@ -190,11 +194,13 @@ export type NodeGraph = {
     id: string;
     name: string;
     type: NodeGraphType;
-    nodes: Map<number, GraphNode>;
+    nodes: Map<number, Node>;
     connections: Map<number, NodeConnection>;
     selectedNodes: Set<number>;
     selectedConnections: Set<number>;
     displayNodeId: number | null;
+    parentGraphId?: string | null;
+    ownerNodeUuid?: string | null;
 };
 
 export type NodeDefinition = {
@@ -222,12 +228,12 @@ export abstract class ITypeResolver {
 
 export type INodeRenderer = {
     /**Renders custom node header - Material only returns null for default*/
-    renderNodeHeader?(node: GraphNode): any;
-    renderNodeBody?(node: GraphNode): any;
+    renderNodeHeader?(node: Node): any;
+    renderNodeBody?(node: Node): any;
     /**CSS classes applied to node wrapper*/
-    getNodeCSSClasses?(node: GraphNode): string;
+    getNodeCSSClasses?(node: Node): string;
     /**Custom header buttons/controls*/
-    getHeaderActions?(node: GraphNode): HeaderAction[];
+    getHeaderActions?(node: Node): HeaderAction[];
     /**Get domain-specific node component - returns component class or null*/
     getNodeComponent?(category: string): any;
 };
@@ -238,7 +244,7 @@ export type HeaderAction = {
     label: string;
     title: string;
     disabled?: boolean;
-    handler: (node: GraphNode) => void | Promise<void>;
+    handler: (node: Node) => void | Promise<void>;
 };
 
 export type IInputControlRenderer = {
@@ -322,8 +328,6 @@ export type ConnectionSnapTarget = {
     distance: number;
 };
 
-export type FileImporterKind = 'occt' | 'image' | 'generic';
-
 export type StableUuid = string;
 
 export type PersistedGraphNode = {
@@ -378,4 +382,17 @@ export type PersistedSceneDocument = {
         };
     }[];
     graphs: PersistedGraph[];
+};
+
+/** One row of the flattened pre-order scene tree (mirrors Rust `SceneOutlinerNode`). */
+export type SceneOutlinerNode = {
+    key: string;
+    kind: NodeKind;
+    id: number;
+    depth: number;
+    name: string;
+    visible: boolean;
+    /** Mesh rows only: this is the object's displayed mesh. */
+    active: boolean;
+    childCount: number;
 };

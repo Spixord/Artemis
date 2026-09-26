@@ -2,7 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 
 import { GraphCoreService } from './graph-core.service';
 import {
-    GraphNode,
+    Node,
     NodeConnection,
     NodeGraph,
     NodeGraphType,
@@ -128,7 +128,7 @@ export class GraphSessionService {
         return true;
     }
 
-    populateSubgraph(nodes: GraphNode[], connections: NodeConnection[]): void {
+    populateSubgraph(nodes: Node[], connections: NodeConnection[]): void {
         const currentGraph = this.currentGraph;
 
         const nextGraph: NodeGraph = {
@@ -182,7 +182,7 @@ export class GraphSessionService {
         return this.currentGraph.displayNodeId;
     }
 
-    createNode(nodeDefId: number, position: NodePosition, attributes: Record<string, any> = {}): GraphNode {
+    createNode(nodeDefId: number, position: NodePosition, attributes: Record<string, any> = {}): Node {
         const domain = this.currentDomain();
 
         const objectUuid = this.currentObjectUuid();
@@ -200,7 +200,7 @@ export class GraphSessionService {
         return node;
     }
 
-    addNode(node: GraphNode): void {
+    addNode(node: Node): void {
         this.graphCoreService.addNodeToGraph(this._currentDomain(), this._currentObjectUuid(), node);
     }
 
@@ -244,7 +244,7 @@ export class GraphSessionService {
         this.graphCoreService.removeConnectionFromGraph(this._currentDomain(), this._currentObjectUuid(), connectionId);
     }
 
-    updateNode(nodeId: number, node: GraphNode): boolean {
+    updateNode(nodeId: number, node: Node): boolean {
         return this.graphCoreService.updateNodeInGraph(this._currentDomain(), this._currentObjectUuid(), nodeId, node);
     }
 }

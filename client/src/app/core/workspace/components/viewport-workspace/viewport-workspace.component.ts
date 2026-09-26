@@ -17,6 +17,8 @@ import { provideTools } from '@core/tools/types/tools.providers';
 import { provideModelingDomain } from '@core/domains/modeling/providers/modeling-domain.providers';
 import { provideNodeGraph } from '@core/domains/node-graph/providers/node-graph.providers';
 import { provideMaterialXDomain } from '@core/domains/materialx/providers/materialx-domain.providers';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
+import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session.token';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -31,6 +33,16 @@ import { provideMaterialXDomain } from '@core/domains/materialx/providers/materi
         ...provideModelingDomain(),
         ...provideMaterialXDomain(),
         ...provideEditModeOperations(),
+        {
+            provide: GraphSessionService,
+            useFactory: (shared: GraphSessionService | null) => {
+                if (!shared) {
+                    throw new Error('[ViewportWorkspace] Missing shared GraphSessionService from workspace container');
+                }
+                return shared;
+            },
+            deps: [SHARED_GRAPH_SESSION],
+        },
     ],
     imports: [
         CommonModule,

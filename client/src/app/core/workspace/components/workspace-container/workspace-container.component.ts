@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, Injector, input, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -7,6 +7,8 @@ import { lucideBox, lucideLibrary, lucideListTree, lucideMonitor, lucideNetwork,
 import { WorkspaceManagerService } from '../../services/workspace-manager.service';
 import { ContainerTabs, WorkspaceContainer, WorkspaceDef, WorkspaceTab } from '../../models/workspace';
 import { WorkspaceTabSelectorComponent } from '../workspace-tab-selector/workspace-tab-selector.component';
+import { PrimaryGraphSessionRegistryService } from '@core/workspace/services/primary-graph-session-registry.service';
+import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session.token';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -18,11 +20,31 @@ import { WorkspaceTabSelectorComponent } from '../workspace-tab-selector/workspa
 })
 export class WorkspaceContainerComponent implements OnInit, OnDestroy {
     private readonly workspaceManagerService = inject(WorkspaceManagerService);
+    private readonly primaryGraphSessionRegistry = inject(PrimaryGraphSessionRegistryService);
+    private readonly injector = inject(Injector);
 
     readonly container = input.required<WorkspaceContainer>();
 
     containerTabs: ContainerTabs = { tabs: [], activeTabId: null };
     activeWorkspace: WorkspaceDef | null = null;
+
+    /**
+     * Stable injector identity for every workspace in this container that
+     * participates in the primary graph-session sharing scheme.
+     *
+     * IMPORTANT:
+     * Do not create Injector.create() from a template-called method.
+     * The injector identity must remain stable across change detection.
+     */
+    private readonly sharedGraphInjector = Injector.create({
+        providers: [
+            {
+                provide: SHARED_GRAPH_SESSION,
+                useValue: this.primaryGraphSessionRegistry.session,
+            },
+        ],
+        parent: this.injector,
+    });
 
     private subscription = new Subscription();
 
@@ -42,6 +64,7 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
 
     ngOnDestroy(): void {
         this.subscription.unsubscribe();
+        this.sharedGraphInjector.destroy();
     }
 
     selectTab(tabId: string): void {
@@ -72,5 +95,13 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
         }
 
         return inputs;
+    }
+
+    getTabInjector(tab: WorkspaceTab): Injector | undefined {
+        const workspace = this.getWorkspaceForTab(tab);
+
+        const sharesSession = workspace?.id === 'viewport' || (workspace?.id === 'node-graph' && tab.isPinned);
+
+        return sharesSession ? this.sharedGraphInjector : undefined;
     }
 }

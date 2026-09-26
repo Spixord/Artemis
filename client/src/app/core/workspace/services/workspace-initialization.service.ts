@@ -1,14 +1,10 @@
-import {inject, Injectable} from '@angular/core';
-import {WorkspaceManagerService} from './workspace-manager.service';
-import {ViewportWorkspaceComponent} from '../components/viewport-workspace/viewport-workspace.component';
-import {
-    SceneOutlinerWorkspaceComponent
-} from '../components/scene-outliner-workspace/scene-outliner-workspace.component';
-import {LibraryWorkspaceComponent} from '../components/library-workspace/library-workspace.component';
-import {
-    ShaderEditorWorkspaceComponent
-} from '@core/workspace/components/shader-editor-workspace/shader-editor-workspace.component';
-import {NodeGraphWorkspaceComponent} from '../components/node-graph-workspace/node-graph-workspace.component';
+import { inject, Injectable } from '@angular/core';
+import { WorkspaceManagerService } from './workspace-manager.service';
+import { ViewportWorkspaceComponent } from '../components/viewport-workspace/viewport-workspace.component';
+import { SceneOutlinerWorkspaceComponent } from '../components/scene-outliner-workspace/scene-outliner-workspace.component';
+import { LibraryWorkspaceComponent } from '../components/library-workspace/library-workspace.component';
+import { ShaderEditorWorkspaceComponent } from '@core/workspace/components/shader-editor-workspace/shader-editor-workspace.component';
+import { NodeGraphWorkspaceComponent } from '../components/node-graph-workspace/node-graph-workspace.component';
 
 @Injectable({
     providedIn: 'root',
@@ -72,6 +68,6 @@ export class WorkspaceInitializationService {
         // Set different workspaces active for different containers
         this.workspaceManager.setActive('viewport', 'main-center');
         this.workspaceManager.setActive('library', 'main-left');
-        this.workspaceManager.setActive('node-graph', 'main-right');
+        this.workspaceManager.addTab('node-graph', 'main-right', true, true);
     }
 }

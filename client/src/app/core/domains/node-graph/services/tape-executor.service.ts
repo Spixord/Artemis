@@ -3,7 +3,7 @@ import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { GraphTopologyService } from '@core/domains/node-graph/services/graph-topology.service';
 import {
-    GraphNode,
+    Node,
     NodeConnection,
     NodeGraph,
     NodeGraphType,
@@ -214,7 +214,7 @@ export class TapeExecutorService {
         this.cache = null;
     }
 
-    private compile(activeNodes: GraphNode[], activeConnections: NodeConnection[]): boolean {
+    private compile(activeNodes: Node[], activeConnections: NodeConnection[]): boolean {
         const graphJson = this.serialize(activeNodes, activeConnections);
         try {
             this.wasmLoaderService.compileGraph(graphJson);
@@ -234,7 +234,7 @@ export class TapeExecutorService {
         }
     }
 
-    private serialize(activeNodes: GraphNode[], activeConnections: NodeConnection[]): string {
+    private serialize(activeNodes: Node[], activeConnections: NodeConnection[]): string {
         const wasmNodes: WasmNodeInstance[] = [];
 
         for (const node of activeNodes) {

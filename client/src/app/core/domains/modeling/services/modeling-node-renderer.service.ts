@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { GraphNode, HeaderAction, INodeRenderer } from '@core/domains/node-graph/types/node-graph.types';
+import { HeaderAction, INodeRenderer, Node } from '@core/domains/node-graph/types/node-graph.types';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 
 @Injectable()
@@ -12,11 +12,11 @@ export class ModelingNodeRendererService implements INodeRenderer {
     ]);
     private readonly tapeExecutorService = inject(TapeExecutorService);
 
-    private getCategoryBgClass(node: GraphNode): string {
+    private getCategoryBgClass(node: Node): string {
         return this.categoryColors.get(node.category) ?? 'bg-neutral-600';
     }
 
-    renderNodeHeader(node: GraphNode): string {
+    renderNodeHeader(node: Node): string {
         const bgClass = this.getCategoryBgClass(node);
 
         return `
@@ -28,16 +28,16 @@ export class ModelingNodeRendererService implements INodeRenderer {
         `;
     }
 
-    renderNodeBody(_node: GraphNode): any {
+    renderNodeBody(_node: Node): any {
         return null;
     }
 
-    getNodeCSSClasses(node: GraphNode): string {
+    getNodeCSSClasses(node: Node): string {
         const activeClass = 'modeling-node--active';
         return ['modeling-node', activeClass].filter(Boolean).join(' ');
     }
 
-    getHeaderActions?(node: GraphNode): HeaderAction[] {
+    getHeaderActions?(node: Node): HeaderAction[] {
         if (node.category === 'Output') {
             return [];
         }

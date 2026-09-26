@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import {
-    GraphNode,
+    Node,
     NodeConnection,
     NodeInput,
     NodeOutput,
@@ -199,7 +199,7 @@ export class MaterialXNodeOperationsService {
 
         this.nodeMap.set(nodeId, nodeGraphInstance);
 
-        const node: GraphNode = {
+        const node: Node = {
             uuid: this.graphCoreService.generateNodeUuid(),
             nodeId: nodeId,
             name: nodeName,
@@ -359,7 +359,7 @@ export class MaterialXNodeOperationsService {
 
         this.nodeMap.set(nodeId, materialXNode);
 
-        const node: GraphNode = {
+        const node: Node = {
             uuid: this.graphCoreService.generateNodeUuid(),
             nodeId,
             name: instanceName,
@@ -427,7 +427,7 @@ export class MaterialXNodeOperationsService {
         const inputs = this.extractInputsFromMaterialXNode(nodeDef, materialXNode);
         const outputs = this.extractOutputsFromMaterialXNode(nodeDef, materialXNode);
 
-        const node: GraphNode = {
+        const node: Node = {
             uuid: this.graphCoreService.generateNodeUuid(),
             nodeId: nodeId,
             name: nodeName,
@@ -673,7 +673,7 @@ export class MaterialXNodeOperationsService {
 
         this.nodeMap.set(nodeId, nodeGraph);
 
-        const node: GraphNode = {
+        const node: Node = {
             uuid: this.graphCoreService.generateNodeUuid(),
             nodeId: nodeId,
             name: nodeGraphName,
@@ -801,7 +801,7 @@ export class MaterialXNodeOperationsService {
         return data;
     }
 
-    autoArrangeNodes(nodes: GraphNode[]): void {
+    autoArrangeNodes(nodes: Node[]): void {
         if (nodes.length === 0) {
             return;
         }
@@ -992,7 +992,7 @@ export class MaterialXNodeOperationsService {
             return { nodes: [], connections: [] };
         }
 
-        const nodes: GraphNode[] = [];
+        const nodes: Node[] = [];
         const connections: NodeConnection[] = [];
         const nodeIdMapping = new Map<string, number>();
 
@@ -1007,7 +1007,7 @@ export class MaterialXNodeOperationsService {
             const inputs = this.createInputsDirectlyFromInternalNode(internalNode);
             const outputs = this.createOutputsDirectlyFromInternalNode(internalNode);
 
-            const graphNode: GraphNode = {
+            const graphNode: Node = {
                 uuid: this.graphCoreService.generateNodeUuid(),
                 nodeId: graphNodeId,
                 name: materialXNodeName,
@@ -1046,7 +1046,7 @@ export class MaterialXNodeOperationsService {
 
             nodeIdMapping.set(inputName, graphNodeId);
 
-            const graphNode: GraphNode = {
+            const graphNode: Node = {
                 uuid: this.graphCoreService.generateNodeUuid(),
                 nodeId: graphNodeId,
                 name: inputName,
@@ -1083,7 +1083,7 @@ export class MaterialXNodeOperationsService {
 
             nodeIdMapping.set(outputName, graphNodeId);
 
-            const graphNode: GraphNode = {
+            const graphNode: Node = {
                 uuid: this.graphCoreService.generateNodeUuid(),
                 nodeId: graphNodeId,
                 name: outputName,

@@ -170,17 +170,16 @@ export class SceneFacadeService {
         await this.graphCoreService.ensureSchemaLoaded();
     }
 
-    async initializeOutlineEffects(container: HTMLElement): Promise<void> {
-        this.sceneReady$.subscribe(async (ready) => {
+    async initializeOutlineEffects(_container: HTMLElement): Promise<void> {
+        this.sceneReady$.subscribe((ready) => {
             if (ready) {
-                this.updateSceneTree();
+                void this.refreshSceneOutliner(true);
             }
         });
     }
 
-    updateSceneTree(): void {
-        this.sceneOutlinerService.resetGlobalStateTracking();
-        this.sceneOutlinerService.buildSceneTree(this.scene);
+    async refreshSceneOutliner(force = false): Promise<void> {
+        await this.sceneOutlinerService.refresh(force);
     }
 
     async render(): Promise<void> {
@@ -212,8 +211,8 @@ export class SceneFacadeService {
         this.sceneHelpers.updateGrid();
 
         if (this.sceneCore && (this.sceneCore as any).renderer) {
-            this.render();
-            this.updateSceneTree?.();
+            void this.render();
+            void this.refreshSceneOutliner(true);
         }
     }
 
@@ -271,7 +270,6 @@ export class SceneFacadeService {
             scene: this.scene,
             disposeObjectRecursive: this.disposeObjectRecursive.bind(this),
             render: this.render.bind(this),
-            updateSceneTree: this.updateSceneTree.bind(this),
         };
         //
         // try {

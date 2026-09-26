@@ -26,20 +26,20 @@ import {
 } from '@core/domains/node-graph/types/node-graph.types';
 import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
-import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
-import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { GraphStatusBarComponent } from '@core/domains/node-graph/components/generic-node/graph-status-bar/graph-status-bar.component';
 import { ContextMenuService } from '@services/core/context-menu.service';
 import { CommandRegistryService } from '@services/core/command-registry.service';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
+import { NodeGraphBreadcrumbComponent } from '@core/domains/geometry/components/node-graph-breadcrumb.component';
+import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/modeling-graph-bootstrap.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'app-geometry-node-editor',
     standalone: true,
-    imports: [CommonModule, NgIcon, GenericNodeEditorComponent, GraphStatusBarComponent],
+    imports: [CommonModule, NgIcon, GenericNodeEditorComponent, GraphStatusBarComponent, NodeGraphBreadcrumbComponent],
     viewProviders: [
         provideIcons({
             lucideSidebarClose,
@@ -50,7 +50,6 @@ import { GraphSessionService } from '@core/domains/node-graph/services/graph-ses
             tablerZoomReset,
             tablerDragDrop,
             tablerBinaryTree,
-            // lucideBox,
         }),
     ],
     templateUrl: './geometry-node-editor.component.html',
@@ -66,7 +65,6 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     private readonly tapeExecutorService = inject(TapeExecutorService);
     private readonly modelingGraphBootstrapService = inject(ModelingGraphBootstrapService);
     private readonly modeManagerService = inject(ModeManagerService);
-    private readonly sceneFacadeService = inject(SceneFacadeService);
     private readonly contextMenuService = inject(ContextMenuService);
     private readonly commandRegistryService = inject(CommandRegistryService);
 
@@ -120,33 +118,37 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     }
 
     async onNodeDrillDown(event: NodeDrillDownEvent): Promise<void> {
-        const currentDomain = this.graphSessionService.currentDomain();
-
-        this.objectSelectionService.selectObjectForNode(event.nodeId);
-        this.objectSelectionService.setSelectionLocked(true);
-        this.sceneFacadeService.outlineEffect.setSelectedHandle(NONE);
-
         if (event.nodeId === NONE) {
             return;
         }
 
-        this.nodeDrillDownService.push({
-            label: event.nodeLabel,
-            domain: currentDomain,
-            nodeUuid: event.nodeUuid,
-            nodeId: event.nodeId,
-        });
+        this.objectSelectionService.selectObjectForNode(event.nodeId);
+        await this.modeManagerService.setMode(Mode.EDIT);
+        await this.modelingGraphBootstrapService.openObjectModelGraph(Number(event.nodeId));
 
-        const opened = await this.modelingGraphBootstrapService.openObjectModelGraph(event.nodeId);
+        this.refreshEditor();
+    }
 
-        if (!opened) {
+    async navigateToBreadcrumb(index: number): Promise<void> {
+        if (index < 0) {
+            this.nodeDrillDownService.clear();
+            this.objectSelectionService.setSelectionLocked(false);
+            await this.modeManagerService.setMode(Mode.OBJECT);
+            this.graphSessionService.switchDomain('Geometry');
+            this.tapeExecutorService.invalidate();
+            this.refreshEditor();
             return;
         }
 
+        const target = this.nodeDrillDownService.popTo(index);
+        if (!target) {
+            return;
+        }
+
+        this.objectSelectionService.selectObjectForNode(target.nodeId ?? NONE);
+        this.graphSessionService.enterModelingGraph(target.nodeUuid);
+
         this.tapeExecutorService.invalidate();
-
-        await this.modeManagerService.setMode(Mode.EDIT);
-
         this.refreshEditor();
     }
 

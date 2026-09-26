@@ -25,7 +25,6 @@ export class ImportWizardComponent implements OnInit, OnDestroy {
     private layoutSnapshot: Map<WorkspaceContainer, ContainerTabs> | null = null;
 
     ngOnInit(): void {
-        // Snapshot existing workspace state before we touch anything.
         this.layoutSnapshot = this.workspaceManagerService.snapshotAll();
 
         this.workspaceManagerService.clearAll();
@@ -35,7 +34,9 @@ export class ImportWizardComponent implements OnInit, OnDestroy {
 
         this.layoutService.setConfiguration('import-wizard');
 
-        this.wasmLoaderService.ensureOcctBridge();
+        void this.wasmLoaderService.ensureOcctBridge().catch((error) => {
+            console.error('OCCT bridge initialization failed', error);
+        });
     }
 
     ngOnDestroy(): void {

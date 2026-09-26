@@ -1,6 +1,6 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { ViewportService } from './viewport.service';
-import { ConnectionSnapTarget, GraphNode, SocketType } from '@core/domains/node-graph/types/node-graph.types';
+import { ConnectionSnapTarget, Node, SocketType } from '@core/domains/node-graph/types/node-graph.types';
 
 type Point = {
     x: number;
@@ -64,7 +64,7 @@ export class SocketPositionService {
     }
 
     findClosestSocket(
-        nodes: GraphNode[],
+        nodes: Node[],
         worldPoint: Point,
         socketType: SocketType,
         options?: {

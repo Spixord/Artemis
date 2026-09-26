@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
-import { GraphNode, NodeGraph } from '@core/domains/node-graph/types/node-graph.types';
+import { Node, NodeGraph } from '@core/domains/node-graph/types/node-graph.types';
 
 export type TopoResult = {
-    sorted: GraphNode[];
+    sorted: Node[];
     hasCycle: boolean;
 };
 
@@ -12,7 +12,7 @@ export class GraphTopologyService {
     topoSort(graph: NodeGraph): TopoResult {
         const inDegree = new Map<number, number>();
         const outEdges = new Map<number, number[]>();
-        const idToNode = new Map<number, GraphNode>();
+        const idToNode = new Map<number, Node>();
 
         for (const node of graph.nodes.values()) {
             inDegree.set(node.nodeId, 0);
@@ -26,7 +26,7 @@ export class GraphTopologyService {
         }
 
         const queue = [...inDegree.entries()].filter(([, d]) => d === 0).map(([id]) => id);
-        const sorted: GraphNode[] = [];
+        const sorted: Node[] = [];
 
         while (queue.length > 0) {
             const id = queue.shift()!;
@@ -161,7 +161,7 @@ export class GraphTopologyService {
         return fnv1a(s);
     }
 
-    nodeValueHash(node: GraphNode): string {
+    nodeValueHash(node: Node): string {
         return fnv1a(node.inputs.map((i) => `${i.name}:${JSON.stringify(i.value)}`).join(','));
     }
 }
