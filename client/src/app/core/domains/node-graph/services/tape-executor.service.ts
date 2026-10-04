@@ -6,7 +6,7 @@ import {
     Node,
     NodeConnection,
     NodeGraph,
-    NodeGraphType,
+    NodeGraphDomain,
     NONE,
     WasmConnection,
     WasmDataType,
@@ -281,11 +281,11 @@ export class TapeExecutorService {
     }
 
     private resolveExecutionContext(source: ExecSource): {
-        domain: NodeGraphType;
+        domain: NodeGraphDomain;
         uuid: string | null;
     } {
         if (source === 'viewport') {
-            const domain: NodeGraphType = this.modeManagerService.isMode(Mode.EDIT) ? 'Modeling' : 'Geometry';
+            const domain: NodeGraphDomain = this.modeManagerService.isMode(Mode.EDIT) ? 'Modeling' : 'Geometry';
 
             if (domain === 'Geometry') {
                 return {
@@ -343,7 +343,7 @@ export class TapeExecutorService {
         }
     }
 
-    private resolveObjectUuid(domain: NodeGraphType): string | null {
+    private resolveObjectUuid(domain: NodeGraphDomain): string | null {
         if (domain === 'Geometry') {
             return this.graphCoreService.GLOBAL_GEOMETRY_ID;
         }

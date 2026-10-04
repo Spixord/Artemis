@@ -34,12 +34,15 @@ import { DebugPanelComponent } from '@core/debugging/components/debug-panel.comp
 import { ViewportGizmoComponent } from '@components/viewport-gizmo/viewport-gizmo.component';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
+import { InfiniteDragDirective } from '@directives/infinite-drag.directive';
+import { CameraControlsService } from '@services/core/camera-controls.service';
+import { InfiniteDragEndReason, InfiniteDragMove, InfiniteDragStart } from '@directives/infinite-drag.types';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'app-three-canvas',
     templateUrl: './three-canvas.component.html',
-    imports: [ContextMenuDirective, DebugPanelComponent, ViewportGizmoComponent],
+    imports: [ContextMenuDirective, DebugPanelComponent, ViewportGizmoComponent, InfiniteDragDirective],
 })
 export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     readonly canvasContainer = viewChild<ElementRef<HTMLDivElement>>('canvasContainer');
@@ -63,6 +66,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     private readonly toolOperationSessionService = inject(ToolOperationSessionService);
     private readonly graphCoreService = inject(GraphCoreService);
     private readonly graphSessionService = inject(GraphSessionService);
+    private readonly cameraControlsService = inject(CameraControlsService);
 
     // Pointer/drag tracking
     private pointerDownPos: { x: number; y: number } | null = null;
@@ -261,6 +265,48 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         this.pointerDownId = null;
         this.isDragging = false;
     }
+
+    onInfiniteDragStarted(event: InfiniteDragStart): void {
+        /*
+         * This is important for left-mouse camera dragging.
+         *
+         * onPointerDown() may already have established the normal
+         * viewport interaction state. Mark this as a drag so that
+         * pointerup cannot later be interpreted as a selection click.
+         */
+        this.isDragging = true;
+
+        this.cameraControlsService.beginInfiniteDrag(this.viewportId(), event);
+    }
+
+    onInfiniteDragMoved(event: InfiniteDragMove): void {
+        this.cameraControlsService.moveInfiniteDrag(this.viewportId(), event);
+    }
+
+    onInfiniteDragEnded(reason: InfiniteDragEndReason): void {
+        /*
+         * Do NOT reset isDragging here.
+         *
+         * For a left-button drag, ThreeCanvasComponent still needs
+         * the eventual pointerup to reset its own pointer state.
+         */
+        this.cameraControlsService.endInfiniteDrag(this.viewportId(), reason);
+    }
+
+    readonly canStartCameraDrag = (event: InfiniteDragStart): boolean => {
+        /*
+         * Middle/right are camera navigation gestures and remain
+         * available even while a tool is active.
+         *
+         * Plain left drag only becomes camera navigation when there
+         * isn't an active modeling operation.
+         */
+        if (event.button !== 0) {
+            return true;
+        }
+
+        return !this.toolOperationSessionService.isActive();
+    };
 
     private handleModeChange(mode: Mode): void {
         if (mode === Mode.EDIT) {

@@ -2,10 +2,10 @@ import { ChangeDetectionStrategy, Component, inject, input, output } from '@angu
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
-    GraphNode,
     HeaderAction,
     IDomainConfig,
     InputValueChangeEvent,
+    Node,
     NodeInput,
     NodeOutput,
     SocketEvent,
@@ -36,7 +36,7 @@ type VectorAxis = 'x' | 'y' | 'z' | 'w';
     styleUrl: 'generic-node.component.css',
 })
 export class GenericNodeComponent {
-    readonly node = input.required<GraphNode>();
+    readonly node = input.required<Node>();
     readonly isSelected = input(false);
     readonly isConnecting = input(false);
     readonly connectionStart = input<SocketEvent | null>(null);

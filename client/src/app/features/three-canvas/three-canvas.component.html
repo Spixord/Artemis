@@ -1,9 +1,20 @@
 <div
     #canvasContainer
+    appInfiniteDrag
     class="w-full h-full flex-1 self-center relative"
+
     data-testid="canvas-container"
     [appContextMenu]="'viewport'"
+    [appInfiniteDragButtons]="[0, 1, 2]"
+    [appInfiniteDragCanStart]="canStartCameraDrag"
+    [appInfiniteDragImmediateButtons]="[1, 2]"
+
+    [appInfiniteDragThresholdPx]="5"
     [menuTitle]="'Viewport Actions'"
+    (dragEnded)="onInfiniteDragEnded($event)"
+
+    (dragMoved)="onInfiniteDragMoved($event)"
+    (dragStarted)="onInfiniteDragStarted($event)"
 >
     <app-debug-panel/>
     <app-viewport-gizmo [viewportId]="viewportId()"/>
