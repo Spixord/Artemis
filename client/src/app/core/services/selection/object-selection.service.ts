@@ -8,10 +8,11 @@ import { BehaviorSubject, map, Observable, Subject, takeUntil } from 'rxjs';
 import { BaseThreeService } from '@services/core/base-three.service';
 import { MousePosition, OriginalTransform } from '@interfaces/object-selection';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { OutlineEffectService } from '@services/selection/outline-effect.service';
 import { NONE } from '@core/domains/node-graph/types/node-graph.types';
 import { ViewportExecutionContextService } from '@core/workspace/services/viewport-context.service';
+import { WasmSceneApiService } from '@services/core/wasm/api/wasm-scene-api.service';
+import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-api.service';
 
 export type TransformMode = 'cursor' | 'translate' | 'rotate' | 'scale';
 
@@ -52,7 +53,8 @@ export class ObjectSelectionService extends BaseThreeService {
     private readonly cameraControlsService = inject(CameraControlsService);
     private readonly contextMenuService = inject(ContextMenuService);
     private readonly overlayService = inject(OverlayService);
-    private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly wasmSceneApiService = inject(WasmSceneApiService);
+    private readonly wasmSelectionApiService = inject(WasmSelectionApiService);
     private readonly outlineEffectService = inject(OutlineEffectService);
     private readonly viewportExecutionContextService = inject(ViewportExecutionContextService);
 
@@ -81,7 +83,7 @@ export class ObjectSelectionService extends BaseThreeService {
 
         const nodeId = ((): number => {
             try {
-                return this.wasmLoaderService.getNodeForObject(objectHandle);
+                return this.wasmSceneApiService.getNodeForObject(objectHandle);
             } catch {
                 return NONE;
             }
@@ -89,14 +91,14 @@ export class ObjectSelectionService extends BaseThreeService {
 
         this.selectedObject.set({ objectHandle, nodeId });
 
-        this.wasmLoaderService.setSelectedHandle(objectHandle);
+        this.wasmSelectionApiService.setSelectedHandle(objectHandle);
         this.outlineEffectService.setSelectedHandle(objectHandle);
     }
 
     selectObjectForNode(nodeId: number): void {
         let objectHandle: number = NONE;
         try {
-            objectHandle = this.wasmLoaderService.getObjectForNode(nodeId);
+            objectHandle = this.wasmSceneApiService.getObjectForNode(nodeId);
         } catch {
             objectHandle = NONE;
         }
@@ -108,7 +110,7 @@ export class ObjectSelectionService extends BaseThreeService {
         this.selectedObject.set({ objectHandle, nodeId });
 
         if (objectHandle !== NONE) {
-            this.wasmLoaderService.setSelectedHandle(objectHandle);
+            this.wasmSelectionApiService.setSelectedHandle(objectHandle);
             this.outlineEffectService.setSelectedHandle(objectHandle);
         }
     }
@@ -123,7 +125,7 @@ export class ObjectSelectionService extends BaseThreeService {
         }
         this.selectedObject.set({ objectHandle: NONE, nodeId: NONE });
         try {
-            this.wasmLoaderService.setSelectedHandle(NONE);
+            this.wasmSelectionApiService.setSelectedHandle(NONE);
         } catch {
             /* not ready */
         }
@@ -179,7 +181,7 @@ export class ObjectSelectionService extends BaseThreeService {
 
         let wasmResult: number = NONE;
         try {
-            wasmResult = await this.wasmLoaderService.pickObject(viewportId, pixelX, pixelY);
+            wasmResult = await this.wasmSelectionApiService.pickObject(viewportId, pixelX, pixelY);
         } catch {
             /* wasm not ready */
         }

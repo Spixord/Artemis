@@ -1,4 +1,5 @@
-use crate::core::nodes::gpu::context::backend::GpuContext;
+use crate::core::nodes::render::error::RenderError;
+use crate::core::nodes::render::states::render::RenderState;
 use crate::core::nodes::types::{GeometryRequirements, OpCode, OpPlan};
 use crate::core::resources::pools::MeshPool;
 use crate::core::resources::scene_object::{SceneEntityPool, SceneOutlinerNode};
@@ -105,7 +106,7 @@ pub struct ValueStore {
 }
 
 pub struct ExecutionContext<'a> {
-    pub gpu: Option<&'a mut GpuContext>,
+    pub render_state: Option<&'a mut RenderState>,
 }
 
 pub struct ExecutionState {
@@ -556,7 +557,11 @@ impl ExecutionResources {
         self.pending_gpu_meshes.drain()
     }
 
-    pub fn synchronize_gpu_meshes(&mut self, viewport_id: u32, gpu: &mut GpuContext) -> bool {
+    pub fn synchronize_gpu_meshes(
+        &mut self,
+        viewport_id: u32,
+        gpu: &mut RenderState,
+    ) -> Result<bool, RenderError> {
         let (camera_layout, sample_count, swapchain_format) = {
             let viewport = match gpu.viewport_ref(viewport_id) {
                 Ok(viewport) => viewport,
@@ -568,23 +573,11 @@ impl ExecutionResources {
                         )
                         .into(),
                     );
-                    return false;
+                    return Ok(false);
                 }
             };
 
-            let swapchain_format = match viewport.swapchain_format().cloned() {
-                Some(format) => format,
-                None => {
-                    web_sys::console::error_1(
-                        &format!(
-                            "GPU mesh synchronization skipped: viewport {} has no swapchain format",
-                            viewport_id
-                        )
-                        .into(),
-                    );
-                    return false;
-                }
-            };
+            let swapchain_format = viewport.swapchain_format()?.clone();
 
             (
                 viewport.camera_layout().clone(),
@@ -632,6 +625,6 @@ impl ExecutionResources {
             );
         }
 
-        scene_dirty
+        Ok(scene_dirty)
     }
 }

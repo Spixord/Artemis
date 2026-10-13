@@ -1,3 +1,4 @@
+use crate::core::picking::error::PickError;
 use crate::core::picking::mesh_elements::state::OverlayMode;
 use js_sys::{Array, Promise};
 use wasm_bindgen::JsValue;
@@ -25,7 +26,7 @@ impl GpuPickPipelines {
         transform_layout: &GpuBindGroupLayout,
         selection_layout: &GpuBindGroupLayout,
         topo_layout: &GpuBindGroupLayout,
-    ) -> Result<Self, JsValue> {
+    ) -> Result<Self, PickError> {
         let vertex = build_pick_pipeline(
             device,
             &[
@@ -75,7 +76,7 @@ fn build_pick_pipeline(
     wgsl: &str,
     topology: GpuPrimitiveTopology,
     label: &str,
-) -> Result<GpuRenderPipeline, JsValue> {
+) -> Result<GpuRenderPipeline, PickError> {
     let sm_desc = GpuShaderModuleDescriptor::new(wgsl);
     sm_desc.set_label(label);
     let module = device.create_shader_module(&sm_desc);
@@ -112,7 +113,9 @@ fn build_pick_pipeline(
     desc.set_multisample(&ms);
     desc.set_label(&format!("{}_pipeline", label));
 
-    device.create_render_pipeline(&desc)
+    let render_pipeline = device.create_render_pipeline(&desc)?;
+
+    Ok(render_pipeline)
 }
 
 pub struct GpuPickState {
@@ -129,7 +132,7 @@ pub struct GpuPickState {
 }
 
 impl GpuPickState {
-    pub fn new(device: &GpuDevice) -> Result<Self, JsValue> {
+    pub fn new(device: &GpuDevice) -> Result<Self, PickError> {
         let readback_buf = device.create_buffer(&{
             let d = GpuBufferDescriptor::new(
                 4.0, // one u32
@@ -156,7 +159,7 @@ impl GpuPickState {
         device: &GpuDevice,
         width: u32,
         height: u32,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), PickError> {
         if self.tex_width == width && self.tex_height == height {
             return Ok(());
         }
@@ -202,19 +205,19 @@ impl GpuPickState {
         object_index: u32,
         pixel_x: u32,
         pixel_y: u32,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), PickError> {
         let pick_view = self
             .pick_view
             .as_ref()
-            .ok_or_else(|| JsValue::from_str("pick_state: textures not initialised"))?;
+            .ok_or(PickError::NotFound("pick view".into()))?;
         let depth_view = self
             .depth_view
             .as_ref()
-            .ok_or_else(|| JsValue::from_str("pick_state: depth not initialised"))?;
+            .ok_or(PickError::NotFound("pick depth view".into()))?;
         let pick_tex = self
             .pick_texture
             .as_ref()
-            .ok_or_else(|| JsValue::from_str("pick_state: pick_texture missing"))?;
+            .ok_or(PickError::NotFound("pick texture".into()))?;
 
         let pipeline = match mode {
             OverlayMode::Vertex => &pipelines.vertex,
@@ -318,12 +321,12 @@ impl GpuPickState {
         y0: u32,
         x1: u32,
         y1: u32,
-    ) -> Result<(GpuBuffer, u32, u32), JsValue> {
+    ) -> Result<(GpuBuffer, u32, u32), PickError> {
         let tex_w = self.tex_width;
         let tex_h = self.tex_height;
 
         if tex_w == 0 || tex_h == 0 {
-            return Err(JsValue::from_str("box_pick: textures not initialised"));
+            return Err(PickError::NotFound("box pick textures".into()));
         }
 
         let x0 = x0.min(tex_w.saturating_sub(1));
@@ -351,15 +354,15 @@ impl GpuPickState {
         let pick_view = self
             .pick_view
             .as_ref()
-            .ok_or_else(|| JsValue::from_str("box_pick: textures not initialised"))?;
+            .ok_or(PickError::NotFound("box pick view".into()))?;
         let depth_view = self
             .depth_view
             .as_ref()
-            .ok_or_else(|| JsValue::from_str("box_pick: depth not initialised"))?;
+            .ok_or(PickError::NotFound("box pick depth view".into()))?;
         let pick_tex = self
             .pick_texture
             .as_ref()
-            .ok_or_else(|| JsValue::from_str("box_pick: pick_texture missing"))?;
+            .ok_or(PickError::NotFound("box pick texture".into()))?;
 
         let pipeline = match mode {
             OverlayMode::Vertex => &pipelines.vertex,

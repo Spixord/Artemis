@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { IDomainConfig, IInputControlRenderer, INodeRenderer, NodeGraphType } from '../types/node-graph.types';
+import { IDomainConfig, IInputControlRenderer, INodeRenderer, NodeGraphDomain } from '../types/node-graph.types';
 import { ConnectionCoreService } from './connection-core.service';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 
@@ -8,11 +8,11 @@ export class DomainRegistryService {
     private readonly connectionCoreService = inject(ConnectionCoreService);
     private readonly graphSessionService = inject(GraphSessionService);
 
-    private domainConfigs = new Map<NodeGraphType, IDomainConfig>();
+    private domainConfigs = new Map<NodeGraphDomain, IDomainConfig>();
 
     readonly currentDomain = this.graphSessionService.currentDomain;
 
-    registerDomain(graphType: NodeGraphType, config: IDomainConfig): void {
+    registerDomain(graphType: NodeGraphDomain, config: IDomainConfig): void {
         this.domainConfigs.set(graphType, config);
 
         // Initialize connection core if this is the current domain
@@ -21,7 +21,7 @@ export class DomainRegistryService {
         }
     }
 
-    switchDomain(graphType: NodeGraphType): boolean {
+    switchDomain(graphType: NodeGraphDomain): boolean {
         const config = this.domainConfigs.get(graphType);
 
         if (!config) {
@@ -35,31 +35,31 @@ export class DomainRegistryService {
         return true;
     }
 
-    getDomainConfig(domain?: NodeGraphType): IDomainConfig | null {
+    getDomainConfig(domain?: NodeGraphDomain): IDomainConfig | null {
         const d = domain || this.currentDomain();
         return this.domainConfigs.get(d) || null;
     }
 
-    getNodeRenderer(domain?: NodeGraphType): INodeRenderer | null {
+    getNodeRenderer(domain?: NodeGraphDomain): INodeRenderer | null {
         const config = this.getDomainConfig(domain);
         return config?.nodeRenderer || null;
     }
 
-    getInputControlRenderers(domain?: NodeGraphType): Map<string, IInputControlRenderer> {
+    getInputControlRenderers(domain?: NodeGraphDomain): Map<string, IInputControlRenderer> {
         const config = this.getDomainConfig(domain);
         return config?.inputControlRenderers || new Map();
     }
 
-    getSocketColorMap(domain?: NodeGraphType): Map<string, string> {
+    getSocketColorMap(domain?: NodeGraphDomain): Map<string, string> {
         const config = this.getDomainConfig(domain);
         return config?.socketColorMap || new Map();
     }
 
-    getRegisteredDomains(): NodeGraphType[] {
+    getRegisteredDomains(): NodeGraphDomain[] {
         return Array.from(this.domainConfigs.keys());
     }
 
-    private activateDomain(graphType: NodeGraphType): void {
+    private activateDomain(graphType: NodeGraphDomain): void {
         const config = this.domainConfigs.get(graphType);
         if (config) {
             this.connectionCoreService.setTypeResolver(config.typeResolver);

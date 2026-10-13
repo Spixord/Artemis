@@ -7,9 +7,9 @@ import { MaterialXLightsService } from '@core/domains/materialx/services/materia
 import { MaterialXUniformService } from '@core/domains/materialx/services/materialx-uniforms.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { SceneCoreService } from '@services/scene/scene-core.service';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { createMxWgslMaterial } from '@core/domains/materialx/services/mxtsladapter';
 import { buildWgslManifest } from '@core/domains/materialx/services/wgslmanifest';
+import { WasmMaterialsApiService } from '@services/core/wasm/api/wasm-materials-api.service';
 
 export type WgslManifestBinding = {
     stage: string;
@@ -52,7 +52,7 @@ export class MaterialxRenderService {
     private readonly materialXUniformService = inject(MaterialXUniformService);
     private readonly sceneCoreService = inject(SceneCoreService);
     private readonly objectSelectionService = inject(ObjectSelectionService);
-    private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly wasmMaterialsApiService = inject(WasmMaterialsApiService);
 
     private readonly materialCache = new Map<string, THREE.NodeMaterial>();
 
@@ -509,7 +509,7 @@ export class MaterialxRenderService {
     }
 
     private uploadGeneratedMaterial(wgsl: string, manifest: WgslManifest): void {
-        this.wasmLoaderService.uploadMaterialShader(0, wgsl, JSON.stringify(manifest));
+        this.wasmMaterialsApiService.uploadMaterialShader(0, wgsl, JSON.stringify(manifest));
 
         for (const binding of manifest.bindings) {
             if (binding.role !== 'uniform') {
@@ -524,11 +524,11 @@ export class MaterialxRenderService {
 
             if (norm === 'f32') {
                 if (typeof binding.value === 'number') {
-                    this.wasmLoaderService.updateMaterialUniformF32(0, binding.name, binding.value);
+                    this.wasmMaterialsApiService.updateMaterialUniformF32(0, binding.name, binding.value);
                 }
             } else if (norm === 'vec3<f32>' || norm === 'vec3f') {
                 if (Array.isArray(binding.value) && binding.value.length === 3) {
-                    this.wasmLoaderService.updateMaterialUniformVec3(
+                    this.wasmMaterialsApiService.updateMaterialUniformVec3(
                         0,
                         binding.name,
                         binding.value as [number, number, number],
@@ -618,27 +618,27 @@ export class MaterialxRenderService {
 
         const radianceTexture = this.materialXLightsService.getRadianceTexture;
 
-        this.wasmLoaderService.updateMaterialLightCount(materialId, lights.length);
+        this.wasmMaterialsApiService.updateMaterialLightCount(materialId, lights.length);
 
         if (lightData.length > 0) {
-            this.wasmLoaderService.updateMaterialLightData(materialId, this.packMaterialXLightData(lightData));
+            this.wasmMaterialsApiService.updateMaterialLightData(materialId, this.packMaterialXLightData(lightData));
         }
 
         const envMatrix = this.materialXLightsService.getLightRotation();
 
-        this.wasmLoaderService.updateMaterialEnvMatrix(materialId, this.toEnvMatrixArray(envMatrix));
+        this.wasmMaterialsApiService.updateMaterialEnvMatrix(materialId, this.toEnvMatrixArray(envMatrix));
 
-        this.wasmLoaderService.updateMaterialEnvIntensity(materialId, 1);
+        this.wasmMaterialsApiService.updateMaterialEnvIntensity(materialId, 1);
 
         const radianceMips = radianceTexture
             ? Math.trunc(Math.log2(Math.max(radianceTexture.image.width, radianceTexture.image.height))) + 1
             : 1;
 
-        this.wasmLoaderService.updateMaterialEnvMips(materialId, radianceMips);
+        this.wasmMaterialsApiService.updateMaterialEnvMips(materialId, radianceMips);
 
-        this.wasmLoaderService.updateMaterialEnvSamples(materialId, 16);
+        this.wasmMaterialsApiService.updateMaterialEnvSamples(materialId, 16);
 
-        this.wasmLoaderService.updateMaterialRefractionTwoSided(materialId, false);
+        this.wasmMaterialsApiService.updateMaterialRefractionTwoSided(materialId, false);
     }
 
     private uploadMaterialXViewPosition(materialId: number): void {
@@ -648,7 +648,7 @@ export class MaterialxRenderService {
             return;
         }
 
-        this.wasmLoaderService.updateMaterialViewPosition(materialId, [
+        this.wasmMaterialsApiService.updateMaterialViewPosition(materialId, [
             camera.position.x,
             camera.position.y,
             camera.position.z,
@@ -661,7 +661,7 @@ export class MaterialxRenderService {
         const irradianceTexture = this.materialXLightsService.getIrradianceTexture;
 
         if (radianceTexture?.image?.data instanceof Float32Array) {
-            this.wasmLoaderService.updateMaterialTextureRgba16f(
+            this.wasmMaterialsApiService.updateMaterialTextureRgba16f(
                 materialId,
                 'u_envRadiance_texture',
                 this.packHalfFloatRGBA(radianceTexture.image.data),
@@ -671,7 +671,7 @@ export class MaterialxRenderService {
         }
 
         if (irradianceTexture?.image?.data instanceof Float32Array) {
-            this.wasmLoaderService.updateMaterialTextureRgba16f(
+            this.wasmMaterialsApiService.updateMaterialTextureRgba16f(
                 materialId,
                 'u_envIrradiance_texture',
                 this.packHalfFloatRGBA(irradianceTexture.image.data),

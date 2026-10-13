@@ -1,4 +1,8 @@
-use artemis_plugin_api::{DisplayBinding, NodeDeclaration, NodeEvalContext, Plugin, PluginContext, PluginError, PluginManifest, PluginResult, PortDataType, PortDeclaration, PortDefaultValue, PortRuntimeValue, ViewSemantics, register_plugin, ExecutionPolicy};
+use artemis_plugin_api::{
+    DisplayBinding, ExecutionPolicy, NodeDeclaration, NodeEvalContext, Plugin, PluginContext,
+    PluginError, PluginManifest, PluginResult, PortDataType, PortDeclaration, PortDefaultValue,
+    PortRuntimeValue, ViewSemantics, register_plugin,
+};
 
 #[derive(Default)]
 pub struct GltfPlugin {
@@ -74,7 +78,7 @@ impl Plugin for GltfPlugin {
         }]
     }
 
-    fn handle_command(&mut self, command: &str, payload: &[u8]) -> PluginResult<Vec<u8>> {
+    fn handle_command(&mut self, command: &str, _payload: &[u8]) -> PluginResult<Vec<u8>> {
         match command {
             _ => Err(PluginError::Unsupported(command.to_string())),
         }
@@ -82,8 +86,8 @@ impl Plugin for GltfPlugin {
 }
 
 fn none(
-    inputs: &[PortRuntimeValue],
-    ctx: &mut NodeEvalContext,
+    _inputs: &[PortRuntimeValue],
+    _ctx: &mut NodeEvalContext,
 ) -> PluginResult<Vec<PortRuntimeValue>> {
     Ok(vec![PortRuntimeValue::Mesh(
         artemis_plugin_api::MeshHandle(0),

@@ -8,13 +8,14 @@ import {
     OperationDragContext,
 } from '@core/tools/types/operation.types';
 import { GizmoUpdateContext } from '@core/tools/types/gizmo.types';
-import { WasmLoaderService } from '@app/core/services/core/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 import { ConnectionCoreService } from '@core/domains/node-graph/services/connection-core.service';
 import { NodePosition, NONE } from '@core/domains/node-graph/types/node-graph.types';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-api.service';
 
 export type BoxRect = { x0: number; y0: number; x1: number; y1: number };
 
@@ -28,7 +29,7 @@ export class BoxSelectOperationHandler implements IOperationHandler<
     BoxSelectOperationState,
     BoxRect | null
 > {
-    private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly wasmSelectionApiService = inject(WasmSelectionApiService);
     private readonly graphCoreService = inject(GraphCoreService);
     private readonly tapeExecutorService = inject(TapeExecutorService);
     private readonly connectionCoreService = inject(ConnectionCoreService);
@@ -99,7 +100,7 @@ export class BoxSelectOperationHandler implements IOperationHandler<
             return null;
         }
 
-        this.wasmLoaderService.queueBoxSelectPick(x0, y0, x1, y1, context.shiftKey);
+        this.wasmSelectionApiService.queueBoxSelectPick(x0, y0, x1, y1, context.shiftKey);
         void context.render();
 
         return { x0, y0, x1, y1 };

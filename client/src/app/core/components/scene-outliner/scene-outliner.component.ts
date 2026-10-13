@@ -15,6 +15,7 @@ import {
     lucideEye,
     lucideEyeOff,
     lucideFolder,
+    lucidePaintBucket,
     lucideShapes,
 } from '@ng-icons/lucide';
 
@@ -51,6 +52,7 @@ import { SceneOutlinerService } from '@services/scene/scene-outliner.service';
             lucideEyeOff,
             lucideFolder,
             lucideShapes,
+            lucidePaintBucket,
         }),
     ],
 })

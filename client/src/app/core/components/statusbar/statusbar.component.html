@@ -1,9 +1,18 @@
-<app-panel class="bg-neutral-900" position="bottom" variant="statusbar">
+<app-panel
+    class="min-w-0 bg-neutral-900"
+    position="bottom"
+    variant="statusbar"
+>
+    <div class="min-w-0 flex-1"></div>
     <app-panel-content class="px-1 pt-2">
         <app-panel-tabs
-                [activeTab]="activeTab"
-                [tabs]="toolbarTabs"
-                [theme]="statusbarTheme"
-                (activeTabChange)="onTabChange($event)" />
+            [activeTab]="activeTab"
+            [tabs]="toolbarTabs"
+            [theme]="statusbarTheme"
+            (activeTabChange)="onTabChange($event)"
+        />
     </app-panel-content>
+    <div class="flex min-w-0 flex-1 justify-end items-center">
+        <app-error-notification class="block min-w-0"/>
+    </div>
 </app-panel>

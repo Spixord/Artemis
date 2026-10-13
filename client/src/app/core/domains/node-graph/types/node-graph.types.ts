@@ -111,11 +111,11 @@ export type CategorySchema = {
     nodes: WasmNodeDef[];
 };
 
-export type NodeGraphType = string;
+export type NodeGraphDomain = string;
 
 export type InputWidget = 'text' | 'select';
 
-export type NodeKind = 'collection' | 'object' | 'mesh';
+export type NodeKind = 'collection' | 'object' | 'mesh' | 'material';
 
 export type PortAttributes = Record<string, any> & {
     portKey?: string;
@@ -170,6 +170,13 @@ export type NodeConnection = {
     type: string;
 };
 
+export type DataRef = {
+    blobId: string;
+    size: number;
+    contentType: string;
+    metadata?: Record<string, string | number | boolean>;
+};
+
 export type Node = {
     uuid: string;
     nodeId: number;
@@ -182,6 +189,7 @@ export type Node = {
     kind: NodeKind;
     subgraphId?: string | null;
     collapsed?: boolean;
+    dataRefs?: Record<string, DataRef>;
     attributes?: Record<string, any>;
 };
 
@@ -193,7 +201,7 @@ export type SubgraphData = {
 export type NodeGraph = {
     id: string;
     name: string;
-    type: NodeGraphType;
+    type: NodeGraphDomain;
     nodes: Map<number, Node>;
     connections: Map<number, NodeConnection>;
     selectedNodes: Set<number>;
@@ -223,7 +231,7 @@ export type NodeDropData = {
 export abstract class ITypeResolver {
     abstract isCompatible(fromType: string, toType: string): boolean;
 
-    abstract getGraphType(): NodeGraphType;
+    abstract getGraphType(): NodeGraphDomain;
 }
 
 export type INodeRenderer = {
@@ -335,8 +343,10 @@ export type PersistedGraphNode = {
     name: string;
     category: string;
     nodeDefId: string;
+    kind: NodeKind;
     position: { x: number; y: number };
     collapsed: boolean;
+    dataRefs?: Record<string, DataRef>;
     attributes: Record<string, any>;
     inputs: {
         name: string;

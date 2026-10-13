@@ -21,7 +21,6 @@ import { FormsModule } from '@angular/forms';
 import { provideIcons } from '@ng-icons/core';
 import { tablerDragDrop, tablerDragDrop2, tablerListTree, tablerX, tablerZoomReset } from '@ng-icons/tabler-icons';
 
-import { GraphCoreService } from '../../services/graph-core.service';
 import { ConnectionCoreService } from '../../services/connection-core.service';
 import { InteractionService } from '../../services/interaction.service';
 import { SocketPositionService } from '../../services/socket-position.service';
@@ -29,8 +28,8 @@ import { ConnectionRendererService } from '../../services/connection-renderer.se
 import { DomainRegistryService } from '../../services/domain-registry.service';
 import {
     CategoryState,
-    GraphNode,
     InputValueChangeEvent,
+    Node,
     NodeDrillDownEvent,
     NodeDropData,
 } from '../../types/node-graph.types';
@@ -376,7 +375,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
         }
     }
 
-    onNodePointerDown(event: PointerEvent, node: GraphNode): void {
+    onNodePointerDown(event: PointerEvent, node: Node): void {
         if (event.button !== 0) {
             return;
         }

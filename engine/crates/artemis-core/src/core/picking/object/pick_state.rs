@@ -1,5 +1,6 @@
-use crate::core::nodes::gpu::context::utils::extent2d;
-use crate::core::nodes::gpu::gmesh::GMesh;
+use crate::core::nodes::render::gmesh::GMesh;
+use crate::core::nodes::render::states::utils::extent2d;
+use crate::core::picking::error::PickError;
 use crate::core::resources::scene_object::MeshBatchRecord;
 use js_sys::{Array, Promise};
 use wasm_bindgen::JsValue;
@@ -35,7 +36,7 @@ impl ObjectPickPipelines {
         camera_layout: &GpuBindGroupLayout,
         object_layout: &GpuBindGroupLayout,
         transform_layout: &GpuBindGroupLayout,
-    ) -> Result<Self, JsValue> {
+    ) -> Result<Self, PickError> {
         let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(include_str!(
             "pick_shader.wgsl"
         )));
@@ -90,7 +91,7 @@ impl ObjectPickPipelines {
 }
 
 impl ObjectPickState {
-    pub fn new(device: &GpuDevice) -> Result<Self, JsValue> {
+    pub fn new(device: &GpuDevice) -> Result<Self, PickError> {
         let readback_buf = device.create_buffer(&{
             let d = GpuBufferDescriptor::new(
                 4.0,
@@ -116,7 +117,7 @@ impl ObjectPickState {
         device: &GpuDevice,
         width: u32,
         height: u32,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), PickError> {
         if self.tex_width == width && self.tex_height == height {
             return Ok(());
         }
@@ -160,21 +161,21 @@ impl ObjectPickState {
         pixel_y: u32,
         width: u32,
         height: u32,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), PickError> {
         self.ensure_textures(device, width, height)?;
 
         let pick_view = self
             .pick_view
             .as_ref()
-            .ok_or_else(|| JsValue::from_str("object_pick: pick_view missing"))?;
+            .ok_or(PickError::NotFound("object pick view".into()))?;
         let depth_view = self
             .depth_view
             .as_ref()
-            .ok_or_else(|| JsValue::from_str("object_pick: depth_view missing"))?;
+            .ok_or(PickError::NotFound("object pick depth view".into()))?;
         let pick_tex = self
             .pick_texture
             .as_ref()
-            .ok_or_else(|| JsValue::from_str("object_pick: pick_texture missing"))?;
+            .ok_or(PickError::NotFound("object pick texture".into()))?;
 
         let encoder =
             device.create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());

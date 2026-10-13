@@ -465,6 +465,11 @@ export class ModelStorageService extends BaseThreeService {
         return new Promise((resolve, reject) => {
             try {
                 const collada = this.loaderCache.dae.parse(content, '');
+
+                if (!collada) {
+                    return;
+                }
+
                 if (!collada.scene) {
                     reject(new Error('Invalid Collada: Missing scene'));
                     return;

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, OnDestroy, OnInit } from '@angular/core';
-import { CommonModule, NgOptimizedImage } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { WasmDebugApiService } from '@services/core/wasm/api/wasm-debug-api.service';
 
 type DebugValue =
     | { type: 'Note'; value: string }
@@ -41,7 +41,7 @@ type DebugFrame = {
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DebugPanelComponent implements OnInit, OnDestroy {
-    private readonly wasm = inject(WasmLoaderService);
+    private readonly wasmDebugApiService = inject(WasmDebugApiService);
     private readonly cdr = inject(ChangeDetectorRef);
 
     enabled = false;
@@ -73,7 +73,7 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
 
     toggleDebug(): void {
         this.enabled = !this.enabled;
-        this.safeCall(() => this.wasm.debugSetEnabled(this.enabled));
+        this.safeCall(() => this.wasmDebugApiService.debugSetEnabled(this.enabled));
 
         if (this.enabled) {
             this.startPolling();
@@ -86,12 +86,12 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
     }
 
     flush(): void {
-        this.safeCall(() => this.wasm.debugFlush());
+        this.safeCall(() => this.wasmDebugApiService.debugFlush());
         this.pullFrame();
     }
 
     clear(): void {
-        this.safeCall(() => this.wasm.debugClear());
+        this.safeCall(() => this.wasmDebugApiService.debugClear());
         this.frame = null;
         this.filteredRecords = [];
         this.allChannels = [];
@@ -124,7 +124,7 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
 
     refreshTextureNames(): void {
         try {
-            this.textureNames = this.wasm.debugListTextures();
+            this.textureNames = this.wasmDebugApiService.debugListTextures();
             if (!this.selectedTexture && this.textureNames.length > 0) {
                 this.selectedTexture = this.textureNames[0];
             }
@@ -143,7 +143,7 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
 
         try {
-            const raw = await this.wasm.debugCaptureTexture(this.selectedTexture);
+            const raw = await this.wasmDebugApiService.debugCaptureTexture(this.selectedTexture);
             const image = this.decodeTextureCapture(raw);
 
             const canvas = document.createElement('canvas');
@@ -237,7 +237,7 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
         }
 
         try {
-            const raw = this.wasm.debugGetLastFrame();
+            const raw = this.wasmDebugApiService.debugGetLastFrame();
             if (!raw || raw === 'null') {
                 return;
             }

@@ -1,5 +1,5 @@
 import { computed, effect, inject, Injectable, untracked } from '@angular/core';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { GraphTopologyService } from '@core/domains/node-graph/services/graph-topology.service';
 import {
@@ -18,6 +18,8 @@ import { GraphSessionService } from './graph-session.service';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
+import { WasmSceneApiService } from '@services/core/wasm/api/wasm-scene-api.service';
+import { WasmGraphApiService } from '@services/core/wasm/api/wasm-graph-api.service';
 
 export type ExecTrigger = 'topology' | 'value' | 'selection';
 export type ExecSource = 'graph' | 'viewport';
@@ -30,6 +32,8 @@ type CompileCache = {
 
 @Injectable()
 export class TapeExecutorService {
+    private readonly wasmGraphApiService = inject(WasmGraphApiService);
+    private readonly wasmSceneApiService = inject(WasmSceneApiService);
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly graphCoreService = inject(GraphCoreService);
     private readonly graphTopologyService = inject(GraphTopologyService);
@@ -81,7 +85,7 @@ export class TapeExecutorService {
             return;
         }
 
-        this.wasmLoaderService.setDisplayNode(nodeId);
+        this.wasmSceneApiService.setDisplayNode(nodeId);
     }
 
     clearDisplayNode(): void {
@@ -194,7 +198,7 @@ export class TapeExecutorService {
 
         const coercedValue = this.coerceValue(value, inputType);
 
-        const patched = this.wasmLoaderService.patchNodeValue(nodeId, port, JSON.stringify(coercedValue));
+        const patched = this.wasmGraphApiService.patchNodeValue(nodeId, port, JSON.stringify(coercedValue));
 
         if (!patched) {
             await this.execute('topology');
@@ -217,7 +221,7 @@ export class TapeExecutorService {
     private compile(activeNodes: Node[], activeConnections: NodeConnection[]): boolean {
         const graphJson = this.serialize(activeNodes, activeConnections);
         try {
-            this.wasmLoaderService.compileGraph(graphJson);
+            this.wasmGraphApiService.compileGraph(graphJson);
             return true;
         } catch (e) {
             console.error('[TapeExecutor] compile_graph failed', e);
@@ -228,7 +232,7 @@ export class TapeExecutorService {
     private run(): void {
         const viewportId = this.viewportContextService.getViewportId();
         try {
-            this.wasmLoaderService.runTape(viewportId);
+            this.wasmGraphApiService.runTape(viewportId);
         } catch (e) {
             console.error('[TapeExecutor] run_tape failed', e);
         }

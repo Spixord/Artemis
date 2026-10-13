@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit } from '@angular/core';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { LayoutService } from '@services/core/layout.service';
 import { SidebarPaneComponent } from '@components/sidebar-pane/sidebar-pane.component';
 import { WorkspaceContainerComponent } from '@core/workspace/components/workspace-container/workspace-container.component';

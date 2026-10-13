@@ -1,3 +1,4 @@
+use crate::core::error::ArtemisError;
 use crate::core::nodes::types::{GeometryRequirements, OpCode};
 use crate::core::plugin::registry::PluginRegistry;
 use crate::core::registry::CORE_REGISTRY;
@@ -21,7 +22,7 @@ impl Tape {
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
         plugin_registry: Option<&PluginRegistry>,
-    ) {
+    ) -> Result<(), ArtemisError> {
         let cutoff = {
             let rt = runtime.borrow();
             rt.display_node()
@@ -117,11 +118,15 @@ impl Tape {
             .borrow_mut()
             .sync_display_mesh_from_node(self, resources);
 
-        if let Some(gpu) = ctx.gpu.as_deref_mut() {
-            if resources.synchronize_gpu_meshes(viewport_id, gpu) {
+        if let Some(render_state) = ctx.render_state.as_deref_mut() {
+            let synchronized = resources.synchronize_gpu_meshes(viewport_id, render_state)?;
+
+            if synchronized {
                 runtime.borrow_mut().scene_entities_mut().touch_render();
             }
         }
+
+        Ok(())
     }
 
     fn run_range(

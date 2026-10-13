@@ -1,5 +1,5 @@
+use crate::core::debugging::error::DebugError;
 use js_sys::{Array, Promise};
-use wasm_bindgen::JsValue;
 use web_sys::{
     GpuBuffer, GpuBufferDescriptor, GpuCommandEncoderDescriptor, GpuDevice, GpuExtent3dDict,
     GpuQueue, GpuTexelCopyBufferInfo, GpuTexelCopyTextureInfo, GpuTexture, GpuTextureFormat,
@@ -74,19 +74,17 @@ impl TexInspector {
         name: &str,
         device: &GpuDevice,
         queue: &GpuQueue,
-    ) -> Result<PendingReadback, JsValue> {
+    ) -> Result<PendingReadback, DebugError> {
         let slot = self
             .registered
             .iter()
             .find(|t| t.name == name)
-            .ok_or_else(|| {
-                JsValue::from_str(&format!("tex_inspector: '{}' not registered", name))
-            })?;
+            .ok_or(DebugError::NotFound(format!("texture {}", name)))?;
 
         let bytes_per_row_aligned_u64 = ((u64::from(slot.width) * 4 + 255) / 256) * 256;
         let total_bytes_u64 = bytes_per_row_aligned_u64
             .checked_mul(u64::from(slot.height))
-            .ok_or_else(|| JsValue::from_str("tex_inspector: readback size overflow"))?;
+            .ok_or(DebugError::TextureError("readback size overflow".into()))?;
 
         let bd = GpuBufferDescriptor::new(
             total_bytes_u64 as f64,
@@ -132,7 +130,7 @@ impl TexInspector {
 
     /// Call after the promise from begin_capture() resolves.
     /// Returns raw RGBA bytes (width * height * 4).
-    pub fn finish_capture(readback: &PendingReadback) -> Result<Vec<u8>, JsValue> {
+    pub fn finish_capture(readback: &PendingReadback) -> Result<Vec<u8>, DebugError> {
         let mapped = readback.buf.get_mapped_range()?;
         let src_u32 = js_sys::Uint32Array::new(&mapped);
 
@@ -143,7 +141,7 @@ impl TexInspector {
         let pixel_bytes = w
             .checked_mul(h)
             .and_then(|n| n.checked_mul(4))
-            .ok_or_else(|| JsValue::from_str("tex_inspector: output size overflow"))?;
+            .ok_or(DebugError::TextureError("output size overflow".into()))?;
 
         let mut rgba = vec![0u8; pixel_bytes];
 

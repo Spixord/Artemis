@@ -124,12 +124,9 @@
                                             [softmin]="getNumericBounds(input).softmin"
                                             [step]="getNumericStep(input)"
                                             [value]="input.value ?? 0"
-                                            (click)="$event.stopPropagation()"
-                                            (mousedown)="$event.stopPropagation()"
-                                            (pointerdown)="$event.stopPropagation()"
                                             (valueChange)="onDraggableValueChange(input.name, $event, input.type)"
                                         />
-                                        
+
                                         <div *ngSwitchCase="'file'" class="flex-1 min-w-0">
                                             <div class="flex items-center gap-2">
                                                 <input #fileInput class="hidden" type="file"
@@ -196,9 +193,6 @@
                                             [softmin]="getNumericBounds(input).softmin"
                                             [step]="getNumericStep(input)"
                                             [value]="getVectorComponentValue(input, $index)"
-                                            (click)="$event.stopPropagation()"
-                                            (mousedown)="$event.stopPropagation()"
-                                            (pointerdown)="$event.stopPropagation()"
                                             (valueChange)="onVectorComponentChange(input, $index, $event)"
                                         />
                                     </div>

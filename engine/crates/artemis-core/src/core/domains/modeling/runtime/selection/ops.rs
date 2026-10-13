@@ -64,7 +64,7 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
             if let Some(bp) = box_pick_opt {
                 let display_revision = frame.runtime().display_revision();
 
-                let result = crate::with_gpu_context(|gpu| {
+                let result = crate::state::with_render_state(|render_state| {
                     let (
                         swapchain_format,
                         camera_bind_group,
@@ -73,10 +73,10 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
                         canvas_width,
                         canvas_height,
                     ) = {
-                        let viewport = gpu.viewport_ref(viewport_id).ok()?;
+                        let viewport = render_state.viewport_ref(viewport_id)?;
                         (
                             viewport.swapchain_format().cloned()?,
-                            viewport.camera_bind_group().ok()?.clone(),
+                            viewport.camera_bind_group()?.clone(),
                             viewport.camera_layout().clone(),
                             viewport.sample_count(),
                             viewport.canvas_width(),
@@ -84,37 +84,40 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
                         )
                     };
 
-                    let (readback, rw, rh) = gpu
-                        .dispatch_box_pick(
-                            viewport_id,
-                            camera_bind_group,
-                            camera_layout,
-                            sample_count,
-                            swapchain_format,
-                            canvas_width,
-                            canvas_height,
-                            current_object_handle.unwrap_or_default(),
-                            bp.x0,
-                            bp.y0,
-                            bp.x1,
-                            bp.y1,
-                        )
-                        .ok()?;
+                    let (readback, rw, rh) = render_state.dispatch_box_pick(
+                        viewport_id,
+                        camera_bind_group,
+                        camera_layout,
+                        sample_count,
+                        swapchain_format,
+                        canvas_width,
+                        canvas_height,
+                        current_object_handle.unwrap_or_default(),
+                        bp.x0,
+                        bp.y0,
+                        bp.x1,
+                        bp.y1,
+                    )?;
 
                     let map_promise = readback.map_async_with_u32(web_sys::gpu_map_mode::READ, 0);
-                    Some((map_promise, readback, rw, rh))
-                })
-                .flatten();
+                    Ok((map_promise, readback, rw, rh))
+                });
 
-                if let Some((map_promise, readback_buf, rw, rh)) = result {
+                if let Ok((map_promise, readback_buf, rw, rh)) = result {
                     let runtime = frame.runtime_handle();
                     let additive = bp.additive;
                     spawn_local(async move {
                         if JsFuture::from(map_promise).await.is_err() {
                             return;
                         }
-                        let selected = crate::with_gpu_context(|gpu| {
-                            gpu.finish_box_pick(mesh_handle.0, &readback_buf, rw, rh, additive)
+                        let selected = crate::state::with_render_state(|render_state| {
+                            Ok(render_state.finish_box_pick(
+                                mesh_handle.0,
+                                &readback_buf,
+                                rw,
+                                rh,
+                                additive,
+                            ))
                         })
                         .unwrap_or_default();
 
@@ -141,8 +144,12 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
             let pick = match pick_opt {
                 None => {
                     let mode = OverlayMode::from_u8(elem_type_baked);
-                    if let Some(gpu) = frame.ctx_mut().gpu.as_deref_mut() {
-                        gpu.apply_overlay_selection(mesh_handle.0 as usize, mode, &indices);
+                    if let Some(render_state) = frame.ctx_mut().render_state.as_deref_mut() {
+                        render_state.apply_overlay_selection(
+                            mesh_handle.0 as usize,
+                            mode,
+                            &indices,
+                        );
                     }
                     let sv = SelectionValue {
                         owner_mesh: mesh_handle,
@@ -158,7 +165,7 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
 
             let display_revision = frame.runtime().display_revision();
 
-            let promise = match crate::with_gpu_context(|gpu| {
+            let promise = match crate::state::with_render_state(|render_state| {
                 let (
                     swapchain_format,
                     camera_bind_group,
@@ -167,10 +174,10 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
                     canvas_width,
                     canvas_height,
                 ) = {
-                    let viewport = gpu.viewport_ref(viewport_id).ok()?;
+                    let viewport = render_state.viewport_ref(viewport_id)?;
                     (
                         viewport.swapchain_format().cloned()?,
-                        viewport.camera_bind_group().ok()?.clone(),
+                        viewport.camera_bind_group()?.clone(),
                         viewport.camera_layout().clone(),
                         viewport.sample_count(),
                         viewport.canvas_width(),
@@ -178,7 +185,7 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
                     )
                 };
 
-                gpu.dispatch_pick_overlay(
+                render_state.dispatch_pick_overlay(
                     viewport_id,
                     camera_bind_group,
                     camera_layout,
@@ -189,15 +196,14 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
                     current_object_handle.unwrap_or_default(),
                     pick.pixel_x,
                     pick.pixel_y,
-                )
-                .ok()?;
+                )?;
 
-                gpu.map_pick_readback(viewport_id).ok()
-            })
-            .flatten()
-            {
-                Some(p) => p,
-                None => return,
+                render_state.map_pick_readback(viewport_id)
+            }) {
+                Ok(promise) => promise,
+                Err(error) => {
+                    return;
+                }
             };
 
             let runtime = frame.runtime_handle();
@@ -206,9 +212,10 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
                     return;
                 }
 
-                let selected = crate::with_gpu_context(|gpu| {
-                    let _ = gpu.finish_pick_overlay(mesh_handle.0, viewport_id, pick.additive);
-                    gpu.get_overlay_selection(mesh_handle.0)
+                let selected = crate::state::with_render_state(|render_state| {
+                    let _ =
+                        render_state.finish_pick_overlay(mesh_handle.0, viewport_id, pick.additive);
+                    Ok(render_state.get_overlay_selection(mesh_handle.0))
                 })
                 .unwrap_or_default();
 
@@ -240,7 +247,7 @@ pub fn selection_group_handler(viewport_id: u32, op_idx: usize, tape: &Tape, fra
     }
 
     if is_display {
-        if let Some(gpu) = frame.ctx_mut().gpu.as_deref_mut() {
+        if let Some(gpu) = frame.ctx_mut().render_state.as_deref_mut() {
             let mode = OverlayMode::from_u8(elem_type_baked);
             gpu.apply_overlay_selection(mesh_handle.0 as usize, mode, &[]);
             gpu.apply_overlay_selection(mesh_handle.0 as usize, mode, &indices);

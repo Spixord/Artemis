@@ -1,6 +1,7 @@
+use crate::core::debugging::error::DebugError;
+use crate::core::util::js::js_error_message;
 use js_sys::Array;
 use serde::{Deserialize, Serialize};
-use wasm_bindgen::JsValue;
 use web_sys::{
     GpuBuffer, GpuBufferDescriptor, GpuColorTargetState, GpuCommandEncoderDescriptor, GpuDevice,
     GpuFragmentState, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
@@ -141,7 +142,7 @@ pub struct Overlay2dPass {
 }
 
 impl Overlay2dPass {
-    pub fn new(device: &GpuDevice, swapchain_format: GpuTextureFormat) -> Result<Self, JsValue> {
+    pub fn new(device: &GpuDevice, swapchain_format: GpuTextureFormat) -> Result<Self, DebugError> {
         let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(WGSL));
 
         let vs = GpuVertexState::new(&sm);
@@ -201,7 +202,9 @@ impl Overlay2dPass {
         desc.set_multisample(&ms);
         desc.set_label("debug_overlay2d");
 
-        let pipeline = device.create_render_pipeline(&desc)?;
+        let pipeline = device
+            .create_render_pipeline(&desc)
+            .map_err(|error| DebugError::PipelineCreation(js_error_message(error)))?;
 
         let buf_capacity_bytes = (MAX_VERTICES * BYTES_PER_VERTEX) as u64;
         let bd = GpuBufferDescriptor::new(
@@ -209,7 +212,9 @@ impl Overlay2dPass {
             gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST,
         );
         bd.set_label("debug_overlay2d_vbuf");
-        let vertex_buf = device.create_buffer(&bd)?;
+        let vertex_buf = device
+            .create_buffer(&bd)
+            .map_err(|error| DebugError::BufferCreation(js_error_message(error)))?;
 
         Ok(Self {
             pipeline,
@@ -225,7 +230,7 @@ impl Overlay2dPass {
         queue: &GpuQueue,
         swap_view: &GpuTextureView,
         draw_list: &DrawList,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), DebugError> {
         let vc = draw_list.vertex_count();
         if vc == 0 {
             return Ok(());

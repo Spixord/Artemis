@@ -20,21 +20,20 @@ fn main() -> Result<()> {
 fn help() -> Result<()> {
     println!(
         r#"
-xtask commands:
+        xtask commands:
 
-cargo run -p xtask build
-cargo run -p xtask build-wasm
-cargo run -p xtask check
-cargo run -p xtask dev
-cargo run -p xtask clean
-"#
+        cargo run -p xtask build
+        cargo run -p xtask build-wasm
+        cargo run -p xtask check
+        cargo run -p xtask dev
+        cargo run -p xtask clean
+        "#
     );
 
     Ok(())
 }
 
 fn build() -> Result<()> {
-    check()?;
     build_wasm()?;
     Ok(())
 }

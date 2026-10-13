@@ -2,7 +2,7 @@ use crate::core::resources::mesh::Mesh;
 use artemis_plugin_api::MeshHandle;
 
 #[derive(Debug, Default)]
-pub(crate) struct MeshPool {
+pub struct MeshPool {
     meshes: Vec<Option<Mesh>>,
 }
 

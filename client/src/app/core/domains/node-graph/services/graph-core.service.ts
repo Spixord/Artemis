@@ -2,10 +2,10 @@ import { inject, Injectable, signal } from '@angular/core';
 import {
     CategorySchema,
     DomainSchema,
-    GraphNode,
+    Node,
     NodeConnection,
     NodeGraph,
-    NodeGraphType,
+    NodeGraphDomain,
     NodeInput,
     NodeOutput,
     NodePosition,
@@ -16,21 +16,23 @@ import {
     WasmNodeDef,
     WasmSchema,
 } from '@core/domains/node-graph/types/node-graph.types';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { WasmSchemaApiService } from '@services/core/wasm/api/wasm-schema-api.service';
+import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 
 @Injectable({
     providedIn: 'root',
 })
 export class GraphCoreService {
     private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly wasmSchemaApiService = inject(WasmSchemaApiService);
 
     readonly GLOBAL_GEOMETRY_ID = 'GLOBAL_GEOMETRY_INSTANCE';
 
-    private domainGraphsMap = new Map<NodeGraphType, Map<string, NodeGraph>>();
+    private domainGraphsMap = new Map<NodeGraphDomain, Map<string, NodeGraph>>();
 
     private schema: WasmSchema | null = null;
     private schemaIndexByNumericId = new Map<number, WasmNodeDef>();
-    private schemaDomainsByName = new Map<NodeGraphType, DomainSchema>();
+    private schemaDomainsByName = new Map<NodeGraphDomain, DomainSchema>();
 
     private readonly nodeIdByUuid = new Map<string, number>();
     private readonly nodeUuidById = new Map<number, string>();
@@ -53,7 +55,7 @@ export class GraphCoreService {
 
         this.schemaLoadPromise = (async () => {
             await this.wasmLoaderService.ready();
-            const raw = this.wasmLoaderService.getRegistrySchema();
+            const raw = this.wasmSchemaApiService.getRegistrySchema();
             this.schema = JSON.parse(raw);
             this.buildIndex();
         })().finally(() => {
@@ -72,7 +74,7 @@ export class GraphCoreService {
         }
 
         for (const domainSchema of this.schema.domains) {
-            this.schemaDomainsByName.set(domainSchema.domain.name as NodeGraphType, domainSchema);
+            this.schemaDomainsByName.set(domainSchema.domain.name as NodeGraphDomain, domainSchema);
 
             for (const category of domainSchema.categories ?? []) {
                 for (const node of category.nodes ?? []) {
@@ -82,12 +84,12 @@ export class GraphCoreService {
         }
     }
 
-    private indexNode(node: GraphNode): void {
+    private indexNode(node: Node): void {
         this.nodeIdByUuid.set(node.uuid, node.nodeId);
         this.nodeUuidById.set(node.nodeId, node.uuid);
     }
 
-    private unindexNode(node: GraphNode): void {
+    private unindexNode(node: Node): void {
         this.nodeIdByUuid.delete(node.uuid);
         this.nodeUuidById.delete(node.nodeId);
     }
@@ -129,6 +131,17 @@ export class GraphCoreService {
                             ...out,
                             attributes: { ...(out.attributes ?? {}) },
                         })),
+                        dataRefs: node.dataRefs
+                            ? Object.fromEntries(
+                                  Object.entries(node.dataRefs).map(([key, ref]) => [
+                                      key,
+                                      {
+                                          ...ref,
+                                          metadata: ref.metadata ? { ...ref.metadata } : undefined,
+                                      },
+                                  ]),
+                              )
+                            : undefined,
                     },
                 ]),
             ),
@@ -146,22 +159,22 @@ export class GraphCoreService {
         };
     }
 
-    private getDomainGraphsMap(domain: NodeGraphType): Map<string, NodeGraph> {
+    private getDomainGraphsMap(domain: NodeGraphDomain): Map<string, NodeGraph> {
         if (!this.domainGraphsMap.has(domain)) {
             this.domainGraphsMap.set(domain, new Map());
         }
         return this.domainGraphsMap.get(domain)!;
     }
 
-    getGraphForObject(domain: NodeGraphType, objectUuid: string): NodeGraph | undefined {
+    getGraphForObject(domain: NodeGraphDomain, objectUuid: string): NodeGraph | undefined {
         return this.getDomainGraphsMap(domain).get(objectUuid);
     }
 
-    getDisplayNodeForGraph(domain: NodeGraphType, objectUuid: string): number | null {
+    getDisplayNodeForGraph(domain: NodeGraphDomain, objectUuid: string): number | null {
         return this.getDomainGraphsMap(domain).get(objectUuid)?.displayNodeId ?? null;
     }
 
-    setDisplayNodeForGraph(domain: NodeGraphType, objectUuid: string, nodeId: number | null): boolean {
+    setDisplayNodeForGraph(domain: NodeGraphDomain, objectUuid: string, nodeId: number | null): boolean {
         const graph = this.getDomainGraphsMap(domain).get(objectUuid);
 
         if (!graph) {
@@ -169,7 +182,7 @@ export class GraphCoreService {
         }
 
         if (nodeId !== null && !graph.nodes.has(nodeId)) {
-            console.warn(`[GraphCoreService] Refusing invalid display node ${nodeId} ` + `for ${domain}/${objectUuid}`);
+            console.warn(`[GraphCoreService] Refusing invalid display node ${nodeId} for ${domain}/${objectUuid}`);
             return false;
         }
 
@@ -183,7 +196,7 @@ export class GraphCoreService {
         return true;
     }
 
-    createEmptyGraph(domain: NodeGraphType): NodeGraph {
+    createEmptyGraph(domain: NodeGraphDomain): NodeGraph {
         return {
             id: 'empty',
             name: 'No Object Selected',
@@ -193,10 +206,18 @@ export class GraphCoreService {
             selectedNodes: new Set(),
             selectedConnections: new Set(),
             displayNodeId: null,
+            parentGraphId: null,
+            ownerNodeUuid: null,
         };
     }
 
-    private getOrCreateGraph(domain: NodeGraphType, objectUuid: string, name?: string): NodeGraph {
+    private getOrCreateGraph(
+        domain: NodeGraphDomain,
+        objectUuid: string,
+        name?: string,
+        parentGraphId: string | null = null,
+        ownerNodeUuid: string | null = null,
+    ): NodeGraph {
         const map = this.getDomainGraphsMap(domain);
 
         let graph = map.get(objectUuid);
@@ -210,6 +231,8 @@ export class GraphCoreService {
                 selectedNodes: new Set(),
                 selectedConnections: new Set(),
                 displayNodeId: null,
+                parentGraphId,
+                ownerNodeUuid,
             };
             map.set(objectUuid, graph);
         }
@@ -217,11 +240,17 @@ export class GraphCoreService {
         return graph;
     }
 
-    ensureGraph(domain: NodeGraphType, objectUuid: string, name?: string): NodeGraph {
-        return this.getOrCreateGraph(domain, objectUuid, name);
+    ensureGraph(
+        domain: NodeGraphDomain,
+        objectUuid: string,
+        name?: string,
+        parentGraphId: string | null = null,
+        ownerNodeUuid: string | null = null,
+    ): NodeGraph {
+        return this.getOrCreateGraph(domain, objectUuid, name, parentGraphId, ownerNodeUuid);
     }
 
-    commitGraph(domain: NodeGraphType, objectUuid: string | null, graph: NodeGraph): void {
+    commitGraph(domain: NodeGraphDomain, objectUuid: string | null, graph: NodeGraph): void {
         if (!objectUuid) {
             return;
         }
@@ -248,6 +277,7 @@ export class GraphCoreService {
         for (const [domain, map] of this.domainGraphsMap.entries()) {
             for (const [objectUuid, graph] of map.entries()) {
                 const persisted = this.exportSingleGraph(domain, objectUuid, graph);
+
                 graphs.push(persisted);
 
                 let obj = objects.find((o) => o.objectUuid === objectUuid);
@@ -274,26 +304,34 @@ export class GraphCoreService {
         };
     }
 
-    private exportSingleGraph(domain: NodeGraphType, objectUuid: string, graph: NodeGraph): PersistedGraph {
-        const nodes: PersistedGraphNode[] = [...graph.nodes.values()].map((n) => ({
-            uuid: n.uuid,
-            name: n.name,
-            category: n.category,
-            nodeDefId: n.nodeDefId,
-            position: { ...n.position },
-            collapsed: !!n.collapsed,
-            attributes: structuredClone(n.attributes ?? {}),
-            inputs: n.inputs.map((inp) => ({
-                name: inp.name,
-                type: inp.type,
-                portKey: inp.attributes?.portKey ?? inp.name,
-                value: inp.value,
-                connected: inp.connected,
-                attributes: structuredClone(inp.attributes ?? {}),
-            })),
-        }));
+    private exportSingleGraph(domain: NodeGraphDomain, objectUuid: string, graph: NodeGraph): PersistedGraph {
+        const nodes: PersistedGraphNode[] = [...graph.nodes.values()].map((n) => {
+            return {
+                uuid: n.uuid,
+                name: n.name,
+                category: n.category,
+                nodeDefId: n.nodeDefId,
+                kind: n.kind,
+                position: { ...n.position },
+                collapsed: !!n.collapsed,
+                attributes: structuredClone(n.attributes ?? {}),
+                dataRefs: n.dataRefs
+                    ? {
+                          ...n.dataRefs,
+                      }
+                    : undefined,
+                inputs: n.inputs.map((inp) => ({
+                    name: inp.name,
+                    type: inp.type,
+                    portKey: inp.attributes?.portKey ?? inp.name,
+                    value: inp.value,
+                    connected: inp.connected,
+                    attributes: structuredClone(inp.attributes ?? {}),
+                })),
+            };
+        });
 
-        const nodeByUuid = new Map<string, GraphNode>();
+        const nodeByUuid = new Map<string, Node>();
 
         for (const node of graph.nodes.values()) {
             nodeByUuid.set(node.uuid, node);
@@ -329,16 +367,35 @@ export class GraphCoreService {
     }
 
     importGraphDocument(doc: PersistedSceneDocument): void {
-        const nextDomainGraphs = new Map<NodeGraphType, Map<string, NodeGraph>>();
+        const nextDomainGraphs = new Map<NodeGraphDomain, Map<string, NodeGraph>>();
 
         for (const persistedGraph of doc.graphs) {
             const graph = this.importSingleGraph(persistedGraph);
 
-            const map = nextDomainGraphs.get(persistedGraph.domain as NodeGraphType) ?? new Map<string, NodeGraph>();
+            const map = nextDomainGraphs.get(persistedGraph.domain as NodeGraphDomain) ?? new Map<string, NodeGraph>();
 
             map.set(persistedGraph.objectUuid, graph);
-            nextDomainGraphs.set(persistedGraph.domain as NodeGraphType, map);
+            nextDomainGraphs.set(persistedGraph.domain as NodeGraphDomain, map);
         }
+
+        console.log(
+            '[GraphCoreService] IMPORTED GRAPHS',
+            [...nextDomainGraphs.entries()].flatMap(([domain, map]) =>
+                [...map.entries()].map(([objectUuid, graph]) => ({
+                    domain,
+                    objectUuid,
+                    graphId: graph.id,
+                    graphName: graph.name,
+                    nodeCount: graph.nodes.size,
+                    nodes: [...graph.nodes.values()].map((n) => ({
+                        nodeId: n.nodeId,
+                        uuid: n.uuid,
+                        name: n.name,
+                    })),
+                    connectionCount: graph.connections.size,
+                })),
+            ),
+        );
 
         this.domainGraphsMap = nextDomainGraphs;
 
@@ -348,23 +405,25 @@ export class GraphCoreService {
     }
 
     private importSingleGraph(doc: PersistedGraph): NodeGraph {
-        const nodes = new Map<number, GraphNode>();
-        const nodeByUuid = new Map<string, GraphNode>();
+        const nodes = new Map<number, Node>();
+        const nodeByUuid = new Map<string, Node>();
 
         for (const p of doc.nodes) {
             const nodeId = this.generateNodeId();
 
-            const node: GraphNode = {
+            const node: Node = {
                 uuid: p.uuid,
                 nodeId,
                 nodeDefId: String(p.nodeDefId),
                 name: p.name,
                 category: p.category,
+                kind: p.kind,
                 position: { ...p.position },
                 inputs: this.buildInputsFromSchema(p.nodeDefId, nodeId, p.inputs),
                 outputs: this.buildOutputsFromSchema(p.nodeDefId, nodeId),
                 collapsed: p.collapsed,
                 attributes: structuredClone(p.attributes ?? {}),
+                dataRefs: structuredClone(p.dataRefs ?? {}),
             };
 
             nodes.set(nodeId, node);
@@ -426,7 +485,7 @@ export class GraphCoreService {
         return {
             id: doc.graphUuid,
             name: 'Graph',
-            type: doc.domain as NodeGraphType,
+            type: doc.domain as NodeGraphDomain,
             nodes,
             connections,
             selectedNodes: new Set(),
@@ -435,12 +494,12 @@ export class GraphCoreService {
         };
     }
 
-    getDomainCategories(domain: NodeGraphType): CategorySchema[] {
+    getDomainCategories(domain: NodeGraphDomain): CategorySchema[] {
         this.ensureSchemaLoaded();
         return this.schemaDomainsByName.get(domain)?.categories ?? [];
     }
 
-    private resolveCategoryName(domain: NodeGraphType, categoryRef: number | undefined): string {
+    private resolveCategoryName(domain: NodeGraphDomain, categoryRef: number | undefined): string {
         if (categoryRef === undefined || categoryRef === null) {
             throw new Error('[GraphCoreService] categoryRef missing');
         }
@@ -458,7 +517,7 @@ export class GraphCoreService {
         return category.category.name;
     }
 
-    findNodeDefByName(domain: NodeGraphType, label: string): WasmNodeDef | undefined {
+    findNodeDefByName(domain: NodeGraphDomain, label: string): WasmNodeDef | undefined {
         this.ensureSchemaLoaded();
         const domainSchema = this.schemaDomainsByName.get(domain);
         if (!domainSchema) {
@@ -474,23 +533,23 @@ export class GraphCoreService {
         return undefined;
     }
 
-    getNodeDef(node: GraphNode): WasmNodeDef | undefined {
+    getNodeDef(node: Node): WasmNodeDef | undefined {
         this.ensureSchemaLoaded();
         return this.schemaIndexByNumericId.get(Number(node.nodeDefId));
     }
 
     /** True if ANY output port of the node has data_type === outputType. O(outputs). */
-    nodeHasOutputType(node: GraphNode, outputType: string): boolean {
+    nodeHasOutputType(node: Node, outputType: string): boolean {
         return node.outputs.some((o) => o.type === outputType);
     }
 
     /** First output port matching outputType, or null. */
-    getFirstOutputOfType(node: GraphNode, outputType: string): NodeOutput | null {
+    getFirstOutputOfType(node: Node, outputType: string): NodeOutput | null {
         return node.outputs.find((o) => o.type === outputType) ?? null;
     }
 
     /** First input port matching inputType, or null. */
-    getFirstInputOfType(node: GraphNode, inputType: string): NodeInput | null {
+    getFirstInputOfType(node: Node, inputType: string): NodeInput | null {
         return node.inputs.find((i) => i.type === inputType) ?? null;
     }
 
@@ -593,11 +652,11 @@ export class GraphCoreService {
     }
 
     createNode(
-        domain: NodeGraphType,
+        domain: NodeGraphDomain,
         wasmNodeDefId: number,
         position: NodePosition,
         attributes: Record<string, any> = {},
-    ): GraphNode {
+    ): Node {
         this.ensureSchemaLoaded();
 
         const def = this.schemaIndexByNumericId.get(wasmNodeDefId);
@@ -639,6 +698,7 @@ export class GraphCoreService {
             nodeId,
             nodeDefId: String(wasmNodeDefId),
             name: label,
+            kind: 'object',
             category,
             position,
             inputs,
@@ -648,7 +708,7 @@ export class GraphCoreService {
         };
     }
 
-    addNodeToGraph(domain: NodeGraphType, objectUuid: string | null, node: GraphNode): void {
+    addNodeToGraph(domain: NodeGraphDomain, objectUuid: string | null, node: Node): void {
         if (!objectUuid) {
             return;
         }
@@ -664,7 +724,7 @@ export class GraphCoreService {
         this.touchDocument();
     }
 
-    updateNodeInGraph(domain: NodeGraphType, objectUuid: string | null, nodeId: number, node: GraphNode): boolean {
+    updateNodeInGraph(domain: NodeGraphDomain, objectUuid: string | null, nodeId: number, node: Node): boolean {
         if (!objectUuid) {
             return false;
         }
@@ -683,7 +743,7 @@ export class GraphCoreService {
         return true;
     }
 
-    removeNodeFromGraph(domain: NodeGraphType, objectUuid: string | null, nodeId: number): void {
+    removeNodeFromGraph(domain: NodeGraphDomain, objectUuid: string | null, nodeId: number): void {
         if (!objectUuid) {
             return;
         }
@@ -710,7 +770,12 @@ export class GraphCoreService {
         }
     }
 
-    selectNodeInGraph(domain: NodeGraphType, objectUuid: string | null, nodeId: number, addToSelection: boolean): void {
+    selectNodeInGraph(
+        domain: NodeGraphDomain,
+        objectUuid: string | null,
+        nodeId: number,
+        addToSelection: boolean,
+    ): void {
         if (!objectUuid) {
             return;
         }
@@ -733,7 +798,7 @@ export class GraphCoreService {
     }
 
     updateNodePositionInGraph(
-        domain: NodeGraphType,
+        domain: NodeGraphDomain,
         objectUuid: string | null,
         nodeId: number,
         position: NodePosition,
@@ -766,7 +831,7 @@ export class GraphCoreService {
     }
 
     updateNodeInputValueInGraph(
-        domain: NodeGraphType,
+        domain: NodeGraphDomain,
         objectUuid: string | null,
         nodeId: number,
         inputName: string,
@@ -814,7 +879,7 @@ export class GraphCoreService {
         return true;
     }
 
-    addConnectionToGraph(domain: NodeGraphType, objectUuid: string | null, connection: NodeConnection): void {
+    addConnectionToGraph(domain: NodeGraphDomain, objectUuid: string | null, connection: NodeConnection): void {
         if (!objectUuid) {
             return;
         }
@@ -831,7 +896,7 @@ export class GraphCoreService {
         this.touchDocument();
     }
 
-    removeConnectionFromGraph(domain: NodeGraphType, objectUuid: string | null, connectionId: number): void {
+    removeConnectionFromGraph(domain: NodeGraphDomain, objectUuid: string | null, connectionId: number): void {
         if (!objectUuid) {
             return;
         }

@@ -1,15 +1,15 @@
 use crate::core::domains::geometry::register_geometry_ops;
 use crate::core::domains::modeling::register_modeling_ops;
 use crate::core::domains::{register_geometry_config, register_modeling_config};
-use crate::core::nodes::gpu::shader::ShaderDefinition;
-use crate::core::nodes::types::{
-    CategoryDef, DomainDef, NodeDef, OpCode,
-};
+use crate::core::nodes::render::shader::ShaderDefinition;
+use crate::core::nodes::types::{CategoryDef, DomainDef, NodeDef, OpCode};
 use crate::core::runtime::executor::handler::OpRegistry;
+use crate::core::schema::{
+    DomainSchema, core_category_schema, core_domain_schema, core_node_schema,
+};
+use artemis_plugin_api::{CategoryId, DomainId, NodeId};
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
-use artemis_plugin_api::{CategoryId, DomainId, NodeId};
-use crate::core::schema::{core_category_schema, core_domain_schema, core_node_schema, DomainSchema};
 
 pub struct CoreRegistry {
     // Hierarchy maps
@@ -93,12 +93,18 @@ impl CoreRegistry {
     pub fn to_schema(&self) -> Vec<DomainSchema> {
         let mut category_nodes: HashMap<CategoryId, Vec<&NodeDef>> = HashMap::new();
         for node in &self.nodes {
-            category_nodes.entry(node.metadata.category).or_default().push(node);
+            category_nodes
+                .entry(node.metadata.category)
+                .or_default()
+                .push(node);
         }
 
         let mut domain_categories: HashMap<DomainId, Vec<&CategoryDef>> = HashMap::new();
         for category in &self.categories {
-            domain_categories.entry(category.domain).or_default().push(category);
+            domain_categories
+                .entry(category.domain)
+                .or_default()
+                .push(category);
         }
 
         let mut domains = Vec::with_capacity(self.domains.len());
@@ -121,10 +127,7 @@ impl CoreRegistry {
 
                 nodes.sort_by_key(|n| n.id.0);
 
-                let node_schemas = nodes
-                    .into_iter()
-                    .map(core_node_schema)
-                    .collect();
+                let node_schemas = nodes.into_iter().map(core_node_schema).collect();
 
                 category_schemas.push(core_category_schema(category, node_schemas));
             }

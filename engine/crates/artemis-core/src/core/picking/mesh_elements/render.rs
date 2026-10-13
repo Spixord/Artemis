@@ -1,6 +1,6 @@
+use crate::core::nodes::render::states::overlay::error::OverlayError;
 use crate::core::picking::mesh_elements::state::{OverlayHandle, OverlayMode};
 use js_sys::Array;
-use wasm_bindgen::JsValue;
 use web_sys::{
     GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
     GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBlendComponent, GpuBlendFactor,
@@ -15,7 +15,7 @@ use web_sys::{
     gpu_shader_stage,
 };
 
-pub fn make_selection_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {
+pub fn make_selection_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, OverlayError> {
     let bind_group_entry =
         GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::VERTEX | gpu_shader_stage::FRAGMENT);
 
@@ -28,7 +28,9 @@ pub fn make_selection_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, J
 
     let desc = GpuBindGroupLayoutDescriptor::new(&arr);
     desc.set_label("sel_layout");
-    device.create_bind_group_layout(&desc)
+    let bg_layout = device.create_bind_group_layout(&desc)?;
+
+    Ok(bg_layout)
 }
 
 fn make_sel_bind_group(
@@ -44,7 +46,7 @@ fn make_sel_bind_group(
     device.create_bind_group(&desc)
 }
 
-fn make_topo_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {
+fn make_topo_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, OverlayError> {
     let arr = Array::new();
     for i in 0u32..3 {
         let e = GpuBindGroupLayoutEntry::new(i, gpu_shader_stage::VERTEX);
@@ -56,7 +58,9 @@ fn make_topo_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {
 
     let desc = GpuBindGroupLayoutDescriptor::new(&arr);
     desc.set_label("topo_layout");
-    device.create_bind_group_layout(&desc)
+    let bg_layout = device.create_bind_group_layout(&desc)?;
+
+    Ok(bg_layout)
 }
 
 pub fn make_topo_bind_group(
@@ -93,7 +97,7 @@ impl OverlayPipelines {
         transform_layout: &GpuBindGroupLayout,
         format: GpuTextureFormat,
         sample_count: u32,
-    ) -> Result<Self, JsValue> {
+    ) -> Result<Self, OverlayError> {
         let sel_layout = make_selection_layout(device)?;
         let topo_layout = make_topo_layout(device)?;
 
@@ -161,7 +165,7 @@ fn build_pipeline(
     use_blend: bool,
     depth_compare: GpuCompareFunction,
     depth_test: bool,
-) -> Result<GpuRenderPipeline, JsValue> {
+) -> Result<GpuRenderPipeline, OverlayError> {
     let module = device.create_shader_module(&GpuShaderModuleDescriptor::new(wgsl));
 
     let vs = GpuVertexState::new(&module);
@@ -235,7 +239,9 @@ fn build_pipeline(
         desc.set_depth_stencil(d);
     }
 
-    device.create_render_pipeline(&desc)
+    let render_pipeline = device.create_render_pipeline(&desc)?;
+
+    Ok(render_pipeline)
 }
 
 fn upload_u32_storage(
@@ -243,7 +249,7 @@ fn upload_u32_storage(
     queue: &GpuQueue,
     data: &[u32],
     label: &str,
-) -> Result<GpuBuffer, JsValue> {
+) -> Result<GpuBuffer, OverlayError> {
     let byte_len = (data.len() * 4).max(4) as f64;
     let desc = GpuBufferDescriptor::new(
         byte_len,
@@ -254,20 +260,24 @@ fn upload_u32_storage(
     let buf = device.create_buffer(&desc)?;
     if !data.is_empty() {
         let arr = js_sys::Uint32Array::from(data);
-        queue
-            .write_buffer_with_u32_and_buffer_source(&buf, 0, &arr)
-            .map_err(|e| e)?;
+        queue.write_buffer_with_u32_and_buffer_source(&buf, 0, &arr)?;
     }
     Ok(buf)
 }
 
-fn create_storage(device: &GpuDevice, byte_len: f64, label: &str) -> Result<GpuBuffer, JsValue> {
+fn create_storage(
+    device: &GpuDevice,
+    byte_len: f64,
+    label: &str,
+) -> Result<GpuBuffer, OverlayError> {
     let desc = GpuBufferDescriptor::new(
         byte_len,
         gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_DST,
     );
     desc.set_label(label);
-    device.create_buffer(&desc)
+    let buffer = device.create_buffer(&desc)?;
+
+    Ok(buffer)
 }
 
 pub fn create_selection_buffer(device: &GpuDevice, element_count: u32, label: &str) -> GpuBuffer {
@@ -351,7 +361,7 @@ pub fn render_overlay(
     pos_buf: &GpuBuffer,
     vertex_count: u32,
     resolve_target: Option<&GpuTextureView>,
-) -> Result<(), JsValue> {
+) -> Result<(), OverlayError> {
     let sel_bg = match &handle.gpu.bind_group {
         Some(bg) => bg,
         None => return Ok(()),

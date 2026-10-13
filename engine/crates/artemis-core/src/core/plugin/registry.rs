@@ -202,16 +202,19 @@ impl PluginRegistry {
 
             for (node_idx, decl) in declarations.into_iter().enumerate() {
                 let absolute_opcode = opcode_base + node_idx as u32;
-                // Collision guard
+
                 if let Some(&existing_idx) = registry.opcode_map.get(&absolute_opcode) {
                     let existing_id = registry.plugins[existing_idx].instance.manifest().id;
-                    return Err(ArtemisError::OpcodeCollision(
-                        absolute_opcode,
-                        manifest.id,
-                        existing_id,
-                    ));
+
+                    return Err(ArtemisError::OpcodeCollision {
+                        opcode: absolute_opcode,
+                        plugin_a: manifest.id,
+                        plugin_b: existing_id,
+                    });
                 }
+
                 registry.opcode_map.insert(absolute_opcode, idx);
+
                 nodes.insert(absolute_opcode, decl);
             }
 
@@ -459,6 +462,7 @@ impl PluginRegistry {
         let outputs =
             (decl.eval_fn)(&inputs, &mut eval_ctx).map_err(|source| ArtemisError::NodeEval {
                 opcode,
+                node_id,
                 plugin: rp.instance.manifest().id,
                 source,
             })?;
@@ -467,26 +471,22 @@ impl PluginRegistry {
 
         for (ordinal, value) in outputs.into_iter().enumerate() {
             let Some(&reg) = tape.outputs.get(out_base + ordinal) else {
-                return Err(ArtemisError::NodeEval {
+                return Err(ArtemisError::PluginInvalidOutput {
                     opcode,
+                    node_id,
                     plugin: rp.instance.manifest().id,
-                    source: artemis_plugin_api::PluginError::Internal(format!(
-                        "plugin produced unexpected output {}",
-                        ordinal
-                    )),
+                    detail: format!("plugin produced unexpected output {}", ordinal),
                 });
             };
 
             match &value {
                 PortRuntimeValue::Mesh(mesh_handle) => {
                     if !frame.resources().mesh_pool().contains(*mesh_handle) {
-                        return Err(ArtemisError::NodeEval {
+                        return Err(ArtemisError::PluginInvalidOutput {
                             opcode,
+                            node_id,
                             plugin: rp.instance.manifest().id,
-                            source: artemis_plugin_api::PluginError::ResourceNotFound(format!(
-                                "invalid mesh handle {}",
-                                mesh_handle.0
-                            )),
+                            detail: format!("invalid mesh handle {}", mesh_handle.0),
                         });
                     }
 
@@ -503,6 +503,7 @@ impl PluginRegistry {
                             .ensure_object_for_node(node_handle, decl.display_name)
                             .map_err(|message| ArtemisError::NodeEval {
                                 opcode,
+                                node_id,
                                 plugin: rp.instance.manifest().id,
                                 source: artemis_plugin_api::PluginError::Internal(message),
                             })?;
@@ -513,6 +514,7 @@ impl PluginRegistry {
                             .set_display_mesh(object, Some(*mesh_handle))
                             .map_err(|message| ArtemisError::NodeEval {
                                 opcode,
+                                node_id,
                                 plugin: rp.instance.manifest().id,
                                 source: artemis_plugin_api::PluginError::Internal(message),
                             })?;
@@ -525,13 +527,11 @@ impl PluginRegistry {
                         .scene_entities()
                         .contains(EntityHandle::Object(*object_handle))
                     {
-                        return Err(ArtemisError::NodeEval {
+                        return Err(ArtemisError::PluginInvalidOutput {
                             opcode,
+                            node_id,
                             plugin: rp.instance.manifest().id,
-                            source: artemis_plugin_api::PluginError::ResourceNotFound(format!(
-                                "invalid object handle {}",
-                                object_handle.0
-                            )),
+                            detail: format!("invalid object handle {}", object_handle.0),
                         });
                     }
 
@@ -541,6 +541,7 @@ impl PluginRegistry {
                         .bind_node_object(node_handle, *object_handle)
                         .map_err(|message| ArtemisError::NodeEval {
                             opcode,
+                            node_id,
                             plugin: rp.instance.manifest().id,
                             source: artemis_plugin_api::PluginError::Internal(message),
                         })?;
@@ -552,13 +553,11 @@ impl PluginRegistry {
                         .scene_entities()
                         .contains(EntityHandle::Collection(*collection_handle))
                     {
-                        return Err(ArtemisError::NodeEval {
+                        return Err(ArtemisError::PluginInvalidOutput {
                             opcode,
+                            node_id,
                             plugin: rp.instance.manifest().id,
-                            source: artemis_plugin_api::PluginError::ResourceNotFound(format!(
-                                "invalid collection handle {}",
-                                collection_handle.0
-                            )),
+                            detail: format!("invalid collection handle {}", collection_handle.0),
                         });
                     }
 
@@ -568,6 +567,7 @@ impl PluginRegistry {
                         .bind_node_collection(node_handle, *collection_handle)
                         .map_err(|message| ArtemisError::NodeEval {
                             opcode,
+                            node_id,
                             plugin: rp.instance.manifest().id,
                             source: artemis_plugin_api::PluginError::Internal(message),
                         })?;

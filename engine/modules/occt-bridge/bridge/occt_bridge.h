@@ -40,8 +40,9 @@ OCCT_EXPORT char* occt_asset_get_structure_json(
 // Mesh lifecycle
 // ---------------------------------------------------------
 
-OCCT_EXPORT std::uint64_t occt_asset_tessellate(
+OCCT_EXPORT std::uint64_t occt_asset_tessellate_part(
     std::uint64_t asset_id,
+    std::uint64_t part_id,
     double linear_deflection,
     double angular_deflection,
     bool relative_deflection,

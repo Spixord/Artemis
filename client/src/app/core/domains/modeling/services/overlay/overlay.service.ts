@@ -1,10 +1,12 @@
 import { inject, Injectable } from '@angular/core';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
+import { WasmRenderingApiService } from '@services/core/wasm/api/wasm-rendering-api.service';
+import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-api.service';
 
 @Injectable({ providedIn: 'root' })
 export class OverlayService {
-    private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly wasmSelectionApiService = inject(WasmSelectionApiService);
 
     private readonly activeType = new Map<number, OverlayType>();
     private readonly selectedSet = new Map<number, Set<number>>();
@@ -21,7 +23,7 @@ export class OverlayService {
         const type = restoreType ?? this.activeType.get(objectHandle) ?? OverlayType.FACE;
         this.activeType.set(objectHandle, type);
         this.selectedSet.set(objectHandle, new Set());
-        this.wasmLoaderService.setOverlayMode(objectHandle, type);
+        this.wasmSelectionApiService.setOverlayMode(objectHandle, type);
     }
 
     unregister(objectHandle: number): void {
@@ -29,7 +31,7 @@ export class OverlayService {
             return;
         }
         try {
-            this.wasmLoaderService.removeOverlay(objectHandle);
+            this.wasmSelectionApiService.removeOverlay(objectHandle);
         } catch {
             /* teardown race */
         }
@@ -48,7 +50,7 @@ export class OverlayService {
         }
         this.activeType.set(objectHandle, type);
         this.selectedSet.set(objectHandle, new Set());
-        this.wasmLoaderService.setOverlayMode(objectHandle, type);
+        this.wasmSelectionApiService.setOverlayMode(objectHandle, type);
     }
 
     getActiveType(objectHandle: number): OverlayType {
@@ -65,7 +67,7 @@ export class OverlayService {
         }
         this.selectedSet.set(objectHandle, new Set());
         // Re-applying the current mode resets the WASM selection buffer.
-        this.wasmLoaderService.setOverlayMode(objectHandle, this.activeType.get(objectHandle)!);
+        this.wasmSelectionApiService.setOverlayMode(objectHandle, this.activeType.get(objectHandle)!);
     }
 
     disposeAll(): void {

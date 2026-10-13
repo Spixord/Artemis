@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { GraphNode, NodeGraph, NodePosition } from '@core/domains/node-graph/types/node-graph.types';
+import { Node, NodeGraph, NodePosition } from '@core/domains/node-graph/types/node-graph.types';
 import { MaterialXShaderService } from '@core/domains/materialx/services/materialx-shader.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
 import * as THREE from 'three/webgpu';
@@ -365,12 +365,13 @@ export class GraphModelService {
 
                 this.materialXNodeService.getNodeMap.set(newNodeId, newNode);
 
-                const graphNode: GraphNode = {
+                const graphNode: Node = {
                     uuid: this.graphCoreService.generateNodeUuid(),
                     nodeId: newNodeId,
                     name: validName,
                     category: nodeType === 'material' ? 'material' : category,
                     nodeDefId: `ND_${category}_${nodeType}`,
+                    kind: 'material',
                     position: { x: 100, y: 100 },
                     inputs: [],
                     outputs: [],
@@ -424,10 +425,11 @@ export class GraphModelService {
 
                 this.materialXNodeService.getNodeMap.set(newNodeId, newNodeGraph);
 
-                const graphNode: GraphNode = {
+                const graphNode: Node = {
                     uuid: this.graphCoreService.generateNodeUuid(),
                     nodeId: newNodeId,
                     name: validName,
+                    kind: 'material',
                     category: 'nodegraph',
                     nodeDefId: 'ND_nodegraph',
                     position: { x: 100, y: 100 },

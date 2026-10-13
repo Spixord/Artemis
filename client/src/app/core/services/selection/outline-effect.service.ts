@@ -1,14 +1,14 @@
 import { inject, Injectable } from '@angular/core';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
 import { NONE } from '@core/domains/node-graph/types/node-graph.types';
+import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-api.service';
 
 @Injectable({ providedIn: 'root' })
 export class OutlineEffectService {
-    private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly wasmSelectionApiService = inject(WasmSelectionApiService);
 
     setSelectedHandle(handle: number): void {
         try {
-            this.wasmLoaderService.setOutlineParams(
+            this.wasmSelectionApiService.setOutlineParams(
                 handle !== NONE ? 2 : 0,
                 0.4,
                 0.631,

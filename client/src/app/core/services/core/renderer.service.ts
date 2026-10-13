@@ -1,7 +1,9 @@
 import { inject, Injectable, NgZone } from '@angular/core';
 import * as THREE from 'three';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { setCanvasSize } from '@core/utils/canvas-utils';
+import { WasmViewportApiService } from '@services/core/wasm/api/wasm-viewport-api.service';
+import { WasmRenderingApiService } from '@services/core/wasm/api/wasm-rendering-api.service';
 
 type ViewportRuntimeState = {
     canvas: HTMLCanvasElement;
@@ -15,7 +17,9 @@ export class RendererService {
     private device: GPUDevice | null = null;
     private readonly viewports = new Map<number, ViewportRuntimeState>();
     private readonly ngZone = inject(NgZone);
+    private readonly wasmViewportApiService = inject(WasmViewportApiService);
     private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly wasmRenderingApiService = inject(WasmRenderingApiService);
 
     async initWithDevice(
         viewportId: number,
@@ -37,8 +41,8 @@ export class RendererService {
         const { ctx, format } = this.setupSurface(viewportId);
         this.updateResolutionFromElement(viewportId, container ?? canvas);
 
-        this.wasmLoaderService.setCanvasContext(viewportId, ctx, format, canvas.width, canvas.height);
-        this.wasmLoaderService.onCanvasResize(viewportId, canvas.width, canvas.height);
+        this.wasmViewportApiService.setCanvasContext(viewportId, ctx, format, canvas.width, canvas.height);
+        this.wasmViewportApiService.onCanvasResize(viewportId, canvas.width, canvas.height);
 
         this.installGlobalMeshBufferDispatcher();
     }
@@ -50,7 +54,7 @@ export class RendererService {
         }
 
         setCanvasSize(state.canvas, Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height)));
-        this.wasmLoaderService.onCanvasResize(viewportId, state.canvas.width, state.canvas.height);
+        this.wasmViewportApiService.onCanvasResize(viewportId, state.canvas.width, state.canvas.height);
     }
 
     getCanvas(viewportId: number): HTMLCanvasElement {
@@ -69,7 +73,7 @@ export class RendererService {
         camera.updateMatrixWorld();
         camera.updateProjectionMatrix();
 
-        this.wasmLoaderService.renderFrame(
+        this.wasmRenderingApiService.renderFrame(
             viewportId,
             new Float32Array(camera.projectionMatrix.elements),
             new Float32Array(camera.matrixWorldInverse.elements),
@@ -182,7 +186,7 @@ export class RendererService {
             });
 
             try {
-                this.wasmLoaderService.setMeshBuffers(
+                this.wasmRenderingApiService.setMeshBuffers(
                     mesh_handle,
                     posBuf,
                     normBuf,

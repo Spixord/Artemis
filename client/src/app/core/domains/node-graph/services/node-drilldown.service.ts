@@ -1,9 +1,9 @@
 import { computed, Injectable, signal } from '@angular/core';
-import { NodeGraphType } from '../types/node-graph.types';
+import { NodeGraphDomain } from '../types/node-graph.types';
 
 export type DrillDownEntry = {
     label: string;
-    domain: NodeGraphType;
+    domain: NodeGraphDomain;
     nodeUuid: string;
     nodeId?: number;
 };

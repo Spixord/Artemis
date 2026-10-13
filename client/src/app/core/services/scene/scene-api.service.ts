@@ -1,6 +1,6 @@
-import {Injectable} from '@angular/core';
-import {HttpClient} from '@angular/common/http';
-import {firstValueFrom, Observable} from 'rxjs';
+import { inject, Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom, Observable } from 'rxjs';
 
 export type CreateSceneResp = {
     scene_id: string;
@@ -45,11 +45,24 @@ export type BlobCompleteItem = {
     content_type: string;
 };
 
+export type BinaryDataRef = {
+    blobId: string;
+    size: number;
+    contentType: string;
+    metadata?: Record<string, string | number | boolean>;
+};
+
+export type BinaryBlobUpload = {
+    bytes: Uint8Array;
+    filename: string;
+    contentType: string;
+};
+
 @Injectable({ providedIn: 'any' })
 export class SceneApiService {
-    private base = '/api/editor/';
+    private readonly http = inject(HttpClient);
 
-    constructor(private http: HttpClient) {}
+    private base = '/api/editor/';
 
     createScene(payload: { name?: string }) {
         return firstValueFrom(this.http.post<CreateSceneResp>(`${this.base}scenes/create/`, payload));
@@ -108,6 +121,92 @@ export class SceneApiService {
                 }[];
             }>(`${this.base}blobs/complete-batch/`, { items }),
         );
+    }
+
+    async uploadBinaryBlob(bytes: Uint8Array, filename: string, contentType: string): Promise<BinaryDataRef> {
+        const payload = this.toArrayBuffer(bytes);
+
+        const digest = await crypto.subtle.digest('SHA-256', payload);
+
+        const sha = Array.from(new Uint8Array(digest))
+            .map((value) => value.toString(16).padStart(2, '0'))
+            .join('');
+
+        const size = payload.byteLength;
+
+        const check = await this.checkBlobs([
+            {
+                sha,
+                size,
+                content_type: contentType,
+                filename,
+            },
+        ]);
+
+        const checked = check.results[0];
+
+        if (checked.exists) {
+            return {
+                blobId: checked.blob_id,
+                size,
+                contentType,
+            };
+        }
+
+        const presigned = await this.presignBlobBatch([
+            {
+                sha,
+                filename,
+                content_type: contentType,
+                size,
+            },
+        ]);
+
+        const upload = presigned.results[0];
+
+        const uploadResponse = await fetch(upload.upload_url, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': contentType,
+            },
+            body: payload,
+        });
+
+        if (!uploadResponse.ok) {
+            throw new Error(`Blob upload failed: ${uploadResponse.status} ${uploadResponse.statusText}`);
+        }
+
+        const completed = await this.completeBlobBatch([
+            {
+                blob_id: upload.blob_id,
+                size,
+                content_type: contentType,
+            },
+        ]);
+
+        const result = completed.results[0];
+
+        if (!result.success) {
+            throw new Error(`Blob completion failed for ${upload.blob_id}: ${result.error ?? 'unknown error'}`);
+        }
+
+        return {
+            blobId: upload.blob_id,
+            size,
+            contentType,
+        };
+    }
+
+    async downloadBinaryBlob(blobId: string): Promise<Uint8Array> {
+        const url = await this.getBlobUrl(blobId);
+
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error(`Blob download failed: ${response.status} ${response.statusText}`);
+        }
+
+        return new Uint8Array(await response.arrayBuffer());
     }
 
     async getBlobUrl(blobId: string) {
@@ -191,5 +290,11 @@ export class SceneApiService {
                 created_at: string;
             }>(`${this.base}scenes/${sceneId}/working-snapshots/${workingSnapshotId}/`),
         );
+    }
+
+    private toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+        const buffer = new ArrayBuffer(bytes.byteLength);
+        new Uint8Array(buffer).set(bytes);
+        return buffer;
     }
 }

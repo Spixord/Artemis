@@ -3,7 +3,7 @@ import { DomainRegistryService } from './domain-registry.service';
 import { MaterialXDomainConfigService } from '@core/domains/materialx/services/materialx-domain-config.service';
 import { GeometryDomainConfigService } from '@core/domains/geometry/services/geometry-domain-config.service';
 import { ModelingDomainConfigService } from '@core/domains/modeling/services/model-domain-config.service';
-import { NodeGraphType } from '@core/domains/node-graph/types/node-graph.types';
+import { NodeGraphDomain } from '@core/domains/node-graph/types/node-graph.types';
 
 @Injectable()
 export class DomainInitializerService {
@@ -12,7 +12,7 @@ export class DomainInitializerService {
     private materialXDomainConfigService = inject(MaterialXDomainConfigService);
     private modelingDomainConfigService = inject(ModelingDomainConfigService);
 
-    initialize(domains: NodeGraphType[]): void {
+    initialize(domains: NodeGraphDomain[]): void {
         if (domains.includes('Geometry')) {
             this.domainRegistryService.registerDomain('Geometry', this.geometryDomainConfigService.getConfig());
         }

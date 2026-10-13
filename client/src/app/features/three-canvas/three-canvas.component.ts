@@ -14,7 +14,7 @@ import { Subscription } from 'rxjs';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { EditModeControllerService } from '@core/mode/services/edit-mode-controller.service';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
@@ -37,6 +37,7 @@ import { GraphSessionService } from '@core/domains/node-graph/services/graph-ses
 import { InfiniteDragDirective } from '@directives/infinite-drag.directive';
 import { CameraControlsService } from '@services/core/camera-controls.service';
 import { InfiniteDragEndReason, InfiniteDragMove, InfiniteDragStart } from '@directives/infinite-drag.types';
+import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-api.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,7 +54,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     private readonly sceneFacadeService = inject(SceneFacadeService);
     private readonly rendererService = inject(RendererService);
     private readonly modeManagerService = inject(ModeManagerService);
-    private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly wasmSelectionApiService = inject(WasmSelectionApiService);
     private readonly objectSelectionService = inject(ObjectSelectionService);
     private readonly overlayService = inject(OverlayService);
     private readonly editModeControllerService = inject(EditModeControllerService);
@@ -118,9 +119,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
         this.attachPointerHandlers();
 
-        if (this.isDevelopmentEnvironment()) {
-            this.setupDevelopmentGlobals();
-        }
         this.animate(); // no longer async, no longer awaited
     }
 
@@ -248,7 +246,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
                 0,
                 Math.min(canvas.height - 1, Math.floor(((event.clientY - rect.top) * canvas.height) / rect.height)),
             );
-            this.wasmLoaderService.queueSelectionPick(pixelX, pixelY, event.shiftKey);
+            this.wasmSelectionApiService.queueSelectionPick(pixelX, pixelY, event.shiftKey);
             this.tapeExecutorService.execute('topology', 'viewport').catch((err) => console.error(err));
         }
 
@@ -405,26 +403,5 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         this.animRafId = requestAnimationFrame(() => this.animate());
         this.editModeControllerService.updateGizmoFacing(this.sceneFacadeService.sceneCore.camera);
         this.sceneFacadeService.render().catch(() => {});
-    }
-
-    private isDevelopmentEnvironment(): boolean {
-        return (
-            typeof window !== 'undefined' &&
-            (typeof (window as any).playwright !== 'undefined' ||
-                typeof (window as any).playwrightVersion !== 'undefined' ||
-                (location.hostname === 'localhost' && location.port === '4200'))
-        );
-    }
-
-    private setupDevelopmentGlobals(): void {
-        Object.assign(window, {
-            sceneFacadeService: this.sceneFacadeService,
-            cameraControlsService: this.sceneFacadeService.cameraControls,
-            objectSelectionService: this.sceneFacadeService.objectSelection,
-            wasmLoaderService: this.wasmLoaderService,
-            modeManagerService: this.modeManagerService,
-            editModeControllerService: this.editModeControllerService,
-            testingServicesReady: true,
-        });
     }
 }

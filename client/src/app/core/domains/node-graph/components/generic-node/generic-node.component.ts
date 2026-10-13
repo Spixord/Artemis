@@ -22,7 +22,7 @@ import {
     isDropdownInput,
     isIntegerInput,
 } from '../../utils/node-input.utils';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 
 type VectorAxis = 'x' | 'y' | 'z' | 'w';
 

@@ -1,3 +1,4 @@
+pub mod error;
 pub mod executor;
 pub mod graph;
 pub mod types;

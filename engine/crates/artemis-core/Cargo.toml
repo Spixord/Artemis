@@ -21,3 +21,4 @@ web-sys.workspace = true
 
 console_error_panic_hook = "0.1"
 artemis-plugin-api = { path = "../artemis-plugin-api" }
+artemis-shared = { path = "../artemis-shared" }

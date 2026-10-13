@@ -3,8 +3,9 @@ import * as THREE from 'three/webgpu';
 
 import { BaseThreeService } from '@services/core/base-three.service';
 import { RenderControlService } from '@services/render-control.service';
-import { WasmLoaderService } from '@services/core/wasm-loader.service';
+import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { MaterialxRenderService } from '@core/domains/materialx/services/materialx-render.service';
+import { WasmRenderingApiService } from '@services/core/wasm/api/wasm-rendering-api.service';
 
 export type ShadingMode = 'matcap' | 'wireframe' | 'material' | 'rendered';
 
@@ -19,16 +20,17 @@ export class ViewportShadingService extends BaseThreeService {
     private readonly renderControl = inject(RenderControlService);
     private readonly materialXRenderService = inject(MaterialxRenderService);
     private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly wasmRenderingApiService = inject(WasmRenderingApiService);
 
     async initMatcap(): Promise<void> {
-        await this.wasmLoaderService.init();
+        // await this.wasmLoaderService.init();
 
-        await this.wasmLoaderService.uploadMatcap('assets/matcaps/clay-default.png');
+        await this.wasmRenderingApiService.uploadMatcap('assets/matcaps/clay-default.png');
     }
 
     setMode(mode: ShadingMode): void {
         this._currentMode.set(mode);
-        this.wasmLoaderService.setShadingMode(mode);
+        this.wasmRenderingApiService.setShadingMode(mode);
     }
 
     applyModeToObjects(objects: THREE.Object3D[], mode?: ShadingMode): void {
@@ -50,7 +52,7 @@ export class ViewportShadingService extends BaseThreeService {
 
         switch (targetMode) {
             case 'matcap':
-                this.wasmLoaderService.setShadingMode('matcap');
+                this.wasmRenderingApiService.setShadingMode('matcap');
 
                 this.setThreeMeshesVisible(objects, false);
 
@@ -70,7 +72,7 @@ export class ViewportShadingService extends BaseThreeService {
                 break;
 
             case 'material':
-                this.wasmLoaderService.setShadingMode('material');
+                this.wasmRenderingApiService.setShadingMode('material');
 
                 this.setThreeMeshesVisible(objects, true);
 
@@ -85,7 +87,7 @@ export class ViewportShadingService extends BaseThreeService {
                 break;
 
             case 'rendered':
-                this.wasmLoaderService.setShadingMode('matcap');
+                this.wasmRenderingApiService.setShadingMode('matcap');
 
                 this.setThreeMeshesVisible(objects, false);
 

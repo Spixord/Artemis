@@ -13,6 +13,8 @@
 
 #include <STEPCAFControl_Reader.hxx>
 
+#include <TopLoc_Location.hxx>
+
 #include <TDataStd_Name.hxx>
 #include <TDF_LabelSequence.hxx>
 
@@ -185,8 +187,11 @@ static void collect_label_tree(
 
     // XDE component locations are relative to their parent.
     // gp_Trsf composition follows OCCT's T2 * T1 convention.
-    part.world_transform =
-        part.local_transform * parent_transform;
+    part.world_transform = parent_transform;
+
+    part.world_transform.Multiply(
+        part.local_transform
+    );
 
     // -----------------------------------------------------
     // Resolve geometry
@@ -206,11 +211,21 @@ static void collect_label_tree(
     TopoDS_Shape shape;
 
     if (!shape_label.IsNull() &&
-        shape_tool->GetShape(shape_label, shape) &&
-        !shape.IsNull()) {
+    shape_tool->GetShape(shape_label, shape) &&
+    !shape.IsNull()) {
+
+        // Keep geometry in part-local space.
+        // Instance/assembly placement is represented by
+        // part.world_transform and applied to the scene object.
+        shape.Location(
+            TopLoc_Location()
+        );
 
         part.shape = shape;
-        part.has_geometry = !shape.IsNull();
+
+        // Assembly nodes represent structure. Their child
+        // components/parts provide the actual geometry.
+        part.has_geometry = !part.is_assembly;
     }
 
     asset.parts.push_back(part);
@@ -255,7 +270,6 @@ static void collect_label_tree(
 
 static void append_shape_mesh(
     const TopoDS_Shape& shape,
-    const gp_Trsf& transform,
     OcctMesh& mesh
 ) {
     if (shape.IsNull()) {
@@ -276,18 +290,19 @@ static void append_shape_mesh(
 
         TopLoc_Location location;
 
-        Handle(Poly_Triangulation) triangulation =
-            BRep_Tool::Triangulation(
-                face,
-                location
-            );
+        Handle(Poly_Triangulation)
+            triangulation =
+                BRep_Tool::Triangulation(
+                    face,
+                    location
+                );
 
         if (triangulation.IsNull()) {
             continue;
         }
 
         const gp_Trsf face_transform =
-            transform * location.Transformation();
+            location.Transformation();
 
         for (int t = 1;
              t <= triangulation->NbTriangles();
@@ -300,7 +315,11 @@ static void append_shape_mesh(
             int n2;
             int n3;
 
-            triangle.Get(n1, n2, n3);
+            triangle.Get(
+                n1,
+                n2,
+                n3
+            );
 
             const auto base =
                 static_cast<std::uint32_t>(
@@ -309,22 +328,29 @@ static void append_shape_mesh(
 
             const auto append_node =
                 [&](const int n) {
-
                     gp_Pnt point =
                         triangulation->Node(n);
 
-                    point.Transform(face_transform);
-
-                    mesh.positions.push_back(
-                        static_cast<float>(point.X())
+                    point.Transform(
+                        face_transform
                     );
 
                     mesh.positions.push_back(
-                        static_cast<float>(point.Y())
+                        static_cast<float>(
+                            point.X()
+                        )
                     );
 
                     mesh.positions.push_back(
-                        static_cast<float>(point.Z())
+                        static_cast<float>(
+                            point.Y()
+                        )
+                    );
+
+                    mesh.positions.push_back(
+                        static_cast<float>(
+                            point.Z()
+                        )
                     );
                 };
 
@@ -332,9 +358,15 @@ static void append_shape_mesh(
             append_node(n2);
             append_node(n3);
 
-            mesh.indices.push_back(base + 0);
-            mesh.indices.push_back(base + 1);
-            mesh.indices.push_back(base + 2);
+            mesh.indices.push_back(
+                base + 0
+            );
+            mesh.indices.push_back(
+                base + 1
+            );
+            mesh.indices.push_back(
+                base + 2
+            );
         }
     }
 }
@@ -690,6 +722,12 @@ char* occt_asset_get_structure_json(
             os << R"("transform":)"
                << make_matrix_json(
                     part.local_transform
+                  )
+               << ",";
+
+            os << R"("world_transform":)"
+               << make_matrix_json(
+                    part.world_transform
                   );
 
             os << "}";
@@ -738,8 +776,9 @@ char* occt_asset_get_structure_json(
 
 extern "C"
 OCCT_EXPORT
-std::uint64_t occt_asset_tessellate(
+std::uint64_t occt_asset_tessellate_part(
     const std::uint64_t asset_id,
+    const std::uint64_t part_id,
     const double linear_deflection,
     const double angular_deflection,
     const bool relative_deflection,
@@ -751,7 +790,6 @@ std::uint64_t occt_asset_tessellate(
     }
 
     try {
-
         const auto asset =
             OcctAssetStore::instance()
                 .get_asset(asset_id);
@@ -761,6 +799,34 @@ std::uint64_t occt_asset_tessellate(
                 *error_json = dup_cstr(
                     make_error_json(
                         "unknown asset"
+                    )
+                );
+            }
+
+            return 0;
+        }
+
+        const OcctPart* part =
+            asset->find_part(part_id);
+
+        if (!part) {
+            if (error_json) {
+                *error_json = dup_cstr(
+                    make_error_json(
+                        "unknown part"
+                    )
+                );
+            }
+
+            return 0;
+        }
+
+        if (!part->has_geometry ||
+            part->shape.IsNull()) {
+            if (error_json) {
+                *error_json = dup_cstr(
+                    make_error_json(
+                        "part has no geometry"
                     )
                 );
             }
@@ -783,46 +849,37 @@ std::uint64_t occt_asset_tessellate(
         auto mesh =
             std::make_shared<OcctMesh>();
 
-        // -------------------------------------------------
-        // Mesh each actual geometry part.
-        //
-        // We deliberately tessellate the XDE leaf shapes
-        // rather than creating OneShape() and destroying
-        // assembly identity.
-        // -------------------------------------------------
+        BRepMesh_IncrementalMesh mesher(
+            part->shape,
+            safe_deflection,
+            relative_deflection,
+            safe_angle,
+            parallel
+        );
 
-        for (const auto& part : asset->parts) {
-
-            if (!part.has_geometry) {
-                continue;
-            }
-
-            BRepMesh_IncrementalMesh mesher(
-                part.shape,
-                safe_deflection,
-                relative_deflection,
-                safe_angle,
-                parallel
-            );
-
-            if (!mesher.IsDone()) {
-                continue;
-            }
-
-            append_shape_mesh(
-                part.shape,
-                part.world_transform,
-                *mesh
-            );
-        }
-
-        if (mesh->positions.empty() ||
-            mesh->indices.empty()) {
-
+        if (!mesher.IsDone()) {
             if (error_json) {
                 *error_json = dup_cstr(
                     make_error_json(
-                        "tessellation produced empty mesh"
+                        "part tessellation failed"
+                    )
+                );
+            }
+
+            return 0;
+        }
+
+        append_shape_mesh(
+            part->shape,
+            *mesh
+        );
+
+        if (mesh->positions.empty() ||
+            mesh->indices.empty()) {
+            if (error_json) {
+                *error_json = dup_cstr(
+                    make_error_json(
+                        "part tessellation produced empty mesh"
                     )
                 );
             }
@@ -836,14 +893,13 @@ std::uint64_t occt_asset_tessellate(
 
         if (mesh_id == 0) {
             throw Standard_Failure(
-                "failed to store mesh"
+                "failed to store part mesh"
             );
         }
 
         return mesh_id;
 
     } catch (const Standard_Failure& e) {
-
         if (error_json) {
             const char* msg = e.what();
 
@@ -859,7 +915,6 @@ std::uint64_t occt_asset_tessellate(
         return 0;
 
     } catch (const std::exception& e) {
-
         if (error_json) {
             *error_json = dup_cstr(
                 make_error_json(
@@ -871,7 +926,6 @@ std::uint64_t occt_asset_tessellate(
         return 0;
 
     } catch (...) {
-
         if (error_json) {
             *error_json = dup_cstr(
                 make_error_json(

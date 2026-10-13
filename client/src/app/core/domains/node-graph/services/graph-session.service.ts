@@ -5,7 +5,7 @@ import {
     Node,
     NodeConnection,
     NodeGraph,
-    NodeGraphType,
+    NodeGraphDomain,
     NodePosition,
 } from '@core/domains/node-graph/types/node-graph.types';
 
@@ -17,7 +17,7 @@ type GraphStackEntry = {
 export class GraphSessionService {
     private readonly graphCoreService = inject(GraphCoreService);
 
-    private readonly _currentDomain = signal<NodeGraphType>('Geometry');
+    private readonly _currentDomain = signal<NodeGraphDomain>('Geometry');
     readonly currentDomain = this._currentDomain.asReadonly();
 
     private readonly _currentObjectUuid = signal<string | null>(null);
@@ -50,7 +50,7 @@ export class GraphSessionService {
         return this.graph();
     }
 
-    switchDomain(domain: NodeGraphType): void {
+    switchDomain(domain: NodeGraphDomain): void {
         this._currentDomain.set(domain);
         this.stack.length = 0;
 

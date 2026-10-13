@@ -1,7 +1,10 @@
-import { Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 
 @Component({
-  selector: 'app-panel-content',
-  template: `<div class="overflow-auto"><ng-content></ng-content></div>`,
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    selector: 'app-panel-content',
+    template: ` <div class="overflow-auto">
+        <ng-content />
+    </div>`,
 })
 export class PanelContentComponent {}
