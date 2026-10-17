@@ -5,7 +5,7 @@ import { StatusbarComponent } from '@core/components/statusbar/statusbar.compone
 import { ActivatedRoute } from '@angular/router';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { DragDropModule } from '@angular/cdk/drag-drop';
-import { ThreeCanvasComponent } from '@features/three-canvas/three-canvas.component';
+import { ThreeCanvasComponent } from '@components/three-canvas/three-canvas.component';
 import { filter, firstValueFrom } from 'rxjs';
 import { WorkspaceInitializationService } from '@core/workspace/services/workspace-initialization.service';
 import { ShaderNodeEditorComponent } from '@core/domains/materialx/components/materialx-node-editor/shader-node-editor.component';

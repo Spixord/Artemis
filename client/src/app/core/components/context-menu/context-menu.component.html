@@ -1,44 +1,50 @@
 <div
-        class="context-menu min-w-52 text-neutral-50 text-xs">
+    class="context-menu w-52 text-ui-text">
 
     @if (title()) {
         <div
-                class="context-menu-title bg-neutral-900/70 rounded-md p-2 backdrop-blur-3xl text-neutral-100 mb-1">
-            {{ title() }}
+            class="context-menu-title bg-ui-surface/70 rounded-md px-2 py-1 backdrop-blur-3xl mb-1">
+            <artemis-text color="default" variant="label">
+                {{ title() }}
+            </artemis-text>
         </div>
     }
 
-    <div class="bg-neutral-800/90 border border-neutral-700 backdrop-blur-3xl rounded-lg p-2 ml-2">
+    <div class="ml-2 rounded-lg border border-ui-border bg-ui-surface-overlay/80 p-2 backdrop-blur-3xl shadow-lg">
         @for (item of items(); track $index; let isLast = $last) {
 
             @if (item.separator) {
-                <div class="context-menu-separator border-t border-neutral-700 my-1"></div>
+                <div
+                    aria-hidden="true"
+                    class="context-menu-separator my-1 border-t border-ui-border-subtle"></div>
             } @else {
-                <button
-                        class="context-menu-item w-full text-left flex items-center gap-3 hover:cursor-pointer hover:bg-neutral-700/50 px-3 py-2 rounded-md transition-colors duration-150 focus:outline-none focus:bg-neutral-700/50"
-                        type="button"
-                        [attr.tabindex]="item.disabled ? -1 : 0"
-                        [class.cursor-not-allowed]="item.disabled"
-                        [class.opacity-50]="item.disabled"
-                        [disabled]="item.disabled"
-                        (click)="onClick(item)"
-                        (keydown)="onKeyDown($event, item)"
-                        (mouseenter)="onMouseEnter(item, $event)"
+                <artemis-button
+                    align="start"
+                    size="sm"
+                    variant="ghost"
+                    [disabled]="!!item.disabled"
+                    [fullWidth]="true"
+                    (click)="onClick(item)"
+                    (mouseenter)="onMouseEnter(item, $event)"
                 >
                     @if (item.icon) {
                         <span class="context-menu-icon flex items-center justify-center w-4 h-4 shrink-0">
-                            <ng-icon name="{{ item.icon }}"></ng-icon>
+                            <ng-icon name="{{ item.icon }}"/>
                         </span>
                     }
 
-                    <span class="context-menu-label flex-1">{{ item.label }}</span>
+                    <span class="context-menu-label min-w-0 flex-1 truncate">
+                        <artemis-text variant="body-sm">
+                            {{ item.label }}
+                        </artemis-text>
+                    </span>
 
                     @if (item.submenu) {
                         <span class="context-menu-arrow flex items-center justify-center w-4 h-4 shrink-0">
                             <ng-icon name="lucideChevronRight"/>
                         </span>
                     }
-                </button>
+                </artemis-button>
             }
 
         }

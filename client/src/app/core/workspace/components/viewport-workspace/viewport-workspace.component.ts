@@ -7,7 +7,7 @@ import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace
 import { ModeSwitcherComponent } from '@core/mode/components/mode-switcher/mode-switcher.component';
 import { OverlaySwitcherComponent } from '@core/domains/modeling/components/overlay-switcher/overlay-switcher.component';
 import { ViewportShadingComponent } from '@components/viewport-shading/viewport-shading.component';
-import { ThreeCanvasComponent } from '@three-canvas/three-canvas.component';
+import { ThreeCanvasComponent } from '@components/three-canvas/three-canvas.component';
 import { ToolShelfComponent } from '@components/tool-shelf/tool-shelf.component';
 import { DomainInitializerService } from '@core/domains/node-graph/services/domain-initializer.service';
 import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
@@ -22,7 +22,7 @@ import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-viewport-workspace',
+    selector: 'artemis-viewport-workspace',
     standalone: true,
     providers: [
         OverlayControllerService,

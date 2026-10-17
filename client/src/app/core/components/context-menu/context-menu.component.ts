@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, inject, input, OnInit } from '@angu
 import { ContextMenuService } from '@services/core/context-menu.service';
 import { lucideBox, lucideChevronRight, lucideLayers, lucideMousePointer2 } from '@ng-icons/lucide';
 import { NgIcon, provideIcons } from '@ng-icons/core';
+import { ArtemisTextComponent } from '@shared/components/text';
+import { ArtemisButtonComponent } from '@shared/components/button';
 
 export type ContextMenuItem = {
     label: string;
@@ -14,7 +16,7 @@ export type ContextMenuItem = {
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-context-menu',
+    selector: 'artemis-context-menu',
     viewProviders: [
         provideIcons({
             lucideChevronRight,
@@ -24,7 +26,7 @@ export type ContextMenuItem = {
         }),
     ],
     templateUrl: './context-menu.component.html',
-    imports: [NgIcon],
+    imports: [NgIcon, ArtemisTextComponent, ArtemisButtonComponent],
 })
 export class ContextMenuComponent implements OnInit {
     readonly items = input<ContextMenuItem[]>();

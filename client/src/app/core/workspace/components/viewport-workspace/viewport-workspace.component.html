@@ -5,19 +5,19 @@
                     pointer-events-none">
             <div class="flex items-center justify-self-start">
                 <div
-                    class="flex items-center px-2 py-1 rounded-xl bg-neutral-950/40 backdrop-blur-md border border-white/5 pointer-events-auto">
-                    <app-workspace-switcher [container]="container()"/>
+                    class="flex items-center p-1 rounded-lg bg-ui-surface-overlay/80 shadow-lg backdrop-blur-sm border border-ui-border pointer-events-auto">
+                    <artemis-workspace-switcher [container]="container()"/>
                     <div class="w-px h-4 bg-white/10 mx-1"></div>
-                    <app-mode-switcher/>
-                    <app-overlay-switcher/>
+                    <artemis-mode-switcher/>
+                    <artemis-overlay-switcher/>
                 </div>
             </div>
             <div class="flex items-center justify-self-center shrink-0 pointer-events-auto">
-                <app-viewport-shading/>
+                <artemis-viewport-shading/>
             </div>
         </div>
 
-        <app-three-canvas class="w-full h-full block" [viewportId]="viewportId()"/>
-        <app-tool-shelf class="z-10"/>
+        <artemis-three-canvas class="w-full h-full block" [viewportId]="viewportId()"/>
+        <artemis-tool-shelf class="z-10"/>
     </div>
 </app-base-workspace>

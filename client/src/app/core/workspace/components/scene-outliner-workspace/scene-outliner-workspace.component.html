@@ -1,13 +1,12 @@
 <app-base-workspace [container]="container()">
     <div class="h-full flex-1 flex-col">
         <div class="flex items-center p-2 gap-1">
-            <app-workspace-switcher [container]="container()"/>
-            <app-search-bar class="flex-1"/>
+            <artemis-workspace-switcher [container]="container()"/>
         </div>
 
         <!-- Scene outliner content -->
         <div class="flex-1 h-full overflow-hidden">
-            <app-scene-outliner/>
+            <artemis-scene-outliner/>
         </div>
     </div>
 </app-base-workspace>

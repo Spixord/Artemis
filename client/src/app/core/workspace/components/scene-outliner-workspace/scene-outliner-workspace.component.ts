@@ -8,15 +8,9 @@ import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-scene-outliner-workspace',
+    selector: 'artemis-scene-outliner-workspace',
     standalone: true,
-    imports: [
-        CommonModule,
-        BaseWorkspaceComponent,
-        SearchBarComponent,
-        SceneOutlinerComponent,
-        WorkspaceSwitcherComponent,
-    ],
+    imports: [CommonModule, BaseWorkspaceComponent, SceneOutlinerComponent, WorkspaceSwitcherComponent],
     templateUrl: './scene-outliner-workspace.component.html',
 })
 export class SceneOutlinerWorkspaceComponent {

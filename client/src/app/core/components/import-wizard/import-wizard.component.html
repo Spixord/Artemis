@@ -2,17 +2,17 @@
     <div class="grid gap-1 w-full h-full min-h-0" [style.grid-template-columns]="gridColumns()">
         <aside class="min-h-0">
             <app-sidebar-pane side="main-left">
-                <app-workspace-container container="main-left"/>
+                <artemis-workspace-container container="main-left"/>
             </app-sidebar-pane>
         </aside>
 
         <main class="min-h-0 rounded-lg border border-neutral-700">
-            <app-workspace-container container="main-center"/>
+            <artemis-workspace-container container="main-center"/>
         </main>
 
         <aside class="min-h-0">
             <app-sidebar-pane side="main-right">
-                <app-workspace-container container="main-right"/>
+                <artemis-workspace-container container="main-right"/>
             </app-sidebar-pane>
         </aside>
     </div>

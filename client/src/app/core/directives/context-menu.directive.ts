@@ -3,11 +3,11 @@ import { ContextMenuService } from '@services/core/context-menu.service';
 import { CommandRegistryService } from '@services/core/command-registry.service';
 
 @Directive({
-    selector: '[appContextMenu]',
+    selector: '[artemisContextMenu]',
 })
 export class ContextMenuDirective {
     readonly menuTitle = input<string | undefined>(undefined);
-    readonly workspace = input.required<string>({ alias: 'appContextMenu' });
+    readonly workspace = input.required<string>({ alias: 'artemisContextMenu' });
 
     private readonly commandRegistryService = inject(CommandRegistryService);
     private readonly contextMenuService = inject(ContextMenuService);

@@ -1,30 +1,25 @@
-<div class="flex justify-center items-center">
+<div class="flex items-center justify-center">
     <div
-        class="flex gap-3 items-center justify-center p-2 z-40 text-neutral-100 rounded-xl bg-neutral-950/50 backdrop-blur-xs border border-white/10"
+        aria-label="Viewport shading mode"
+        class="z-40 flex items-center justify-center gap-1 rounded-lg border border-ui-border bg-ui-surface-overlay/80 p-1.5 shadow-lg backdrop-blur-sm"
+        role="group"
     >
         @for (b of buttons; track b.id) {
-            <button
-                class="border bg-white/10 hover:bg-white/20 border-neutral-600 w-8 h-8 flex justify-center items-center rounded-md backdrop-blur-xs"
+            <artemis-button
+                size="sm"
                 type="button"
-                [attr.aria-pressed]="currentMode() === b.mode"
-                [ngClass]="
-                    currentMode() === b.mode
-                        ? 'border-purple-400'
-                        : 'border-neutral-600'
-                "
+                [aria-label]="b.title"
+                [aria-pressed]="currentMode() === b.mode"
+                [iconOnly]="true"
                 [title]="b.title"
+                [variant]="currentMode() === b.mode ? 'primary' : 'surface'"
                 (click)="setMode(b.mode)"
             >
                 <ng-icon
-                    class="w-6 h-6"
-                    [color]="
-                        currentMode() === b.mode
-                            ? '#c084fc'
-                            : '#a3a3a3'
-                    "
+                    class="size-4 shrink-0"
                     [name]="b.iconName"
                 />
-            </button>
+            </artemis-button>
         }
     </div>
 </div>

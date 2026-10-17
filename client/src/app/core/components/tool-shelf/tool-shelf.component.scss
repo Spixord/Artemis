@@ -3,8 +3,7 @@
     overflow: visible;
 }
 
-// Optional: Add animation when tools change
-.flex {
+.tool-shelf__container {
     animation: fadeIn 200ms ease-in-out;
 }
 
@@ -13,17 +12,15 @@
         opacity: 0;
         transform: translateY(10px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
     }
 }
 
-// Optional: Smooth tool transitions
-button {
-    transition: all 150ms ease;
-
-    &:active {
-        transform: scale(0.95);
+@media (prefers-reduced-motion: reduce) {
+    .tool-shelf__container {
+        animation: none;
     }
 }

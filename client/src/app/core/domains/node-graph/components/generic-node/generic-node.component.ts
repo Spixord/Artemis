@@ -13,7 +13,7 @@ import {
 import { DomainRegistryService } from '../../services/domain-registry.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { tablerX } from '@ng-icons/tabler-icons';
-import { lucideEye, lucideEyeOff } from '@ng-icons/lucide';
+import { lucideCheck, lucideChevronDown, lucideEye, lucideEyeOff } from '@ng-icons/lucide';
 import { DraggableNumberInputComponent } from './draggable-number-input/draggable-number-input.component';
 import {
     getInputKind,
@@ -23,15 +23,30 @@ import {
     isIntegerInput,
 } from '../../utils/node-input.utils';
 import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
+import { ArtemisButtonComponent } from '@shared/components/button';
+import {
+    ArtemisDropdownComponent,
+    ArtemisDropdownPanelDirective,
+    ArtemisDropdownTriggerDirective,
+} from '@shared/components/dropdown';
 
 type VectorAxis = 'x' | 'y' | 'z' | 'w';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-generic-node',
+    selector: 'artemis-generic-node',
     standalone: true,
-    imports: [CommonModule, FormsModule, NgIcon, DraggableNumberInputComponent],
-    viewProviders: [provideIcons({ tablerX, lucideEye, lucideEyeOff })],
+    imports: [
+        CommonModule,
+        FormsModule,
+        NgIcon,
+        DraggableNumberInputComponent,
+        ArtemisButtonComponent,
+        ArtemisDropdownComponent,
+        ArtemisDropdownPanelDirective,
+        ArtemisDropdownTriggerDirective,
+    ],
+    viewProviders: [provideIcons({ tablerX, lucideEye, lucideEyeOff, lucideChevronDown, lucideCheck })],
     templateUrl: './generic-node.component.html',
     styleUrl: 'generic-node.component.css',
 })
@@ -75,11 +90,11 @@ export class GenericNodeComponent {
     }
 
     get nodeClasses(): string {
-        const base = 'bg-neutral-800 ring-1 ring-neutral-500 rounded-lg shadow-lg min-w-[200px] select-none font-thin';
+        const base = 'bg-graph-node-surface rounded-lg shadow-lg min-w-[200px] select-none';
         const custom = this.domainConfig?.nodeRenderer?.getNodeCSSClasses?.(this.node()) || '';
 
         const state = {
-            'ring-2 ring-neutral-300': this.isSelected,
+            'border-2 border-graph-node-border': this.isSelected,
             'ring-2 ring-yellow-500 shadow-yellow-500/50':
                 this.isConnecting() && this.canValidateConnection() === 'none',
             'ring-2 !ring-green-500 shadow-green-500/50':
@@ -94,6 +109,26 @@ export class GenericNodeComponent {
                 .filter((k) => state[k as keyof typeof state])
                 .join(' '),
         ].join(' ');
+    }
+
+    getBooleanLabel(nodeInput: NodeInput): string {
+        return this.isBooleanOptionSelected(nodeInput, true) ? 'True' : 'False';
+    }
+
+    isBooleanOptionSelected(nodeInput: NodeInput, value: boolean): boolean {
+        const currentValue = nodeInput.value === true || nodeInput.value === 'true';
+
+        return currentValue === value;
+    }
+
+    getDropdownLabel(nodeInput: NodeInput): string {
+        const selected = (nodeInput.options ?? []).find((option) => Object.is(option.value, nodeInput.value));
+
+        return selected?.label ?? (nodeInput.value == null ? 'Select option' : String(nodeInput.value));
+    }
+
+    isDropdownOptionSelected(nodeInput: NodeInput, value: unknown): boolean {
+        return Object.is(nodeInput.value, value);
     }
 
     formatName(str: string): string {

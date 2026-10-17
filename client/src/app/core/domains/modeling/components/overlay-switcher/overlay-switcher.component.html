@@ -1,12 +1,35 @@
 @if (isEditMode$ | async) {
-    <div class="flex gap-1 ml-2">
+    <div
+        aria-label="Mesh selection mode"
+        class="ml-2 flex items-center gap-1"
+        role="group"
+    >
         @for (type of overlayTypes; track type) {
-            <button type="button" [class]="getButtonClass(type)" [title]="getTooltip(type)"
-                    (click)="setOverlayType(type)">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" [attr.d]="getIconPath(type)"/>
+            <artemis-button
+                size="sm"
+                type="button"
+                [aria-label]="getTooltip(type)"
+                [aria-pressed]="isCurrent(type)"
+                [iconOnly]="true"
+                [title]="getTooltip(type)"
+                [variant]="isCurrent(type) ? 'primary' : 'surface'"
+                (click)="setOverlayType(type)"
+            >
+                <svg
+                    aria-hidden="true"
+                    class="size-4 shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                >
+                    <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        [attr.d]="getIconPath(type)"
+                    />
                 </svg>
-            </button>
+            </artemis-button>
         }
     </div>
 }

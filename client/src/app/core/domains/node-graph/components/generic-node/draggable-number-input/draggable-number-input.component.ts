@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, Output, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, input, output, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { InfiniteDragDirective } from '@directives/infinite-drag.directive';
@@ -6,7 +6,7 @@ import { InfiniteDragMove } from '@directives/infinite-drag.types';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-draggable-number-input',
+    selector: 'artemis-draggable-number-input',
     standalone: true,
     imports: [CommonModule, FormsModule, InfiniteDragDirective],
     templateUrl: './draggable-number-input.component.html',
@@ -29,29 +29,28 @@ import { InfiniteDragMove } from '@directives/infinite-drag.types';
     ],
 })
 export class DraggableNumberInputComponent {
-    @Input() softmin?: number;
-    @Input() softmax?: number;
-    @Input() value = 0;
-    @Input() step = 0.001;
-    @Input() inputType: 'float' | 'integer' = 'float';
-    @Input() min = 0;
-    @Input() max = 100;
-    @Output() valueChange = new EventEmitter<number>();
+    readonly softmin = input<number>();
+    readonly softmax = input<number>();
+    readonly value = input(0);
+    readonly step = input(0.001);
+    readonly inputType = input<'float' | 'integer'>('float');
+    readonly min = input(0);
+    readonly max = input(100);
 
-    @ViewChild('dragElement') dragElement!: ElementRef<HTMLElement>;
-    @ViewChild('inputElement') inputElement!: ElementRef<HTMLInputElement>;
+    readonly valueChange = output<number>();
+
+    readonly dragElement = viewChild.required<ElementRef<HTMLElement>>('dragElement');
+    readonly inputElement = viewChild.required<ElementRef<HTMLInputElement>>('inputElement');
 
     isEditing = false;
     isDragging = false;
 
-    private dragDistance = 0;
-    private dragStartValue = 0;
+    private dragValue = 0;
     private sensitivity = 0.1;
 
     onDragStart(): void {
         this.isDragging = true;
-        this.dragDistance = 0;
-        this.dragStartValue = this.value;
+        this.dragValue = this.value();
     }
 
     onDragMove(event: InfiniteDragMove): void {
@@ -59,28 +58,18 @@ export class DraggableNumberInputComponent {
             return;
         }
 
-        this.dragDistance += event.deltaX;
-
         const multiplier = event.shiftKey ? 0.01 : event.ctrlKey ? 1 : this.sensitivity;
 
-        let deltaValue: number;
+        const deltaValue = event.deltaX * multiplier * (this.inputType() === 'integer' ? 0.5 : this.step());
 
-        if (this.inputType === 'integer') {
-            deltaValue = Math.round(this.dragDistance * multiplier * 0.5);
-        } else {
-            deltaValue = this.dragDistance * multiplier * this.step;
-        }
+        const min = this.min();
+        const max = this.max();
 
-        let newValue = this.dragStartValue + deltaValue;
+        this.dragValue = Math.max(min, Math.min(max, this.dragValue + deltaValue));
 
-        newValue = Math.max(this.min, Math.min(this.max, newValue));
+        const newValue = this.inputType() === 'integer' ? Math.round(this.dragValue) : this.dragValue;
 
-        if (this.inputType === 'integer') {
-            newValue = Math.round(newValue);
-        }
-
-        this.value = newValue;
-        this.valueChange.emit(this.value);
+        this.valueChange.emit(newValue);
     }
 
     onDragEnd(): void {
@@ -88,51 +77,66 @@ export class DraggableNumberInputComponent {
     }
 
     get displayValue(): string {
-        return this.inputType === 'integer' ? Math.round(this.value).toString() : this.value.toFixed(3);
+        return this.inputType() === 'integer' ? Math.round(this.value()).toString() : this.value().toFixed(3);
     }
 
     get title(): string {
-        if (this.softmin !== null && this.softmax !== null) {
-            return `softmin(${this.softmin}) - softmax(${this.softmax})`;
+        const softmin = this.softmin();
+        const softmax = this.softmax();
+
+        if (softmin !== null && softmax !== null) {
+            return `softmin(${softmin}) - softmax(${softmax})`;
         }
-        if (this.softmin !== null) {
-            return `softmin(${this.softmin})`;
+
+        if (softmin !== null) {
+            return `softmin(${softmin})`;
         }
-        if (this.softmax !== null) {
-            return `softmax(${this.softmax})`;
+
+        if (softmax !== null) {
+            return `softmax(${softmax})`;
         }
+
         return '';
     }
 
     get fillPercentage(): number {
-        const clampedValue = Math.max(this.min, Math.min(this.max, this.value));
-        return ((clampedValue - this.min) / (this.max - this.min)) * 100;
+        const min = this.min();
+        const max = this.max();
+        const value = this.value();
+
+        if (!Number.isFinite(min) || !Number.isFinite(max) || !Number.isFinite(value) || max <= min) {
+            return 0;
+        }
+
+        const clampedValue = Math.max(min, Math.min(max, value));
+
+        return ((clampedValue - min) / (max - min)) * 100;
     }
 
     startEditing(): void {
         this.isEditing = true;
+
         setTimeout(() => {
-            if (this.inputElement) {
-                this.inputElement.nativeElement.focus();
-                this.inputElement.nativeElement.select();
-            }
+            const element = this.inputElement().nativeElement;
+            element.focus();
+            element.select();
         });
     }
 
     stopEditing(): void {
-        if (this.inputElement) {
-            let newValue = parseFloat(this.inputElement.nativeElement.value);
-            if (!isNaN(newValue)) {
-                // Clamp value between min and max
-                newValue = Math.max(this.min, Math.min(this.max, newValue));
+        const inputElement = this.inputElement().nativeElement;
+        const parsedValue = Number(inputElement.value);
 
-                if (this.inputType === 'integer') {
-                    newValue = Math.round(newValue);
-                }
-                this.value = newValue;
-                this.valueChange.emit(this.value);
+        if (inputElement.value.trim() !== '' && Number.isFinite(parsedValue)) {
+            let newValue = Math.max(this.min(), Math.min(this.max(), parsedValue));
+
+            if (this.inputType() === 'integer') {
+                newValue = Math.round(newValue);
             }
+
+            this.valueChange.emit(newValue);
         }
+
         this.isEditing = false;
     }
 

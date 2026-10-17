@@ -18,7 +18,7 @@ export class StatusbarComponent {
     statusbarTheme: PanelTabsTheme = {
         tab: {
             base: 'flex items-center px-3 py-1 text-xs font-medium rounded-t-md',
-            active: 'border border-neutral-700 bg-neutral-800 text-white',
+            active: 'border border-ui-border bg-neutral-800 text-white',
             inactive: 'border border-transparent text-neutral-300',
             disabled: 'text-neutral-500 cursor-not-allowed',
             hover: 'hover:text-white hover:bg-neutral-800',

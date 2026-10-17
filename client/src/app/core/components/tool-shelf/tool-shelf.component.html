@@ -1,22 +1,22 @@
-<div class="flex justify-center items-center">
+<div class="flex items-center justify-center">
     <div
-        class="flex gap-3 items-center justify-center p-2 bottom-12 z-40 absolute text-neutral-100 rounded-xl bg-neutral-950/50 backdrop-blur-xs border border-white/10"
-        style="transition: transform 150ms ease;"
+        class="tool-shelf__container absolute bottom-12 z-40 flex items-center justify-center gap-1.5 rounded-xl border border-ui-border bg-ui-surface-overlay/80 p-2 text-ui-text shadow-lg backdrop-blur-sm"
     >
         @for (tool of tools(); track tool.id) {
             <div class="relative flex flex-col items-center">
-                <button
+                <artemis-button
                     #origin="cdkOverlayOrigin"
                     cdkOverlayOrigin
-                    class="border bg-white/10 w-10 h-10 flex justify-center items-center rounded-md backdrop-blur-xs transition-colors hover:bg-white/20 focus:outline-none"
+                    size="lg"
                     type="button"
-                    [attr.aria-label]="tool.title"
+                    [aria-expanded]="tool.children?.length ? openFlyout() === tool.id : null"
+                    [aria-haspopup]="tool.children?.length ? 'menu' : null"
+                    [aria-label]="tool.title"
+                    [aria-pressed]="isToolActive(tool)"
                     [attr.data-tool-id]="tool.id"
-                    [ngClass]="{
-                        'border-purple-400': isToolActive(tool),
-                        'border-neutral-600': !isToolActive(tool)
-                    }"
+                    [iconOnly]="true"
                     [title]="tool.title"
+                    [variant]="isToolActive(tool) ? 'primary' : 'surface'"
                     (click)="onToolClick($event, tool)"
                     (pointercancel)="onToolPointerCancel($event)"
                     (pointerdown)="onToolPointerDown($event, tool)"
@@ -24,18 +24,17 @@
                     (pointerup)="onToolPointerUp($event)"
                 >
                     <ng-icon
-                        class="w-8 h-8"
+                        class="size-5 shrink-0"
                         [name]="getEffectiveIcon(tool)"
-                        [style.color]="isToolActive(tool) ? '#c084fc' : '#a3a3a3'"
                     />
-                    <!-- sub-tool indicator -->
+
                     @if (tool.children?.length) {
                         <ng-icon
-                            class="absolute top-0.5 right-0.5 opacity-80 pointer-events-none" name="lucideChevronUp"
-                            size="10" [style.color]="isToolActive(tool) ? '#c084fc' : '#a3a3a3'"
+                            class="pointer-events-none absolute top-0.5 right-0.5 size-2 opacity-80"
+                            name="lucideChevronUp"
                         />
                     }
-                </button>
+                </artemis-button>
 
                 @if (tool.children?.length) {
                     <ng-template
@@ -50,26 +49,24 @@
                         (overlayKeydown)="onFlyoutKeydown($event)"
                     >
                         <div
-                            class="flex items-center gap-1 mb-1 p-2 rounded-xl bg-neutral-950/50 backdrop-blur-xs border border-white/10 shadow-xl"
+                            class="flex items-center gap-1 rounded-xl border border-ui-border bg-ui-surface-overlay/80 p-2 shadow-xl backdrop-blur-sm"
                         >
                             @for (child of getFlyoutTools(tool); track child.id) {
-                                <button
-                                    class="border bg-white/10 w-10 h-10 flex justify-center items-center rounded-md backdrop-blur-xs transition-colors hover:bg-white/20 focus:outline-none"
+                                <artemis-button
+                                    size="lg"
                                     type="button"
-                                    [attr.aria-label]="child.title"
-                                    [ngClass]="{
-                                        'border-purple-400': activeMode() === child.mode,
-                                        'border-neutral-600': activeMode() !== child.mode
-                                    }"
+                                    [aria-label]="child.title"
+                                    [aria-pressed]="activeMode() === child.mode"
+                                    [iconOnly]="true"
                                     [title]="child.title"
+                                    [variant]="activeMode() === child.mode ? 'primary' : 'surface'"
                                     (click)="onChildClick(tool, child, $event)"
                                 >
                                     <ng-icon
-                                        class="w-8 h-8"
+                                        class="size-5 shrink-0"
                                         [name]="child.iconName"
-                                        [style.color]="activeMode() === child.mode ? '#c084fc' : '#a3a3a3'"
                                     />
-                                </button>
+                                </artemis-button>
                             }
                         </div>
                     </ng-template>
@@ -78,7 +75,7 @@
         }
 
         @if (tools().length === 0) {
-            <div class="text-neutral-400 text-sm px-4 py-2">
+            <div class="px-4 py-2 text-sm text-ui-text-muted">
                 No tools available
             </div>
         }

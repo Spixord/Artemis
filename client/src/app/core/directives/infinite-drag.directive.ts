@@ -4,7 +4,7 @@ import { DestroyRef, Directive, ElementRef, inject, input, output, Renderer2 } f
 import { InfiniteDragEndReason, InfiniteDragMove, InfiniteDragStart } from './infinite-drag.types';
 
 @Directive({
-    selector: '[appInfiniteDrag]',
+    selector: '[artemisInfiniteDrag]',
     standalone: true,
 })
 export class InfiniteDragDirective {

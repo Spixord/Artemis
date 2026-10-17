@@ -109,14 +109,6 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
         return Math.round((this.viewport?.zoom ?? 1) * 100);
     }
 
-    isVisible$(type: string): Observable<boolean> {
-        return this.visibilityService.visibility$(type);
-    }
-
-    toggleVisibility(id: string): void {
-        this.visibilityService.toggle(id);
-    }
-
     async onNodeDrillDown(event: NodeDrillDownEvent): Promise<void> {
         if (event.nodeId === NONE) {
             return;

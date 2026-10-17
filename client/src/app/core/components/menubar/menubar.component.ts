@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, OnDestroy, TemplateRef, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnDestroy } from '@angular/core';
 import { PanelModule } from '@shared/panel/panel.module';
 import { PanelTab } from '@shared/panel/panel.types';
 import { ModelUploaderComponent } from '@core/components/model-uploader/model-uploader.component';
@@ -11,19 +11,18 @@ import { NgOptimizedImage } from '@angular/common';
 import { SceneSaveManagerService } from '@services/scene/scene-save-manager.service';
 import { ModalOverlayService } from '@shared/modal-shell/services/modal-overlay.service';
 import { ImportWizardComponent } from '@components/import-wizard/import-wizard.component';
+import { DebugPanelComponent } from '@core/debugging/components/debug-panel.component';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-menubar',
+    selector: 'artemis-menubar',
     standalone: true,
-    imports: [PanelModule, ModelUploaderComponent, NgIcon, NgOptimizedImage],
+    imports: [PanelModule, ModelUploaderComponent, NgIcon, NgOptimizedImage, DebugPanelComponent],
     templateUrl: './menubar.component.html',
     viewProviders: [provideIcons({ lucideBell })],
     styles: [],
 })
 export class MenubarComponent implements OnDestroy {
-    readonly modelUploader = viewChild.required<ModelUploaderComponent>('modelUploader');
-
     private readonly sceneExportService = inject(SceneExportService);
     private readonly sceneSaveManager = inject(SceneSaveManagerService);
     private readonly modalOverlayService = inject(ModalOverlayService);

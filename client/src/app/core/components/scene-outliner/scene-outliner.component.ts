@@ -26,7 +26,7 @@ import { SceneOutlinerService } from '@services/scene/scene-outliner.service';
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
 
-    selector: 'app-scene-outliner',
+    selector: 'artemis-scene-outliner',
 
     templateUrl: './scene-outliner.component.html',
 

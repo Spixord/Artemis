@@ -1,45 +1,76 @@
-<button
-    #trigger
-    aria-haspopup="true"
-    class="flex items-center gap-1 px-3 py-1 rounded-md text-sm outline-none bg-neutral-700/80 hover:bg-neutral-600/40 border border-neutral-500/30 text-neutral-100 backdrop-blur-lg"
-    title="Mode"
-    type="button"
-    [attr.aria-disabled]="!canOpen()"
-    [attr.aria-expanded]="!!(overlayRef?.hasAttached())"
-    (click)="toggle()"
+<artemis-dropdown
+    #modeDropdown
+    maxWidth="min(90vw, 10rem)"
+    panelWidth="auto"
+    [disabled]="!canOpen()"
 >
-    {{ currentMode === modes.OBJECT ? 'Object' : 'Edit' }}
-    <ng-icon class="w-4 h-4 transition-transform duration-200 shrink-0"
-             name="lucideChevronDown"
-             [class.rotate-180]="!!(overlayRef?.hasAttached())"
-    />
-</button>
+    <artemis-button
+        aria-haspopup="menu"
+        artemisDropdownTrigger
+        size="sm"
+        title="Mode"
+        variant="surface"
+        [aria-expanded]="modeDropdown.isOpen()"
+        [disabled]="!canOpen()"
+    >
+        {{ currentMode === modes.OBJECT ? 'Object' : 'Edit' }}
 
-<ng-template #menuTpl>
-    <ul class="mode-menu w-[80px] text-sm text-neutral-100 mt-2 py-1 rounded-md bg-neutral-800/80 border border-neutral-600/50"
-        role="menu">
-        <li
-            class="p-1 mx-1 rounded-sm hover:bg-neutral-700/50"
-            data-mode-item
-            role="menuitemradio"
-            tabindex="0"
-            [attr.aria-checked]="currentMode === modes.OBJECT"
-            [attr.data-mode]="modes.OBJECT"
-            (click)="select(modes.OBJECT)"
-        >
-            Object
-        </li>
+        <ng-icon
+            class="size-4 shrink-0 transition-transform duration-200"
+            name="lucideChevronDown"
+            [class.rotate-180]="modeDropdown.isOpen()"
+        />
+    </artemis-button>
 
-        <li
-            class="p-1 mx-1 rounded-sm hover:bg-neutral-700/50"
-            data-mode-item
-            role="menuitemradio"
-            tabindex="-1"
-            [attr.aria-checked]="currentMode === modes.EDIT"
-            [attr.data-mode]="modes.EDIT"
-            (click)="select(modes.EDIT)"
+    <ng-template artemisDropdownPanel>
+        <div
+            aria-label="Mode selection"
+            class="flex flex-col gap-0.5 text-ui-text"
+            role="menu"
         >
-            Edit
-        </li>
-    </ul>
-</ng-template>
+            <artemis-button
+                align="start"
+                data-dropdown-item
+                role="menuitemradio"
+                size="sm"
+                tabindex="-1"
+                type="button"
+                variant="ghost"
+                [aria-checked]="currentMode === modes.OBJECT"
+                [fullWidth]="true"
+                (click)="select(modes.OBJECT)"
+            >
+                <span class="min-w-0 flex-1 truncate">Object</span>
+
+                @if (currentMode === modes.OBJECT) {
+                    <ng-icon
+                        class="ml-auto size-4 shrink-0 text-ui-text-muted"
+                        name="lucideCheck"
+                    />
+                }
+            </artemis-button>
+
+            <artemis-button
+                align="start"
+                data-dropdown-item
+                role="menuitemradio"
+                size="sm"
+                tabindex="-1"
+                type="button"
+                variant="ghost"
+                [aria-checked]="currentMode === modes.EDIT"
+                [fullWidth]="true"
+                (click)="select(modes.EDIT)"
+            >
+                <span class="min-w-0 flex-1 truncate">Edit</span>
+
+                @if (currentMode === modes.EDIT) {
+                    <ng-icon
+                        class="ml-2 size-4 shrink-0 text-ui-text-muted"
+                        name="lucideCheck"
+                    />
+                }
+            </artemis-button>
+        </div>
+    </ng-template>
+</artemis-dropdown>

@@ -1,8 +1,12 @@
 <div class="relative w-full">
     <div
         #dragElement
-        appInfiniteDrag
-        class="w-full h-6 px-2 text-xs ring-1 ring-purple-500 text-center rounded text-white cursor-ew-resize flex items-center justify-center select-none relative overflow-hidden"
+        artemisInfiniteDrag
+        class="relative flex h-6 w-full min-w-0 select-none items-center justify-center
+               overflow-hidden rounded border border-ui-border bg-ui-surface-raised
+               px-2 text-center text-xs leading-normal
+               focus-within:ring-1 focus-within:ring-ui-focus"
+        [class.cursor-ew-resize]="!isEditing"
         [class.cursor-text]="isEditing"
         [title]="title"
         (dblclick)="startEditing()"
@@ -10,28 +14,44 @@
         (dragMoved)="onDragMove($event)"
         (dragStarted)="onDragStart()"
     >
-        <!-- Background fill -->
         <div
-            class="absolute left-0 top-0 h-full bg-purple-500 transition-all duration-75 ease-out"
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-y-0 left-0
+                   bg-ui-action-primary transition-[width] duration-75 ease-out"
+            [class.opacity-0]="isEditing"
             [style.width.%]="fillPercentage"
         ></div>
 
-        <!-- Content (input or text) -->
+        <!-- Foreground content -->
         <div class="relative z-10 w-full">
             @if (isEditing) {
                 <input
                     #inputElement
-                    class="w-full bg-transparent text-center outline-none text-white"
+                    class="w-full bg-transparent text-center text-xs leading-normal
+                           text-ui-text outline-none"
                     type="number"
-                    [step]="step"
+                    [step]="step()"
                     [value]="displayValue"
                     (blur)="stopEditing()"
                     (click)="$event.stopPropagation()"
                     (keydown)="onKeyDown($event)"
                 />
-            }
-            @if (!isEditing) {
-                <span>{{ displayValue }}</span>
+            } @else {
+                <span
+                    class="block w-full text-center text-xs leading-normal text-ui-text"
+                >
+                    {{ displayValue }}
+                </span>
+
+                <span
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-0 block w-full
+                           select-none text-center text-xs leading-normal
+                           text-ui-action-primary-foreground"
+                    [style.clip-path]="'inset(0 ' + (100 - fillPercentage) + '% 0 0)'"
+                >
+                    {{ displayValue }}
+                </span>
             }
         </div>
     </div>

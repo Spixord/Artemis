@@ -1,53 +1,100 @@
-<div class="workspace-switcher relative">
-    @if (currentWorkspace) {
-        <!-- Current workspace button -->
-        <button
-            class="flex items-center 1 p-2 bg-neutral-700/80 hover:bg-neutral-600/40 border border-neutral-500/30 rounded-md text-neutral-100 text-sm font-medium transition-all duration-200 backdrop-blur-sm w-full"
-            type="button"
-            (click)="toggleDropdown()"
+<div class="workspace-switcher min-w-0 w-full">
+    @if (currentWorkspace; as workspace) {
+        <artemis-dropdown
+            #workspaceDropdown
+            maxHeight="min(70vh, 32rem)"
+            maxWidth="min(90vw, 28rem)"
+            minWidth="14rem"
+            panelWidth="trigger"
+            [disabled]="availableWorkspaces.length <= 1"
+            [fullWidth]="true"
         >
-            @if (currentWorkspace.iconName) {
-                <ng-icon class="w-4 h-4 shrink-0" [name]="currentWorkspace.iconName"/>
-            }
-            <ng-icon
-                class="w-4 h-4 transition-transform duration-200 shrink-0"
-                name="lucideChevronDown"
-                [class.rotate-180]="isDropdownOpen"
-            />
-        </button>
+            <artemis-button
+                aria-haspopup="menu"
+                artemisDropdownTrigger
+                size="sm"
+                variant="surface"
+                [aria-expanded]="workspaceDropdown.isOpen()"
+                [disabled]="availableWorkspaces.length <= 1"
+                [fullWidth]="true"
+            >
+                @if (workspace.iconName) {
+                    <ng-icon
+                        class="size-4 shrink-0"
+                        [name]="workspace.iconName"
+                    />
+                } @else {
+                    <ng-icon
+                        class="size-4 shrink-0 text-ui-text-subtle"
+                        name="lucideWorkflow"
+                    />
+                }
 
-        <!-- Dropdown menu -->
-        @if (isDropdownOpen && availableWorkspaces.length > 1) {
-            <div
-                class="absolute z-50 mt-2 left-0 right-0 bg-neutral-800/80 border border-neutral-600/50 rounded-lg shadow-xl backdrop-blur-md">
-                <div class="py-1">
-                    @for (workspace of availableWorkspaces; track workspace.id) {
-                        <button
-                            class="flex items-center gap-3 w-full px-3 py-2 text-left text-sm text-neutral-200 hover:bg-neutral-600/50 transition-colors duration-150"
+                <ng-icon
+                    class="ml-auto size-4 shrink-0 transition-transform duration-200"
+                    name="lucideChevronDown"
+                    [class.rotate-180]="workspaceDropdown.isOpen()"
+                />
+            </artemis-button>
+
+            <ng-template artemisDropdownPanel>
+                <div
+                    aria-label="Available workspaces"
+                    class="flex min-w-0 flex-col gap-0.5 text-ui-text"
+                    role="menu"
+                >
+                    @for (item of availableWorkspaces; track item.id) {
+                        <artemis-button
+                            align="start"
+                            data-dropdown-item
+                            role="menuitemradio"
+                            size="sm"
+                            tabindex="-1"
                             type="button"
-                            [class.bg-neutral-600]="workspace.id === currentWorkspace.id"
-                            [class.text-neutral-100]="workspace.id === currentWorkspace.id"
-                            (click)="selectWorkspace(workspace)"
+                            variant="ghost"
+                            [aria-checked]="item.id === workspace.id"
+                            [fullWidth]="true"
+                            (click)="selectWorkspace(item)"
                         >
-                            @if (workspace.iconName) {
-                                <ng-icon class="w-4 h-4 shrink-0" [name]="workspace.iconName"/>
+                            @if (item.iconName) {
+                                <ng-icon
+                                    class="size-4 shrink-0"
+                                    [name]="item.iconName"
+                                />
                             } @else {
-                                <ng-icon class="w-4 h-4 shrink-0 text-neutral-500" name="lucideWorkflow"/>
+                                <ng-icon
+                                    class="size-4 shrink-0 text-ui-text-subtle"
+                                    name="lucideWorkflow"
+                                />
                             }
-                            <span class="truncate">{{ workspace.title }}</span>
-                        </button>
+
+                            <span
+                                class="min-w-0 flex-1 truncate text-left"
+                                [title]="item.title"
+                            >
+                                {{ item.title }}
+                            </span>
+
+                            @if (item.id === workspace.id) {
+                                <ng-icon
+                                    class="ml-auto size-4 shrink-0 text-ui-text-muted"
+                                    name="lucideCheck"
+                                />
+                            }
+                        </artemis-button>
                     }
                 </div>
-            </div>
-        }
+            </ng-template>
+        </artemis-dropdown>
     } @else {
-        <!-- No workspace active -->
         <div
-            class="px-3 py-2 text-neutral-400 text-sm font-medium bg-neutral-700/20 border border-neutral-600/30 rounded-lg">
-            <div class="flex items-center gap-2">
-                <ng-icon class="w-4 h-4" name="lucideWorkflow"/>
-                <span>No workspace</span>
-            </div>
+            class="flex min-w-0 items-center gap-2 rounded-md border border-ui-border-subtle bg-ui-surface/20 px-3 py-2 text-sm font-medium text-ui-text-muted"
+        >
+            <ng-icon
+                class="size-4 shrink-0"
+                name="lucideWorkflow"
+            />
+            <span>No workspace</span>
         </div>
     }
 </div>

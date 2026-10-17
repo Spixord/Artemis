@@ -2,6 +2,15 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, OnDestro
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { WasmDebugApiService } from '@services/core/wasm/api/wasm-debug-api.service';
+import {
+    ArtemisDropdownComponent,
+    ArtemisDropdownPanelDirective,
+    ArtemisDropdownTriggerDirective,
+} from '@shared/components/dropdown';
+import { ArtemisButtonComponent } from '@shared/components/button';
+import { ArtemisTextComponent } from '@shared/components/text';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideChevronDown } from '@ng-icons/lucide';
 
 type DebugValue =
     | { type: 'Note'; value: string }
@@ -33,9 +42,23 @@ type DebugFrame = {
 };
 
 @Component({
-    selector: 'app-debug-panel',
+    selector: 'artemis-debug-panel',
     standalone: true,
-    imports: [CommonModule, FormsModule],
+    imports: [
+        CommonModule,
+        FormsModule,
+        ArtemisDropdownComponent,
+        ArtemisButtonComponent,
+        ArtemisDropdownTriggerDirective,
+        ArtemisDropdownPanelDirective,
+        ArtemisTextComponent,
+        NgIcon,
+    ],
+    providers: [
+        provideIcons({
+            lucideChevronDown,
+        }),
+    ],
     templateUrl: './debug-panel.component.html',
     styleUrls: ['./debug-panel.component.css'],
     changeDetection: ChangeDetectionStrategy.OnPush,

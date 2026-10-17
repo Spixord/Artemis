@@ -24,11 +24,12 @@ import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
 import { Operation } from '@core/tools/types/operation.types';
 import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
+import { ArtemisButtonComponent } from '@shared/components/button';
 
 @Component({
-    selector: 'app-tool-shelf',
+    selector: 'artemis-tool-shelf',
     standalone: true,
-    imports: [CommonModule, NgIcon, CdkOverlayOrigin, CdkConnectedOverlay],
+    imports: [CommonModule, NgIcon, CdkOverlayOrigin, CdkConnectedOverlay, ArtemisButtonComponent],
     providers: [
         provideIcons({
             lucideMousePointer2,

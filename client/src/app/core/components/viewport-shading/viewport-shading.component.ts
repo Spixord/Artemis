@@ -1,20 +1,26 @@
 import * as THREE from 'three';
 import { ChangeDetectionStrategy, Component, inject, OnDestroy } from '@angular/core';
-import { NgClass } from '@angular/common';
 import { Subscription } from 'rxjs';
-import { ShadingMode, ViewportShadingService } from '@services/viewport-shading.service';
-import { FormsModule } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBox, lucideCodesandbox } from '@ng-icons/lucide';
+
+import { ShadingMode, ViewportShadingService } from '@services/viewport-shading.service';
 import { SceneCoreService } from '@services/scene/scene-core.service';
 import { VisibilityService } from '@services/visibility-service';
+import { ArtemisButtonComponent } from '@shared/components/button';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-viewport-shading',
+    selector: 'artemis-viewport-shading',
+    standalone: true,
     templateUrl: './viewport-shading.component.html',
-    imports: [NgClass, FormsModule, NgIcon],
-    viewProviders: [provideIcons({ lucideBox, lucideCodesandbox })],
+    imports: [NgIcon, ArtemisButtonComponent],
+    viewProviders: [
+        provideIcons({
+            lucideBox,
+            lucideCodesandbox,
+        }),
+    ],
 })
 export class ViewportShadingComponent implements OnDestroy {
     private sceneReadySubscription: Subscription | null = null;
@@ -25,7 +31,7 @@ export class ViewportShadingComponent implements OnDestroy {
 
     readonly currentMode = this.viewportShadingService.currentMode;
 
-    buttons: {
+    readonly buttons: {
         id: string;
         mode: ShadingMode;
         title: string;
@@ -33,25 +39,25 @@ export class ViewportShadingComponent implements OnDestroy {
     }[] = [
         {
             id: 'matcap',
-            mode: 'matcap' as const,
+            mode: 'matcap',
             title: 'Solid',
             iconName: 'lucideBox',
         },
         {
             id: 'wireframe',
-            mode: 'wireframe' as const,
+            mode: 'wireframe',
             title: 'Wireframe',
             iconName: 'viewport-wireframe',
         },
         {
             id: 'material',
-            mode: 'material' as const,
+            mode: 'material',
             title: 'Material',
             iconName: 'lucideCodesandbox',
         },
         {
             id: 'rendered',
-            mode: 'rendered' as const,
+            mode: 'rendered',
             title: 'Rendered',
             iconName: 'viewport-rendered',
         },
@@ -73,11 +79,7 @@ export class ViewportShadingComponent implements OnDestroy {
 
         const showHDRI = this.visibilityService.visible.workspace.nodeEditor.showHDRI;
 
-        if (showHDRI) {
-            this.sceneCoreService.scene.background = this.sceneCoreService.getBackground;
-        } else {
-            this.sceneCoreService.scene.background = null;
-        }
+        this.sceneCoreService.scene.background = showHDRI ? this.sceneCoreService.getBackground : null;
     }
 
     private applyModeToScene(): void {

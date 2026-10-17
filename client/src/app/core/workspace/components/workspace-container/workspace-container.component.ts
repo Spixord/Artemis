@@ -12,7 +12,7 @@ import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-workspace-container',
+    selector: 'artemis-workspace-container',
     templateUrl: './workspace-container.component.html',
     standalone: true,
     imports: [CommonModule, NgIcon, WorkspaceTabSelectorComponent],

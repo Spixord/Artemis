@@ -1,16 +1,18 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
 import { map } from 'rxjs/operators';
 import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
 import { OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
+import { ArtemisButtonComponent } from '@shared/components/button';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-overlay-switcher',
+    selector: 'artemis-overlay-switcher',
     standalone: true,
-    imports: [CommonModule],
+    imports: [CommonModule, ArtemisButtonComponent],
     templateUrl: './overlay-switcher.component.html',
     styles: [
         `
@@ -24,7 +26,7 @@ export class OverlaySwitcherComponent {
     private readonly overlayControllerService = inject(OverlayControllerService);
     private readonly modeManagerService = inject(ModeManagerService);
 
-    readonly overlayTypes = [OverlayType.VERTEX, OverlayType.EDGE, OverlayType.FACE];
+    readonly overlayTypes: readonly OverlayType[] = [OverlayType.VERTEX, OverlayType.EDGE, OverlayType.FACE];
 
     readonly isEditMode$ = this.modeManagerService.mode$.pipe(map((mode) => mode === Mode.EDIT));
 
@@ -32,12 +34,8 @@ export class OverlaySwitcherComponent {
         this.overlayControllerService.setOverlayType(type);
     }
 
-    getButtonClass(type: OverlayType): string {
-        const base =
-            'flex flex-col items-center justify-center gap-1 p-1 rounded-md transition-all duration-200 hover:bg-neutral-700';
-        return type === this.overlayControllerService.currentType()
-            ? `${base} bg-purple-400 text-neutral-100 hover:bg-purple-500`
-            : `${base} bg-neutral-700/80 text-neutral-400 hover:text-neutral-100`;
+    isCurrent(type: OverlayType): boolean {
+        return this.overlayControllerService.currentType() === type;
     }
 
     getTooltip(type: OverlayType): string {

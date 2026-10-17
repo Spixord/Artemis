@@ -14,7 +14,6 @@ import { Subscription } from 'rxjs';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { Mode } from '@core/mode/models/mode.model';
-import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { EditModeControllerService } from '@core/mode/services/edit-mode-controller.service';
 import { OverlayService } from '@core/domains/modeling/services/overlay/overlay.service';
@@ -30,7 +29,6 @@ import { ViewportIdService } from '@core/workspace/services/viewport-id.service'
 import { ViewportExecutionContextService } from '@core/workspace/services/viewport-context.service';
 import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
 import { OperationBeginContext } from '@core/tools/types/operation.types';
-import { DebugPanelComponent } from '@core/debugging/components/debug-panel.component';
 import { ViewportGizmoComponent } from '@components/viewport-gizmo/viewport-gizmo.component';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
@@ -41,9 +39,9 @@ import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-three-canvas',
+    selector: 'artemis-three-canvas',
     templateUrl: './three-canvas.component.html',
-    imports: [ContextMenuDirective, DebugPanelComponent, ViewportGizmoComponent, InfiniteDragDirective],
+    imports: [ContextMenuDirective, ViewportGizmoComponent, InfiniteDragDirective],
 })
 export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     readonly canvasContainer = viewChild<ElementRef<HTMLDivElement>>('canvasContainer');
