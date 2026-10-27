@@ -5,3 +5,9 @@
     height: max-content;
     box-sizing: border-box;
 }
+
+:host(.node-wrapper--selected) {
+    outline: 2px solid var(--color-ui-selection, #ffd500);
+    outline-offset: 1px;
+    border-radius: 8px;
+}

@@ -1,22 +1,20 @@
 use crate::core::nodes::render::gmesh::GMesh;
 use crate::core::nodes::render::states::outline::error::OutlineError;
-use crate::core::nodes::render::states::utils::{extent2d, make_vertex_buffer_layouts};
-use js_sys::{Array, Uint8Array};
-use wasm_bindgen::JsValue;
+use crate::core::nodes::render::states::utils::make_vertex_buffer_layouts;
+use js_sys::Uint8Array;
 use web_sys::{
     GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
     GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBlendComponent, GpuBlendFactor,
-    GpuBlendOperation, GpuBlendState, GpuBuffer, GpuBufferBinding, GpuBufferBindingLayout,
-    GpuBufferBindingType, GpuBufferDescriptor, GpuColorDict, GpuColorTargetState,
-    GpuCommandEncoderDescriptor, GpuComputePassDescriptor, GpuComputePipeline,
-    GpuComputePipelineDescriptor, GpuDevice, GpuFilterMode, GpuFragmentState, GpuIndexFormat,
-    GpuLoadOp, GpuPipelineLayoutDescriptor, GpuProgrammableStage, GpuQueue,
-    GpuRenderPassColorAttachment, GpuRenderPassDescriptor, GpuRenderPipeline,
-    GpuRenderPipelineDescriptor, GpuSampler, GpuSamplerBindingLayout, GpuSamplerBindingType,
-    GpuSamplerDescriptor, GpuShaderModuleDescriptor, GpuStorageTextureAccess,
-    GpuStorageTextureBindingLayout, GpuStoreOp, GpuTexture, GpuTextureBindingLayout,
-    GpuTextureDescriptor, GpuTextureFormat, GpuTextureSampleType, GpuTextureView, GpuVertexState,
-    gpu_buffer_usage, gpu_shader_stage, gpu_texture_usage,
+    GpuBlendOperation, GpuBlendState, GpuBuffer, GpuBufferBindingLayout, GpuBufferBindingType,
+    GpuBufferDescriptor, GpuColorTargetState, GpuCommandEncoderDescriptor,
+    GpuComputePassDescriptor, GpuComputePipeline, GpuComputePipelineDescriptor, GpuDevice,
+    GpuFilterMode, GpuFragmentState, GpuIndexFormat, GpuLoadOp, GpuPipelineLayoutDescriptor,
+    GpuProgrammableStage, GpuQueue, GpuRenderPassColorAttachment, GpuRenderPassDescriptor,
+    GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuSampler, GpuSamplerBindingLayout,
+    GpuSamplerBindingType, GpuSamplerDescriptor, GpuShaderModuleDescriptor,
+    GpuStorageTextureAccess, GpuStorageTextureBindingLayout, GpuStoreOp, GpuTexture,
+    GpuTextureBindingLayout, GpuTextureDescriptor, GpuTextureFormat, GpuTextureSampleType,
+    GpuTextureView, GpuVertexState, gpu_buffer_usage, gpu_shader_stage, gpu_texture_usage,
 };
 
 pub struct OutlineState {
@@ -91,9 +89,11 @@ impl OutlineState {
         };
 
         if let Some(layout) = &self.jfa_init_layout {
-            let entries = Array::new();
-            entries.push(&GpuBindGroupEntry::new(0, mask_view));
-            entries.push(&GpuBindGroupEntry::new(1, jfa_view0));
+            let entries = [
+                GpuBindGroupEntry::new_with_gpu_texture_view(0, mask_view),
+                GpuBindGroupEntry::new_with_gpu_texture_view(1, jfa_view0),
+            ];
+
             let desc = GpuBindGroupDescriptor::new(&entries, layout);
             desc.set_label("jfa_init_bg");
             self.jfa_init_bind_group = Some(device.create_bind_group(&desc));
@@ -106,20 +106,24 @@ impl OutlineState {
             };
 
             {
-                let entries = Array::new();
-                entries.push(&GpuBindGroupEntry::new(0, &GpuBufferBinding::new(step_buf)));
-                entries.push(&GpuBindGroupEntry::new(1, jfa_view0)); // src
-                entries.push(&GpuBindGroupEntry::new(2, jfa_view1)); // dst
+                let entries = [
+                    GpuBindGroupEntry::new_with_gpu_buffer(0, step_buf),
+                    GpuBindGroupEntry::new_with_gpu_texture_view(1, jfa_view0), // src
+                    GpuBindGroupEntry::new_with_gpu_texture_view(2, jfa_view1),
+                ]; // dst
+
                 let desc = GpuBindGroupDescriptor::new(&entries, layout);
                 desc.set_label("jfa_step_bg_0_to_1");
                 self.jfa_step_bind_groups[0] = Some(device.create_bind_group(&desc));
             }
 
             {
-                let entries = Array::new();
-                entries.push(&GpuBindGroupEntry::new(0, &GpuBufferBinding::new(step_buf)));
-                entries.push(&GpuBindGroupEntry::new(1, jfa_view1)); // src
-                entries.push(&GpuBindGroupEntry::new(2, jfa_view0)); // dst
+                let entries = [
+                    GpuBindGroupEntry::new_with_gpu_buffer(0, step_buf),
+                    GpuBindGroupEntry::new_with_gpu_texture_view(1, jfa_view1), // src
+                    GpuBindGroupEntry::new_with_gpu_texture_view(2, jfa_view0),
+                ]; // dst
+
                 let desc = GpuBindGroupDescriptor::new(&entries, layout);
                 desc.set_label("jfa_step_bg_1_to_0");
                 self.jfa_step_bind_groups[1] = Some(device.create_bind_group(&desc));
@@ -137,14 +141,13 @@ impl OutlineState {
                 None => &jfa_view0,
             };
 
-            let entries = Array::new();
-            entries.push(&GpuBindGroupEntry::new(
-                0,
-                &GpuBufferBinding::new(params_buf),
-            ));
-            entries.push(&GpuBindGroupEntry::new(1, jfa_view));
-            entries.push(&GpuBindGroupEntry::new(2, mask_view));
-            entries.push(&GpuBindGroupEntry::new(3, sampler));
+            let entries = [
+                GpuBindGroupEntry::new_with_gpu_buffer(0, params_buf),
+                GpuBindGroupEntry::new_with_gpu_texture_view(1, jfa_view),
+                GpuBindGroupEntry::new_with_gpu_texture_view(2, mask_view),
+                GpuBindGroupEntry::new(3, sampler),
+            ];
+
             let desc = GpuBindGroupDescriptor::new(&entries, layout);
             desc.set_label("composite_bg");
             self.composite_bind_group = Some(device.create_bind_group(&desc));
@@ -185,7 +188,7 @@ impl OutlineState {
 
         let mask_desc = GpuTextureDescriptor::new(
             GpuTextureFormat::Rgba8unorm,
-            &JsValue::from(extent2d(w, h)),
+            &[js_sys::Number::from(w), js_sys::Number::from(h)],
             gpu_texture_usage::RENDER_ATTACHMENT | gpu_texture_usage::TEXTURE_BINDING,
         );
         mask_desc.set_label("jfa_mask");
@@ -197,7 +200,7 @@ impl OutlineState {
         for i in 0..2usize {
             let jfa_desc = GpuTextureDescriptor::new(
                 GpuTextureFormat::Rg32float,
-                &JsValue::from(extent2d(w, h)),
+                &[js_sys::Number::from(w), js_sys::Number::from(h)],
                 gpu_texture_usage::STORAGE_BINDING | gpu_texture_usage::TEXTURE_BINDING,
             );
             jfa_desc.set_label(&format!("jfa_tex_{}", i));
@@ -232,14 +235,18 @@ impl OutlineState {
             vs.set_entry_point("vs");
             vs.set_buffers(&make_vertex_buffer_layouts());
 
-            let targets = Array::new();
-            targets.push(&GpuColorTargetState::new(GpuTextureFormat::Rgba8unorm));
+            let targets: [js_sys::JsOption<GpuColorTargetState>; 1] =
+                [js_sys::JsOption::<GpuColorTargetState>::wrap(
+                    GpuColorTargetState::new(GpuTextureFormat::Rgba8unorm),
+                )];
             let fs = GpuFragmentState::new(&sm, &targets);
             fs.set_entry_point("fs");
 
-            let bgls = Array::new();
-            bgls.push(camera_layout);
-            bgls.push(transform_layout);
+            let bgls: [js_sys::JsOption<GpuBindGroupLayout>; 2] = [
+                js_sys::JsOption::wrap((*camera_layout).clone()),
+                js_sys::JsOption::wrap((*transform_layout).clone()),
+            ];
+
             let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
 
             let desc = GpuRenderPipelineDescriptor::new(&pl, &vs);
@@ -250,28 +257,34 @@ impl OutlineState {
 
         {
             // jfa_init layout (mask -> rg32float)
-            let entries = Array::new();
+            let mut entries: Vec<GpuBindGroupLayoutEntry> = Vec::with_capacity(2);
+
             let e0 = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::COMPUTE);
             let tl = GpuTextureBindingLayout::new();
             tl.set_sample_type(GpuTextureSampleType::Float);
             e0.set_texture(&tl);
-            entries.push(&e0);
+            entries.push(e0);
 
             let e1 = GpuBindGroupLayoutEntry::new(1, gpu_shader_stage::COMPUTE);
             let sl = GpuStorageTextureBindingLayout::new(GpuTextureFormat::Rg32float);
             sl.set_access(GpuStorageTextureAccess::WriteOnly);
             e1.set_storage_texture(&sl);
-            entries.push(&e1);
+            entries.push(e1);
 
             let desc = GpuBindGroupLayoutDescriptor::new(&entries);
             desc.set_label("jfa_init_layout");
+
             self.jfa_init_layout = Some(device.create_bind_group_layout(&desc)?);
         }
 
         {
             let layout = self.jfa_init_layout.as_ref().unwrap();
-            let bgls = Array::new();
-            bgls.push(layout);
+
+            let bgls: [js_sys::JsOption<GpuBindGroupLayout>; 1] =
+                [js_sys::JsOption::<GpuBindGroupLayout>::wrap(
+                    (*layout).clone(),
+                )];
+
             let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
 
             let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(include_str!(
@@ -286,34 +299,40 @@ impl OutlineState {
 
         {
             // jfa_step layout (uniform + src texture + dst storage texture)
-            let entries = Array::new();
+            let mut entries: Vec<GpuBindGroupLayoutEntry> = Vec::with_capacity(3);
+
             let e0 = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::COMPUTE);
             let bl = GpuBufferBindingLayout::new();
             bl.set_type(GpuBufferBindingType::Uniform);
             e0.set_buffer(&bl);
-            entries.push(&e0);
+            entries.push(e0);
 
             let e1 = GpuBindGroupLayoutEntry::new(1, gpu_shader_stage::COMPUTE);
             let tl = GpuTextureBindingLayout::new();
             tl.set_sample_type(GpuTextureSampleType::Float);
             e1.set_texture(&tl);
-            entries.push(&e1);
+            entries.push(e1);
 
             let e2 = GpuBindGroupLayoutEntry::new(2, gpu_shader_stage::COMPUTE);
             let sl = GpuStorageTextureBindingLayout::new(GpuTextureFormat::Rg32float);
             sl.set_access(GpuStorageTextureAccess::WriteOnly);
             e2.set_storage_texture(&sl);
-            entries.push(&e2);
+            entries.push(e2);
 
             let desc = GpuBindGroupLayoutDescriptor::new(&entries);
             desc.set_label("jfa_step_layout");
+
             self.jfa_step_layout = Some(device.create_bind_group_layout(&desc)?);
         }
 
         {
             let layout = self.jfa_step_layout.as_ref().unwrap();
-            let bgls = Array::new();
-            bgls.push(layout);
+
+            let bgls: [js_sys::JsOption<GpuBindGroupLayout>; 1] =
+                [js_sys::JsOption::<GpuBindGroupLayout>::wrap(
+                    (*layout).clone(),
+                )];
+
             let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
 
             let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(include_str!(
@@ -328,7 +347,7 @@ impl OutlineState {
 
         {
             let buf = device.create_buffer(&GpuBufferDescriptor::new(
-                16.0,
+                16,
                 gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
             ))?;
             self.jfa_step_buffer = Some(buf);
@@ -336,34 +355,35 @@ impl OutlineState {
 
         // Composite layout: uniform + jfa_tex + mask_tex + sampler
         {
-            let entries = Array::new();
+            let mut entries: Vec<GpuBindGroupLayoutEntry> = Vec::with_capacity(4);
 
             let e0 = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::FRAGMENT);
             let bl = GpuBufferBindingLayout::new();
             bl.set_type(GpuBufferBindingType::Uniform);
             e0.set_buffer(&bl);
-            entries.push(&e0);
+            entries.push(e0);
 
             let e1 = GpuBindGroupLayoutEntry::new(1, gpu_shader_stage::FRAGMENT);
             let tl1 = GpuTextureBindingLayout::new();
             tl1.set_sample_type(GpuTextureSampleType::UnfilterableFloat);
             e1.set_texture(&tl1);
-            entries.push(&e1);
+            entries.push(e1);
 
             let e2 = GpuBindGroupLayoutEntry::new(2, gpu_shader_stage::FRAGMENT);
             let tl2 = GpuTextureBindingLayout::new();
             tl2.set_sample_type(GpuTextureSampleType::Float);
             e2.set_texture(&tl2);
-            entries.push(&e2);
+            entries.push(e2);
 
             let e3 = GpuBindGroupLayoutEntry::new(3, gpu_shader_stage::FRAGMENT);
             let sl = GpuSamplerBindingLayout::new();
             sl.set_type(GpuSamplerBindingType::Filtering);
             e3.set_sampler(&sl);
-            entries.push(&e3);
+            entries.push(e3);
 
             let desc = GpuBindGroupLayoutDescriptor::new(&entries);
             desc.set_label("composite_layout");
+
             self.composite_layout = Some(device.create_bind_group_layout(&desc)?);
         }
 
@@ -371,8 +391,10 @@ impl OutlineState {
             let format =
                 swapchain_format.ok_or(OutlineError::NotFound("swapchain format".into()))?;
             let layout = self.composite_layout.as_ref().unwrap();
-            let bgls = Array::new();
-            bgls.push(layout);
+
+            let bgls: [js_sys::JsOption<GpuBindGroupLayout>; 1] =
+                [js_sys::JsOption::wrap((*layout).clone())];
+
             let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
 
             let sm = device.create_shader_module(&GpuShaderModuleDescriptor::new(include_str!(
@@ -381,20 +403,24 @@ impl OutlineState {
             let vs = GpuVertexState::new(&sm);
             vs.set_entry_point("vs");
 
-            let targets = Array::new();
-            // premultiplied alpha blend over existing swapchain
-            let ct = GpuColorTargetState::new(*format);
+            let target = GpuColorTargetState::new(*format);
+
+            // Premultiplied alpha blend over existing swapchain
             let color_comp = GpuBlendComponent::new();
             color_comp.set_src_factor(GpuBlendFactor::One);
             color_comp.set_dst_factor(GpuBlendFactor::OneMinusSrcAlpha);
             color_comp.set_operation(GpuBlendOperation::Add);
+
             let alpha_comp = GpuBlendComponent::new();
             alpha_comp.set_src_factor(GpuBlendFactor::One);
             alpha_comp.set_dst_factor(GpuBlendFactor::OneMinusSrcAlpha);
             alpha_comp.set_operation(GpuBlendOperation::Add);
+
             let blend = GpuBlendState::new(&alpha_comp, &color_comp);
-            ct.set_blend(&blend);
-            targets.push(&ct);
+            target.set_blend(&blend);
+
+            let targets: [js_sys::JsOption<GpuColorTargetState>; 1] =
+                [js_sys::JsOption::wrap(target)];
 
             let fs = GpuFragmentState::new(&sm, &targets);
             fs.set_entry_point("fs");
@@ -415,7 +441,7 @@ impl OutlineState {
 
         if self.outline_params_buffer.is_none() {
             let buf = device.create_buffer(&GpuBufferDescriptor::new(
-                32.0,
+                32,
                 gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
             ))?;
             self.outline_params_buffer = Some(buf);
@@ -471,13 +497,27 @@ impl OutlineState {
 
         // render selected mesh into mask texture
         {
-            let color_att =
-                GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, mask_view);
-            color_att.set_clear_value(&GpuColorDict::new(0.0, 0.0, 0.0, 0.0));
-            let color_atts = Array::new();
-            color_atts.push(&color_att);
+            let color_att = GpuRenderPassColorAttachment::new_with_gpu_texture_view(
+                GpuLoadOp::Clear,
+                GpuStoreOp::Store,
+                mask_view,
+            );
 
-            let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+            let clear = [
+                js_sys::Number::from(0f32),
+                js_sys::Number::from(0f32),
+                js_sys::Number::from(0f32),
+                js_sys::Number::from(0f32),
+            ];
+
+            color_att.set_clear_value(&clear);
+
+            let color_attrs: [js_sys::JsOption<GpuRenderPassColorAttachment>; 1] =
+                [js_sys::JsOption::<GpuRenderPassColorAttachment>::wrap(
+                    color_att,
+                )];
+
+            let pass_desc = GpuRenderPassDescriptor::new(&color_attrs);
             let pass = encoder.begin_render_pass(&pass_desc)?;
             pass.set_pipeline(mask_pipeline);
             pass.set_bind_group(0, Some(camera_bind_group));
@@ -623,11 +663,17 @@ impl OutlineState {
                 &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&farr)),
             )?;
 
-            let color_att =
-                GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, swap_view);
-            let color_atts = Array::new();
-            color_atts.push(&color_att);
-            let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+            let color_att = GpuRenderPassColorAttachment::new_with_gpu_texture_view(
+                GpuLoadOp::Load,
+                GpuStoreOp::Store,
+                swap_view,
+            );
+            let color_attrs: [js_sys::JsOption<GpuRenderPassColorAttachment>; 1] =
+                [js_sys::JsOption::<GpuRenderPassColorAttachment>::wrap(
+                    color_att,
+                )];
+
+            let pass_desc = GpuRenderPassDescriptor::new(&color_attrs);
 
             let pass = encoder.begin_render_pass(&pass_desc)?;
             pass.set_pipeline(composite_pipeline);
@@ -636,9 +682,8 @@ impl OutlineState {
             pass.end();
         }
 
-        let cmds = Array::new();
-        cmds.push(&encoder.finish());
-        queue.submit(&cmds);
+        let command_buffer = encoder.finish();
+        queue.submit(&[command_buffer]);
 
         Ok(())
     }

@@ -1,7 +1,7 @@
 use crate::core::picking::error::PickError;
 use crate::core::picking::mesh_elements::state::OverlayMode;
-use js_sys::{Array, Promise};
-use wasm_bindgen::JsValue;
+use js_sys::Promise;
+use wasm_bindgen::sys::Undefined;
 use web_sys::{
     GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuBufferDescriptor, GpuColorTargetState,
     GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState, GpuDevice,
@@ -84,8 +84,10 @@ fn build_pick_pipeline(
     let vs = GpuVertexState::new(&module);
     vs.set_entry_point("vs");
 
-    let targets = Array::new();
-    targets.push(&GpuColorTargetState::new(GpuTextureFormat::R32uint));
+    let targets: [js_sys::JsOption<GpuColorTargetState>; 1] =
+        [js_sys::JsOption::<GpuColorTargetState>::wrap(
+            GpuColorTargetState::new(GpuTextureFormat::R32uint),
+        )];
 
     let fs = GpuFragmentState::new(&module, &targets);
     fs.set_entry_point("fs");
@@ -94,11 +96,14 @@ fn build_pick_pipeline(
     depth.set_depth_write_enabled(true);
     depth.set_depth_compare(GpuCompareFunction::LessEqual);
 
-    let bgls = Array::new();
+    let mut bgls: Vec<js_sys::JsOption<GpuBindGroupLayout>> = Vec::new();
+
     for l in bind_group_layouts {
-        bgls.push(*l);
+        bgls.push(js_sys::JsOption::wrap((**l).clone()));
     }
-    let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
+
+    let pl_desc = GpuPipelineLayoutDescriptor::new(&bgls);
+    let pl = device.create_pipeline_layout(&pl_desc);
 
     let prim = GpuPrimitiveState::new();
     prim.set_topology(topology);
@@ -135,7 +140,7 @@ impl GpuPickState {
     pub fn new(device: &GpuDevice) -> Result<Self, PickError> {
         let readback_buf = device.create_buffer(&{
             let d = GpuBufferDescriptor::new(
-                4.0, // one u32
+                4,
                 gpu_buffer_usage::MAP_READ | gpu_buffer_usage::COPY_DST,
             );
             d.set_label("pick_readback");
@@ -166,7 +171,7 @@ impl GpuPickState {
 
         let td = GpuTextureDescriptor::new(
             GpuTextureFormat::R32uint,
-            &JsValue::from(extent2d(width, height)),
+            &[js_sys::Number::from(width), js_sys::Number::from(height)],
             gpu_texture_usage::RENDER_ATTACHMENT | gpu_texture_usage::COPY_SRC,
         );
         td.set_label("pick_texture");
@@ -176,7 +181,7 @@ impl GpuPickState {
 
         let dd = GpuTextureDescriptor::new(
             GpuTextureFormat::Depth24plus,
-            &JsValue::from(extent2d(width, height)),
+            &[js_sys::Number::from(width), js_sys::Number::from(height)],
             gpu_texture_usage::RENDER_ATTACHMENT,
         );
         dd.set_label("pick_depth");
@@ -228,25 +233,32 @@ impl GpuPickState {
         let encoder =
             device.create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
 
-        let color_att =
-            GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, pick_view);
+        let color_att = GpuRenderPassColorAttachment::new_with_gpu_texture_view(
+            GpuLoadOp::Clear,
+            GpuStoreOp::Store,
+            pick_view,
+        );
 
-        let clear = Array::new();
-        clear.push(&JsValue::from(0u32));
-        clear.push(&JsValue::from(0u32));
-        clear.push(&JsValue::from(0u32));
-        clear.push(&JsValue::from(0u32));
+        let clear: [js_sys::Number; 4] = [
+            js_sys::Number::from(0u32),
+            js_sys::Number::from(0u32),
+            js_sys::Number::from(0u32),
+            js_sys::Number::from(0u32),
+        ];
+
         color_att.set_clear_value(&clear);
 
-        let color_atts = Array::new();
-        color_atts.push(&color_att);
+        let color_attrs: [js_sys::JsOption<GpuRenderPassColorAttachment>; 1] =
+            [js_sys::JsOption::<GpuRenderPassColorAttachment>::wrap(
+                color_att,
+            )];
 
-        let depth_att = GpuRenderPassDepthStencilAttachment::new(depth_view);
+        let depth_att = GpuRenderPassDepthStencilAttachment::new_with_gpu_texture_view(depth_view);
         depth_att.set_depth_load_op(GpuLoadOp::Clear);
         depth_att.set_depth_store_op(GpuStoreOp::Discard);
         depth_att.set_depth_clear_value(1.0);
 
-        let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+        let pass_desc = GpuRenderPassDescriptor::new(&color_attrs);
         pass_desc.set_depth_stencil_attachment(&depth_att);
 
         let pass = encoder.begin_render_pass(&pass_desc)?;
@@ -268,29 +280,30 @@ impl GpuPickState {
         let src = GpuTexelCopyTextureInfo::new(pick_tex);
         src.set_mip_level(0);
 
-        let origin = Array::new();
-        origin.push(&JsValue::from(pixel_x));
-        origin.push(&JsValue::from(pixel_y));
-        origin.push(&JsValue::from(0u32));
+        let origin: [js_sys::Number; 3] = [
+            js_sys::Number::from(pixel_x),
+            js_sys::Number::from(pixel_y),
+            js_sys::Number::from(0u32),
+        ];
+
         src.set_origin(&origin);
 
         let dst = GpuTexelCopyBufferInfo::new(&self.readback_buf);
-        dst.set_offset(0.0);
+        dst.set_offset(0);
         dst.set_bytes_per_row(256); // required
 
         let copy_size = extent2d(1, 1);
 
         encoder.copy_texture_to_buffer_with_gpu_extent_3d_dict(&src, &dst, &copy_size)?;
 
-        let cmds = Array::new();
-        cmds.push(&encoder.finish());
-        queue.submit(&cmds);
+        let command_buffers = encoder.finish();
+        queue.submit(&[command_buffers]);
 
         Ok(())
     }
 
     /// Returns a JS Promise that resolves once the readback buffer is mapped.
-    pub fn map_readback_async(&self) -> Promise {
+    pub fn map_readback_async(&self) -> Promise<Undefined> {
         self.readback_buf
             .map_async_with_u32(web_sys::gpu_map_mode::READ, 0)
     }
@@ -339,7 +352,7 @@ impl GpuPickState {
 
         // Align bytes_per_row to 256 (WebGPU requirement)
         let bytes_per_row = ((rect_w * 4 + 255) / 256) * 256;
-        let total_bytes = (bytes_per_row * rect_h) as f64;
+        let total_bytes = bytes_per_row * rect_h;
 
         let readback = device.create_buffer(&{
             let d = GpuBufferDescriptor::new(
@@ -375,20 +388,31 @@ impl GpuPickState {
 
         // Render pass — identical to single-pixel dispatch
         {
-            let clear = Array::new();
-            for _ in 0..4 {
-                clear.push(&JsValue::from(0u32));
-            }
-            let color_att =
-                GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, pick_view);
+            let clear = [
+                js_sys::Number::from(0),
+                js_sys::Number::from(0),
+                js_sys::Number::from(0),
+                js_sys::Number::from(0),
+            ];
+
+            let color_att = GpuRenderPassColorAttachment::new_with_gpu_texture_view(
+                GpuLoadOp::Clear,
+                GpuStoreOp::Store,
+                pick_view,
+            );
             color_att.set_clear_value(&clear);
-            let color_atts = Array::new();
-            color_atts.push(&color_att);
-            let depth_att = GpuRenderPassDepthStencilAttachment::new(depth_view);
+
+            let color_attrs: [js_sys::JsOption<GpuRenderPassColorAttachment>; 1] =
+                [js_sys::JsOption::<GpuRenderPassColorAttachment>::wrap(
+                    color_att,
+                )];
+
+            let depth_att =
+                GpuRenderPassDepthStencilAttachment::new_with_gpu_texture_view(depth_view);
             depth_att.set_depth_load_op(GpuLoadOp::Clear);
             depth_att.set_depth_store_op(GpuStoreOp::Discard);
             depth_att.set_depth_clear_value(1.0);
-            let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+            let pass_desc = GpuRenderPassDescriptor::new(&color_attrs);
             pass_desc.set_depth_stencil_attachment(&depth_att);
 
             let pass = encoder.begin_render_pass(&pass_desc)?;
@@ -413,14 +437,17 @@ impl GpuPickState {
 
         let src = GpuTexelCopyTextureInfo::new(pick_tex);
         src.set_mip_level(0);
-        let origin = Array::new();
-        origin.push(&JsValue::from(x0));
-        origin.push(&JsValue::from(y0));
-        origin.push(&JsValue::from(0u32));
+
+        let origin = [
+            js_sys::Number::from(x0),
+            js_sys::Number::from(y0),
+            js_sys::Number::from(0u32),
+        ];
+
         src.set_origin(&origin);
 
         let dst = GpuTexelCopyBufferInfo::new(&readback);
-        dst.set_offset(0.0);
+        dst.set_offset(0);
         dst.set_bytes_per_row(bytes_per_row);
 
         encoder.copy_texture_to_buffer_with_gpu_extent_3d_dict(
@@ -429,9 +456,8 @@ impl GpuPickState {
             &extent2d(rect_w, rect_h),
         )?;
 
-        let cmds = Array::new();
-        cmds.push(&encoder.finish());
-        queue.submit(&cmds);
+        let command_buffer = encoder.finish();
+        queue.submit(&[command_buffer]);
 
         Ok((readback, rect_w, rect_h))
     }

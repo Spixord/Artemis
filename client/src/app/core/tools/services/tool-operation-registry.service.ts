@@ -4,7 +4,7 @@ import { IOperationHandler, OperationConfig } from '@core/tools/types/operation.
 
 @Injectable()
 export class ToolOperationRegistryService {
-    private readonly handlers = new Map<string, IOperationHandler<any, any, any>>();
+    private readonly handlers = new Map<string, IOperationHandler<any, any, any, any>>();
 
     private readonly operationHandlers = inject(OPERATION_HANDLERS, { optional: true }) ?? [];
 

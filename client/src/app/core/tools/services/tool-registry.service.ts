@@ -6,6 +6,7 @@ import { ModeManagerService } from '@core/mode/services/mode-manager.service';
 import { ModeToolsConfig, Tool, ToolConfig } from '@core/tools';
 import { EditModeControllerService } from '../../mode/services/edit-mode-controller.service';
 import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
+import { TOOL_SURFACE } from '@core/tools/types/tool-surface.token';
 
 @Injectable()
 export class ToolRegistryService {
@@ -17,6 +18,8 @@ export class ToolRegistryService {
     private readonly toolActions = new Map<string, () => void | Promise<void>>();
 
     readonly activeTools$: Observable<Tool[]>;
+
+    private readonly toolSurface = inject(TOOL_SURFACE);
 
     constructor() {
         this.activeTools$ = combineLatest([this.modeManagerService.mode$, this.toolConfigs$]).pipe(
@@ -100,6 +103,8 @@ export class ToolRegistryService {
         });
 
         return Array.from(toolsMap.values())
+            .map((tool) => this.filterToolForSurface(tool))
+            .filter((tool): tool is ToolConfig => tool !== null)
             .map((toolConfig) => this.toTool(toolConfig))
             .sort((a, b) => a.order - b.order);
     }
@@ -113,6 +118,21 @@ export class ToolRegistryService {
                     console.warn(`No action registered for tool: ${toolConfig.id}`);
                 }),
             children: toolConfig.children?.map((child) => this.toTool(child)),
+        };
+    }
+
+    private filterToolForSurface(config: ToolConfig): ToolConfig | null {
+        if (config.surfaces && !config.surfaces.includes(this.toolSurface)) {
+            return null;
+        }
+
+        const children = (config.children ?? [])
+            .map((child) => this.filterToolForSurface(child))
+            .filter((child): child is ToolConfig => child !== null);
+
+        return {
+            ...config,
+            ...(config.children ? { children } : {}),
         };
     }
 

@@ -9,6 +9,7 @@ import {
     OperationDragContext,
 } from '@core/tools/types/operation.types';
 import { IGizmo } from '@core/tools/types/gizmo.types';
+import { ToolOperationSurface } from '@core/tools/types/operation-surface.types';
 
 @Injectable()
 export class ToolOperationSessionService {
@@ -42,6 +43,10 @@ export class ToolOperationSessionService {
         return this.activeSession !== null;
     }
 
+    isActiveForSurface(surfaceId: string): boolean {
+        return this.activeSession?.beginContext.surface.id === surfaceId;
+    }
+
     getHandler(operationId: string): IOperationHandler<any, any, any> | null {
         return this.toolOperationRegistryService.getHandler(operationId);
     }
@@ -60,10 +65,7 @@ export class ToolOperationSessionService {
         const gizmo = handler.createGizmo?.(context, state) ?? null;
 
         if (gizmo) {
-            const obj = gizmo.getObject();
-            if (obj) {
-                context.scene.add(obj);
-            }
+            this.mountGizmo(gizmo, context.surface);
         }
 
         this.activeSession = {
@@ -77,7 +79,7 @@ export class ToolOperationSessionService {
         };
 
         this.armedOperationId = null;
-        this.setViewportInteractionEnabled(context.viewportId, false);
+        context.surface.setInteractionEnabled(false);
 
         handler.onPointerDown?.(context, state);
         return true;
@@ -86,6 +88,13 @@ export class ToolOperationSessionService {
     pointerMove(context: OperationBeginContext): boolean {
         const session = this.activeSession;
         if (!session) {
+            return false;
+        }
+
+        if (
+            context.surface.id !== session.beginContext.surface.id ||
+            context.pointerId !== session.beginContext.pointerId
+        ) {
             return false;
         }
 
@@ -98,8 +107,8 @@ export class ToolOperationSessionService {
             session.gizmo.update(gizmoUpdate);
         }
 
-        if (session.gizmo?.updateFacing) {
-            session.gizmo.updateFacing(context.camera);
+        if (session.gizmo?.updateFacing && context.surface.kind === 'viewport') {
+            session.gizmo.updateFacing(context.surface.camera);
         }
 
         return true;
@@ -111,29 +120,97 @@ export class ToolOperationSessionService {
             return false;
         }
 
-        const dragContext = this.buildDragContext(session, context);
-        const result = await session.handler.onPointerUp?.(dragContext, session.state, session.gizmo);
-
-        if (typeof result !== 'undefined') {
-            this.completedSubject.next({
-                operationId: session.operationId,
-                result,
-            });
+        if (
+            context.surface.id !== session.beginContext.surface.id ||
+            context.pointerId !== session.beginContext.pointerId
+        ) {
+            return false;
         }
 
-        this.cleanupSession(context.viewportId, session.gizmo);
+        let completedSuccessfully = false;
+        const shouldRearm = !!session.handler.rearmOnComplete;
+
+        try {
+            const dragContext = this.buildDragContext(session, context);
+
+            const result = await session.handler.onPointerUp?.(dragContext, session.state, session.gizmo);
+
+            if (typeof result !== 'undefined') {
+                this.completedSubject.next({
+                    operationId: session.operationId,
+                    result,
+                });
+            }
+
+            completedSuccessfully = true;
+        } finally {
+            this.cleanupSession(session);
+        }
+
+        if (completedSuccessfully && shouldRearm) {
+            this.armedOperationId = session.operationId;
+        }
+
         return true;
     }
 
     cancelActive(): void {
+        // Cancels an armed tool even if pointer interaction has not started.
+        this.armedOperationId = null;
+
         const session = this.activeSession;
-        if (session) {
-            session.handler.cancel?.(session.beginContext, session.state);
-            this.cleanupSession(session.beginContext.viewportId, session.gizmo);
+        if (!session) {
             return;
         }
 
-        this.armedOperationId = null;
+        this.cancelSession(session);
+    }
+
+    cancelActiveForSurface(surfaceId: string): void {
+        const session = this.activeSession;
+
+        if (!session || session.beginContext.surface.id !== surfaceId) {
+            return;
+        }
+
+        this.cancelSession(session);
+    }
+
+    private cancelSession(session: ActiveOperationSession): void {
+        if (this.activeSession !== session) {
+            return;
+        }
+
+        try {
+            session.handler.cancel?.(session.beginContext, session.state);
+        } finally {
+            this.cleanupSession(session);
+        }
+    }
+
+    private cleanupSession(session: ActiveOperationSession): void {
+        // Avoid cleaning up the same session twice.
+        if (this.activeSession !== session) {
+            return;
+        }
+
+        this.activeSession = null;
+
+        try {
+            this.disposeGizmo(session.gizmo);
+        } finally {
+            session.beginContext.surface.setInteractionEnabled(true);
+        }
+    }
+
+    private disposeGizmo(gizmo: IGizmo | null): void {
+        if (!gizmo) {
+            return;
+        }
+
+        gizmo.unmount?.();
+        gizmo.getObject()?.removeFromParent();
+        gizmo.dispose();
     }
 
     private buildDragContext(session: ActiveOperationSession, context: OperationBeginContext): OperationDragContext {
@@ -153,22 +230,23 @@ export class ToolOperationSessionService {
         };
     }
 
-    private cleanupSession(viewportId: number, gizmo: IGizmo | null): void {
-        this.disposeGizmo(gizmo);
-        this.activeSession = null;
-        this.setViewportInteractionEnabled(viewportId, true);
-    }
+    private mountGizmo(gizmo: IGizmo, surface: ToolOperationSurface): void {
+        if (gizmo.mount) {
+            gizmo.mount(surface);
+            return;
+        }
 
-    private disposeGizmo(gizmo: IGizmo | null): void {
-        const obj = gizmo?.getObject();
-        obj?.removeFromParent();
-        gizmo?.dispose();
-    }
+        // Legacy world-space gizmos remain supported on the viewport.
+        if (surface.kind === 'viewport') {
+            const object = gizmo.getObject();
+            if (object) {
+                surface.scene.add(object);
+            }
+            return;
+        }
 
-    private setViewportInteractionEnabled(viewportId: number, enabled: boolean): void {
-        const controls = this.cameraControlsService.getControls(viewportId);
-        if (controls) {
-            controls.enabled = enabled;
+        if (gizmo.getObject()) {
+            throw new Error(`Gizmo ${gizmo.constructor.name} requires a viewport surface`);
         }
     }
 }

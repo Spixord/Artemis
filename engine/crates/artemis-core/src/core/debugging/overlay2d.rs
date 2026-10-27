@@ -1,8 +1,8 @@
 use crate::core::debugging::error::DebugError;
 use crate::core::util::js::js_error_message;
-use js_sys::Array;
 use serde::{Deserialize, Serialize};
 use web_sys::{
+    GpuBindGroupLayout, GpuBlendComponent, GpuBlendFactor, GpuBlendOperation, GpuBlendState,
     GpuBuffer, GpuBufferDescriptor, GpuColorTargetState, GpuCommandEncoderDescriptor, GpuDevice,
     GpuFragmentState, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
     GpuPrimitiveState, GpuPrimitiveTopology, GpuQueue, GpuRenderPassColorAttachment,
@@ -138,7 +138,7 @@ impl DrawList {
 pub struct Overlay2dPass {
     pipeline: GpuRenderPipeline,
     vertex_buf: GpuBuffer,
-    buf_capacity_bytes: u64,
+    buf_capacity_bytes: u32,
 }
 
 impl Overlay2dPass {
@@ -148,42 +148,36 @@ impl Overlay2dPass {
         let vs = GpuVertexState::new(&sm);
         vs.set_entry_point("vs");
 
-        let attrs = Array::new();
-        // location(0): pos xy
-        let a0 = GpuVertexAttribute::new(GpuVertexFormat::Float32x2, 0.0, 0);
-        attrs.push(&a0);
-        // location(1): color rgba
-        let a1 = GpuVertexAttribute::new(GpuVertexFormat::Float32x4, 8.0, 1);
-        attrs.push(&a1);
+        let attrs = [
+            // location(0): position xy
+            GpuVertexAttribute::new(GpuVertexFormat::Float32x2, 0, 0),
+            // location(1): color rgba
+            GpuVertexAttribute::new(GpuVertexFormat::Float32x4, 8, 1),
+        ];
 
-        let vbl = GpuVertexBufferLayout::new(BYTES_PER_VERTEX as f64, &attrs);
+        let vbl = GpuVertexBufferLayout::new(BYTES_PER_VERTEX as u32, &attrs);
         vbl.set_step_mode(GpuVertexStepMode::Vertex);
 
-        let vbls = Array::new();
-        vbls.push(&vbl);
+        let vbls: [js_sys::JsOption<GpuVertexBufferLayout>; 1] = [js_sys::JsOption::wrap(vbl)];
         vs.set_buffers(&vbls);
 
-        let targets = Array::new();
         let ct = GpuColorTargetState::new(swapchain_format);
-        // alpha blending so debug overlay doesn't fully obscure scene
-        let bs = web_sys::GpuBlendState::new(
-            &{
-                let c = web_sys::GpuBlendComponent::new();
-                c.set_src_factor(web_sys::GpuBlendFactor::SrcAlpha);
-                c.set_dst_factor(web_sys::GpuBlendFactor::OneMinusSrcAlpha);
-                c.set_operation(web_sys::GpuBlendOperation::Add);
-                c
-            },
-            &{
-                let a = web_sys::GpuBlendComponent::new();
-                a.set_src_factor(web_sys::GpuBlendFactor::One);
-                a.set_dst_factor(web_sys::GpuBlendFactor::OneMinusSrcAlpha);
-                a.set_operation(web_sys::GpuBlendOperation::Add);
-                a
-            },
-        );
+
+        // Alpha blending so the debug overlay doesn't fully obscure the scene.
+        let color = GpuBlendComponent::new();
+        color.set_src_factor(GpuBlendFactor::SrcAlpha);
+        color.set_dst_factor(GpuBlendFactor::OneMinusSrcAlpha);
+        color.set_operation(GpuBlendOperation::Add);
+
+        let alpha = GpuBlendComponent::new();
+        alpha.set_src_factor(GpuBlendFactor::One);
+        alpha.set_dst_factor(GpuBlendFactor::OneMinusSrcAlpha);
+        alpha.set_operation(GpuBlendOperation::Add);
+
+        let bs = GpuBlendState::new(&alpha, &color);
         ct.set_blend(&bs);
-        targets.push(&ct);
+
+        let targets: [js_sys::JsOption<GpuColorTargetState>; 1] = [js_sys::JsOption::wrap(ct)];
 
         let fs = GpuFragmentState::new(&sm, &targets);
         fs.set_entry_point("fs");
@@ -191,7 +185,9 @@ impl Overlay2dPass {
         let prim = GpuPrimitiveState::new();
         prim.set_topology(GpuPrimitiveTopology::LineList);
 
-        let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&Array::new()));
+        let layouts: [js_sys::JsOption<GpuBindGroupLayout>; 0] = [];
+
+        let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&layouts));
 
         let ms = GpuMultisampleState::new();
         ms.set_count(1);
@@ -206,9 +202,9 @@ impl Overlay2dPass {
             .create_render_pipeline(&desc)
             .map_err(|error| DebugError::PipelineCreation(js_error_message(error)))?;
 
-        let buf_capacity_bytes = (MAX_VERTICES * BYTES_PER_VERTEX) as u64;
+        let buf_capacity_bytes = (MAX_VERTICES * BYTES_PER_VERTEX) as u32;
         let bd = GpuBufferDescriptor::new(
-            buf_capacity_bytes as f64,
+            buf_capacity_bytes,
             gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST,
         );
         bd.set_label("debug_overlay2d_vbuf");
@@ -248,9 +244,13 @@ impl Overlay2dPass {
         let encoder =
             device.create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
 
-        let att = GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, swap_view);
-        let atts = Array::new();
-        atts.push(&att);
+        let att = GpuRenderPassColorAttachment::new_with_gpu_texture_view(
+            GpuLoadOp::Load,
+            GpuStoreOp::Store,
+            swap_view,
+        );
+        let atts: [js_sys::JsOption<GpuRenderPassColorAttachment>; 1] =
+            [js_sys::JsOption::wrap(att)];
 
         let pass = encoder.begin_render_pass(&GpuRenderPassDescriptor::new(&atts))?;
         pass.set_pipeline(&self.pipeline);
@@ -258,9 +258,8 @@ impl Overlay2dPass {
         pass.draw(vc.min(MAX_VERTICES as u32));
         pass.end();
 
-        let cmds = Array::new();
-        cmds.push(&encoder.finish());
-        queue.submit(&cmds);
+        let command_buffer = encoder.finish();
+        queue.submit(&[command_buffer]);
 
         Ok(())
     }

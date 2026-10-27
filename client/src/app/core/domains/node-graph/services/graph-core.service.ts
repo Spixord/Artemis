@@ -6,7 +6,9 @@ import {
     NodeConnection,
     NodeGraph,
     NodeGraphDomain,
+    NodeGraphInterface,
     NodeInput,
+    NodeKind,
     NodeOutput,
     NodePosition,
     PersistedGraph,
@@ -156,6 +158,12 @@ export class GraphCoreService {
             selectedNodes: new Set(graph.selectedNodes),
             selectedConnections: new Set(graph.selectedConnections),
             displayNodeId: graph.displayNodeId,
+            interface: structuredClone(
+                graph.interface ?? {
+                    inputs: [],
+                    outputs: [],
+                },
+            ),
         };
     }
 
@@ -208,6 +216,10 @@ export class GraphCoreService {
             displayNodeId: null,
             parentGraphId: null,
             ownerNodeUuid: null,
+            interface: {
+                inputs: [],
+                outputs: [],
+            },
         };
     }
 
@@ -233,6 +245,10 @@ export class GraphCoreService {
                 displayNodeId: null,
                 parentGraphId,
                 ownerNodeUuid,
+                interface: {
+                    inputs: [],
+                    outputs: [],
+                },
             };
             map.set(objectUuid, graph);
         }
@@ -262,6 +278,437 @@ export class GraphCoreService {
         }
 
         this._documentVersion.update((version) => version + 1);
+    }
+
+    /**
+     * Clears the contents of a graph but preserves the graph itself,
+     * including its ID, parentGraphId, and ownerNodeUuid.
+     */
+    clearGraphContents(domain: NodeGraphDomain, objectUuid: string): boolean {
+        const map = this.getDomainGraphsMap(domain);
+        const graph = map.get(objectUuid);
+
+        if (!graph) {
+            return false;
+        }
+
+        const childGraphIds = [...map.entries()]
+            .filter(([, child]) => child.parentGraphId === objectUuid)
+            .map(([childId]) => childId);
+
+        for (const childGraphId of childGraphIds) {
+            this.removeGraphTree(domain, childGraphId);
+        }
+
+        for (const node of graph.nodes.values()) {
+            this.unindexNode(node);
+        }
+
+        map.set(objectUuid, {
+            ...graph,
+            nodes: new Map(),
+            connections: new Map(),
+            selectedNodes: new Set(),
+            selectedConnections: new Set(),
+            displayNodeId: null,
+        });
+
+        this.touchDocument();
+        return true;
+    }
+
+    /** Removes a graph and all descendant subgraphs. */
+    private removeGraphTree(domain: NodeGraphDomain, graphId: string): void {
+        const map = this.getDomainGraphsMap(domain);
+        const graph = map.get(graphId);
+
+        if (!graph) {
+            return;
+        }
+
+        const childGraphIds = [...map.entries()]
+            .filter(([, child]) => child.parentGraphId === graphId)
+            .map(([childId]) => childId);
+
+        for (const childGraphId of childGraphIds) {
+            this.removeGraphTree(domain, childGraphId);
+        }
+
+        for (const node of graph.nodes.values()) {
+            this.unindexNode(node);
+        }
+
+        map.delete(graphId);
+    }
+
+    createSubgraphForNode(
+        domain: NodeGraphDomain,
+        parentGraphId: string,
+        nodeUuid: string,
+        subgraphId: string,
+        name: string,
+    ): NodeGraph {
+        const parentGraph = this.getDomainGraphsMap(domain).get(parentGraphId);
+
+        if (!parentGraph) {
+            throw new Error(`[GraphCoreService] Parent graph not found: ${domain}/${parentGraphId}`);
+        }
+
+        const node = [...parentGraph.nodes.values()].find((candidate) => candidate.uuid === nodeUuid);
+
+        if (!node) {
+            throw new Error(`[GraphCoreService] Node ${nodeUuid} not found in graph ${parentGraphId}`);
+        }
+
+        if (node.subgraphId && node.subgraphId !== subgraphId) {
+            throw new Error(`[GraphCoreService] Node ${nodeUuid} already owns subgraph ${node.subgraphId}`);
+        }
+
+        const map = this.getDomainGraphsMap(domain);
+        const existing = map.get(subgraphId);
+
+        if (existing) {
+            // Repair the owner link if the graph exists but the node link is missing.
+            const latestParent = map.get(parentGraphId);
+            const latestNode = latestParent
+                ? [...latestParent.nodes.values()].find((candidate) => candidate.uuid === nodeUuid)
+                : undefined;
+
+            if (latestParent && latestNode && latestNode.subgraphId !== subgraphId) {
+                const nextParent = this.cloneGraph(latestParent);
+                const nextNode = nextParent.nodes.get(latestNode.nodeId);
+
+                if (nextNode) {
+                    nextNode.subgraphId = subgraphId;
+                    map.set(parentGraphId, nextParent);
+                    this.touchDocument();
+                }
+            }
+
+            return existing;
+        }
+
+        const nextParent = this.cloneGraph(parentGraph);
+        const nextNode = nextParent.nodes.get(node.nodeId);
+
+        if (!nextNode) {
+            throw new Error(`[GraphCoreService] Node ${node.nodeId} disappeared while creating subgraph`);
+        }
+
+        nextNode.subgraphId = subgraphId;
+
+        this.getDomainGraphsMap(domain).set(parentGraphId, nextParent);
+
+        const subgraph: NodeGraph = {
+            id: subgraphId,
+            name,
+            type: domain,
+            nodes: new Map(),
+            connections: new Map(),
+            selectedNodes: new Set(),
+            selectedConnections: new Set(),
+            displayNodeId: null,
+            parentGraphId,
+            ownerNodeUuid: node.uuid,
+            interface: {
+                inputs: [],
+                outputs: [],
+            },
+        };
+
+        this.getDomainGraphsMap(domain).set(subgraphId, subgraph);
+
+        this.touchDocument();
+
+        return subgraph;
+    }
+
+    /**
+     * Moves the given nodes into a new subgraph and replaces them with a
+     * 'nodegraph' owner node. Boundary connections are rerouted through the
+     * subgraph interface. Returns the owner node, or null if nothing to group.
+     */
+    groupNodesIntoSubgraph(domain: NodeGraphDomain, graphKey: string, nodeIds: readonly number[]): Node | null {
+        const map = this.getDomainGraphsMap(domain);
+        const parent = map.get(graphKey);
+
+        if (!parent) {
+            return null;
+        }
+
+        const selected = new Set(nodeIds.filter((id) => parent.nodes.has(id)));
+
+        if (selected.size === 0) {
+            return null;
+        }
+
+        const next = this.cloneGraph(parent);
+        const ownerId = this.generateNodeId();
+        const ownerUuid = this.generateNodeUuid();
+        const subgraphId = `${ownerUuid}_subgraph`;
+        const ownerName = this.generateSubgraphName(domain);
+
+        const moved = new Map<number, Node>();
+        let sumX = 0;
+        let sumY = 0;
+
+        for (const id of selected) {
+            const node = next.nodes.get(id)!;
+            moved.set(id, node);
+            next.nodes.delete(id);
+            sumX += node.position.x;
+            sumY += node.position.y;
+        }
+
+        const innerConnections = new Map<number, NodeConnection>();
+        const ownerInputs: NodeInput[] = [];
+        const ownerOutputs: NodeOutput[] = [];
+        const iface: NodeGraphInterface = { inputs: [], outputs: [] };
+        const ownerOutputBySource = new Map<string, NodeOutput>();
+        const usedKeys = new Set<string>();
+
+        const uniqueKey = (base: string): string => {
+            let key = base;
+            let n = 2;
+            while (usedKeys.has(key)) {
+                key = `${base} ${n++}`;
+            }
+            usedKeys.add(key);
+            return key;
+        };
+
+        const exposeOutput = (source: Node, sourceOutput: NodeOutput): NodeOutput => {
+            const sourceKey = `${source.nodeId}:${sourceOutput.id}`;
+            let ownerOutput = ownerOutputBySource.get(sourceKey);
+
+            if (!ownerOutput) {
+                const key = uniqueKey(`${sourceOutput.name}`);
+                ownerOutput = {
+                    id: `${ownerId}_out_${ownerOutputs.length}`,
+                    name: key,
+                    type: sourceOutput.type,
+                    connections: [],
+                    attributes: { portKey: key },
+                };
+                ownerOutputs.push(ownerOutput);
+                ownerOutputBySource.set(sourceKey, ownerOutput);
+                iface.outputs.push({
+                    key,
+                    source: { nodeUuid: source.uuid, portKey: this.getPortKeyFromOutput(sourceOutput) },
+                });
+            }
+
+            return ownerOutput;
+        };
+
+        for (const conn of [...next.connections.values()]) {
+            const fromSelected = selected.has(conn.fromNodeId);
+            const toSelected = selected.has(conn.toNodeId);
+
+            if (fromSelected && toSelected) {
+                next.connections.delete(conn.connectionId);
+                innerConnections.set(conn.connectionId, conn);
+                continue;
+            }
+
+            if (toSelected) {
+                const target = moved.get(conn.toNodeId)!;
+                const targetInput = target.inputs.find((i) => i.id === conn.toInputId);
+
+                if (!targetInput) {
+                    next.connections.delete(conn.connectionId);
+                    continue;
+                }
+
+                const key = uniqueKey(`${targetInput.name}`);
+                const ownerInput: NodeInput = {
+                    id: `${ownerId}_in_${ownerInputs.length}`,
+                    name: key,
+                    type: targetInput.type,
+                    value: targetInput.value,
+                    connected: true,
+                    connectionId: conn.connectionId,
+                    attributes: { portKey: key },
+                };
+
+                ownerInputs.push(ownerInput);
+                iface.inputs.push({
+                    key,
+                    target: { nodeUuid: target.uuid, portKey: this.getPortKeyFromInput(targetInput) },
+                });
+
+                targetInput.connected = false;
+                targetInput.connectionId = undefined;
+
+                next.connections.set(conn.connectionId, {
+                    ...conn,
+                    toNodeId: ownerId,
+                    toNodeUuid: ownerUuid,
+                    toInputId: ownerInput.id,
+                    toPortKey: key,
+                });
+            } else if (fromSelected) {
+                const source = moved.get(conn.fromNodeId)!;
+                const sourceOutput = source.outputs.find((o) => o.id === conn.fromOutputId);
+
+                if (!sourceOutput) {
+                    next.connections.delete(conn.connectionId);
+                    continue;
+                }
+
+                const ownerOutput = exposeOutput(source, sourceOutput);
+
+                ownerOutput.connections.push(String(conn.connectionId));
+
+                next.connections.set(conn.connectionId, {
+                    ...conn,
+                    fromNodeId: ownerId,
+                    fromNodeUuid: ownerUuid,
+                    fromOutputId: ownerOutput.id,
+                    fromPortKey: ownerOutput.name,
+                });
+            }
+        }
+
+        const consumedInside = new Set<string>();
+
+        for (const conn of innerConnections.values()) {
+            consumedInside.add(`${conn.fromNodeId}:${conn.fromOutputId}`);
+        }
+
+        for (const node of moved.values()) {
+            for (const output of node.outputs) {
+                if (!consumedInside.has(`${node.nodeId}:${output.id}`)) {
+                    exposeOutput(node, output);
+                }
+            }
+        }
+
+        // If the display node moves inside, the owner takes over as display target.
+        const displayInside = next.displayNodeId !== null && selected.has(next.displayNodeId);
+
+        if (displayInside) {
+            const displayNode = moved.get(next.displayNodeId!)!;
+
+            for (const output of displayNode.outputs) {
+                exposeOutput(displayNode, output);
+            }
+        }
+
+        // Nested owners moved into the new subgraph now have it as their parent.
+        for (const node of moved.values()) {
+            const child = node.subgraphId ? map.get(node.subgraphId) : undefined;
+
+            if (child) {
+                map.set(child.id, { ...child, parentGraphId: subgraphId });
+            }
+        }
+
+        const owner: Node = {
+            uuid: ownerUuid,
+            nodeId: ownerId,
+            nodeDefId: '0',
+            name: ownerName,
+            category: 'nodegraph',
+            kind: 'object',
+            position: { x: sumX / moved.size, y: sumY / moved.size },
+            inputs: ownerInputs,
+            outputs: ownerOutputs,
+            subgraphId,
+            collapsed: false,
+            attributes: {},
+        };
+
+        next.nodes.set(ownerId, owner);
+        next.selectedNodes = new Set([ownerId]);
+        next.selectedConnections.clear();
+
+        // The moved display node no longer exists in this graph.
+        if (displayInside) {
+            next.displayNodeId = ownerId;
+        }
+
+        map.set(graphKey, next);
+        map.set(subgraphId, {
+            id: subgraphId,
+            name: `Subgraph - ${owner.name}`,
+            type: domain,
+            nodes: moved,
+            connections: innerConnections,
+            selectedNodes: new Set(),
+            selectedConnections: new Set(),
+            displayNodeId: null,
+            parentGraphId: graphKey,
+            ownerNodeUuid: ownerUuid,
+            interface: iface,
+        });
+
+        this.indexNode(owner);
+        this.touchDocument();
+
+        return owner;
+    }
+
+    setNodeSubgraph(domain: NodeGraphDomain, graphId: string, nodeId: number, subgraphId: string | null): boolean {
+        const graph = this.getDomainGraphsMap(domain).get(graphId);
+
+        if (!graph) {
+            return false;
+        }
+
+        const node = graph.nodes.get(nodeId);
+
+        if (!node) {
+            return false;
+        }
+
+        const nextGraph = this.cloneGraph(graph);
+        const nextNode = nextGraph.nodes.get(nodeId);
+
+        if (!nextNode) {
+            return false;
+        }
+
+        nextNode.subgraphId = subgraphId;
+
+        this.getDomainGraphsMap(domain).set(graphId, nextGraph);
+
+        this.touchDocument();
+
+        return true;
+    }
+
+    getSubgraphForNode(domain: NodeGraphDomain, node: Node): NodeGraph | undefined {
+        if (!node.subgraphId) {
+            return undefined;
+        }
+
+        return this.getDomainGraphsMap(domain).get(node.subgraphId);
+    }
+
+    private generateSubgraphName(domain: NodeGraphDomain, base = 'Subgraph'): string {
+        const used = new Set<string>();
+
+        for (const graph of this.getDomainGraphsMap(domain).values()) {
+            for (const node of graph.nodes.values()) {
+                if (node.category === 'nodegraph') {
+                    used.add(node.name);
+                }
+            }
+        }
+
+        if (!used.has(base)) {
+            return base;
+        }
+
+        const index = 1;
+        let candidate: string;
+
+        do {
+            candidate = `${base}.${String(index).padStart(3, '0')}`;
+        } while (used.has(candidate));
+
+        return candidate;
     }
 
     private touchDocument(): void {
@@ -314,12 +761,9 @@ export class GraphCoreService {
                 kind: n.kind,
                 position: { ...n.position },
                 collapsed: !!n.collapsed,
+                subgraphId: n.subgraphId ?? null,
                 attributes: structuredClone(n.attributes ?? {}),
-                dataRefs: n.dataRefs
-                    ? {
-                          ...n.dataRefs,
-                      }
-                    : undefined,
+                dataRefs: n.dataRefs ? { ...n.dataRefs } : undefined,
                 inputs: n.inputs.map((inp) => ({
                     name: inp.name,
                     type: inp.type,
@@ -360,42 +804,141 @@ export class GraphCoreService {
             graphUuid: graph.id,
             objectUuid,
             domain,
+            parentGraphId: graph.parentGraphId ?? null,
+            ownerNodeUuid: graph.ownerNodeUuid ?? null,
             displayNodeUuid,
             nodes,
             connections,
+            interface: structuredClone(
+                graph.interface ?? {
+                    inputs: [],
+                    outputs: [],
+                },
+            ),
         };
     }
 
     importGraphDocument(doc: PersistedSceneDocument): void {
-        const nextDomainGraphs = new Map<NodeGraphDomain, Map<string, NodeGraph>>();
+        type Built = {
+            doc: PersistedGraph;
+            nodes: Map<number, Node>;
+            nodeByUuid: Map<string, Node>;
+        };
 
-        for (const persistedGraph of doc.graphs) {
-            const graph = this.importSingleGraph(persistedGraph);
+        const built = new Map<string, Built>();
+        const persistedByUuid = new Map<string, PersistedGraphNode>();
 
-            const map = nextDomainGraphs.get(persistedGraph.domain as NodeGraphDomain) ?? new Map<string, NodeGraph>();
+        // Phase 1: nodes. Owners start with no ports.
+        for (const pg of doc.graphs) {
+            const nodes = new Map<number, Node>();
+            const nodeByUuid = new Map<string, Node>();
 
-            map.set(persistedGraph.objectUuid, graph);
-            nextDomainGraphs.set(persistedGraph.domain as NodeGraphDomain, map);
+            for (const p of pg.nodes) {
+                const nodeId = this.generateNodeId();
+                const isOwner = p.category === 'nodegraph';
+
+                const node: Node = {
+                    uuid: p.uuid,
+                    nodeId,
+                    nodeDefId: String(p.nodeDefId),
+                    name: p.name,
+                    category: p.category,
+                    kind: p.kind,
+                    position: { ...p.position },
+                    inputs: isOwner ? [] : this.buildInputsFromSchema(p.nodeDefId, nodeId, p.inputs),
+                    outputs: isOwner ? [] : this.buildOutputsFromSchema(p.nodeDefId, nodeId),
+                    subgraphId: p.subgraphId ?? null,
+                    collapsed: p.collapsed,
+                    attributes: structuredClone(p.attributes ?? {}),
+                    dataRefs: structuredClone(p.dataRefs ?? {}),
+                };
+
+                nodes.set(nodeId, node);
+                nodeByUuid.set(node.uuid, node);
+                persistedByUuid.set(p.uuid, p);
+            }
+
+            built.set(pg.objectUuid, { doc: pg, nodes, nodeByUuid });
         }
 
-        console.log(
-            '[GraphCoreService] IMPORTED GRAPHS',
-            [...nextDomainGraphs.entries()].flatMap(([domain, map]) =>
-                [...map.entries()].map(([objectUuid, graph]) => ({
-                    domain,
-                    objectUuid,
-                    graphId: graph.id,
-                    graphName: graph.name,
-                    nodeCount: graph.nodes.size,
-                    nodes: [...graph.nodes.values()].map((n) => ({
-                        nodeId: n.nodeId,
-                        uuid: n.uuid,
-                        name: n.name,
-                    })),
-                    connectionCount: graph.connections.size,
-                })),
-            ),
-        );
+        // Phase 2: owner ports, derived from the child graph's interface.
+        const resolved = new Set<string>();
+
+        const resolveOwnerPorts = (owner: Node): void => {
+            if (resolved.has(owner.uuid)) {
+                return;
+            }
+            resolved.add(owner.uuid);
+
+            const child = owner.subgraphId ? built.get(owner.subgraphId) : undefined;
+
+            if (!child) {
+                console.warn('[GraphCoreService] Owner has no subgraph in document', owner.uuid);
+                return;
+            }
+
+            const iface = child.doc.interface ?? { inputs: [], outputs: [] };
+            const savedInputs = new Map(
+                (persistedByUuid.get(owner.uuid)?.inputs ?? []).map((i) => [i.portKey, i] as const),
+            );
+
+            owner.inputs = iface.inputs.map((item, index): NodeInput => {
+                const target = child.nodeByUuid.get(item.target.nodeUuid);
+
+                if (target?.category === 'nodegraph') {
+                    resolveOwnerPorts(target);
+                }
+
+                const targetInput = target?.inputs.find((i) => this.getPortKeyFromInput(i) === item.target.portKey);
+                const saved = savedInputs.get(item.key);
+
+                return {
+                    id: `${owner.nodeId}_in_${index}`,
+                    name: item.key,
+                    type: targetInput?.type ?? saved?.type ?? 'Any',
+                    value: saved?.value ?? targetInput?.value ?? null,
+                    connected: saved?.connected ?? false,
+                    attributes: { portKey: item.key },
+                };
+            });
+
+            owner.outputs = iface.outputs.map((item, index): NodeOutput => {
+                const source = child.nodeByUuid.get(item.source.nodeUuid);
+
+                if (source?.category === 'nodegraph') {
+                    resolveOwnerPorts(source);
+                }
+
+                const sourceOutput = source?.outputs.find((o) => this.getPortKeyFromOutput(o) === item.source.portKey);
+
+                return {
+                    id: `${owner.nodeId}_out_${index}`,
+                    name: item.key,
+                    type: sourceOutput?.type ?? 'Any',
+                    connections: [],
+                    attributes: { portKey: item.key },
+                };
+            });
+        };
+
+        for (const b of built.values()) {
+            for (const node of b.nodes.values()) {
+                if (node.category === 'nodegraph') {
+                    resolveOwnerPorts(node);
+                }
+            }
+        }
+
+        // Phase 3: connections and graph objects.
+        const nextDomainGraphs = new Map<NodeGraphDomain, Map<string, NodeGraph>>();
+
+        for (const b of built.values()) {
+            const graph = this.buildGraph(b.doc, b.nodes, b.nodeByUuid);
+            const map = nextDomainGraphs.get(b.doc.domain as NodeGraphDomain) ?? new Map<string, NodeGraph>();
+
+            map.set(b.doc.objectUuid, graph);
+            nextDomainGraphs.set(b.doc.domain as NodeGraphDomain, map);
+        }
 
         this.domainGraphsMap = nextDomainGraphs;
 
@@ -404,47 +947,19 @@ export class GraphCoreService {
         this.touchDocument();
     }
 
-    private importSingleGraph(doc: PersistedGraph): NodeGraph {
-        const nodes = new Map<number, Node>();
-        const nodeByUuid = new Map<string, Node>();
-
-        for (const p of doc.nodes) {
-            const nodeId = this.generateNodeId();
-
-            const node: Node = {
-                uuid: p.uuid,
-                nodeId,
-                nodeDefId: String(p.nodeDefId),
-                name: p.name,
-                category: p.category,
-                kind: p.kind,
-                position: { ...p.position },
-                inputs: this.buildInputsFromSchema(p.nodeDefId, nodeId, p.inputs),
-                outputs: this.buildOutputsFromSchema(p.nodeDefId, nodeId),
-                collapsed: p.collapsed,
-                attributes: structuredClone(p.attributes ?? {}),
-                dataRefs: structuredClone(p.dataRefs ?? {}),
-            };
-
-            nodes.set(nodeId, node);
-            nodeByUuid.set(node.uuid, node);
-        }
-
+    private buildGraph(doc: PersistedGraph, nodes: Map<number, Node>, nodeByUuid: Map<string, Node>): NodeGraph {
         const inputByNodeUuidAndKey = new Map<string, Map<string, NodeInput>>();
         const outputByNodeUuidAndKey = new Map<string, Map<string, NodeOutput>>();
 
         for (const node of nodeByUuid.values()) {
-            const inputMap = new Map<string, NodeInput>();
-            for (const inp of node.inputs) {
-                inputMap.set(inp.attributes?.portKey ?? inp.name, inp);
-            }
-            inputByNodeUuidAndKey.set(node.uuid, inputMap);
-
-            const outputMap = new Map<string, NodeOutput>();
-            for (const out of node.outputs) {
-                outputMap.set(out.attributes?.portKey ?? out.name, out);
-            }
-            outputByNodeUuidAndKey.set(node.uuid, outputMap);
+            inputByNodeUuidAndKey.set(
+                node.uuid,
+                new Map(node.inputs.map((i) => [this.getPortKeyFromInput(i), i] as const)),
+            );
+            outputByNodeUuidAndKey.set(
+                node.uuid,
+                new Map(node.outputs.map((o) => [this.getPortKeyFromOutput(o), o] as const)),
+            );
         }
 
         const connections = new Map<number, NodeConnection>();
@@ -452,19 +967,19 @@ export class GraphCoreService {
         for (const c of doc.connections) {
             const fromNode = nodeByUuid.get(c.fromNodeUuid);
             const toNode = nodeByUuid.get(c.toNodeUuid);
-            if (!fromNode || !toNode) {
-                continue;
-            }
-
             const fromOutput = outputByNodeUuidAndKey.get(c.fromNodeUuid)?.get(c.fromPortKey);
             const toInput = inputByNodeUuidAndKey.get(c.toNodeUuid)?.get(c.toPortKey);
-            if (!fromOutput || !toInput) {
+
+            if (!fromNode || !toNode || !fromOutput || !toInput) {
+                console.warn('[GraphCoreService] Dropping unresolved connection on import', c);
                 continue;
             }
 
-            const conn: NodeConnection = {
+            const connectionId = this.generateConnectionId();
+
+            connections.set(connectionId, {
                 uuid: c.uuid,
-                connectionId: this.generateConnectionId(),
+                connectionId,
                 fromNodeUuid: fromNode.uuid,
                 fromNodeId: fromNode.nodeId,
                 toNodeUuid: toNode.uuid,
@@ -474,13 +989,8 @@ export class GraphCoreService {
                 type: 'default',
                 fromPortKey: c.fromPortKey,
                 toPortKey: c.toPortKey,
-            };
-
-            connections.set(conn.connectionId, conn);
+            });
         }
-
-        const displayNodeId =
-            doc.displayNodeUuid != null ? (nodeByUuid.get(doc.displayNodeUuid)?.nodeId ?? null) : null;
 
         return {
             id: doc.graphUuid,
@@ -490,7 +1000,10 @@ export class GraphCoreService {
             connections,
             selectedNodes: new Set(),
             selectedConnections: new Set(),
-            displayNodeId,
+            displayNodeId: doc.displayNodeUuid != null ? (nodeByUuid.get(doc.displayNodeUuid)?.nodeId ?? null) : null,
+            parentGraphId: doc.parentGraphId ?? null,
+            ownerNodeUuid: doc.ownerNodeUuid ?? null,
+            interface: structuredClone(doc.interface ?? { inputs: [], outputs: [] }),
         };
     }
 
@@ -656,6 +1169,7 @@ export class GraphCoreService {
         wasmNodeDefId: number,
         position: NodePosition,
         attributes: Record<string, any> = {},
+        kind: NodeKind,
     ): Node {
         this.ensureSchemaLoaded();
 
@@ -698,11 +1212,12 @@ export class GraphCoreService {
             nodeId,
             nodeDefId: String(wasmNodeDefId),
             name: label,
-            kind: 'object',
+            kind,
             category,
             position,
             inputs,
             outputs,
+            subgraphId: null,
             collapsed: false,
             attributes,
         };
@@ -781,7 +1296,8 @@ export class GraphCoreService {
         }
 
         const graph = this.getGraphForObject(domain, objectUuid);
-        if (!graph) {
+
+        if (!graph || !graph.nodes.has(nodeId)) {
             return;
         }
 
@@ -795,6 +1311,57 @@ export class GraphCoreService {
         next.selectedNodes.add(nodeId);
         this.getDomainGraphsMap(domain).set(objectUuid, next);
         this.touchDocument();
+    }
+
+    selectNodesInGraph(
+        domain: NodeGraphDomain,
+        objectUuid: string | null,
+        nodeIds: readonly number[],
+        additive = false,
+    ): boolean {
+        if (!objectUuid) {
+            return false;
+        }
+
+        const graph = this.getGraphForObject(domain, objectUuid);
+
+        if (!graph) {
+            return false;
+        }
+
+        const validIds = new Set(nodeIds.filter((id) => graph.nodes.has(id)));
+
+        const next = this.cloneGraph(graph);
+
+        if (!additive) {
+            next.selectedNodes.clear();
+            next.selectedConnections.clear();
+        }
+
+        for (const id of validIds) {
+            next.selectedNodes.add(id);
+        }
+
+        const sameNodes =
+            next.selectedNodes.size === graph.selectedNodes.size &&
+            [...next.selectedNodes].every((id) => graph.selectedNodes.has(id));
+
+        const sameConnections =
+            next.selectedConnections.size === graph.selectedConnections.size &&
+            [...next.selectedConnections].every((id) => graph.selectedConnections.has(id));
+
+        if (sameNodes && sameConnections) {
+            return true;
+        }
+
+        this.getDomainGraphsMap(domain).set(objectUuid, next);
+        this.touchDocument();
+
+        return true;
+    }
+
+    clearSelectionInGraph(domain: NodeGraphDomain, objectUuid: string | null): boolean {
+        return this.selectNodesInGraph(domain, objectUuid, [], false);
     }
 
     updateNodePositionInGraph(

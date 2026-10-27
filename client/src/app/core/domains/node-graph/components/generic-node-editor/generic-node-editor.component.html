@@ -28,13 +28,13 @@
         "
             >
                 @for (node of graphNodes(); track node.nodeId) {
-                    <app-node-wrapper
+                    <artemis-node-wrapper
                         class="absolute z-20"
                         [attr.data-node-id]="node.nodeId"
                         [class.cursor-grab]="true"
                         [connectionStart]="interaction().connectionStart"
                         [isConnecting]="interaction().isConnecting"
-                        [isSelected]="graph().selectedNodes.has(node.nodeId) || false"
+                        [isSelected]="graph().selectedNodes.has(node.nodeId)"
                         [node]="node"
                         [style.left.px]="node.position.x"
                         [style.top.px]="node.position.y"

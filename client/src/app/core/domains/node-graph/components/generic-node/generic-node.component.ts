@@ -29,6 +29,7 @@ import {
     ArtemisDropdownPanelDirective,
     ArtemisDropdownTriggerDirective,
 } from '@shared/components/dropdown';
+import { OcctWasmApiService } from '@app/plugins/cad/services/occt-wasm-api.service';
 
 type VectorAxis = 'x' | 'y' | 'z' | 'w';
 
@@ -66,8 +67,9 @@ export class GenericNodeComponent {
     readonly inputValueChange = output<InputValueChangeEvent>();
     readonly customAction = output<{ nodeId: number; actionId: string }>();
 
-    private domainRegistryService = inject(DomainRegistryService);
-    private wasmLoaderService = inject(WasmLoaderService);
+    private readonly domainRegistryService = inject(DomainRegistryService);
+    private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly occtWasmApiService = inject(OcctWasmApiService);
 
     get domainConfig(): IDomainConfig | null {
         return this.domainRegistryService.getDomainConfig();
@@ -91,14 +93,16 @@ export class GenericNodeComponent {
 
     get nodeClasses(): string {
         const base = 'bg-graph-node-surface rounded-lg shadow-lg min-w-[200px] select-none';
-        const custom = this.domainConfig?.nodeRenderer?.getNodeCSSClasses?.(this.node()) || '';
+
+        const custom = this.domainConfig?.nodeRenderer?.getNodeCSSClasses?.(this.node()) ?? '';
 
         const state = {
-            'border-2 border-graph-node-border': this.isSelected,
             'ring-2 ring-yellow-500 shadow-yellow-500/50':
                 this.isConnecting() && this.canValidateConnection() === 'none',
+
             'ring-2 !ring-green-500 shadow-green-500/50':
                 this.isConnecting() && this.canValidateConnection() === 'valid',
+
             'ring-2 ring-red-500 shadow-red-500/50': this.isConnecting() && this.canValidateConnection() === 'invalid',
         };
 
@@ -106,9 +110,11 @@ export class GenericNodeComponent {
             base,
             custom,
             Object.keys(state)
-                .filter((k) => state[k as keyof typeof state])
+                .filter((key) => state[key as keyof typeof state])
                 .join(' '),
-        ].join(' ');
+        ]
+            .filter(Boolean)
+            .join(' ');
     }
 
     getBooleanLabel(nodeInput: NodeInput): string {
@@ -308,7 +314,7 @@ export class GenericNodeComponent {
         }
 
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const vfsPath = await this.wasmLoaderService.writeOcctTempFile(file.name, bytes);
+        const vfsPath = await this.occtWasmApiService.writeOcctTempFile(file.name, bytes);
 
         this.inputValueChange.emit({ nodeId: this.node().nodeId, inputName, value: vfsPath, inputType });
 

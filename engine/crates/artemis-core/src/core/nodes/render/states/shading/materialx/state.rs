@@ -1,15 +1,15 @@
 use crate::core::nodes::render::states::utils::{extent2d, make_materialx_vertex_buffer_layouts};
 
-use js_sys::{Array, Uint8Array};
+use js_sys::Uint8Array;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use wasm_bindgen::JsValue;
 use web_sys::{
     GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
-    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBinding,
-    GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor, GpuColorTargetState,
-    GpuCompareFunction, GpuDepthStencilState, GpuDevice, GpuFragmentState, GpuMultisampleState,
+    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBindingLayout,
+    GpuBufferBindingType, GpuBufferDescriptor, GpuColorTargetState, GpuCompareFunction,
+    GpuDepthStencilState, GpuDevice, GpuFragmentState, GpuMultisampleState,
     GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuQueue, GpuRenderPassEncoder,
     GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuSampler, GpuSamplerBindingLayout,
     GpuSamplerBindingType, GpuSamplerDescriptor, GpuShaderModule, GpuShaderModuleDescriptor,
@@ -805,7 +805,7 @@ impl MaterialXState {
         let new_texture = {
             let texture_desc = GpuTextureDescriptor::new(
                 format,
-                &JsValue::from(extent2d(width, height)),
+                &[js_sys::Number::from(width), js_sys::Number::from(height)],
                 gpu_texture_usage::TEXTURE_BINDING | gpu_texture_usage::COPY_DST,
             );
 
@@ -819,7 +819,7 @@ impl MaterialXState {
 
             let layout = web_sys::GpuTexelCopyBufferLayout::new();
 
-            layout.set_offset(0.0);
+            layout.set_offset(0);
             layout.set_bytes_per_row(width * bytes_per_pixel);
             layout.set_rows_per_image(height);
 
@@ -1083,19 +1083,12 @@ impl MaterialXState {
             )
         };
 
-        let pipeline_layouts = Array::new();
-
-        // group 0 = MaterialX
-        pipeline_layouts.push(&material_layout);
-
-        // group 1 = camera
-        pipeline_layouts.push(camera_layout);
-
-        // group 2 = scene objects
-        pipeline_layouts.push(object_layout);
-
-        // group 3 = transforms
-        pipeline_layouts.push(transform_layout);
+        let pipeline_layouts: [js_sys::JsOption<GpuBindGroupLayout>; 4] = [
+            js_sys::JsOption::wrap(material_layout.clone()),
+            js_sys::JsOption::wrap((*camera_layout).clone()),
+            js_sys::JsOption::wrap((*object_layout).clone()),
+            js_sys::JsOption::wrap((*transform_layout).clone()),
+        ];
 
         let pipeline_layout =
             device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&pipeline_layouts));
@@ -1104,8 +1097,9 @@ impl MaterialXState {
         vs.set_entry_point("vertexMain");
         vs.set_buffers(&make_materialx_vertex_buffer_layouts());
 
-        let targets = Array::new();
-        targets.push(&GpuColorTargetState::new(viewport_format));
+        let targets: [js_sys::JsOption<GpuColorTargetState>; 1] = [js_sys::JsOption::wrap(
+            GpuColorTargetState::new(viewport_format),
+        )];
 
         let fs = GpuFragmentState::new(&shader_module, &targets);
         fs.set_entry_point(&fragment_entry);
@@ -1276,7 +1270,7 @@ fn create_material_bind_group_layout(
     material_binding: Option<u32>,
     material_layout: &MaterialParamsLayout,
 ) -> Result<GpuBindGroupLayout, MaterialXError> {
-    let entries = Array::new();
+    let mut entries: Vec<GpuBindGroupLayoutEntry> = Vec::new();
 
     if let Some(binding) = material_binding {
         if material_layout.is_empty() {
@@ -1291,7 +1285,7 @@ fn create_material_bind_group_layout(
         layout.set_type(GpuBufferBindingType::Uniform);
 
         entry.set_buffer(&layout);
-        entries.push(&entry);
+        entries.push(entry);
     }
 
     for binding in manifest.pixel_bindings() {
@@ -1318,28 +1312,22 @@ fn create_material_bind_group_layout(
 
             ResourceKind::Texture2D => {
                 let layout = GpuTextureBindingLayout::new();
-
                 layout.set_sample_type(GpuTextureSampleType::Float);
-
                 layout.set_view_dimension(GpuTextureViewDimension::N2d);
-
                 entry.set_texture(&layout);
             }
 
             ResourceKind::FilteringSampler => {
                 let layout = GpuSamplerBindingLayout::new();
-
                 layout.set_type(GpuSamplerBindingType::Filtering);
-
                 entry.set_sampler(&layout);
             }
         }
 
-        entries.push(&entry);
+        entries.push(entry);
     }
 
     let descriptor = GpuBindGroupLayoutDescriptor::new(&entries);
-
     descriptor.set_label("materialx_group_0_layout");
 
     Ok(device.create_bind_group_layout(&descriptor)?)
@@ -1350,12 +1338,12 @@ fn create_material_bind_group(
     program: &MaterialXProgram,
     resources: &HashMap<String, MaterialXResource>,
 ) -> Result<GpuBindGroup, MaterialXError> {
-    let entries = Array::new();
+    let mut entries: Vec<GpuBindGroupEntry> = Vec::new();
 
     if let Some(binding) = program.material_binding {
         let entry = binding_entry_for_resource(resources, MATERIAL_PARAMS_KEY, binding)?;
 
-        entries.push(&entry);
+        entries.push(entry);
     }
 
     let mut bindings = program
@@ -1368,7 +1356,7 @@ fn create_material_bind_group(
 
     for binding in bindings {
         let entry = binding_entry(resources, binding)?;
-        entries.push(&entry);
+        entries.push(entry);
     }
 
     let descriptor = GpuBindGroupDescriptor::new(&entries, &program.bind_group_layout);
@@ -1392,10 +1380,12 @@ fn binding_entry_for_resource(
 
     Ok(match resource {
         MaterialXResource::Buffer { buffer, .. } => {
-            GpuBindGroupEntry::new(binding, &GpuBufferBinding::new(buffer))
+            GpuBindGroupEntry::new_with_gpu_buffer(binding, buffer)
         }
 
-        MaterialXResource::Texture { view, .. } => GpuBindGroupEntry::new(binding, view),
+        MaterialXResource::Texture { view, .. } => {
+            GpuBindGroupEntry::new_with_gpu_texture_view(binding, view)
+        }
 
         MaterialXResource::Sampler { sampler } => GpuBindGroupEntry::new(binding, sampler),
     })
@@ -1417,7 +1407,7 @@ fn create_resource_for_binding(
 
         ResourceKind::ReadOnlyStorage { size } => {
             let descriptor = GpuBufferDescriptor::new(
-                size as f64,
+                size,
                 gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::COPY_SRC,
             );
 
@@ -1432,7 +1422,7 @@ fn create_resource_for_binding(
         ResourceKind::Texture2D => {
             let descriptor = GpuTextureDescriptor::new(
                 GpuTextureFormat::Rgba8unorm,
-                &JsValue::from(extent2d(1, 1)),
+                &[js_sys::Number::from(1), js_sys::Number::from(1)],
                 gpu_texture_usage::TEXTURE_BINDING | gpu_texture_usage::COPY_DST,
             );
 
@@ -1467,7 +1457,7 @@ fn create_uniform_resource(
     let size = size.max(16);
 
     let descriptor = GpuBufferDescriptor::new(
-        size as f64,
+        size,
         gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::COPY_SRC,
     );
 
@@ -1489,7 +1479,7 @@ fn create_material_params_resource(
     let size = layout.size.max(16);
 
     let descriptor = GpuBufferDescriptor::new(
-        size as f64,
+        size,
         gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::COPY_SRC,
     );
 
@@ -1555,7 +1545,7 @@ async fn read_buffer(
     size: u32,
 ) -> Result<Vec<u8>, MaterialXError> {
     let staging_desc = GpuBufferDescriptor::new(
-        size as f64,
+        size,
         gpu_buffer_usage::MAP_READ | gpu_buffer_usage::COPY_DST,
     );
     staging_desc.set_label("materialx_debug_readback");
@@ -1566,7 +1556,8 @@ async fn read_buffer(
 
     encoder.copy_buffer_to_buffer_with_u32_and_u32_and_u32(buffer, 0, &staging, 0, size)?;
 
-    queue.submit(&Array::of1(&encoder.finish()));
+    let command_buffer = encoder.finish();
+    queue.submit(&[command_buffer]);
 
     wasm_bindgen_futures::JsFuture::from(staging.map_async(web_sys::gpu_map_mode::READ)).await?;
 

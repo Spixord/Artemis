@@ -6,6 +6,16 @@ use std::collections::HashMap;
 pub struct Graph {
     pub nodes: Vec<NodeInstance>,
     pub connections: Vec<Connection>,
+    #[serde(default)]
+    pub scopes: Option<Vec<GraphScope>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GraphScope {
+    pub id: u32,
+    pub name: String,
+    #[serde(default)]
+    pub parent: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,6 +26,8 @@ pub struct NodeInstance {
     pub name: String,
     #[serde(default)]
     pub metadata: Option<serde_json::Value>,
+    #[serde(default)]
+    pub scope: Option<u32>,
     pub inputs: Vec<NodeInputValue>,
 }
 

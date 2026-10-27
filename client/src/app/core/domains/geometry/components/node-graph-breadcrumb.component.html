@@ -1,14 +1,15 @@
 @if (crumbs().length > 1) {
     <div class="flex items-center gap-1.5 px-3 py-1.5 select-none">
         @for (crumb of crumbs(); track $index) {
-            <button
-                class="bg-transparent border-0 p-0 font-inherit cursor-pointer hover:text-neutral-50 transition-colors disabled:cursor-default"
-                type="button"
-                [class.text-neutral-50]="$last"
+            <artemis-button
+                class="cursor-pointer"
+                size="xs"
                 [disabled]="$last"
+                [variant]="$last ? 'surface' : 'ghost'"
                 (click)="onCrumbClick($index)"
-            >{{ crumb }}
-            </button>
+            >
+                {{ crumb }}
+            </artemis-button>
             @if (!$last) {
                 <span class="text-neutral-600">/</span>
             }

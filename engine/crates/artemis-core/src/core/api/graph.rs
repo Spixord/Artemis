@@ -20,10 +20,23 @@ pub fn compile_graph(graph_json: &str) -> Result<(), ArtemisError> {
     EXECUTION_STATE.with(|state| {
         let mut state = state.borrow_mut();
 
-        let (_, tape_slot, patch_slot, _) = state.split_mut();
+        let (_, tape_slot, patch_slot, runtime) = state.split_mut();
 
         *tape_slot = Some(tape);
         *patch_slot = patch_map;
+
+        if let Some(scopes) = &graph.scopes {
+            let node_scopes = graph
+                .nodes
+                .iter()
+                .map(|node| (node.id, node.scope))
+                .collect();
+
+            runtime
+                .borrow_mut()
+                .scene_entities_mut()
+                .sync_graph_scopes(scopes, node_scopes);
+        }
     });
 
     Ok(())

@@ -13,10 +13,10 @@ import { LayoutService } from '@services/core/layout.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-home',
+    selector: 'artemis-home',
     templateUrl: './home.component.html',
     standalone: true,
-    imports: [CommonModule, MenubarComponent, StatusbarComponent, DragDropModule],
+    imports: [CommonModule, MenubarComponent, StatusbarComponent, DragDropModule, StatusbarComponent],
 })
 export class HomeComponent implements OnInit {
     readonly threeCanvas = viewChild<ThreeCanvasComponent>(ThreeCanvasComponent);
@@ -26,8 +26,6 @@ export class HomeComponent implements OnInit {
     private readonly sceneFacadeService = inject(SceneFacadeService);
     private readonly workspaceInitializationService = inject(WorkspaceInitializationService);
     private readonly route = inject(ActivatedRoute);
-
-    private readonly tweenDuration = 0.15;
 
     async ngOnInit(): Promise<void> {
         this.layoutService.setConfiguration('editor');
@@ -55,24 +53,6 @@ export class HomeComponent implements OnInit {
         } else {
             await this.sceneFacadeService.loadScene(sceneId);
         }
-    }
-
-    toggleSideBar(type: string): void {
-        // const toggle = !this.visibilityService.isVisible(type);
-        //
-        // const SideBar = gsap.timeline({
-        //   defaults: { duration: this.tweenDuration },
-        // });
-        //
-        // const contentConfig = { opacity: toggle ? 1 : 0 };
-        // SideBar.clear();
-        // SideBar.to(toggle ? target : content, toggle ? targetConfig : contentConfig)
-        //   .add(() =>
-        //     type === this.sideBar.left
-        //       ? this.visibilityService.toggle(this.sideBar.left)
-        //       : this.visibilityService.toggle(this.sideBar.right),
-        //   )
-        //   .to(toggle ? content : target, toggle ? contentConfig : targetConfig);
     }
 
     @HostListener('document:mousemove', ['$event'])

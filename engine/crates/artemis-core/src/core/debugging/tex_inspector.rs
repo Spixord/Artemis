@@ -1,5 +1,6 @@
 use crate::core::debugging::error::DebugError;
-use js_sys::{Array, Promise};
+use js_sys::Promise;
+use wasm_bindgen::sys::Undefined;
 use web_sys::{
     GpuBuffer, GpuBufferDescriptor, GpuCommandEncoderDescriptor, GpuDevice, GpuExtent3dDict,
     GpuQueue, GpuTexelCopyBufferInfo, GpuTexelCopyTextureInfo, GpuTexture, GpuTextureFormat,
@@ -21,7 +22,7 @@ pub struct PendingReadback {
     pub width: u32,
     pub height: u32,
     pub bytes_per_row_aligned: u32,
-    pub promise: Promise,
+    pub promise: Promise<Undefined>,
 }
 
 pub struct TexInspector {
@@ -81,13 +82,13 @@ impl TexInspector {
             .find(|t| t.name == name)
             .ok_or(DebugError::NotFound(format!("texture {}", name)))?;
 
-        let bytes_per_row_aligned_u64 = ((u64::from(slot.width) * 4 + 255) / 256) * 256;
-        let total_bytes_u64 = bytes_per_row_aligned_u64
-            .checked_mul(u64::from(slot.height))
+        let bytes_per_row_aligned = ((slot.width * 4 + 255) / 256) * 256;
+        let total_bytes = bytes_per_row_aligned
+            .checked_mul(slot.height)
             .ok_or(DebugError::TextureError("readback size overflow".into()))?;
 
         let bd = GpuBufferDescriptor::new(
-            total_bytes_u64 as f64,
+            total_bytes,
             gpu_buffer_usage::MAP_READ | gpu_buffer_usage::COPY_DST,
         );
         bd.set_label(&format!("tex_inspect_readback_{}", name));
@@ -100,8 +101,8 @@ impl TexInspector {
         src.set_mip_level(0);
 
         let dst = GpuTexelCopyBufferInfo::new(&buf);
-        dst.set_offset(0.0);
-        dst.set_bytes_per_row(bytes_per_row_aligned_u64 as u32);
+        dst.set_offset(0);
+        dst.set_bytes_per_row(bytes_per_row_aligned);
 
         let extent = {
             let e = GpuExtent3dDict::new(slot.width);
@@ -112,9 +113,8 @@ impl TexInspector {
 
         encoder.copy_texture_to_buffer_with_gpu_extent_3d_dict(&src, &dst, &extent)?;
 
-        let cmds = Array::new();
-        cmds.push(&encoder.finish());
-        queue.submit(&cmds);
+        let command_buffer = encoder.finish();
+        queue.submit(&[command_buffer]);
 
         let promise = buf.map_async_with_u32(web_sys::gpu_map_mode::READ, 0);
 
@@ -123,7 +123,7 @@ impl TexInspector {
             buf,
             width: slot.width,
             height: slot.height,
-            bytes_per_row_aligned: bytes_per_row_aligned_u64 as u32,
+            bytes_per_row_aligned,
             promise,
         })
     }

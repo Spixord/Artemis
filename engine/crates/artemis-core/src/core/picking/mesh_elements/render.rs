@@ -1,18 +1,16 @@
 use crate::core::nodes::render::states::overlay::error::OverlayError;
 use crate::core::picking::mesh_elements::state::{OverlayHandle, OverlayMode};
-use js_sys::Array;
 use web_sys::{
     GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
     GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBlendComponent, GpuBlendFactor,
-    GpuBlendOperation, GpuBlendState, GpuBuffer, GpuBufferBinding, GpuBufferBindingLayout,
-    GpuBufferBindingType, GpuBufferDescriptor, GpuColorTargetState, GpuCommandEncoderDescriptor,
-    GpuCompareFunction, GpuDepthStencilState, GpuDevice, GpuFragmentState, GpuLoadOp,
-    GpuMultisampleState, GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuPrimitiveTopology,
-    GpuQueue, GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment,
-    GpuRenderPassDescriptor, GpuRenderPipeline, GpuRenderPipelineDescriptor,
-    GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat, GpuTextureView, GpuVertexAttribute,
-    GpuVertexBufferLayout, GpuVertexFormat, GpuVertexState, GpuVertexStepMode, gpu_buffer_usage,
-    gpu_shader_stage,
+    GpuBlendOperation, GpuBlendState, GpuBuffer, GpuBufferBindingLayout, GpuBufferBindingType,
+    GpuBufferDescriptor, GpuColorTargetState, GpuCommandEncoderDescriptor, GpuCompareFunction,
+    GpuDepthStencilState, GpuDevice, GpuFragmentState, GpuLoadOp, GpuMultisampleState,
+    GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuPrimitiveTopology, GpuQueue,
+    GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor,
+    GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp,
+    GpuTextureFormat, GpuTextureView, GpuVertexAttribute, GpuVertexBufferLayout, GpuVertexFormat,
+    GpuVertexState, GpuVertexStepMode, gpu_buffer_usage, gpu_shader_stage,
 };
 
 pub fn make_selection_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, OverlayError> {
@@ -23,10 +21,7 @@ pub fn make_selection_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, O
     buffer_layout.set_type(GpuBufferBindingType::ReadOnlyStorage);
     bind_group_entry.set_buffer(&buffer_layout);
 
-    let arr = Array::new();
-    arr.push(&bind_group_entry);
-
-    let desc = GpuBindGroupLayoutDescriptor::new(&arr);
+    let desc = GpuBindGroupLayoutDescriptor::new(&[bind_group_entry]);
     desc.set_label("sel_layout");
     let bg_layout = device.create_bind_group_layout(&desc)?;
 
@@ -38,25 +33,25 @@ fn make_sel_bind_group(
     layout: &GpuBindGroupLayout,
     buf: &GpuBuffer,
 ) -> GpuBindGroup {
-    let arr = Array::new();
-    arr.push(&GpuBindGroupEntry::new(0, &GpuBufferBinding::new(buf)));
+    let bind_group_entry = [GpuBindGroupEntry::new_with_gpu_buffer(0, buf)];
 
-    let desc = GpuBindGroupDescriptor::new(&arr, layout);
+    let desc = GpuBindGroupDescriptor::new(&bind_group_entry, layout);
     desc.set_label("sel_bg");
     device.create_bind_group(&desc)
 }
 
 fn make_topo_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, OverlayError> {
-    let arr = Array::new();
-    for i in 0u32..3 {
-        let e = GpuBindGroupLayoutEntry::new(i, gpu_shader_stage::VERTEX);
-        let bl = GpuBufferBindingLayout::new();
-        bl.set_type(GpuBufferBindingType::ReadOnlyStorage);
-        e.set_buffer(&bl);
-        arr.push(&e);
-    }
+    let bgls: Vec<GpuBindGroupLayoutEntry> = (0u32..3)
+        .map(|i| {
+            let entry = GpuBindGroupLayoutEntry::new(i, gpu_shader_stage::VERTEX);
+            let bl = GpuBufferBindingLayout::new();
+            bl.set_type(GpuBufferBindingType::ReadOnlyStorage);
+            entry.set_buffer(&bl);
+            entry
+        })
+        .collect();
 
-    let desc = GpuBindGroupLayoutDescriptor::new(&arr);
+    let desc = GpuBindGroupLayoutDescriptor::new(&bgls);
     desc.set_label("topo_layout");
     let bg_layout = device.create_bind_group_layout(&desc)?;
 
@@ -70,11 +65,13 @@ pub fn make_topo_bind_group(
     topo_a: &GpuBuffer,
     topo_b: &GpuBuffer,
 ) -> GpuBindGroup {
-    let arr = Array::new();
-    arr.push(&GpuBindGroupEntry::new(0, &GpuBufferBinding::new(pos)));
-    arr.push(&GpuBindGroupEntry::new(1, &GpuBufferBinding::new(topo_a)));
-    arr.push(&GpuBindGroupEntry::new(2, &GpuBufferBinding::new(topo_b)));
-    let desc = GpuBindGroupDescriptor::new(&arr, layout);
+    let entries = [
+        GpuBindGroupEntry::new_with_gpu_buffer(0, pos),
+        GpuBindGroupEntry::new_with_gpu_buffer(1, topo_a),
+        GpuBindGroupEntry::new_with_gpu_buffer(2, topo_b),
+    ];
+
+    let desc = GpuBindGroupDescriptor::new(&entries, layout);
 
     desc.set_label("topo_bg");
     device.create_bind_group(&desc)
@@ -160,7 +157,7 @@ fn build_pipeline(
     sample_count: u32,
     wgsl: &str,
     topology: GpuPrimitiveTopology,
-    vertex_attrs: Option<&[(u32, f64, GpuVertexFormat)]>,
+    vertex_attrs: Option<&[(u32, u32, GpuVertexFormat)]>,
     depth_bias: i32,
     use_blend: bool,
     depth_compare: GpuCompareFunction,
@@ -170,32 +167,38 @@ fn build_pipeline(
 
     let vs = GpuVertexState::new(&module);
     vs.set_entry_point("vs");
+
     if let Some(attrs) = vertex_attrs {
-        let vbs = Array::new();
+        let mut vbs: Vec<js_sys::JsOption<GpuVertexBufferLayout>> = Vec::with_capacity(attrs.len());
+
         for &(location, stride, fmt) in attrs {
-            let a = Array::new();
-            a.push(&GpuVertexAttribute::new(fmt, 0f64, location));
-            let vbl = GpuVertexBufferLayout::new(stride, &a);
+            let attr = [GpuVertexAttribute::new(fmt, 0, location)];
+            let vbl = GpuVertexBufferLayout::new(stride, &attr);
             vbl.set_step_mode(GpuVertexStepMode::Vertex);
-            vbs.push(&vbl);
+
+            vbs.push(js_sys::JsOption::wrap(vbl));
         }
+
         vs.set_buffers(&vbs);
     }
 
-    let targets = Array::new();
     let target = GpuColorTargetState::new(format);
+
     if use_blend {
         let cc = GpuBlendComponent::new();
         cc.set_src_factor(GpuBlendFactor::SrcAlpha);
         cc.set_dst_factor(GpuBlendFactor::OneMinusSrcAlpha);
         cc.set_operation(GpuBlendOperation::Add);
+
         let ac = GpuBlendComponent::new();
         ac.set_src_factor(GpuBlendFactor::One);
         ac.set_dst_factor(GpuBlendFactor::OneMinusSrcAlpha);
         ac.set_operation(GpuBlendOperation::Add);
+
         target.set_blend(&GpuBlendState::new(&ac, &cc));
     }
-    targets.push(&target);
+
+    let targets: Vec<js_sys::JsOption<GpuColorTargetState>> = vec![js_sys::JsOption::wrap(target)];
 
     let fs = GpuFragmentState::new(&module, &targets);
     fs.set_entry_point("fs");
@@ -218,10 +221,13 @@ fn build_pipeline(
         None
     };
 
-    let bgls = Array::new();
+    let mut bgls: Vec<js_sys::JsOption<GpuBindGroupLayout>> =
+        Vec::with_capacity(bind_group_layouts.len());
+
     for l in bind_group_layouts {
-        bgls.push(*l);
+        bgls.push(js_sys::JsOption::wrap((**l).clone()));
     }
+
     let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
 
     let prim = GpuPrimitiveState::new();
@@ -250,9 +256,9 @@ fn upload_u32_storage(
     data: &[u32],
     label: &str,
 ) -> Result<GpuBuffer, OverlayError> {
-    let byte_len = (data.len() * 4).max(4) as f64;
+    let byte_len = (data.len() * 4).max(4);
     let desc = GpuBufferDescriptor::new(
-        byte_len,
+        byte_len as u32,
         gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_DST,
     );
     desc.set_label(label);
@@ -267,7 +273,7 @@ fn upload_u32_storage(
 
 fn create_storage(
     device: &GpuDevice,
-    byte_len: f64,
+    byte_len: u32,
     label: &str,
 ) -> Result<GpuBuffer, OverlayError> {
     let desc = GpuBufferDescriptor::new(
@@ -283,7 +289,7 @@ fn create_storage(
 pub fn create_selection_buffer(device: &GpuDevice, element_count: u32, label: &str) -> GpuBuffer {
     let slots = element_count.max(4);
     let desc = GpuBufferDescriptor::new(
-        (slots as f64) * 4.0,
+        slots * 4,
         gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_DST,
     );
     desc.set_label(label);
@@ -318,7 +324,7 @@ pub fn ensure_gpu_buffers(
     let gpu = &mut handle.gpu;
 
     if gpu.placeholder_buf.is_none() {
-        gpu.placeholder_buf = create_storage(device, 16.0, "overlay_placeholder").ok();
+        gpu.placeholder_buf = create_storage(device, 16, "overlay_placeholder").ok();
     }
 
     let tri_count = (cpu.indices.len() / 3) as u32;
@@ -370,19 +376,22 @@ pub fn render_overlay(
     let encoder =
         device.create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
 
-    let color_att =
-        GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, color_view);
+    let color_att = GpuRenderPassColorAttachment::new_with_gpu_texture_view(
+        GpuLoadOp::Load,
+        GpuStoreOp::Store,
+        color_view,
+    );
     if let Some(rt) = resolve_target {
-        color_att.set_resolve_target(rt);
+        color_att.set_resolve_target_gpu_texture_view(rt);
     }
-    let color_atts = Array::new();
-    color_atts.push(&color_att);
+    let color_attrs: [js_sys::JsOption<GpuRenderPassColorAttachment>; 1] =
+        [js_sys::JsOption::wrap(color_att)];
 
-    let depth_att = GpuRenderPassDepthStencilAttachment::new(depth_view);
+    let depth_att = GpuRenderPassDepthStencilAttachment::new_with_gpu_texture_view(depth_view);
     depth_att.set_depth_load_op(GpuLoadOp::Load);
     depth_att.set_depth_store_op(GpuStoreOp::Store);
 
-    let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+    let pass_desc = GpuRenderPassDescriptor::new(&color_attrs);
     pass_desc.set_depth_stencil_attachment(&depth_att);
 
     let pass = encoder.begin_render_pass(&pass_desc)?;
@@ -466,9 +475,8 @@ pub fn render_overlay(
 
     pass.end();
 
-    let cmds = Array::new();
-    cmds.push(&encoder.finish());
-    queue.submit(&cmds);
+    let command_buffers = encoder.finish();
+    queue.submit(&[command_buffers]);
 
     Ok(())
 }

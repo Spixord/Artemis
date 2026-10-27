@@ -1,12 +1,11 @@
 use crate::core::nodes::render::states::scene::error::SceneError;
 use crate::core::resources::scene_object::{MeshBatchRecord, SceneObjectRecord, SceneSnapshot};
-use js_sys::Array;
 use std::collections::HashMap;
 use web_sys::{
     GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
-    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBinding,
-    GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor, GpuDevice, GpuQueue,
-    gpu_buffer_usage, gpu_shader_stage,
+    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBindingLayout,
+    GpuBufferBindingType, GpuBufferDescriptor, GpuDevice, GpuQueue, gpu_buffer_usage,
+    gpu_shader_stage,
 };
 
 pub const MODEL_MATRIX_BYTES: u32 = 64;
@@ -33,59 +32,49 @@ impl SceneState {
         max_transforms: u32,
     ) -> Result<Self, SceneError> {
         let object_layout = {
-            let entries = Array::new();
-            let e = GpuBindGroupLayoutEntry::new(
+            let entries = GpuBindGroupLayoutEntry::new(
                 0,
                 gpu_shader_stage::COMPUTE | gpu_shader_stage::VERTEX,
             );
             let bl = GpuBufferBindingLayout::new();
             bl.set_type(GpuBufferBindingType::ReadOnlyStorage);
-            e.set_buffer(&bl);
-            entries.push(&e);
+            entries.set_buffer(&bl);
 
-            let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+            let desc = GpuBindGroupLayoutDescriptor::new(&[entries]);
             desc.set_label("scene_object_layout");
             device.create_bind_group_layout(&desc)?
         };
 
         let transform_layout = {
-            let entries = Array::new();
-            let e = GpuBindGroupLayoutEntry::new(
+            let entries = GpuBindGroupLayoutEntry::new(
                 0,
                 gpu_shader_stage::COMPUTE | gpu_shader_stage::VERTEX,
             );
             let bl = GpuBufferBindingLayout::new();
             bl.set_type(GpuBufferBindingType::ReadOnlyStorage);
-            e.set_buffer(&bl);
-            entries.push(&e);
+            entries.set_buffer(&bl);
 
-            let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+            let desc = GpuBindGroupLayoutDescriptor::new(&[entries]);
             desc.set_label("scene_transform_layout");
             device.create_bind_group_layout(&desc)?
         };
 
         let object_buf = device.create_buffer(&GpuBufferDescriptor::new(
-            (size_of::<SceneObjectRecord>() as f64) * max_objects as f64,
+            (size_of::<SceneObjectRecord>() as u32) * max_objects,
             gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_DST,
         ))?;
 
         let transform_buf = device.create_buffer(&GpuBufferDescriptor::new(
-            (MODEL_MATRIX_BYTES as f64) * max_transforms as f64,
+            MODEL_MATRIX_BYTES * max_transforms,
             gpu_buffer_usage::STORAGE | gpu_buffer_usage::COPY_DST,
         ))?;
 
-        let object_binding = GpuBufferBinding::new(&object_buf);
-        object_binding.set_size((size_of::<SceneObjectRecord>() as f64) * max_objects as f64);
-        let object_entries = Array::new();
-        object_entries.push(&GpuBindGroupEntry::new(0, &object_binding));
+        let object_entries = [GpuBindGroupEntry::new_with_gpu_buffer(0, &object_buf)];
         let object_bg_desc = GpuBindGroupDescriptor::new(&object_entries, &object_layout);
         object_bg_desc.set_label("scene_object_bg");
         let object_bg = device.create_bind_group(&object_bg_desc);
 
-        let transform_binding = GpuBufferBinding::new(&transform_buf);
-        transform_binding.set_size((MODEL_MATRIX_BYTES as f64) * max_transforms as f64);
-        let transform_entries = Array::new();
-        transform_entries.push(&GpuBindGroupEntry::new(0, &transform_binding));
+        let transform_entries = [GpuBindGroupEntry::new_with_gpu_buffer(0, &transform_buf)];
         let transform_bg_desc = GpuBindGroupDescriptor::new(&transform_entries, &transform_layout);
         transform_bg_desc.set_label("scene_transform_bg");
         let transform_bg = device.create_bind_group(&transform_bg_desc);

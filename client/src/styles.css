@@ -52,6 +52,13 @@
     --ui-action-secondary-foreground: #FFFFFF;
 
     --ui-focus: var(--brand-artemis-primary-1);
+    --ui-selection: var(--brand-artemis-primary-1);
+    --ui-selection-hover: var(--brand-artemis-primary-2);
+
+    --ui-outline-default: var(--color-neutral-500);
+    --ui-outline-hover: var(--brand-artemis-primary-2);
+    --ui-outline-selected: var(--ui-selection);
+
     --ui-link: var(--brand-artemis-primary-1);
     --ui-link-hover: var(--brand-artemis-primary-2);
 
@@ -81,6 +88,11 @@
     --ui-status-warning: #FBBF24;
     --ui-status-danger: #F87171;
     --ui-status-info: #60A5FA;
+
+    --ui-marquee-color: #D4D4D4;
+    --ui-marquee-border-opacity: 0.9;
+    --ui-marquee-fill-opacity: 0.08;
+    --ui-marquee-border-width: 1px;
 }
 
 @theme inline {
@@ -125,6 +137,13 @@
     --color-ui-interactive-active: var(--ui-interactive-active);
 
     --color-ui-focus: var(--ui-focus);
+    --color-ui-selection: var(--ui-selection);
+    --color-ui-selection-hover: var(--ui-selection-hover);
+
+    --color-ui-outline-default: var(--ui-outline-default);
+    --color-ui-outline-hover: var(--ui-outline-hover);
+    --color-ui-outline-selected: var(--ui-outline-selected);
+
     --color-ui-link: var(--ui-link);
     --color-ui-link-hover: var(--ui-link-hover);
     --color-ui-selection-bg: var(--ui-selection-bg);

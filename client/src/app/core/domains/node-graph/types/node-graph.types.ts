@@ -72,7 +72,14 @@ export type WasmNodeInstance = {
     id: number;
     def_id: number;
     metadata?: Record<string, any> | null;
+    scope?: number | null;
     inputs: WasmNodeInputValue[];
+};
+
+export type WasmGraphScope = {
+    id: number;
+    name: string;
+    parent: number | null;
 };
 
 export type WasmNodeInputValue = {
@@ -85,6 +92,41 @@ export type WasmConnection = {
     from_port: number;
     to_node: number;
     to_port: number;
+};
+
+export type NodeGraphInterfaceInput = {
+    /**
+     * Stable key of the input exposed by the parent subgraph node.
+     */
+    key: string;
+
+    /**
+     * Internal input that receives the value from the parent.
+     */
+    target: {
+        nodeUuid: string;
+        portKey: string;
+    };
+};
+
+export type NodeGraphInterfaceOutput = {
+    /**
+     * Stable key of the output exposed by the parent subgraph node.
+     */
+    key: string;
+
+    /**
+     * Internal output that supplies the value to the parent.
+     */
+    source: {
+        nodeUuid: string;
+        portKey: string;
+    };
+};
+
+export type NodeGraphInterface = {
+    inputs: NodeGraphInterfaceInput[];
+    outputs: NodeGraphInterfaceOutput[];
 };
 
 export type DomainDef = {
@@ -209,6 +251,7 @@ export type NodeGraph = {
     displayNodeId: number | null;
     parentGraphId?: string | null;
     ownerNodeUuid?: string | null;
+    interface: NodeGraphInterface;
 };
 
 export type NodeDefinition = {
@@ -345,6 +388,7 @@ export type PersistedGraphNode = {
     nodeDefId: string;
     kind: NodeKind;
     position: { x: number; y: number };
+    subgraphId?: string | null;
     collapsed: boolean;
     dataRefs?: Record<string, DataRef>;
     attributes: Record<string, any>;
@@ -371,12 +415,11 @@ export type PersistedGraph = {
     objectUuid: StableUuid;
     domain: 'Geometry' | 'Modeling' | 'Material' | string;
     displayNodeUuid?: string | null;
+    parentGraphId?: string | null;
+    ownerNodeUuid?: string | null;
     nodes: PersistedGraphNode[];
     connections: PersistedGraphConnection[];
-    // ui: {
-    //     zoom?: number;
-    //     pan?: { x: number; y: number };
-    // };
+    interface?: NodeGraphInterface;
 };
 
 export type PersistedSceneDocument = {

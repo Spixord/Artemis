@@ -36,10 +36,13 @@ import {
 import { NodeWrapperComponent } from '@core/domains/node-graph/components/node-wrapper/node-wrapper.component';
 import { ViewportService } from '@core/domains/node-graph/services/viewport.service';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
+import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
+import { NodeGraphOperationBeginContext, Operation } from '@core/tools/types/operation.types';
+import { NodeGraphOperationSurface } from '@core/tools/types/operation-surface.types';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-generic-node-editor',
+    selector: 'artemis-generic-node-editor',
     standalone: true,
     imports: [CommonModule, FormsModule, NodeWrapperComponent],
     providers: [ViewportService],
@@ -93,6 +96,8 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
     private readonly SNAP_DISTANCE_PX = 30;
 
+    private operationInteractionEnabled = true;
+
     private readonly cdr = inject(ChangeDetectorRef);
     private readonly zone = inject(NgZone);
     private readonly viewportService = inject(ViewportService);
@@ -102,6 +107,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     private readonly socketPositionService = inject(SocketPositionService);
     private readonly connectionRendererService = inject(ConnectionRendererService);
     private readonly domainRegistryService = inject(DomainRegistryService);
+    private readonly toolOperationSessionService = inject(ToolOperationSessionService, { optional: true });
 
     readonly viewport = this.viewportService.viewport;
     readonly interaction = this.interactionService.state;
@@ -130,8 +136,16 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
         this.resizeCanvas();
         this.scheduleCanvasDraw();
 
+        this.graphContainer().nativeElement.addEventListener(
+            'pointerdown',
+            this.onGraphPointerDownCapture,
+            true, // Capture phase: execute before node-level handlers.
+        );
+
         window.addEventListener('pointermove', this.onWindowPointerMove, { passive: false });
+
         window.addEventListener('pointerup', this.onWindowPointerUp);
+        window.addEventListener('pointercancel', this.onWindowPointerCancel);
     }
 
     private scheduleCanvasDraw(): void {
@@ -241,10 +255,81 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
         return this.domainRegistryService.getSocketColorMap().get(type) || '#6b7280';
     }
 
+    private getGraphSurfaceId(): string {
+        const graph = this.graph();
+
+        return `node-graph:${graph.type}:${graph.id}`;
+    }
+
+    private isGraphOperationActive(): boolean {
+        return (
+            !this.operationInteractionEnabled ||
+            (this.toolOperationSessionService?.isActiveForSurface(this.getGraphSurfaceId()) ?? false)
+        );
+    }
+
+    private createOperationContext(event: PointerEvent): NodeGraphOperationBeginContext {
+        const container = this.graphContainer().nativeElement;
+        const graph = this.graphSessionService.currentGraph;
+        const rect = container.getBoundingClientRect();
+
+        const surface: NodeGraphOperationSurface = {
+            kind: 'node-graph',
+            id: `node-graph:${graph.type}:${graph.id}`,
+            element: container,
+            container,
+            overlayRoot: container,
+            domain: graph.type,
+            graphKey: graph.id, // Add this
+
+            getLocalPoint: (clientX, clientY) => {
+                const bounds = container.getBoundingClientRect();
+
+                return {
+                    x: clientX - bounds.left,
+                    y: clientY - bounds.top,
+                };
+            },
+
+            getSize: () => {
+                const bounds = container.getBoundingClientRect();
+
+                return {
+                    width: bounds.width,
+                    height: bounds.height,
+                };
+            },
+
+            render: async () => {
+                this.scheduleCanvasDraw();
+            },
+
+            setInteractionEnabled: (enabled: boolean) => {
+                this.operationInteractionEnabled = enabled;
+            },
+        };
+
+        return {
+            surface,
+            pointerId: event.pointerId,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            button: event.button,
+            shiftKey: event.shiftKey,
+            ctrlKey: event.ctrlKey,
+            metaKey: event.metaKey,
+        };
+    }
+
     onCanvasMouseDown(event: MouseEvent): void {
+        if (this.isGraphOperationActive()) {
+            return;
+        }
+
         if (event.shiftKey && event.button === 0) {
             event.preventDefault();
             event.stopPropagation();
+
             this.isPanning = true;
             this.panStartX = event.clientX;
             this.panStartY = event.clientY;
@@ -253,15 +338,34 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
             return;
         }
 
-        if (event.button === 0) {
-            const target = event.target as HTMLElement;
-            if (target === this.graphContainer().nativeElement || target.tagName === 'CANVAS') {
-                this.graphSessionService.selectNode(0, false);
-            }
+        if (event.button !== 0) {
+            return;
         }
+
+        const target = event.target;
+
+        if (!(target instanceof HTMLElement)) {
+            return;
+        }
+
+        // Do not clear the selection when clicking a node or its controls.
+        if (
+            target.closest(
+                '[data-node-id], [data-socket-id], button, input, select, textarea, [contenteditable="true"]',
+            )
+        ) {
+            return;
+        }
+
+        // Empty graph background: clear the selection.
+        this.graphSessionService.selectNodes([], false);
     }
 
     onCanvasMouseMove(event: MouseEvent): void {
+        if (this.isGraphOperationActive()) {
+            return;
+        }
+
         const interaction = this.interactionService.current;
 
         if (interaction.isConnecting && interaction.connectionStart) {
@@ -301,6 +405,10 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     }
 
     onCanvasMouseUp(event: MouseEvent): void {
+        if (this.isGraphOperationActive()) {
+            return;
+        }
+
         if (this.interactionService.current.isConnecting && event.button === 0) {
             const interaction = this.interactionService.current;
             const snapTarget = interaction.snapTarget;
@@ -364,6 +472,38 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
         }
     }
 
+    private onGraphPointerDownCapture = (event: PointerEvent): void => {
+        if (event.button !== 0 || !this.toolOperationSessionService) {
+            return;
+        }
+
+        const target = event.target;
+
+        if (
+            target instanceof Element &&
+            target.closest('button, input, select, textarea, [data-socket-id], [data-no-operation]')
+        ) {
+            return;
+        }
+
+        // Do not start another operation while this graph's operation
+        // already owns pointer interaction.
+        if (this.isGraphOperationActive()) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
+
+        this.toolOperationSessionService.pointerDown(this.createOperationContext(event));
+
+        // Only suppress ordinary graph behavior if an operation actually
+        // started on this surface.
+        if (this.isGraphOperationActive()) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    };
+
     onWheel(event: WheelEvent): void {
         if (event.shiftKey) {
             event.preventDefault();
@@ -376,6 +516,12 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     }
 
     onNodePointerDown(event: PointerEvent, node: Node): void {
+        if (this.isGraphOperationActive()) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
+
         if (event.button !== 0) {
             return;
         }
@@ -409,13 +555,20 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     }
 
     onNodeDblClick(nodeId: number): void {
-        const currentDomain = this.domainRegistryService.currentDomain();
-        if (currentDomain !== 'Geometry') {
+        const node = this.graphNodes().find((n) => n.nodeId === nodeId);
+        if (!node) {
             return;
         }
 
-        const node = this.graphNodes().find((n) => n.nodeId === nodeId);
-        if (!node) {
+        if (node.category === 'nodegraph') {
+            if (this.graphSessionService.enterSubgraph(nodeId)) {
+                this.viewportService.reset();
+            }
+            return;
+        }
+
+        const currentDomain = this.domainRegistryService.currentDomain();
+        if (currentDomain !== 'Geometry') {
             return;
         }
 
@@ -436,6 +589,11 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
     // Runs outside Angular zone for performance
     private onWindowPointerMove = (event: PointerEvent): void => {
+        if (this.isGraphOperationActive()) {
+            this.toolOperationSessionService?.pointerMove(this.createOperationContext(event));
+            return;
+        }
+
         if (this.isPanning) {
             event.preventDefault();
             const deltaX = event.clientX - this.panStartX;
@@ -467,6 +625,19 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     };
 
     private onWindowPointerUp = (event: PointerEvent): void => {
+        if (this.isGraphOperationActive()) {
+            const service = this.toolOperationSessionService;
+
+            if (service) {
+                void service.pointerUp(this.createOperationContext(event)).catch((error: unknown) => {
+                    console.error('Failed to complete node graph tool operation:', error);
+                });
+            }
+
+            this.scheduleCanvasDraw();
+            return;
+        }
+
         if (this.isPanning) {
             this.zone.run(() => {
                 this.isPanning = false;
@@ -478,6 +649,26 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
         this.draggingNodeId = null;
         this.dragStartWorldPos = null;
         this.dragStartMouseWorld = null;
+        this.scheduleCanvasDraw();
+    };
+
+    private onWindowPointerCancel = (_event: PointerEvent): void => {
+        if (this.isGraphOperationActive()) {
+            this.toolOperationSessionService?.cancelActiveForSurface(this.getGraphSurfaceId());
+        }
+
+        if (this.isPanning) {
+            this.zone.run(() => {
+                this.isPanning = false;
+                this.graphContainer().nativeElement.style.cursor = 'default';
+                this.interactionService.stopPanning();
+            });
+        }
+
+        this.draggingNodeId = null;
+        this.dragStartWorldPos = null;
+        this.dragStartMouseWorld = null;
+
         this.scheduleCanvasDraw();
     };
 
@@ -588,10 +779,48 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
     @HostListener('document:keydown', ['$event'])
     onKeyDown(event: KeyboardEvent): void {
+        const target = event.target;
+
+        const isTypingTarget =
+            target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable="true"]');
+
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'g' && !event.repeat && !isTypingTarget) {
+            event.preventDefault();
+
+            if (!this.isGraphOperationActive() && this.graphSessionService.groupSelectedIntoSubgraph()) {
+                this.connectionChanged.emit();
+            }
+
+            return;
+        }
+
+        if (event.key.toLowerCase() === 'b' && !event.repeat && !isTypingTarget) {
+            const session = this.toolOperationSessionService;
+
+            if (!session) {
+                console.error('[BoxSelect] ToolOperationSessionService is not provided.');
+                return;
+            }
+
+            if (!session.getHandler(Operation.BOX_SELECT)) {
+                console.error('[BoxSelect] Handler not registered. Check operation providers.');
+                return;
+            }
+
+            session.arm(Operation.BOX_SELECT);
+
+            console.info('[BoxSelect] Armed. Drag a rectangle over the graph.');
+
+            event.preventDefault();
+            return;
+        }
         if (event.key === 'Escape') {
             this.interactionService.selectConnection(null);
             if (this.interactionService.current.isConnecting) {
                 this.interactionService.cancelConnection();
+            }
+            if (this.isGraphOperationActive()) {
+                this.toolOperationSessionService?.cancelActiveForSurface(this.getGraphSurfaceId());
             }
         }
         if (
@@ -624,6 +853,10 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     }
 
     ngOnDestroy(): void {
+        this.toolOperationSessionService?.cancelActiveForSurface(this.getGraphSurfaceId());
+
+        this.graphContainer().nativeElement.removeEventListener('pointerdown', this.onGraphPointerDownCapture, true);
+
         this.resizeObserver?.disconnect();
 
         if (this.animationFrameId) {
@@ -632,6 +865,8 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
         window.removeEventListener('pointermove', this.onWindowPointerMove);
         window.removeEventListener('pointerup', this.onWindowPointerUp);
+        window.removeEventListener('pointercancel', this.onWindowPointerCancel);
+
         this.socketPositionService.clear();
         this.interactionService.reset();
     }

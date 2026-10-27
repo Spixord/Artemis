@@ -11,6 +11,7 @@ use crate::core::resources::mesh::Mesh;
 use crate::core::resources::scene_object::MeshBatchRecord;
 use js_sys::Promise;
 use std::collections::HashMap;
+use wasm_bindgen::sys::Undefined;
 use web_sys::{
     GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuDevice, GpuQueue, GpuTexture, GpuTextureFormat,
 };
@@ -335,7 +336,7 @@ impl OverlayState {
 
     /// Returns a JS Promise that resolves once the readback buffer is mapped.
     /// Await this before calling `finish_pick_overlay`.
-    pub fn map_pick_readback(&self, viewport_id: u32) -> Result<Promise, OverlayError> {
+    pub fn map_pick_readback(&self, viewport_id: u32) -> Result<Promise<Undefined>, OverlayError> {
         Ok(self
             .pick_states
             .get(&viewport_id)
@@ -652,7 +653,10 @@ impl OverlayState {
         Ok(())
     }
 
-    pub fn map_object_pick_readback(&self, viewport_id: u32) -> Result<Promise, OverlayError> {
+    pub fn map_object_pick_readback(
+        &self,
+        viewport_id: u32,
+    ) -> Result<Promise<Undefined>, OverlayError> {
         Ok(self
             .object_pick_states
             .get(&viewport_id)

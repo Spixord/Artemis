@@ -19,6 +19,7 @@ import { provideNodeGraph } from '@core/domains/node-graph/providers/node-graph.
 import { provideMaterialXDomain } from '@core/domains/materialx/providers/materialx-domain.providers';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session.token';
+import { TOOL_SURFACE } from '@core/tools/types/tool-surface.token';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -29,6 +30,7 @@ import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session
         EditModeControllerService,
 
         ...provideTools(),
+        { provide: TOOL_SURFACE, useValue: 'viewport' },
         ...provideNodeGraph(),
         ...provideModelingDomain(),
         ...provideMaterialXDomain(),

@@ -105,7 +105,7 @@ export class CommandRegistryService {
     }
 
     private async addViewportGeometryNode(nodeDefId: number, position: { x: number; y: number }): Promise<void> {
-        const node = this.graphCoreService.createNode('Geometry', nodeDefId, position);
+        const node = this.graphCoreService.createNode('Geometry', nodeDefId, position, undefined, 'object');
 
         this.graphCoreService.addNodeToGraph('Geometry', this.graphCoreService.GLOBAL_GEOMETRY_ID, node);
 

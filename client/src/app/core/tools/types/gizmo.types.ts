@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type { ToolOperationSurface } from './operation-surface.types';
 
 export type GizmoUpdateContext =
     | {
@@ -15,7 +16,7 @@ export type GizmoUpdateContext =
           y1: number;
           canvasWidth: number;
           canvasHeight: number;
-          camera: THREE.Camera;
+          camera?: THREE.Camera;
       };
 
 export type IGizmo = {
@@ -23,11 +24,12 @@ export type IGizmo = {
 
     visualize?(center: THREE.Vector3, normal: THREE.Vector3): Promise<void>;
 
-    update?(context: GizmoUpdateContext): void;
+    mount?(surface: ToolOperationSurface): void;
+    unmount?(): void;
 
+    update?(context: GizmoUpdateContext): void;
     updateFacing?(camera: THREE.Camera): void;
 
     getObject(): THREE.Object3D | null;
-
     dispose(): void;
 };

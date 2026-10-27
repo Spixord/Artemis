@@ -11,6 +11,7 @@ export const OBJECT_MODE_TOOLS: ModeToolsConfig = {
             iconName: 'lucideMousePointer2',
             shortcut: 'Q',
             order: 10,
+            surfaces: ['viewport', 'node-graph'],
             children: [
                 {
                     id: 'box-select',
@@ -19,6 +20,7 @@ export const OBJECT_MODE_TOOLS: ModeToolsConfig = {
                     iconName: 'lucideSquareDashed',
                     shortcut: 'B',
                     order: 11,
+                    surfaces: ['viewport', 'node-graph'],
                 },
             ],
         },

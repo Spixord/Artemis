@@ -28,7 +28,7 @@ import { NONE } from '@core/domains/node-graph/types/node-graph.types';
 import { ViewportIdService } from '@core/workspace/services/viewport-id.service';
 import { ViewportExecutionContextService } from '@core/workspace/services/viewport-context.service';
 import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
-import { OperationBeginContext } from '@core/tools/types/operation.types';
+import { ViewportOperationBeginContext } from '@core/tools/types/operation.types';
 import { ViewportGizmoComponent } from '@components/viewport-gizmo/viewport-gizmo.component';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
@@ -36,6 +36,7 @@ import { InfiniteDragDirective } from '@directives/infinite-drag.directive';
 import { CameraControlsService } from '@services/core/camera-controls.service';
 import { InfiniteDragEndReason, InfiniteDragMove, InfiniteDragStart } from '@directives/infinite-drag.types';
 import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-api.service';
+import { ViewportOperationSurface } from '@core/tools/types/operation-surface.types';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -78,10 +79,13 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     private animRafId: number | null = null;
     private destroyed = false;
 
+    private operationInteractionEnabled = true;
+
     // Bound handlers
     private pointerMoveHandler = this.onPointerMove.bind(this);
     private pointerUpHandler = this.onPointerUp.bind(this);
     private pointerDownHandler = this.onPointerDown.bind(this);
+    private pointerCancelHandler = this.onPointerCancel.bind(this);
 
     readonly viewportId = input<number>(ViewportIdService.NONE);
 
@@ -140,14 +144,18 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     ngOnDestroy(): void {
         this.destroyed = true;
-        this.toolOperationSessionService.cancelActive();
+        this.toolOperationSessionService.cancelActiveForSurface(this.operationSurfaceId);
+
         if (this.animRafId !== null) {
             cancelAnimationFrame(this.animRafId);
             this.animRafId = null;
         }
+
         this.subs.forEach((s) => s.unsubscribe());
         this.detachPointerHandlers();
+
         this.overlayService.disposeAll();
+
         this.disposeGizmo();
         this.sceneFacadeService.disposeViewport(this.viewportId(), this.canvasContainer()!.nativeElement);
     }
@@ -160,7 +168,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         el.addEventListener('pointerdown', this.pointerDownHandler, { passive: false });
         el.addEventListener('pointermove', this.pointerMoveHandler, { passive: true });
         el.addEventListener('pointerup', this.pointerUpHandler, { passive: true });
-        el.addEventListener('pointercancel', this.pointerUpHandler, { passive: true });
+        el.addEventListener('pointercancel', this.pointerCancelHandler);
     }
 
     private detachPointerHandlers(): void {
@@ -171,7 +179,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         el.removeEventListener('pointerdown', this.pointerDownHandler);
         el.removeEventListener('pointermove', this.pointerMoveHandler);
         el.removeEventListener('pointerup', this.pointerUpHandler);
-        el.removeEventListener('pointercancel', this.pointerUpHandler);
+        el.addEventListener('pointercancel', this.pointerCancelHandler);
     }
 
     private getActiveCanvas(): HTMLCanvasElement {
@@ -213,7 +221,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
             this.isDragging = true;
         }
 
-        if (this.toolOperationSessionService.isActive()) {
+        if (this.toolOperationSessionService.isActiveForSurface(this.operationSurfaceId)) {
             const operationContext = this.buildOperationContext(event, canvas, rect);
             this.toolOperationSessionService.pointerMove(operationContext);
         }
@@ -228,7 +236,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         const canvas = this.getActiveCanvas();
         const rect = canvas.getBoundingClientRect();
 
-        if (this.toolOperationSessionService.isActive()) {
+        if (this.toolOperationSessionService.isActiveForSurface(this.operationSurfaceId)) {
             const operationContext = this.buildOperationContext(event, canvas, rect);
             void this.toolOperationSessionService.pointerUp(operationContext).then((handled) => {
                 if (handled) {
@@ -253,6 +261,16 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         } catch {
             /* empty */
         }
+        this.resetPointerState();
+    }
+
+    private onPointerCancel(event: PointerEvent): void {
+        if (this.pointerDownId !== event.pointerId) {
+            return;
+        }
+
+        this.toolOperationSessionService.cancelActiveForSurface(this.operationSurfaceId);
+
         this.resetPointerState();
     }
 
@@ -297,11 +315,15 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
          * Plain left drag only becomes camera navigation when there
          * isn't an active modeling operation.
          */
+        if (!this.operationInteractionEnabled) {
+            return false;
+        }
+
         if (event.button !== 0) {
             return true;
         }
 
-        return !this.toolOperationSessionService.isActive();
+        return !this.toolOperationSessionService.isActiveForSurface(this.operationSurfaceId);
     };
 
     private handleModeChange(mode: Mode): void {
@@ -329,6 +351,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
             const label = this.graphSessionService.currentGraph.nodes.get(nodeId)?.name ?? 'Object';
 
             this.nodeDrillDownService.push({
+                kind: 'object',
                 label,
                 domain: 'Geometry',
                 nodeUuid,
@@ -351,13 +374,20 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
 
         this.objectSelectionService.setSelectionLocked(false);
 
-        if (this.nodeDrillDownService.isNested()) {
+        const leftObject = this.nodeDrillDownService.leaveObject();
+
+        if (leftObject) {
             this.nodeDrillDownService.pop();
             this.domainRegistryService.switchDomain('Geometry');
         }
 
         this.tapeExecutorService.clearDisplayNode();
         this.tapeExecutorService.invalidate(); // drop stale cache key
+
+        if (leftObject) {
+            this.graphSessionService.syncWithDrillDown();
+        }
+
         await this.tapeExecutorService.execute('topology', 'viewport');
 
         const selectedObjectHandle = this.objectSelectionService.getSelectedObject();
@@ -376,21 +406,67 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         });
     }
 
+    private get operationSurfaceId(): string {
+        return `viewport:${this.viewportId()}`;
+    }
+
     private buildOperationContext(
         event: PointerEvent,
         canvas: HTMLCanvasElement,
         rect: DOMRect,
-    ): OperationBeginContext {
-        return {
+    ): ViewportOperationBeginContext {
+        // Keep your existing logic here that obtains these values:
+        // viewportId, scene, camera, and render.
+
+        const surface: ViewportOperationSurface = {
+            kind: 'viewport',
+            id: `viewport:${this.viewportId()}`,
+            element: canvas,
+            overlayRoot: canvas.parentElement ?? canvas,
+
+            canvas,
             viewportId: this.viewportId(),
             scene: this.sceneFacadeService.sceneCore.scene,
             camera: this.sceneFacadeService.sceneCore.camera,
-            canvas,
+
+            getLocalPoint: (clientX, clientY) => {
+                const bounds = canvas.getBoundingClientRect();
+
+                return {
+                    x: clientX - bounds.left,
+                    y: clientY - bounds.top,
+                };
+            },
+
+            getSize: () => {
+                const bounds = canvas.getBoundingClientRect();
+
+                return {
+                    width: bounds.width,
+                    height: bounds.height,
+                };
+            },
+
+            // OperationSurfaceBase requires Promise<void>.
+            // Reuse the existing viewport render callback.
+            render: async () => {
+                await this.sceneFacadeService.render();
+            },
+
+            setInteractionEnabled: (enabled: boolean) => {
+                this.operationInteractionEnabled = enabled;
+            },
+        };
+
+        return {
+            surface,
             pointerId: event.pointerId,
             clientX: event.clientX,
             clientY: event.clientY,
+            button: event.button,
             shiftKey: event.shiftKey,
-            render: () => this.sceneFacadeService.render(),
+            ctrlKey: event.ctrlKey,
+            metaKey: event.metaKey,
         };
     }
 

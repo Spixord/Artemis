@@ -18,18 +18,18 @@ use crate::core::shading::wgsl::assemble_shader;
 use crate::core::util::js::js_error_message;
 use artemis_plugin_api::{MeshHandle, ObjectHandle};
 use glam::Mat4;
-use js_sys::{Array, Promise, Uint8Array};
+use js_sys::{Promise, Uint8Array};
 use std::collections::HashMap;
 use std::pin::Pin;
+use wasm_bindgen::sys::Undefined;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
-    GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCanvasContext, GpuColorDict,
-    GpuColorTargetState, GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState,
-    GpuDevice, GpuFragmentState, GpuIndexFormat, GpuLoadOp, GpuMultisampleState,
-    GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuQueue, GpuRenderPassColorAttachment,
-    GpuRenderPassDepthStencilAttachment, GpuRenderPassDescriptor, GpuRenderPipeline,
-    GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat,
-    GpuTextureView, GpuVertexState,
+    GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCanvasContext, GpuColorTargetState,
+    GpuCommandEncoderDescriptor, GpuCompareFunction, GpuDepthStencilState, GpuDevice,
+    GpuFragmentState, GpuIndexFormat, GpuLoadOp, GpuMultisampleState, GpuPipelineLayoutDescriptor,
+    GpuPrimitiveState, GpuQueue, GpuRenderPassColorAttachment, GpuRenderPassDepthStencilAttachment,
+    GpuRenderPassDescriptor, GpuRenderPipeline, GpuRenderPipelineDescriptor,
+    GpuShaderModuleDescriptor, GpuStoreOp, GpuTextureFormat, GpuTextureView, GpuVertexState,
 };
 
 pub struct RenderState {
@@ -305,12 +305,24 @@ impl RenderState {
             swap_view.clone()
         };
 
-        let grid_att =
-            GpuRenderPassColorAttachment::new(GpuLoadOp::Clear, GpuStoreOp::Store, &grid_target);
-        grid_att.set_clear_value(&GpuColorDict::new(0.0, 0.0, 0.0, 1.0));
+        let grid_att = GpuRenderPassColorAttachment::new_with_gpu_texture_view(
+            GpuLoadOp::Clear,
+            GpuStoreOp::Store,
+            &grid_target,
+        );
+        let clear_value = [
+            js_sys::Number::from(0.0),
+            js_sys::Number::from(0.0),
+            js_sys::Number::from(0.0),
+            js_sys::Number::from(1.0),
+        ];
 
-        let grid_atts = Array::new();
-        grid_atts.push(&grid_att);
+        grid_att.set_clear_value(&clear_value);
+
+        let grid_atts: [js_sys::JsOption<GpuRenderPassColorAttachment>; 1] =
+            [js_sys::JsOption::<GpuRenderPassColorAttachment>::wrap(
+                grid_att,
+            )];
 
         let grid_pass = encoder
             .begin_render_pass(&GpuRenderPassDescriptor::new(&grid_atts))
@@ -334,15 +346,20 @@ impl RenderState {
             swap_view.clone()
         };
 
-        let color_att =
-            GpuRenderPassColorAttachment::new(GpuLoadOp::Load, GpuStoreOp::Store, &color_target);
+        let color_att = GpuRenderPassColorAttachment::new_with_gpu_texture_view(
+            GpuLoadOp::Load,
+            GpuStoreOp::Store,
+            &color_target,
+        );
 
         if sample_count > 1 {
-            color_att.set_resolve_target(&swap_view);
+            color_att.set_resolve_target_gpu_texture_view(&swap_view);
         }
 
-        let color_atts = Array::new();
-        color_atts.push(&color_att);
+        let color_attrs: [js_sys::JsOption<GpuRenderPassColorAttachment>; 1] =
+            [js_sys::JsOption::<GpuRenderPassColorAttachment>::wrap(
+                color_att,
+            )];
 
         let depth_view = if sample_count > 1 {
             self.viewport_ref(viewport_id)?
@@ -356,7 +373,7 @@ impl RenderState {
                 .clone()
         };
 
-        let depth_att = GpuRenderPassDepthStencilAttachment::new(&depth_view);
+        let depth_att = GpuRenderPassDepthStencilAttachment::new_with_gpu_texture_view(&depth_view);
         depth_att.set_depth_load_op(GpuLoadOp::Clear);
         depth_att.set_depth_store_op(GpuStoreOp::Store);
         depth_att.set_depth_clear_value(1.0);
@@ -365,7 +382,7 @@ impl RenderState {
             return Ok(());
         };
 
-        let pass_desc = GpuRenderPassDescriptor::new(&color_atts);
+        let pass_desc = GpuRenderPassDescriptor::new(&color_attrs);
         pass_desc.set_depth_stencil_attachment(&depth_att);
 
         let pass = encoder
@@ -508,9 +525,8 @@ impl RenderState {
 
         pass.end();
 
-        let cmds = Array::new();
-        cmds.push(&encoder.finish());
-        self.queue.submit(&cmds);
+        let command_buffers = encoder.finish();
+        self.queue.submit(&[command_buffers]);
 
         if self.edit_mode {
             if let Some(pipelines) = self.overlay.overlay_pipelines() {
@@ -653,8 +669,10 @@ impl RenderState {
         vs.set_entry_point("vs");
         vs.set_buffers(&make_vertex_buffer_layouts());
 
-        let targets = Array::new();
-        targets.push(&GpuColorTargetState::new(format));
+        let targets: [js_sys::JsOption<GpuColorTargetState>; 1] =
+            [js_sys::JsOption::<GpuColorTargetState>::wrap(
+                GpuColorTargetState::new(format),
+            )];
         let fs = GpuFragmentState::new(&module, &targets);
         fs.set_entry_point("fs");
 
@@ -667,18 +685,17 @@ impl RenderState {
         let transform_layout = &self.scene.transform_layout;
         let matcap_layout = self.shading.matcap_layout()?;
 
-        let bgls = Array::new();
-
         // Matcap ABI:
         // group 0 = camera
         // group 1 = objects
         // group 2 = transforms
         // group 3 = matcap
-        bgls.push(camera_layout);
-        bgls.push(object_layout);
-        bgls.push(transform_layout);
-
-        bgls.push(matcap_layout);
+        let bgls: [js_sys::JsOption<GpuBindGroupLayout>; 4] = [
+            js_sys::JsOption::wrap((*camera_layout).clone()),
+            js_sys::JsOption::wrap((*object_layout).clone()),
+            js_sys::JsOption::wrap((*transform_layout).clone()),
+            js_sys::JsOption::wrap((*matcap_layout).clone()),
+        ];
 
         let pipeline_layout = self
             .device
@@ -793,7 +810,10 @@ impl RenderState {
         Ok(())
     }
 
-    pub fn map_object_pick_readback(&self, viewport_id: u32) -> Result<Promise, RenderError> {
+    pub fn map_object_pick_readback(
+        &self,
+        viewport_id: u32,
+    ) -> Result<Promise<Undefined>, RenderError> {
         let promise = self.overlay.map_object_pick_readback(viewport_id)?;
 
         Ok(promise)
@@ -857,7 +877,7 @@ impl RenderState {
 
     /// Returns a JS Promise that resolves once the readback buffer is mapped.
     /// Await this before calling `finish_pick_overlay`.
-    pub fn map_pick_readback(&self, viewport_id: u32) -> Result<Promise, RenderError> {
+    pub fn map_pick_readback(&self, viewport_id: u32) -> Result<Promise<Undefined>, RenderError> {
         let promise = self.overlay.map_pick_readback(viewport_id)?;
 
         Ok(promise)

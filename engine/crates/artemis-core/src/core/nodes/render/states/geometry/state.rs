@@ -6,15 +6,15 @@ use crate::core::registry::CORE_REGISTRY;
 use crate::core::resources::mesh::Mesh;
 use crate::core::util::js::js_error_message;
 use artemis_plugin_api::{MeshHandle, ObjectHandle};
-use js_sys::{Array, Uint8Array};
+use js_sys::Uint8Array;
 use std::collections::HashMap;
 use web_sys::{
     GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout, GpuBindGroupLayoutDescriptor,
-    GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBinding, GpuBufferBindingLayout,
-    GpuBufferBindingType, GpuBufferDescriptor, GpuCommandBufferDescriptor,
-    GpuCommandEncoderDescriptor, GpuComputePassDescriptor, GpuComputePipeline,
-    GpuComputePipelineDescriptor, GpuDevice, GpuPipelineLayoutDescriptor, GpuProgrammableStage,
-    GpuQueue, GpuShaderModuleDescriptor, gpu_buffer_usage, gpu_shader_stage,
+    GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBindingLayout, GpuBufferBindingType,
+    GpuBufferDescriptor, GpuCommandBufferDescriptor, GpuCommandEncoderDescriptor,
+    GpuComputePassDescriptor, GpuComputePipeline, GpuComputePipelineDescriptor, GpuDevice,
+    GpuPipelineLayoutDescriptor, GpuProgrammableStage, GpuQueue, GpuShaderModuleDescriptor,
+    gpu_buffer_usage, gpu_shader_stage,
 };
 
 pub struct GeometryState {
@@ -36,7 +36,7 @@ impl GeometryState {
 
         let param_buffer = device
             .create_buffer(&GpuBufferDescriptor::new(
-                256.0,
+                256,
                 gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
             ))
             .map_err(|e| GeometryError::ParamBuffer(js_error_message(e)))?;
@@ -52,45 +52,53 @@ impl GeometryState {
     }
 
     fn make_geometry_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, GeometryError> {
-        let entries = Array::new();
-        for i in 0..5u32 {
-            let e = GpuBindGroupLayoutEntry::new(i, gpu_shader_stage::COMPUTE);
-            let bl = GpuBufferBindingLayout::new();
-            bl.set_type(if i == 0 {
-                GpuBufferBindingType::Uniform
-            } else {
-                GpuBufferBindingType::Storage
-            });
-            e.set_buffer(&bl);
-            entries.push(&e);
-        }
+        let entries: Vec<GpuBindGroupLayoutEntry> = (0..5u32)
+            .map(|i| {
+                let entry = GpuBindGroupLayoutEntry::new(i, gpu_shader_stage::COMPUTE);
+
+                let buffer_layout = GpuBufferBindingLayout::new();
+                buffer_layout.set_type(if i == 0 {
+                    GpuBufferBindingType::Uniform
+                } else {
+                    GpuBufferBindingType::Storage
+                });
+
+                entry.set_buffer(&buffer_layout);
+                entry
+            })
+            .collect();
+
         let desc = GpuBindGroupLayoutDescriptor::new(&entries);
         desc.set_label("geometry_layout");
+
         let bg_layout = device.create_bind_group_layout(&desc)?;
-        
         Ok(bg_layout)
     }
 
     fn make_geometry_layout_ro(device: &GpuDevice) -> Result<GpuBindGroupLayout, GeometryError> {
-        let entries = Array::new();
-        for i in 0..5u32 {
-            let e = GpuBindGroupLayoutEntry::new(
-                i,
-                gpu_shader_stage::COMPUTE | gpu_shader_stage::VERTEX | gpu_shader_stage::FRAGMENT,
-            );
-            let bl = GpuBufferBindingLayout::new();
-            bl.set_type(if i == 0 {
-                GpuBufferBindingType::Uniform
-            } else {
-                GpuBufferBindingType::ReadOnlyStorage
-            });
-            e.set_buffer(&bl);
-            entries.push(&e);
-        }
+        let entries: Vec<GpuBindGroupLayoutEntry> = (0..5u32)
+            .map(|i| {
+                let entry = GpuBindGroupLayoutEntry::new(
+                    i,
+                    gpu_shader_stage::COMPUTE
+                        | gpu_shader_stage::VERTEX
+                        | gpu_shader_stage::FRAGMENT,
+                );
+                let bl = GpuBufferBindingLayout::new();
+                bl.set_type(if i == 0 {
+                    GpuBufferBindingType::Uniform
+                } else {
+                    GpuBufferBindingType::ReadOnlyStorage
+                });
+                entry.set_buffer(&bl);
+                entry
+            })
+            .collect();
+
         let desc = GpuBindGroupLayoutDescriptor::new(&entries);
         desc.set_label("geometry_layout_ro");
         let bg_layout = device.create_bind_group_layout(&desc)?;
-        
+
         Ok(bg_layout)
     }
 
@@ -98,9 +106,13 @@ impl GeometryState {
         device: &GpuDevice,
         geometry_layout: &GpuBindGroupLayout,
     ) -> HashMap<OpCode, GpuComputePipeline> {
-        let layouts = Array::new();
-        layouts.push(geometry_layout);
-        let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&layouts));
+        let layouts: [js_sys::JsOption<GpuBindGroupLayout>; 1] =
+            [js_sys::JsOption::<GpuBindGroupLayout>::wrap(
+                geometry_layout.clone(),
+            )];
+
+        let pl_desc = GpuPipelineLayoutDescriptor::new(&layouts);
+        let pl = device.create_pipeline_layout(&pl_desc);
 
         CORE_REGISTRY
             .shaders
@@ -147,15 +159,13 @@ impl GeometryState {
         );
         gm.set_index_buffer(Some(index.clone()), index_count);
 
-        let entries = Array::new();
-        entries.push(&GpuBindGroupEntry::new(
-            0,
-            &GpuBufferBinding::new(&self.param_buffer),
-        ));
-        entries.push(&GpuBindGroupEntry::new(1, &GpuBufferBinding::new(&pos)));
-        entries.push(&GpuBindGroupEntry::new(2, &GpuBufferBinding::new(&norm)));
-        entries.push(&GpuBindGroupEntry::new(3, &GpuBufferBinding::new(&uv)));
-        entries.push(&GpuBindGroupEntry::new(4, &GpuBufferBinding::new(&index)));
+        let entries = [
+            GpuBindGroupEntry::new_with_gpu_buffer(0, &self.param_buffer),
+            GpuBindGroupEntry::new_with_gpu_buffer(1, &pos),
+            GpuBindGroupEntry::new_with_gpu_buffer(2, &norm),
+            GpuBindGroupEntry::new_with_gpu_buffer(3, &uv),
+            GpuBindGroupEntry::new_with_gpu_buffer(4, &index),
+        ];
 
         let desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout);
         desc.set_label(&format!("geometry_bg_{}", handle.0));
@@ -216,9 +226,8 @@ impl GeometryState {
         pass.dispatch_workgroups((n + 63) / 64);
         pass.end();
 
-        let cmds = Array::new();
-        cmds.push(&encoder.finish_with_descriptor(&GpuCommandBufferDescriptor::new()));
-        queue.submit(&cmds);
+        let command_buffer = &[encoder.finish_with_descriptor(&GpuCommandBufferDescriptor::new())];
+        queue.submit(command_buffer);
     }
 
     pub fn upload_mesh(
@@ -490,34 +499,31 @@ impl GeometryState {
         let tangent_usage = gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST;
 
         let pos_buf = device.create_buffer(&{
-            let desc =
-                GpuBufferDescriptor::new((vertex_capacity as u64 * 12) as f64, vert_usage_ext);
+            let desc = GpuBufferDescriptor::new(vertex_capacity * 12, vert_usage_ext);
             desc.set_label(&format!("mesh_position_{}", mesh_handle.0));
             desc
         })?;
 
         let norm_buf = device.create_buffer(&{
-            let desc =
-                GpuBufferDescriptor::new((vertex_capacity as u64 * 12) as f64, vert_usage_ext);
+            let desc = GpuBufferDescriptor::new(vertex_capacity * 12, vert_usage_ext);
             desc.set_label(&format!("mesh_normal_{}", mesh_handle.0));
             desc
         })?;
 
         let uv_buf = device.create_buffer(&{
-            let desc = GpuBufferDescriptor::new((vertex_capacity as u64 * 8) as f64, uv_usage);
+            let desc = GpuBufferDescriptor::new(vertex_capacity * 8, uv_usage);
             desc.set_label(&format!("mesh_uv_{}", mesh_handle.0));
             desc
         })?;
 
         let tangent_buf = device.create_buffer(&{
-            let desc =
-                GpuBufferDescriptor::new((vertex_capacity as u64 * 12) as f64, tangent_usage);
+            let desc = GpuBufferDescriptor::new(vertex_capacity * 12, tangent_usage);
             desc.set_label(&format!("mesh_tangent_{}", mesh_handle.0));
             desc
         })?;
 
         let index_buf = device.create_buffer(&{
-            let desc = GpuBufferDescriptor::new((index_capacity as u64 * 4) as f64, idx_usage);
+            let desc = GpuBufferDescriptor::new(index_capacity * 4, idx_usage);
             desc.set_label(&format!("mesh_index_{}", mesh_handle.0));
             desc
         })?;
@@ -544,26 +550,13 @@ impl GeometryState {
         gm.tangents_revision = None;
         gm.indices_revision = None;
 
-        let entries = Array::new();
-
-        entries.push(&GpuBindGroupEntry::new(
-            0,
-            &GpuBufferBinding::new(&self.param_buffer),
-        ));
-
-        entries.push(&GpuBindGroupEntry::new(1, &GpuBufferBinding::new(&pos_buf)));
-
-        entries.push(&GpuBindGroupEntry::new(
-            2,
-            &GpuBufferBinding::new(&norm_buf),
-        ));
-
-        entries.push(&GpuBindGroupEntry::new(3, &GpuBufferBinding::new(&uv_buf)));
-
-        entries.push(&GpuBindGroupEntry::new(
-            4,
-            &GpuBufferBinding::new(&index_buf),
-        ));
+        let entries = [
+            GpuBindGroupEntry::new_with_gpu_buffer(0, &self.param_buffer),
+            GpuBindGroupEntry::new_with_gpu_buffer(1, &pos_buf),
+            GpuBindGroupEntry::new_with_gpu_buffer(2, &norm_buf),
+            GpuBindGroupEntry::new_with_gpu_buffer(3, &uv_buf),
+            GpuBindGroupEntry::new_with_gpu_buffer(4, &index_buf),
+        ];
 
         let desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout);
 

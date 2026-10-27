@@ -1,9 +1,10 @@
 use crate::core::resources::pools::MeshPool;
+use crate::core::runtime::graph::types::GraphScope;
 use artemis_plugin_api::{CollectionHandle, EntityHandle, MeshHandle, NodeHandle, ObjectHandle};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3A};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone)]
 pub struct Transform {
@@ -74,6 +75,13 @@ pub struct NodeSceneBinding {
     pub mesh: Option<MeshHandle>,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct ScopeBinding {
+    collection: CollectionHandle,
+    /// Parent scope last applied to the collection (`None` = Scene Collection).
+    parent: Option<u32>,
+}
+
 pub struct SceneEntityPool {
     entities: Vec<Option<SceneEntity>>,
 
@@ -85,8 +93,14 @@ pub struct SceneEntityPool {
 
     scene_root: CollectionHandle,
 
-    /// Graph-node → primary scene resources.
+    /// primary scene resources.
     node_bindings: HashMap<NodeHandle, NodeSceneBinding>,
+
+    /// Subgraph scope id to scene collection.
+    scope_bindings: HashMap<u32, ScopeBinding>,
+
+    /// Scope each node had when scopes were last synchronized.
+    node_scopes: HashMap<u32, Option<u32>>,
 }
 
 impl SceneEntityPool {
@@ -117,6 +131,8 @@ impl SceneEntityPool {
             scene_root,
 
             node_bindings: HashMap::new(),
+            scope_bindings: HashMap::new(),
+            node_scopes: HashMap::new(),
         }
     }
 
@@ -301,10 +317,6 @@ impl SceneEntityPool {
         self.get_mut(EntityHandle::Collection(handle))
     }
 
-    // -------------------------------------------------------------------------
-    // Visibility
-    // -------------------------------------------------------------------------
-
     pub fn visible(&self, handle: EntityHandle) -> Option<bool> {
         match self.get(handle)? {
             SceneEntity::Object { visible, .. } => Some(*visible),
@@ -354,9 +366,24 @@ impl SceneEntityPool {
         true
     }
 
-    // -------------------------------------------------------------------------
-    // Parent
-    // -------------------------------------------------------------------------
+    pub fn rename(&mut self, handle: EntityHandle, name: &str) -> bool {
+        let Some(entity) = self.entity_mut(handle) else {
+            return false;
+        };
+
+        let current = match entity {
+            SceneEntity::Object { name, .. } | SceneEntity::Collection { name, .. } => name,
+        };
+
+        if current.as_str() == name {
+            return false;
+        }
+
+        *current = name.to_owned();
+        self.touch();
+
+        true
+    }
 
     pub fn parent(&self, handle: EntityHandle) -> Option<EntityHandle> {
         match self.get(handle)? {
@@ -461,10 +488,6 @@ impl SceneEntityPool {
         false
     }
 
-    // -------------------------------------------------------------------------
-    // Node ownership / bindings
-    // -------------------------------------------------------------------------
-
     pub fn node_binding(&self, node_id: NodeHandle) -> Option<NodeSceneBinding> {
         self.node_bindings.get(&node_id).copied()
     }
@@ -549,12 +572,12 @@ impl SceneEntityPool {
             *owner_node = Some(node_id);
         }
 
-        let display_mesh = self.display_mesh(object);
+        // let display_mesh = self.display_mesh(object);
 
         let binding = self.node_bindings.entry(node_id).or_default();
 
         binding.object = Some(object);
-        binding.mesh = display_mesh;
+        // binding.mesh = display_mesh;
 
         let changed = previous_object != Some(object);
 
@@ -685,10 +708,6 @@ impl SceneEntityPool {
             .find_map(|(&node, binding)| (binding.mesh == Some(mesh)).then_some(node))
     }
 
-    // -------------------------------------------------------------------------
-    // Children
-    // -------------------------------------------------------------------------
-
     pub fn children(&self, handle: CollectionHandle) -> Option<&[EntityHandle]> {
         match self.collection(handle)? {
             SceneEntity::Collection { children, .. } => Some(children),
@@ -703,9 +722,115 @@ impl SceneEntityPool {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Meshes
-    // -------------------------------------------------------------------------
+    /// Collection that new objects of `node_id` must be created in.
+    pub fn scope_collection_for_node(&self, node_id: u32) -> Option<CollectionHandle> {
+        let scope = self.node_scopes.get(&node_id).copied().flatten()?;
+
+        self.scope_bindings
+            .get(&scope)
+            .map(|binding| binding.collection)
+    }
+
+    /// Reconciles collections with the graph's subgraph scopes.
+    ///
+    /// Objects are only reparented when their node's scope changes, so manual
+    /// moves made in the outliner survive recompiles.
+    pub fn sync_graph_scopes(
+        &mut self,
+        scopes: &[GraphScope],
+        node_scopes: HashMap<u32, Option<u32>>,
+    ) {
+        // 1. Create or rename collections.
+        for scope in scopes {
+            match self.scope_bindings.get(&scope.id).copied() {
+                Some(binding) => {
+                    self.rename(EntityHandle::Collection(binding.collection), &scope.name);
+                }
+                None => {
+                    let collection = self.create_collection(scope.name.as_str());
+
+                    self.scope_bindings.insert(
+                        scope.id,
+                        ScopeBinding {
+                            collection,
+                            parent: None,
+                        },
+                    );
+                }
+            }
+        }
+
+        // 2. Apply scope nesting.
+        for scope in scopes {
+            let Some(binding) = self.scope_bindings.get(&scope.id).copied() else {
+                continue;
+            };
+
+            if binding.parent == scope.parent {
+                continue;
+            }
+
+            let target = scope
+                .parent
+                .and_then(|parent| self.scope_bindings.get(&parent))
+                .map(|parent| parent.collection);
+
+            match self.set_parent(EntityHandle::Collection(binding.collection), target) {
+                Ok(_) => {
+                    if let Some(entry) = self.scope_bindings.get_mut(&scope.id) {
+                        entry.parent = scope.parent;
+                    }
+                }
+                Err(error) => web_sys::console::error_1(
+                    &format!("scope {} could not be reparented: {}", scope.id, error).into(),
+                ),
+            }
+        }
+
+        // 3. Move existing objects whose node changed scope.
+        for (&node, &scope) in &node_scopes {
+            if self.node_scopes.get(&node) == Some(&scope) {
+                continue;
+            }
+
+            let Some(object) = self.object_for_node(NodeHandle(node)) else {
+                continue;
+            };
+
+            let target = scope
+                .and_then(|id| self.scope_bindings.get(&id))
+                .map(|binding| binding.collection);
+
+            if let Err(error) = self.set_parent(EntityHandle::Object(object), target) {
+                web_sys::console::error_1(
+                    &format!("object of node {} could not be reparented: {}", node, error).into(),
+                );
+            }
+        }
+
+        self.node_scopes = node_scopes;
+
+        // 4. Dissolve collections whose subgraph no longer exists.
+        let live: HashSet<u32> = scopes.iter().map(|scope| scope.id).collect();
+        let stale: Vec<u32> = self
+            .scope_bindings
+            .keys()
+            .copied()
+            .filter(|id| !live.contains(id))
+            .collect();
+
+        for id in stale {
+            let Some(binding) = self.scope_bindings.remove(&id) else {
+                continue;
+            };
+
+            if let Err(error) = self.dissolve_collection(binding.collection) {
+                web_sys::console::error_1(
+                    &format!("scope {} could not be removed: {}", id, error).into(),
+                );
+            }
+        }
+    }
 
     pub fn meshes(&self, handle: ObjectHandle) -> Option<&[MeshHandle]> {
         match self.object(handle)? {
@@ -726,7 +851,7 @@ impl SceneEntityPool {
         handle: ObjectHandle,
         mesh: Option<MeshHandle>,
     ) -> Result<bool, String> {
-        let owner_node = self.node_for_object(handle);
+        // let owner_node = self.node_for_object(handle);
 
         let changed = {
             let Some(entity) = self.object_mut(handle) else {
@@ -759,9 +884,9 @@ impl SceneEntityPool {
             }
         };
 
-        if let Some(node_id) = owner_node {
-            self.node_bindings.entry(node_id).or_default().mesh = mesh;
-        }
+        // if let Some(node_id) = owner_node {
+        //     self.node_bindings.entry(node_id).or_default().mesh = mesh;
+        // }
 
         if changed {
             self.touch();
@@ -771,7 +896,7 @@ impl SceneEntityPool {
     }
 
     pub fn set_meshes(&mut self, handle: ObjectHandle, meshes: Vec<MeshHandle>) -> bool {
-        let owner_node = self.node_for_object(handle);
+        // let owner_node = self.node_for_object(handle);
 
         let changed = {
             let Some(entity) = self.object_mut(handle) else {
@@ -798,11 +923,11 @@ impl SceneEntityPool {
             changed
         };
 
-        if let Some(node_id) = owner_node {
-            let display_mesh = self.display_mesh(handle);
-
-            self.node_bindings.entry(node_id).or_default().mesh = display_mesh;
-        }
+        // if let Some(node_id) = owner_node {
+        //     let display_mesh = self.display_mesh(handle);
+        //
+        //     self.node_bindings.entry(node_id).or_default().mesh = display_mesh;
+        // }
 
         if changed {
             self.touch();
@@ -878,10 +1003,6 @@ impl SceneEntityPool {
         true
     }
 
-    // -------------------------------------------------------------------------
-    // Transform
-    // -------------------------------------------------------------------------
-
     pub fn local_matrix(&self, handle: ObjectHandle) -> Option<Mat4> {
         match self.object(handle)? {
             SceneEntity::Object { transform, .. } => Some(transform.to_mat4()),
@@ -927,10 +1048,6 @@ impl SceneEntityPool {
         true
     }
 
-    // -------------------------------------------------------------------------
-    // Material
-    // -------------------------------------------------------------------------
-
     pub fn set_material_index(&mut self, handle: ObjectHandle, material_index: u32) -> bool {
         let Some(SceneEntity::Object {
             material_index: current,
@@ -954,10 +1071,6 @@ impl SceneEntityPool {
             _ => None,
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Roots
-    // -------------------------------------------------------------------------
 
     pub fn roots_sorted(&self) -> Vec<EntityHandle> {
         let mut roots = Vec::new();
@@ -995,10 +1108,6 @@ impl SceneEntityPool {
 
         roots
     }
-
-    // -------------------------------------------------------------------------
-    // Removal
-    // -------------------------------------------------------------------------
 
     pub fn remove(&mut self, handle: EntityHandle) -> bool {
         if handle == EntityHandle::Collection(self.scene_root) {
@@ -1055,11 +1164,38 @@ impl SceneEntityPool {
             EntityHandle::Collection(h) => h.0,
         };
 
+        if let EntityHandle::Collection(collection) = handle {
+            self.scope_bindings
+                .retain(|_, binding| binding.collection != collection);
+        }
+
         if let Some(slot) = self.entities.get_mut(id as usize) {
             if slot.take().is_some() {
                 self.live_entity_count -= 1;
             }
         }
+    }
+
+    /// Removes a collection but keeps its children, moving them to its parent.
+    pub fn dissolve_collection(&mut self, handle: CollectionHandle) -> Result<bool, String> {
+        if handle == self.scene_root {
+            return Err("Scene Collection cannot be dissolved".to_string());
+        }
+
+        let Some(SceneEntity::Collection {
+            parent, children, ..
+        }) = self.collection(handle).cloned()
+        else {
+            return Ok(false);
+        };
+
+        let target = parent.unwrap_or(self.scene_root);
+
+        for child in children {
+            self.set_parent(child, Some(target))?;
+        }
+
+        Ok(self.remove(EntityHandle::Collection(handle)))
     }
 
     pub fn build_scene_snapshot(&self, mesh_pool: &MeshPool) -> SceneSnapshot {

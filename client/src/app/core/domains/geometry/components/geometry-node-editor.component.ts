@@ -14,7 +14,7 @@ import { DomainRegistryService } from '@core/domains/node-graph/services/domain-
 import { VisibilityService } from '@services/visibility-service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronRight, lucideLayoutGrid, lucideSidebarClose, lucideSidebarOpen } from '@ng-icons/lucide';
-import { Observable, Subject } from 'rxjs';
+import { Subject } from 'rxjs';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { tablerBinaryTree, tablerDragDrop, tablerListTree, tablerZoomReset } from '@ng-icons/tabler-icons';
 import {
@@ -37,7 +37,7 @@ import { ModelingGraphBootstrapService } from '@core/domains/modeling/services/m
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-geometry-node-editor',
+    selector: 'artemis-geometry-node-editor',
     standalone: true,
     imports: [CommonModule, NgIcon, GenericNodeEditorComponent, GraphStatusBarComponent, NodeGraphBreadcrumbComponent],
     viewProviders: [
@@ -122,24 +122,31 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
     }
 
     async navigateToBreadcrumb(index: number): Promise<void> {
-        if (index < 0) {
-            this.nodeDrillDownService.clear();
+        const target = index < 0 ? null : this.nodeDrillDownService.stack()[index];
+
+        if (index >= 0 && !target) {
+            return;
+        }
+
+        const targetInModeling = !!target && (target.kind === 'object' || target.domain === 'Modeling');
+
+        // Targets in the Geometry domain require leaving edit mode first.
+        if (!targetInModeling && this.modeManagerService.isMode(Mode.EDIT)) {
             this.objectSelectionService.setSelectionLocked(false);
             await this.modeManagerService.setMode(Mode.OBJECT);
-            this.graphSessionService.switchDomain('Geometry');
-            this.tapeExecutorService.invalidate();
-            this.refreshEditor();
-            return;
         }
 
-        const target = this.nodeDrillDownService.popTo(index);
-        if (!target) {
-            return;
+        if (target) {
+            this.nodeDrillDownService.popTo(index);
+        } else {
+            this.nodeDrillDownService.clear();
         }
 
-        this.objectSelectionService.selectObjectForNode(target.nodeId ?? NONE);
-        this.graphSessionService.enterModelingGraph(target.nodeUuid);
+        if (target?.kind === 'object') {
+            this.objectSelectionService.selectObjectForNode(target.nodeId ?? NONE);
+        }
 
+        this.graphSessionService.syncWithDrillDown();
         this.tapeExecutorService.invalidate();
         this.refreshEditor();
     }

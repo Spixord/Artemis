@@ -6,7 +6,7 @@ import { ErrorNotificationComponent } from '@core/errors/components/error-notifi
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-statusbar',
+    selector: 'artemis-statusbar',
     standalone: true,
     imports: [PanelModule, ErrorNotificationComponent],
     templateUrl: './statusbar.component.html',

@@ -74,6 +74,7 @@ export class SceneSerializerService {
     private async persistSelectionData(document: PersistedSceneDocument): Promise<void> {
         const selectionNodeIds = this.wasmSelectionApiService.getSelectionNodeIds();
 
+        console.log(selectionNodeIds);
         if (selectionNodeIds.length === 0) {
             return;
         }

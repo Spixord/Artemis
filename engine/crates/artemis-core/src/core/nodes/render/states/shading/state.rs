@@ -2,9 +2,8 @@ use crate::core::nodes::render::states::shading::error::ShadingError;
 use crate::core::nodes::render::states::shading::materialx::state::MaterialXState;
 use crate::core::nodes::render::states::utils::extent2d;
 use crate::core::shading::shading::ShadingMode;
-use js_sys::{Array, Uint8Array};
+use js_sys::Uint8Array;
 use std::collections::HashMap;
-use wasm_bindgen::JsValue;
 use web_sys::{
     GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
     GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuDevice, GpuFilterMode,
@@ -42,20 +41,20 @@ impl ShadingState {
     }
 
     fn make_matcap_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, ShadingError> {
-        let entries = Array::new();
+        let mut entries: Vec<GpuBindGroupLayoutEntry> = Vec::new();
 
         let et = GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::FRAGMENT);
         let tl = GpuTextureBindingLayout::new();
         tl.set_sample_type(GpuTextureSampleType::Float);
         tl.set_view_dimension(GpuTextureViewDimension::N2d);
         et.set_texture(&tl);
-        entries.push(&et);
+        entries.push(et);
 
         let es = GpuBindGroupLayoutEntry::new(1, gpu_shader_stage::FRAGMENT);
         let sl = GpuSamplerBindingLayout::new();
         sl.set_type(GpuSamplerBindingType::Filtering);
         es.set_sampler(&sl);
-        entries.push(&es);
+        entries.push(es);
 
         let desc = GpuBindGroupLayoutDescriptor::new(&entries);
         desc.set_label("matcap_layout");
@@ -80,9 +79,9 @@ impl ShadingState {
             .as_ref()
             .ok_or(ShadingError::NotFound("matcap layout".into()))?;
 
-        let entries = Array::new();
-        entries.push(&GpuBindGroupEntry::new(0, view));
-        entries.push(&GpuBindGroupEntry::new(1, sampler));
+        let mut entries: Vec<GpuBindGroupEntry> = Vec::new();
+        entries.push(GpuBindGroupEntry::new_with_gpu_texture_view(0, view));
+        entries.push(GpuBindGroupEntry::new(1, sampler));
 
         let desc = GpuBindGroupDescriptor::new(&entries, layout);
         desc.set_label("matcap_bg");
@@ -102,7 +101,7 @@ impl ShadingState {
     ) -> Result<(), ShadingError> {
         let td = GpuTextureDescriptor::new(
             GpuTextureFormat::Rgba8unorm,
-            &JsValue::from(extent2d(width, height)),
+            &[js_sys::Number::from(width), js_sys::Number::from(height)],
             gpu_texture_usage::TEXTURE_BINDING | gpu_texture_usage::COPY_DST,
         );
         td.set_label("matcap_texture");
@@ -112,7 +111,7 @@ impl ShadingState {
         dest.set_aspect(GpuTextureAspect::All);
 
         let layout = GpuTexelCopyBufferLayout::new();
-        layout.set_offset(0.0);
+        layout.set_offset(0);
         layout.set_bytes_per_row(width * 4);
         layout.set_rows_per_image(height);
 

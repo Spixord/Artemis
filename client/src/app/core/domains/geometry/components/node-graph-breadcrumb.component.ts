@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
+import { ArtemisButtonComponent } from '@shared/components/button';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-node-graph-breadcrumb',
+    selector: 'artemis-node-graph-breadcrumb',
     standalone: true,
-    imports: [CommonModule],
+    imports: [CommonModule, ArtemisButtonComponent],
     templateUrl: './node-graph-breadcrumb.component.html',
 })
 export class NodeGraphBreadcrumbComponent {

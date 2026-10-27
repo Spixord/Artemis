@@ -17,6 +17,7 @@ import { CanvasResizeService } from '@services/core/canvas-resize.service';
 import { ViewportShadingService } from '@services/viewport-shading.service';
 import { setCanvasSize } from '@core/utils/canvas-utils';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
+import { PersistedSceneDocument } from '@core/domains/node-graph/types/node-graph.types';
 
 @Injectable({
     providedIn: 'root',
@@ -194,6 +195,7 @@ export class SceneFacadeService {
 
     async getRemoteHead(sceneId: string): Promise<string | null | undefined> {
         const resp = await this.sceneApiService.getScene(sceneId);
+        // console.log(resp);
         if (!resp.head_commit) {
             return null;
         }
@@ -216,13 +218,13 @@ export class SceneFacadeService {
         }
     }
 
-    async createWorkingSnapshot(sceneId: string, message = 'Working changes') {
+    async createWorkingSnapshot(sceneId: string, message = 'Working changes', document?: PersistedSceneDocument) {
         await firstValueFrom(this.sceneReady$.pipe(filter((r) => r)));
 
-        const { document } = await this.serializerService.serializeScene(sceneId);
+        const snapshot = document ?? (await this.serializerService.serializeScene(sceneId)).document;
 
         return this.sceneApiService.createWorkingSnapshot(sceneId, {
-            snapshot: document,
+            snapshot,
             message,
         });
     }
@@ -258,7 +260,14 @@ export class SceneFacadeService {
             created = await this.sceneApiService.createScene({ name: providedName });
         }
 
-        const workingSnapshot = await this.createWorkingSnapshot(created.scene_id, 'Initial commit');
+        const emptyDocument: PersistedSceneDocument = {
+            schema_version: 1,
+            scene_uuid: created.scene_id,
+            objects: [],
+            graphs: [],
+        };
+
+        const workingSnapshot = await this.createWorkingSnapshot(created.scene_id, 'Initial commit', emptyDocument);
         await this.commitWorkingSnapshot(created.scene_id, workingSnapshot.working_snapshot_id, 'Initial commit');
 
         this.scene.userData['sceneId'] = created.scene_id;

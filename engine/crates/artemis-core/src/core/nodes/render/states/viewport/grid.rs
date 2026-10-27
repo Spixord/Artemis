@@ -1,13 +1,11 @@
-use js_sys::Array;
 use wasm_bindgen::JsValue;
 use web_sys::{
     GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
-    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBinding,
-    GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor, GpuColorTargetState,
-    GpuDevice, GpuFragmentState, GpuMultisampleState, GpuPipelineLayoutDescriptor,
-    GpuPrimitiveState, GpuQueue, GpuRenderPipeline, GpuRenderPipelineDescriptor,
-    GpuShaderModuleDescriptor, GpuTextureFormat, GpuVertexState, gpu_buffer_usage,
-    gpu_shader_stage,
+    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBindingLayout,
+    GpuBufferBindingType, GpuBufferDescriptor, GpuColorTargetState, GpuDevice, GpuFragmentState,
+    GpuMultisampleState, GpuPipelineLayoutDescriptor, GpuPrimitiveState, GpuQueue,
+    GpuRenderPipeline, GpuRenderPipelineDescriptor, GpuShaderModuleDescriptor, GpuTextureFormat,
+    GpuVertexState, gpu_buffer_usage, gpu_shader_stage,
 };
 
 pub(in crate::core::nodes::render::states) struct GridState {
@@ -22,7 +20,7 @@ impl GridState {
     pub(in crate::core::nodes::render::states) fn new(device: &GpuDevice) -> Result<Self, JsValue> {
         let layout = Self::make_layout(device)?;
         let buffer = device.create_buffer(&GpuBufferDescriptor::new(
-            80.0,
+            80,
             gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
         ))?;
         let bind_group = Self::make_bind_group(device, &layout, &buffer)?;
@@ -36,14 +34,13 @@ impl GridState {
     }
 
     fn make_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {
-        let e =
+        let entry =
             GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::FRAGMENT | gpu_shader_stage::VERTEX);
         let bl = GpuBufferBindingLayout::new();
         bl.set_type(GpuBufferBindingType::Uniform);
-        e.set_buffer(&bl);
-        let entries = Array::new();
-        entries.push(&e);
-        let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+        entry.set_buffer(&bl);
+
+        let desc = GpuBindGroupLayoutDescriptor::new(&[entry]);
         desc.set_label("grid_layout");
         device.create_bind_group_layout(&desc)
     }
@@ -53,9 +50,8 @@ impl GridState {
         layout: &GpuBindGroupLayout,
         buffer: &GpuBuffer,
     ) -> Result<GpuBindGroup, JsValue> {
-        let entries = Array::new();
-        entries.push(&GpuBindGroupEntry::new(0, &GpuBufferBinding::new(buffer)));
-        let desc = GpuBindGroupDescriptor::new(&entries, layout);
+        let entry = GpuBindGroupEntry::new_with_gpu_buffer(0, buffer);
+        let desc = GpuBindGroupDescriptor::new(&[entry], layout);
         desc.set_label("grid_bind_group");
         Ok(device.create_bind_group(&desc))
     }
@@ -73,13 +69,13 @@ impl GridState {
         let vs = GpuVertexState::new(&shader);
         vs.set_entry_point("vs");
 
-        let targets = Array::new();
-        targets.push(&GpuColorTargetState::new(format));
+        let targets: [js_sys::JsOption<GpuColorTargetState>; 1] =
+            [js_sys::JsOption::wrap(GpuColorTargetState::new(format))];
         let fs = GpuFragmentState::new(&shader, &targets);
         fs.set_entry_point("fs");
 
-        let bgls = Array::new();
-        bgls.push(&self.layout);
+        let bgls: [js_sys::JsOption<GpuBindGroupLayout>; 1] =
+            [js_sys::JsOption::wrap(self.layout.clone())];
         let pl = device.create_pipeline_layout(&GpuPipelineLayoutDescriptor::new(&bgls));
 
         let desc = GpuRenderPipelineDescriptor::new(&pl, &vs);

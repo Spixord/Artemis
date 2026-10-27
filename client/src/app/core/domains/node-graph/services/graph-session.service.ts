@@ -8,14 +8,12 @@ import {
     NodeGraphDomain,
     NodePosition,
 } from '@core/domains/node-graph/types/node-graph.types';
-
-type GraphStackEntry = {
-    objectUuid: string | null;
-};
+import { NodeDrillDownService } from '@core/domains/node-graph/services/node-drilldown.service';
 
 @Injectable()
 export class GraphSessionService {
     private readonly graphCoreService = inject(GraphCoreService);
+    private readonly nodeDrillDownService = inject(NodeDrillDownService);
 
     private readonly _currentDomain = signal<NodeGraphDomain>('Geometry');
     readonly currentDomain = this._currentDomain.asReadonly();
@@ -25,8 +23,6 @@ export class GraphSessionService {
 
     private readonly _lastCreatedNodeId = signal<number | null>(null);
     readonly lastCreatedNodeId = this._lastCreatedNodeId.asReadonly();
-
-    private readonly stack: GraphStackEntry[] = [];
 
     readonly graph = computed<NodeGraph>(() => {
         const domain = this._currentDomain();
@@ -52,7 +48,6 @@ export class GraphSessionService {
 
     switchDomain(domain: NodeGraphDomain): void {
         this._currentDomain.set(domain);
-        this.stack.length = 0;
 
         if (domain === 'Geometry') {
             this._currentObjectUuid.set(this.graphCoreService.GLOBAL_GEOMETRY_ID);
@@ -64,7 +59,6 @@ export class GraphSessionService {
 
     initializeGeometryGraph(): void {
         this._currentDomain.set('Geometry');
-        this.stack.length = 0;
 
         const objectUuid = this.graphCoreService.GLOBAL_GEOMETRY_ID;
 
@@ -78,8 +72,6 @@ export class GraphSessionService {
             this._currentObjectUuid.set(null);
             return;
         }
-
-        this.stack.length = 0;
 
         this._currentObjectUuid.set(objectUuid);
 
@@ -106,26 +98,54 @@ export class GraphSessionService {
     }
 
     enterSubgraph(nodeId: number): boolean {
-        const graph = this.currentGraph;
-        const node = graph.nodes.get(nodeId);
+        const parentGraph = this.currentGraph;
+        const node = parentGraph.nodes.get(nodeId);
+        const parentUuid = this._currentObjectUuid();
+        const domain = this._currentDomain();
 
-        if (!node || node.category !== 'nodegraph') {
+        if (!node || node.category !== 'nodegraph' || !parentUuid) {
             return false;
         }
 
-        const parentUuid = this._currentObjectUuid();
+        const subgraphUuid = node.subgraphId ?? `${node.uuid}_subgraph`;
 
-        this.stack.push({
-            objectUuid: parentUuid,
+        const existingSubgraph = this.graphCoreService.getGraphForObject(domain, subgraphUuid);
+
+        if (!existingSubgraph || !node.subgraphId) {
+            this.graphCoreService.createSubgraphForNode(
+                domain,
+                parentUuid,
+                node.uuid,
+                subgraphUuid,
+                `Subgraph - ${node.name}`,
+            );
+        }
+
+        // Record the step only after subgraph creation succeeds.
+        this.nodeDrillDownService.push({
+            kind: 'subgraph',
+            label: node.name,
+            domain,
+            nodeUuid: node.uuid,
+            nodeId: node.nodeId,
+            graphKey: subgraphUuid,
         });
-
-        const subgraphUuid = `${nodeId}_subgraph`;
-
-        this.graphCoreService.ensureGraph(this._currentDomain(), subgraphUuid, `Subgraph - ${node.name}`);
 
         this._currentObjectUuid.set(subgraphUuid);
 
         return true;
+    }
+
+    groupSelectedIntoSubgraph(): Node | null {
+        const objectUuid = this._currentObjectUuid();
+
+        if (!objectUuid) {
+            return null;
+        }
+
+        return this.graphCoreService.groupNodesIntoSubgraph(this._currentDomain(), objectUuid, [
+            ...this.currentGraph.selectedNodes,
+        ]);
     }
 
     populateSubgraph(nodes: Node[], connections: NodeConnection[]): void {
@@ -143,29 +163,46 @@ export class GraphSessionService {
     }
 
     exitSubgraph(): boolean {
-        const previous = this.stack.pop();
-
-        if (!previous) {
+        if (this.nodeDrillDownService.current()?.kind !== 'subgraph') {
             return false;
         }
 
-        this._currentObjectUuid.set(previous.objectUuid);
+        this.nodeDrillDownService.pop();
+        this.syncWithDrillDown();
 
         return true;
     }
 
+    /** Opens the graph that the drill-down path currently points at. */
+    syncWithDrillDown(): void {
+        const entry = this.nodeDrillDownService.current();
+
+        if (!entry) {
+            this.switchDomain('Geometry');
+            return;
+        }
+
+        if (entry.kind === 'object') {
+            this.enterModelingGraph(entry.nodeUuid);
+            return;
+        }
+
+        this._currentDomain.set(entry.domain);
+        this._currentObjectUuid.set(entry.graphKey);
+    }
+
     get isInSubgraph(): boolean {
-        return this.stack.length > 0;
+        return this.nodeDrillDownService.current()?.kind === 'subgraph';
     }
 
     getParentGraph(): NodeGraph | null {
-        const parent = this.stack[this.stack.length - 1];
+        const parentKey = this.currentGraph.parentGraphId;
 
-        if (!parent?.objectUuid) {
+        if (!parentKey) {
             return null;
         }
 
-        return this.graphCoreService.getGraphForObject(this.currentDomain(), parent.objectUuid) ?? null;
+        return this.graphCoreService.getGraphForObject(this.currentDomain(), parentKey) ?? null;
     }
 
     setDisplayNode(nodeId: number | null): boolean {
@@ -191,7 +228,7 @@ export class GraphSessionService {
             throw new Error(`[GraphSessionService] Cannot create node without an active graph`);
         }
 
-        const node = this.graphCoreService.createNode(domain, nodeDefId, position, attributes);
+        const node = this.graphCoreService.createNode(domain, nodeDefId, position, attributes, 'object');
 
         this.graphCoreService.addNodeToGraph(domain, objectUuid, node);
 
@@ -234,6 +271,19 @@ export class GraphSessionService {
             nodeId,
             addToSelection,
         );
+    }
+
+    selectNodes(nodeIds: readonly number[], additive = false): boolean {
+        return this.graphCoreService.selectNodesInGraph(
+            this._currentDomain(),
+            this._currentObjectUuid(),
+            nodeIds,
+            additive,
+        );
+    }
+
+    clearSelection(): boolean {
+        return this.graphCoreService.clearSelectionInGraph(this._currentDomain(), this._currentObjectUuid());
     }
 
     addConnection(connection: NodeConnection): void {

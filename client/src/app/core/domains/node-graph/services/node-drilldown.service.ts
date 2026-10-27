@@ -1,12 +1,18 @@
 import { computed, Injectable, signal } from '@angular/core';
 import { NodeGraphDomain } from '../types/node-graph.types';
 
-export type DrillDownEntry = {
+type DrillDownEntryBase = {
     label: string;
     domain: NodeGraphDomain;
     nodeUuid: string;
     nodeId?: number;
 };
+
+export type DrillDownEntry =
+    /** Drill-down into an object's Modeling graph. */
+    | (DrillDownEntryBase & { kind: 'object' })
+    /** Drill-down into the subgraph owned by a `nodegraph` node. */
+    | (DrillDownEntryBase & { kind: 'subgraph'; graphKey: string });
 
 @Injectable({ providedIn: 'root' })
 export class NodeDrillDownService {
@@ -46,6 +52,24 @@ export class NodeDrillDownService {
         }
         this._stack.set(s.slice(0, index + 1));
         return s[index];
+    }
+
+    /**
+     * Drops the innermost object entry and everything after it.
+     * Returns false when the path does not pass through an object.
+     */
+    leaveObject(): boolean {
+        const index = this._stack()
+            .map((entry) => entry.kind)
+            .lastIndexOf('object');
+
+        if (index < 0) {
+            return false;
+        }
+
+        this._stack.update((s) => s.slice(0, index));
+
+        return true;
     }
 
     /** Returns the root entry (index 0), or null if at root. */

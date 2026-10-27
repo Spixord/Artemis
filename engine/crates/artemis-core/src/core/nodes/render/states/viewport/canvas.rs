@@ -1,12 +1,10 @@
-use crate::core::nodes::render::states::utils::extent2d;
-use js_sys::Array;
 use wasm_bindgen::JsValue;
 use web_sys::{
     GpuBindGroup, GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout,
-    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBinding,
-    GpuBufferBindingLayout, GpuBufferBindingType, GpuBufferDescriptor, GpuCanvasContext, GpuDevice,
-    GpuTexture, GpuTextureDescriptor, GpuTextureFormat, GpuTextureView, gpu_buffer_usage,
-    gpu_shader_stage, gpu_texture_usage,
+    GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBindingLayout,
+    GpuBufferBindingType, GpuBufferDescriptor, GpuCanvasContext, GpuDevice, GpuTexture,
+    GpuTextureDescriptor, GpuTextureFormat, GpuTextureView, gpu_buffer_usage, gpu_shader_stage,
+    gpu_texture_usage,
 };
 
 pub(super) struct CameraState {
@@ -36,7 +34,7 @@ impl CameraState {
     pub(super) fn new(device: &GpuDevice) -> Result<Self, JsValue> {
         let camera_layout = Self::make_camera_layout(&device)?;
         let camera_buffer = device.create_buffer(&GpuBufferDescriptor::new(
-            144.0,
+            144,
             gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
         ))?;
 
@@ -48,16 +46,13 @@ impl CameraState {
     }
 
     fn make_camera_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {
-        let e =
+        let entry =
             GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::VERTEX | gpu_shader_stage::FRAGMENT);
         let bl = GpuBufferBindingLayout::new();
         bl.set_type(GpuBufferBindingType::Uniform);
-        e.set_buffer(&bl);
+        entry.set_buffer(&bl);
 
-        let entries = Array::new();
-        entries.push(&e);
-
-        let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+        let desc = GpuBindGroupLayoutDescriptor::new(&[entry]);
         desc.set_label("camera_layout");
         device.create_bind_group_layout(&desc)
     }
@@ -77,12 +72,8 @@ impl CameraState {
         &self,
         device: &GpuDevice,
     ) -> Result<GpuBindGroup, JsValue> {
-        let entries = Array::new();
-        entries.push(&GpuBindGroupEntry::new(
-            0,
-            &GpuBufferBinding::new(&self.camera_buffer),
-        ));
-        let desc = GpuBindGroupDescriptor::new(&entries, &self.camera_layout);
+        let entry = GpuBindGroupEntry::new_with_gpu_buffer(0, &self.camera_buffer);
+        let desc = GpuBindGroupDescriptor::new(&[entry], &self.camera_layout);
         desc.set_label("camera_bg");
         Ok(device.create_bind_group(&desc))
     }
@@ -126,7 +117,7 @@ impl CanvasState {
         let depth_tex = device.create_texture(&{
             let d = GpuTextureDescriptor::new(
                 GpuTextureFormat::Depth24plus,
-                &JsValue::from(extent2d(width, height)),
+                &[js_sys::Number::from(width), js_sys::Number::from(height)],
                 gpu_texture_usage::RENDER_ATTACHMENT,
             );
             d.set_label("depth_texture");
@@ -142,7 +133,7 @@ impl CanvasState {
 
             let mcd = GpuTextureDescriptor::new(
                 format,
-                &JsValue::from(extent2d(width, height)),
+                &[js_sys::Number::from(width), js_sys::Number::from(height)],
                 gpu_texture_usage::RENDER_ATTACHMENT,
             );
             mcd.set_sample_count(self.sample_count);
@@ -154,7 +145,7 @@ impl CanvasState {
 
             let mdd = GpuTextureDescriptor::new(
                 GpuTextureFormat::Depth24plus,
-                &JsValue::from(extent2d(width, height)),
+                &[js_sys::Number::from(width), js_sys::Number::from(height)],
                 gpu_texture_usage::RENDER_ATTACHMENT,
             );
             mdd.set_sample_count(self.sample_count);

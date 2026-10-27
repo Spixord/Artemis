@@ -1,5 +1,4 @@
 use glam::Mat4;
-use js_sys::Array;
 use web_sys::{
     GpuExtent3dDict, GpuVertexAttribute, GpuVertexBufferLayout, GpuVertexFormat, GpuVertexStepMode,
 };
@@ -14,49 +13,43 @@ pub(super) fn pack_camera_uniform(view: Mat4, proj: Mat4, width: f32, height: f3
 }
 
 /// Build a 3-entry vertex buffer layout array (pos/norm/uv) for render pipelines.
-pub(super) fn make_vertex_buffer_layouts() -> Array {
-    let layouts = Array::new();
+pub(super) fn make_vertex_buffer_layouts() -> Vec<js_sys::JsOption<GpuVertexBufferLayout>> {
+    let mut layouts = Vec::new();
+
     for (loc, stride, fmt) in [
-        (0u32, 12f64, GpuVertexFormat::Float32x3),
-        (1, 12f64, GpuVertexFormat::Float32x3),
-        (2, 8f64, GpuVertexFormat::Float32x2),
+        (0u32, 12u32, GpuVertexFormat::Float32x3),
+        (1, 12, GpuVertexFormat::Float32x3),
+        (2, 8, GpuVertexFormat::Float32x2),
     ] {
-        let attrs = Array::new();
-        attrs.push(&GpuVertexAttribute::new(fmt, 0f64, loc));
-        let vbl = GpuVertexBufferLayout::new(stride, &attrs);
+        let attr = [GpuVertexAttribute::new(fmt, 0, loc)];
+        let vbl = GpuVertexBufferLayout::new(stride, &attr);
         vbl.set_step_mode(GpuVertexStepMode::Vertex);
-        layouts.push(&vbl);
+
+        layouts.push(js_sys::JsOption::wrap(vbl));
     }
+
     layouts
 }
 
-pub fn make_materialx_vertex_buffer_layouts() -> Array {
-    let layouts = Array::new();
+pub fn make_materialx_vertex_buffer_layouts() -> Vec<js_sys::JsOption<GpuVertexBufferLayout>> {
+    let mut layouts = Vec::with_capacity(3);
 
     // MaterialX VertexInputs:
-    //
     // @location(0) i_position: vec3<f32>
     // @location(1) i_normal:   vec3<f32>
     // @location(2) i_tangent:  vec3<f32>
 
     for (loc, stride) in [
-        (0u32, 12f64), // position
-        (1u32, 12f64), // normal
-        (2u32, 12f64), // tangent
+        (0u32, 12u32), // position
+        (1, 12),       // normal
+        (2, 12),       // tangent
     ] {
-        let attrs = Array::new();
+        let attr = [GpuVertexAttribute::new(GpuVertexFormat::Float32x3, 0, loc)];
 
-        attrs.push(&GpuVertexAttribute::new(
-            GpuVertexFormat::Float32x3,
-            0.0,
-            loc,
-        ));
-
-        let vbl = GpuVertexBufferLayout::new(stride, &attrs);
-
+        let vbl = GpuVertexBufferLayout::new(stride, &attr);
         vbl.set_step_mode(GpuVertexStepMode::Vertex);
 
-        layouts.push(&vbl);
+        layouts.push(js_sys::JsOption::wrap(vbl));
     }
 
     layouts

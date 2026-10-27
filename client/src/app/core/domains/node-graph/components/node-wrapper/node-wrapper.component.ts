@@ -47,11 +47,14 @@ type NodeComponentContract = {
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-node-wrapper',
+    selector: 'artemis-node-wrapper',
     standalone: true,
     imports: [CommonModule],
     templateUrl: './node-wrapper.component.html',
     styleUrl: './node-wrapper.component.css',
+    host: {
+        '[class.node-wrapper--selected]': 'isSelected()',
+    },
 })
 export class NodeWrapperComponent implements OnDestroy {
     readonly node = input.required<Node>();

@@ -5,7 +5,6 @@ import { firstValueFrom } from 'rxjs';
 import { SceneApiService } from '@services/scene/scene-api.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { PersistedSceneDocument } from '@core/domains/node-graph/types/node-graph.types';
-import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-api.service';
 
 export type LoadSceneContext = {

@@ -88,9 +88,9 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
 
         scene.add_mesh(object_handle, mesh_handle);
 
-        scene
-            .set_display_mesh(object_handle, Some(mesh_handle))
-            .expect("published mesh must be attached to object");
+        if scene.display_mesh(object_handle).is_none() {
+            scene.set_display_mesh(object_handle, Some(mesh_handle));
+        }
     }
 
     pub fn ensure_output_mesh_for_node(&mut self, node_id: u32, reg: usize) -> MeshHandle {
@@ -142,7 +142,12 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
             if let Some(existing) = runtime.scene_entities().object_for_node(node_id) {
                 existing
             } else {
-                let object = runtime.scene_entities_mut().create_object("Geometry");
+                let parent = runtime
+                    .scene_entities()
+                    .scope_collection_for_node(node_id.0);
+                let object = runtime
+                    .scene_entities_mut()
+                    .create_object_in("Geometry", parent);
 
                 runtime
                     .scene_entities_mut()

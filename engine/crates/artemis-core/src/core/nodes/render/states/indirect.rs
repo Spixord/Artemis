@@ -1,6 +1,5 @@
 use crate::core::resources::scene_object::MeshBatchRecord;
 use bytemuck::{Pod, Zeroable};
-use js_sys::Array;
 use wasm_bindgen::JsValue;
 use web_sys::{
     GpuBindGroupLayout, GpuBindGroupLayoutDescriptor, GpuBindGroupLayoutEntry, GpuBuffer,
@@ -27,19 +26,17 @@ pub struct IndirectState {
 impl IndirectState {
     pub fn new(device: &GpuDevice, max_batches: u32) -> Result<Self, JsValue> {
         let args_buf = device.create_buffer(&GpuBufferDescriptor::new(
-            (size_of::<IndirectDrawIndexedArgs>() as f64) * max_batches as f64,
+            (size_of::<IndirectDrawIndexedArgs>() as u32) * max_batches,
             gpu_buffer_usage::INDIRECT | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::STORAGE,
         ))?;
 
-        let entries = Array::new();
-        let e =
+        let entry =
             GpuBindGroupLayoutEntry::new(0, gpu_shader_stage::VERTEX | gpu_shader_stage::COMPUTE);
         let bl = GpuBufferBindingLayout::new();
         bl.set_type(GpuBufferBindingType::ReadOnlyStorage);
-        e.set_buffer(&bl);
-        entries.push(&e);
+        entry.set_buffer(&bl);
 
-        let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+        let desc = GpuBindGroupLayoutDescriptor::new(&[entry]);
         desc.set_label("indirect_scene_layout");
         let scene_layout = device.create_bind_group_layout(&desc)?;
 

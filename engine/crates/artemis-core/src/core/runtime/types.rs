@@ -99,6 +99,7 @@ pub struct Tape {
     pub node_input_fingerprints: BTreeMap<u32, Vec<NodeInputFingerprint>>,
     pub node_geometry_requirements: BTreeMap<u32, GeometryRequirements>,
     pub output_reg_owner: BTreeMap<u32, u32>,
+    pub input_binding_kinds: Vec<InputBindingKind>,
 }
 
 pub struct ValueStore {
