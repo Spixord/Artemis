@@ -114,7 +114,9 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
             return;
         }
 
+        this.objectSelectionService.setOutlineVisible(false);
         this.objectSelectionService.selectObjectForNode(event.nodeId);
+
         await this.modeManagerService.setMode(Mode.EDIT);
         await this.modelingGraphBootstrapService.openObjectModelGraph(Number(event.nodeId));
 
@@ -128,10 +130,19 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
             return;
         }
 
+        const wasEditMode = this.modeManagerService.isMode(Mode.EDIT);
+
         const targetInModeling = !!target && (target.kind === 'object' || target.domain === 'Modeling');
 
-        // Targets in the Geometry domain require leaving edit mode first.
-        if (!targetInModeling && this.modeManagerService.isMode(Mode.EDIT)) {
+        // Only a breadcrumb navigation out of Edit mode can restore
+        // the outline. Modeling subgraphs must keep it suppressed.
+        const returningToObjectMode = wasEditMode && !targetInModeling;
+
+        if (targetInModeling) {
+            this.objectSelectionService.setOutlineVisible(false);
+        }
+
+        if (returningToObjectMode) {
             this.objectSelectionService.setSelectionLocked(false);
             await this.modeManagerService.setMode(Mode.OBJECT);
         }
@@ -148,6 +159,13 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
 
         this.graphSessionService.syncWithDrillDown();
         this.tapeExecutorService.invalidate();
+
+        // Restore only after returning to Object mode through
+        // the breadcrumb, never merely because a subgraph was opened.
+        if (returningToObjectMode) {
+            this.objectSelectionService.setOutlineVisible(true);
+        }
+
         this.refreshEditor();
     }
 

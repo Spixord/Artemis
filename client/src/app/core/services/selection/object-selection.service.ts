@@ -115,6 +115,10 @@ export class ObjectSelectionService extends BaseThreeService {
         }
     }
 
+    setOutlineVisible(visible: boolean): void {
+        this.outlineEffectService.setVisible(visible);
+    }
+
     /**
      * Deselect the current mesh.
      */
