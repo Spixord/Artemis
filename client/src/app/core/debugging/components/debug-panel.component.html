@@ -5,7 +5,7 @@
     panelWidth="auto"
 >
     <artemis-button aria-haspopup="menu" artemisDropdownTrigger size="sm" title="debug"
-                    variant="surface"
+                    variant="ghost"
                     [aria-expanded]="debugDropdown.isOpen()" (click)="toggleDebug()">
         <span class="min-w-0 flex-1 truncate">Debug</span>
     </artemis-button>
@@ -144,7 +144,7 @@
 
                     @if (capturedImageUrl) {
                         <div class="debug-preview">
-                            <img alt="debug texture preview" [src]="capturedImageUrl"/>
+                            <img alt="debug texture preview" [ngSrc]="capturedImageUrl"/>
                         </div>
                     }
 

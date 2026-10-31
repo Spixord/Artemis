@@ -1,17 +1,19 @@
-import {ChangeDetectionStrategy, Component, inject, OnInit} from '@angular/core';
-import {AsyncPipe, DatePipe, DecimalPipe} from '@angular/common';
-import {BehaviorSubject, Observable, switchMap} from 'rxjs';
-import {Router} from '@angular/router';
+import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
+import { AsyncPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { BehaviorSubject, Observable, switchMap } from 'rxjs';
+import { Router } from '@angular/router';
 
-import {DashboardService} from '../../services/dashboard.service';
-import {Asset} from '../../models/asset.model';
+import { DashboardService } from '../../services/dashboard.service';
+import { Asset } from '../../models/asset.model';
+import { ArtemisTextComponent } from '@shared/components/text';
+import { ArtemisCheckboxComponent } from '@shared/components/checkbox/checkbox.component';
 
 @Component({
-    selector: 'app-file-grid',
+    selector: 'artemis-file-grid',
     standalone: true,
     templateUrl: './file-grid.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [AsyncPipe, DatePipe, DecimalPipe],
+    imports: [AsyncPipe, DatePipe, DecimalPipe, ArtemisTextComponent, ArtemisCheckboxComponent],
 })
 export class FileGridComponent implements OnInit {
     assets$!: Observable<Asset[]>;
@@ -39,7 +41,15 @@ export class FileGridComponent implements OnInit {
     }
 
     toggleSelect(id: string, checked: boolean): void {
-        checked ? this.selectedIds.add(id) : this.selectedIds.delete(id);
+        const next = new Set(this.selectedIds);
+
+        if (checked) {
+            next.add(id);
+        } else {
+            next.delete(id);
+        }
+
+        this.selectedIds = next;
     }
 
     getSingleSelectedAsset(assets: Asset[]): Asset | undefined {
@@ -50,8 +60,34 @@ export class FileGridComponent implements OnInit {
         return assets.find((a) => a.id === id);
     }
 
+    getSelectionState(assets: Asset[]): {
+        allSelected: boolean;
+        indeterminate: boolean;
+    } {
+        const selectedCount = assets.reduce((count, asset) => count + Number(this.selectedIds.has(asset.id)), 0);
+
+        return {
+            allSelected: assets.length > 0 && selectedCount === assets.length,
+            indeterminate: selectedCount > 0 && selectedCount < assets.length,
+        };
+    }
+
+    toggleSelectAll(assets: Asset[], checked: boolean): void {
+        const next = new Set(this.selectedIds);
+
+        for (const asset of assets) {
+            if (checked) {
+                next.add(asset.id);
+            } else {
+                next.delete(asset.id);
+            }
+        }
+
+        this.selectedIds = next;
+    }
+
     clearSelection(): void {
-        this.selectedIds.clear();
+        this.selectedIds = new Set<string>();
     }
 
     startRename(asset: Asset): void {

@@ -11,7 +11,8 @@ use crate::core::schema::{
 use artemis_plugin_api::{
     CategoryId, CollectionHandle, EntityHandle, MeshAllocator, MeshHandle, NodeDeclaration,
     NodeEvalContext, NodeHandle, NodeId, NodeState, ObjectHandle, Plugin, PluginContext,
-    PortDataType, PortDeclaration, PortRuntimeValue, SceneAllocator, registration::PluginRegistrar,
+    PluginError, PluginResult, PortDataType, PortDeclaration, PortRuntimeValue, SceneAllocator,
+    registration::PluginRegistrar,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -59,11 +60,22 @@ struct CoreMeshAllocator<'a> {
 
 struct CoreSceneAllocator {
     runtime: Rc<RefCell<ExecutionRuntimeState>>,
+    node_id: u32,
 }
 
 impl CoreSceneAllocator {
-    fn new(runtime: Rc<RefCell<ExecutionRuntimeState>>) -> Self {
-        Self { runtime }
+    fn new(runtime: Rc<RefCell<ExecutionRuntimeState>>, node_id: u32) -> Self {
+        Self { runtime, node_id }
+    }
+
+    /// Entities created without an explicit parent go into the node's scope collection.
+    fn resolve_parent(&self, parent: Option<CollectionHandle>) -> Option<CollectionHandle> {
+        parent.or_else(|| {
+            self.runtime
+                .borrow()
+                .scene_entities()
+                .scope_collection_for_node(self.node_id)
+        })
     }
 }
 
@@ -106,6 +118,8 @@ impl SceneAllocator for CoreSceneAllocator {
         name: &str,
         parent: Option<CollectionHandle>,
     ) -> CollectionHandle {
+        let parent = self.resolve_parent(parent);
+
         self.runtime
             .borrow_mut()
             .scene_entities_mut()
@@ -113,10 +127,19 @@ impl SceneAllocator for CoreSceneAllocator {
     }
 
     fn alloc_object(&mut self, name: &str, parent: Option<CollectionHandle>) -> ObjectHandle {
+        let parent = self.resolve_parent(parent);
+
         self.runtime
             .borrow_mut()
             .scene_entities_mut()
             .create_object_in(name.to_string(), parent)
+    }
+
+    fn current_object(&self) -> Option<ObjectHandle> {
+        self.runtime
+            .borrow()
+            .scene_entities()
+            .object_for_node(NodeHandle(self.node_id))
     }
 
     fn set_object_mesh(&mut self, object: ObjectHandle, mesh: MeshHandle) {
@@ -446,7 +469,7 @@ impl PluginRegistry {
             resources: frame.resources_mut(),
         };
 
-        let mut scene_allocator = CoreSceneAllocator::new(runtime.clone());
+        let mut scene_allocator = CoreSceneAllocator::new(runtime.clone(), node_id);
 
         let mut node_state = RuntimeNodeState { runtime, node_id };
         let mut handle_counter = 0_u64;
@@ -535,9 +558,10 @@ impl PluginRegistry {
                         });
                     }
 
-                    frame
-                        .runtime_mut()
-                        .scene_entities_mut()
+                    let mut runtime = frame.runtime_mut();
+                    let scene = runtime.scene_entities_mut();
+
+                    scene
                         .bind_node_object(node_handle, *object_handle)
                         .map_err(|message| ArtemisError::NodeEval {
                             opcode,
@@ -545,6 +569,10 @@ impl PluginRegistry {
                             plugin: rp.instance.manifest().id,
                             source: artemis_plugin_api::PluginError::Internal(message),
                         })?;
+
+                    if let Some(mesh) = scene.display_mesh(*object_handle) {
+                        scene.bind_node_mesh(node_handle, mesh);
+                    }
                 }
 
                 PortRuntimeValue::Collection(collection_handle) => {
@@ -591,5 +619,21 @@ impl PluginRegistry {
 
     pub fn is_plugin_opcode(&self, opcode: u32) -> bool {
         self.opcode_map.contains_key(&opcode)
+    }
+
+    /// Dispatches a command to the plugin with the given manifest id.
+    pub fn handle_command(
+        &mut self,
+        plugin_id: &str,
+        command: &str,
+        payload: &[u8],
+    ) -> PluginResult<Vec<u8>> {
+        let plugin = self
+            .plugins
+            .iter_mut()
+            .find(|plugin| plugin.instance.manifest().id == plugin_id)
+            .ok_or_else(|| PluginError::ResourceNotFound(format!("plugin {plugin_id}")))?;
+
+        plugin.instance.handle_command(command, payload)
     }
 }

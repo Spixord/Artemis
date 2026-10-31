@@ -116,8 +116,8 @@ export const DEFAULT_LAYOUT_CONFIGS: Record<string, LayoutConfig> = {
         containers: {
             'main-left': {
                 id: 'main-left',
-                visible: false,
-                width: 420,
+                visible: true,
+                width: 320,
                 minWidth: 320,
                 maxWidth: 700,
                 isResizable: true,

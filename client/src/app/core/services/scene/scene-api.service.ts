@@ -25,6 +25,14 @@ export type CommitResp = {
     scene_id?: string;
 };
 
+export type BlobSummary = {
+    blob_id: string;
+    filename: string;
+    size: number;
+    content_type: string;
+    created_at: string;
+};
+
 export type BlobCheckItem = {
     sha: string;
     size: number;
@@ -43,6 +51,7 @@ export type BlobCompleteItem = {
     blob_id: string;
     size: number;
     content_type: string;
+    filename?: string;
 };
 
 export type BinaryDataRef = {
@@ -52,10 +61,9 @@ export type BinaryDataRef = {
     metadata?: Record<string, string | number | boolean>;
 };
 
-export type BinaryBlobUpload = {
-    bytes: Uint8Array;
-    filename: string;
-    contentType: string;
+export type BlobPage = {
+    results: BlobSummary[];
+    has_more: boolean;
 };
 
 @Injectable({ providedIn: 'any' })
@@ -64,15 +72,15 @@ export class SceneApiService {
 
     private base = '/api/editor/';
 
-    createScene(payload: { name?: string }) {
+    createScene(payload: { name?: string }): Promise<CreateSceneResp> {
         return firstValueFrom(this.http.post<CreateSceneResp>(`${this.base}scenes/create/`, payload));
     }
 
-    renameScene(sceneId: string, name: string) {
+    renameScene(sceneId: string, name: string): Promise<SceneHead> {
         return firstValueFrom(this.http.patch<SceneHead>(`${this.base}scenes/${sceneId}/`, { name }));
     }
 
-    deleteScene(sceneId: string) {
+    deleteScene(sceneId: string): Promise<void> {
         return firstValueFrom(this.http.delete<void>(`${this.base}scenes/${sceneId}/`));
     }
 
@@ -121,6 +129,24 @@ export class SceneApiService {
                 }[];
             }>(`${this.base}blobs/complete-batch/`, { items }),
         );
+    }
+
+    listBlobs(options: { contentTypes?: string[]; limit?: number; offset?: number } = {}): Promise<BlobPage> {
+        const params: Record<string, string | string[]> = {};
+
+        if (options.contentTypes?.length) {
+            params['content_type'] = options.contentTypes;
+        }
+
+        if (options.limit) {
+            params['limit'] = String(options.limit);
+        }
+
+        if (options.offset) {
+            params['offset'] = String(options.offset);
+        }
+
+        return firstValueFrom(this.http.get<BlobPage>(`${this.base}blobs/`, { params }));
     }
 
     async uploadBinaryBlob(bytes: Uint8Array, filename: string, contentType: string): Promise<BinaryDataRef> {
@@ -181,6 +207,7 @@ export class SceneApiService {
                 blob_id: upload.blob_id,
                 size,
                 content_type: contentType,
+                filename,
             },
         ]);
 
@@ -197,7 +224,7 @@ export class SceneApiService {
         };
     }
 
-    async downloadBinaryBlob(blobId: string): Promise<Uint8Array> {
+    async downloadBinaryBlob(blobId: string): Promise<Uint8Array<ArrayBuffer>> {
         const url = await this.getBlobUrl(blobId);
 
         const response = await fetch(url);

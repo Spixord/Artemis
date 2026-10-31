@@ -1,62 +1,136 @@
-<header class="w-full bg-ui-canvas flex justify-between items-center pr-4 border-b border-ui-border">
+<header class="flex w-full items-center justify-between border-b border-ui-border bg-ui-canvas pr-4">
+    <!-- Logo -->
     <div>
-        <img alt="Logo" class="ml-1 w-16" height="416" ngSrc="assets/img/svg/artemis-icon-only.svg" width="416"/>
+        <img
+            alt="Artemis"
+            class="ml-1 w-16"
+            height="1024"
+            ngSrc="assets/img/svg/artemis-icon-only.svg"
+            priority
+            width="1024"
+        />
     </div>
-    <div class="flex justify-center items-center gap-4">
-        <div class="relative">
-            @if (user()) {
+
+    <div class="flex items-center justify-center gap-4">
+        @if (user()) {
+            <!-- Create dropdown -->
+            <artemis-dropdown
+                #createDropdown
+                maxWidth="min(90vw, 10rem)"
+                minWidth="10rem"
+                panelWidth="auto"
+            >
                 <artemis-button
+                    aria-haspopup="menu"
+                    artemisDropdownTrigger
                     size="md"
+                    type="button"
                     variant="primary"
-                    (click)="toggle($event)"
+                    [aria-expanded]="createDropdown.isOpen()"
                 >
-                    <ng-icon class="size-4 shrink-0" name="lucidePlus"/>
+                    <ng-icon
+                        class="size-4 shrink-0"
+                        name="lucidePlus"
+                    />
                     New
                 </artemis-button>
-            }
 
-            @if (open()) {
-                <div animate.enter="fade-scale-in" animate.leave="fade-scale-out"
-                     class="absolute right-0 mt-2 w-40 rounded-md text-sm text-neutral-400 bg-neutral-500/20 backdrop-blur-md shadow-lg overflow-hidden z-50"
-                     role="menu">
-                    <button class="w-full text-left p-2 hover:bg-neutral-900/40 flex items-center gap-2"
-                            (click)="select('scene')">
-                        <ng-icon color="#737373" name="lucideAxis3d" size="16"/>
-                        Scene
-                    </button>
-                    <button class="w-full text-left p-2 hover:bg-neutral-900/40 flex items-center gap-2"
-                            (click)="select('project')">
-                        <ng-icon color="#737373" name="lucideFolderTree" size="16"/>
-                        Project
-                    </button>
-                    <button class="w-full text-left p-2 hover:bg-neutral-900/40 flex items-center gap-2"
-                            (click)="select('folder')">
-                        <ng-icon color="#737373" name="lucideFolder" size="16"/>
-                        Folder
-                    </button>
-                    <button class="w-full text-left p-2 hover:bg-neutral-900/40 flex items-center gap-2"
-                            (click)="select('asset')">
-                        <ng-icon color="#737373" name="lucideBox" size="16"/>
-                        Asset
-                    </button>
-                </div>
-            }
-        </div>
+                <ng-template artemisDropdownPanel>
+                    <div
+                        aria-label="Create new"
+                        class="flex flex-col gap-0.5 text-ui-text"
+                        role="menu"
+                    >
+                        <artemis-button
+                            align="start"
+                            data-dropdown-item
+                            role="menuitem"
+                            size="sm"
+                            tabindex="-1"
+                            type="button"
+                            variant="ghost"
+                            [fullWidth]="true"
+                            (click)="select('scene')"
+                        >
+                            <ng-icon
+                                class="size-4 shrink-0 text-ui-text-muted"
+                                name="lucideAxis3d"
+                            />
+                            <span class="min-w-0 flex-1 truncate">Scene</span>
+                        </artemis-button>
 
+                        <artemis-button
+                            align="start"
+                            data-dropdown-item
+                            role="menuitem"
+                            size="sm"
+                            tabindex="-1"
+                            type="button"
+                            variant="ghost"
+                            [fullWidth]="true"
+                            (click)="select('project')"
+                        >
+                            <ng-icon
+                                class="size-4 shrink-0 text-ui-text-muted"
+                                name="lucideFolderTree"
+                            />
+                            <span class="min-w-0 flex-1 truncate">Project</span>
+                        </artemis-button>
+
+                        <artemis-button
+                            align="start"
+                            data-dropdown-item
+                            role="menuitem"
+                            size="sm"
+                            tabindex="-1"
+                            type="button"
+                            variant="ghost"
+                            [fullWidth]="true"
+                            (click)="select('folder')"
+                        >
+                            <ng-icon
+                                class="size-4 shrink-0 text-ui-text-muted"
+                                name="lucideFolder"
+                            />
+                            <span class="min-w-0 flex-1 truncate">Folder</span>
+                        </artemis-button>
+
+                        <artemis-button
+                            align="start"
+                            data-dropdown-item
+                            role="menuitem"
+                            size="sm"
+                            tabindex="-1"
+                            type="button"
+                            variant="ghost"
+                            [fullWidth]="true"
+                            (click)="select('asset')"
+                        >
+                            <ng-icon
+                                class="size-4 shrink-0 text-ui-text-muted"
+                                name="lucideBox"
+                            />
+                            <span class="min-w-0 flex-1 truncate">Asset</span>
+                        </artemis-button>
+                    </div>
+                </ng-template>
+            </artemis-dropdown>
+        }
+
+        <!-- User avatar / Login -->
         <div>
             @if (user()) {
                 @if (avatarUrl()) {
-                    <div class="text-black">Image</div>
                     <img
-                        alt="me"
-                        class="avatar"
+                        alt="User avatar"
+                        class="size-9 rounded-full object-cover"
                         loading="lazy"
-                        src="avatarUrl()"
+                        [src]="avatarUrl()"
                         (error)="onAvatarError()"
                     />
                 } @else {
                     <div
-                        class="avatar initials h-8 w-8 text-neutral-100 text-sm rounded-full flex items-center justify-center"
+                        class="flex size-9 items-center justify-center rounded-full text-sm text-neutral-100"
                         title="{{ user()?.firstName ?? user()?.email ?? user()?.id }}"
                         [ngStyle]="{ background: gradient() }"
                     >
@@ -66,6 +140,7 @@
             } @else {
                 <artemis-button
                     size="md"
+                    type="button"
                     variant="primary"
                     (click)="navigateTo('/login')"
                 >

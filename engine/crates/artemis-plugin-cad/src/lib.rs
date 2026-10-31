@@ -1,26 +1,20 @@
 mod ffi;
 
 use artemis_plugin_api::{
-    CollectionHandle, DisplayBinding, EntityHandle, ExecutionPolicy, NodeDeclaration,
-    NodeEvalContext, Plugin, PluginContext, PluginError, PluginManifest, PluginResult,
-    PortDataType, PortDeclaration, PortDefaultValue, PortRuntimeValue, ViewSemantics,
-    register_plugin,
+    DisplayBinding, EntityHandle, ExecutionPolicy, NodeDeclaration, NodeEvalContext, Plugin,
+    PluginContext, PluginError, PluginManifest, PluginResult, PortDataType, PortDeclaration,
+    PortRuntimeValue, ViewSemantics, register_plugin,
 };
 use ffi::ImportMeta;
 use glam::{Mat3, Quat, Vec3};
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{LazyLock, Mutex};
 
 #[derive(Default)]
 pub struct StepImportPlugin {
     plugin_id: u32,
     opcode_base: u32,
-
-    pending: Arc<Mutex<HashMap<u64, PendingAsset>>>,
-
-    next_pending_id: AtomicU64,
 }
 
 struct PendingAsset {
@@ -33,14 +27,10 @@ struct PendingAsset {
 
 register_plugin!(StepImportPlugin);
 
+static PENDING: LazyLock<Mutex<HashMap<String, PendingAsset>>> = LazyLock::new(Default::default);
+
 #[doc(hidden)]
 pub fn link_plugin() {}
-
-impl StepImportPlugin {
-    fn next_pending_id(&self) -> u64 {
-        self.next_pending_id.fetch_add(1, Ordering::Relaxed) + 1
-    }
-}
 
 impl Plugin for StepImportPlugin {
     fn manifest(&self) -> PluginManifest {
@@ -63,50 +53,37 @@ impl Plugin for StepImportPlugin {
     fn node_declarations(&self) -> Vec<NodeDeclaration> {
         vec![NodeDeclaration {
             domain: "Geometry",
-            name: "StepLoad",
-            display_name: "Load CAD File",
+            name: "StepPart",
+            display_name: "Step Part",
             category: "Import",
             inputs: &[
                 PortDeclaration {
-                    name: "file_path",
-                    data_type: PortDataType::File,
-                    optional: false,
-                    default_value: None,
-                },
-                PortDeclaration {
-                    name: "tessellation_quality",
-                    data_type: PortDataType::Float,
-                    optional: true,
-                    default_value: Some(PortDefaultValue::Float(0.5)),
-                },
-                PortDeclaration {
-                    name: "target_density",
-                    data_type: PortDataType::String,
-                    optional: true,
-                    default_value: Some(PortDefaultValue::String("medium")),
-                },
-            ],
-            outputs: &[
-                PortDeclaration {
-                    name: "collection",
-                    data_type: PortDataType::Collection,
-                    optional: false,
-                    default_value: None,
-                },
-                PortDeclaration {
-                    name: "meta_json",
+                    name: "source",
                     data_type: PortDataType::String,
                     optional: false,
                     default_value: None,
                 },
+                PortDeclaration {
+                    name: "part_id",
+                    data_type: PortDataType::Int,
+                    optional: false,
+                    default_value: None,
+                },
             ],
+            outputs: &[PortDeclaration {
+                name: "object",
+                data_type: PortDataType::Object,
+                optional: false,
+                default_value: None,
+            }],
+
             view: ViewSemantics {
                 display: DisplayBinding::Output { port: 0 },
                 overlay: DisplayBinding::Output { port: 0 },
-                pickable: false,
+                pickable: true,
             },
             exec_policy: ExecutionPolicy::Incremental,
-            eval_fn: node_step_load,
+            eval_fn: node_step_part,
         }]
     }
 
@@ -118,6 +95,9 @@ impl Plugin for StepImportPlugin {
                     #[serde(alias = "session_id")]
                     file_path: String,
 
+                    /// Stable identity of the source file (blob id).
+                    source_id: String,
+
                     #[serde(default = "default_quality")]
                     quality: f32,
                 }
@@ -128,6 +108,10 @@ impl Plugin for StepImportPlugin {
 
                 let req: Req = serde_json::from_slice(payload)
                     .map_err(|e| PluginError::Internal(e.to_string()))?;
+
+                if req.source_id.is_empty() {
+                    return Err(PluginError::Internal("missing source_id".into()));
+                }
 
                 let asset = ffi::load_step_asset(&req.file_path).map_err(PluginError::Internal)?;
 
@@ -159,11 +143,9 @@ impl Plugin for StepImportPlugin {
                     meshes.insert(part.id, mesh_id);
                 }
 
-                let local_id = self.next_pending_id();
-
                 let meta = asset.meta.clone();
 
-                self.pending
+                let previous = PENDING
                     .lock()
                     .map_err(|_| {
                         free_pending_meshes(&meshes);
@@ -172,7 +154,7 @@ impl Plugin for StepImportPlugin {
                         PluginError::Internal("pending asset lock poisoned".into())
                     })?
                     .insert(
-                        local_id,
+                        req.source_id.clone(),
                         PendingAsset {
                             asset_id: asset.asset_id,
                             meta: meta.clone(),
@@ -180,8 +162,13 @@ impl Plugin for StepImportPlugin {
                         },
                     );
 
+                // Re-opening a source replaces its session instead of leaking it.
+                if let Some(previous) = previous {
+                    release_pending(previous);
+                }
+
                 let response = serde_json::json!({
-                    "local_id": local_id,
+                    "source_id": req.source_id,
                     "asset_id": asset.asset_id,
                     "meta": meta,
                 });
@@ -192,25 +179,19 @@ impl Plugin for StepImportPlugin {
             "discard_preview" => {
                 #[derive(Deserialize)]
                 struct Req {
-                    #[serde(alias = "session_id")]
-                    local_id: u64,
+                    source_id: String,
                 }
 
                 let req: Req = serde_json::from_slice(payload)
                     .map_err(|e| PluginError::Internal(e.to_string()))?;
 
-                let pending = self
-                    .pending
+                let pending = PENDING
                     .lock()
                     .map_err(|_| PluginError::Internal("pending asset lock poisoned".into()))?
-                    .remove(&req.local_id);
+                    .remove(&req.source_id);
 
                 if let Some(pending) = pending {
-                    for (_, mesh_id) in pending.meshes {
-                        ffi::free_mesh(mesh_id);
-                    }
-
-                    ffi::free_asset(pending.asset_id);
+                    release_pending(pending);
                 }
 
                 Ok(br#"{"ok":true}"#.to_vec())
@@ -219,8 +200,7 @@ impl Plugin for StepImportPlugin {
             "finalize_preview" => {
                 #[derive(Deserialize)]
                 struct Req {
-                    #[serde(alias = "session_id")]
-                    local_id: u64,
+                    source_id: String,
 
                     #[serde(default)]
                     apply_repair: bool,
@@ -229,13 +209,12 @@ impl Plugin for StepImportPlugin {
                 let req: Req = serde_json::from_slice(payload)
                     .map_err(|e| PluginError::Internal(e.to_string()))?;
 
-                let pending = self
-                    .pending
+                let pending = PENDING
                     .lock()
                     .map_err(|_| PluginError::Internal("pending asset lock poisoned".into()))?
-                    .remove(&req.local_id)
+                    .remove(&req.source_id)
                     .ok_or_else(|| {
-                        PluginError::ResourceNotFound(format!("preview {}", req.local_id))
+                        PluginError::ResourceNotFound(format!("preview {}", req.source_id))
                     })?;
 
                 let mesh_ids: Vec<u64> = pending.meshes.values().copied().collect();
@@ -260,7 +239,7 @@ impl Plugin for StepImportPlugin {
 
                     let response = serde_json::json!({
                         "ok": true,
-                        "local_id": req.local_id,
+                        "source_id": req.source_id,
                         "apply_repair": req.apply_repair,
                         "vertex_count": vertex_count,
                         "face_count": face_count,
@@ -288,6 +267,11 @@ fn free_pending_meshes(meshes: &HashMap<u64, u64>) {
     for &mesh_id in meshes.values() {
         ffi::free_mesh(mesh_id);
     }
+}
+
+fn release_pending(pending: PendingAsset) {
+    free_pending_meshes(&pending.meshes);
+    ffi::free_asset(pending.asset_id);
 }
 
 fn transform_to_scene(matrix: &[f64]) -> ([f32; 3], [f32; 4], [f32; 3]) {
@@ -322,103 +306,83 @@ fn transform_to_scene(matrix: &[f64]) -> ([f32; 3], [f32; 4], [f32; 3]) {
     )
 }
 
-fn node_step_load(
+fn step_part_error(msg: impl Into<String>) -> PluginError {
+    PluginError::NodeEval {
+        node_type: "StepPart",
+        msg: msg.into(),
+    }
+}
+
+fn source_input(inputs: &[PortRuntimeValue]) -> PluginResult<String> {
+    match inputs.first() {
+        Some(PortRuntimeValue::String(value)) if !value.is_empty() => Ok(value.clone()),
+        _ => Err(step_part_error("missing source")),
+    }
+}
+
+fn id_input(inputs: &[PortRuntimeValue], index: usize, name: &str) -> PluginResult<u64> {
+    match inputs.get(index) {
+        Some(PortRuntimeValue::Int(value)) if *value > 0 => Ok(*value as u64),
+        _ => Err(step_part_error(format!("invalid {name}"))),
+    }
+}
+
+fn node_step_part(
     inputs: &[PortRuntimeValue],
     ctx: &mut NodeEvalContext,
 ) -> PluginResult<Vec<PortRuntimeValue>> {
-    let file_path = match inputs.get(0) {
-        Some(PortRuntimeValue::String(s)) if !s.is_empty() => s.clone(),
+    let source = source_input(inputs)?;
+    let part_id = id_input(inputs, 1, "part_id")?;
 
-        _ => {
-            return Err(PluginError::NodeEval {
-                node_type: "StepLoad",
-                msg: "missing STEP asset".into(),
-            });
-        }
-    };
+    let (part, mesh_id) = {
+        let pending = PENDING
+            .lock()
+            .map_err(|_| PluginError::Internal("pending asset lock poisoned".into()))?;
 
-    let quality = match inputs.get(1) {
-        Some(PortRuntimeValue::Float(value)) => *value,
-
-        _ => 0.5,
-    };
-
-    let imported =
-        ffi::import_step_asset(&file_path, quality as f64).map_err(PluginError::Internal)?;
-
-    let root_name = if imported.meta.file_name.is_empty() {
-        "STEP Import"
-    } else {
-        imported.meta.file_name.as_str()
-    };
-
-    // The returned collection is the single
-    // node-owned scene root for this import.
-    let root = ctx.scene_allocator.alloc_collection(root_name, None);
-
-    let mut collection_by_part = HashMap::<u64, CollectionHandle>::new();
-
-    for part in imported.parts {
-        let parent = if part.meta.parent_id == 0 {
-            root
-        } else {
-            collection_by_part
-                .get(&part.meta.parent_id)
-                .copied()
-                .ok_or_else(|| PluginError::NodeEval {
-                    node_type: "StepLoad",
-                    msg: format!(
-                        "missing parent part {} for part {}",
-                        part.meta.parent_id, part.meta.id
-                    ),
-                })?
-        };
-
-        // Assemblies and structural nodes become
-        // collections. Actual geometry becomes an
-        // object below its structural parent.
-        if part.meta.is_assembly || !part.meta.has_geometry {
-            let collection = ctx
-                .scene_allocator
-                .alloc_collection(&part.meta.name, Some(parent));
-
-            ctx.scene_allocator
-                .set_visible(EntityHandle::Collection(collection), part.meta.visible);
-
-            collection_by_part.insert(part.meta.id, collection);
-
-            continue;
-        }
-
-        let mesh_data = part.mesh.ok_or_else(|| PluginError::NodeEval {
-            node_type: "StepLoad",
-            msg: format!("geometry part {} has no mesh data", part.meta.id),
+        let session = pending.get(&source).ok_or_else(|| {
+            step_part_error(format!(
+                "source {source} is not open; reload the scene or import the file again"
+            ))
         })?;
 
-        let mesh = ctx
-            .mesh_allocator
-            .alloc_mesh(mesh_data.positions, mesh_data.indices);
+        let part = session
+            .meta
+            .parts
+            .iter()
+            .find(|part| part.id == part_id)
+            .cloned()
+            .ok_or_else(|| step_part_error(format!("part {part_id} not found in import")))?;
 
-        let object = ctx
-            .scene_allocator
-            .alloc_object(&part.meta.name, Some(parent));
+        let mesh_id = session
+            .meshes
+            .get(&part_id)
+            .copied()
+            .ok_or_else(|| step_part_error(format!("part {part_id} has no geometry")))?;
 
-        ctx.scene_allocator.set_object_mesh(object, mesh);
+        (part, mesh_id)
+    };
 
-        let (translation, rotation, scale) = transform_to_scene(&part.meta.world_transform);
+    let mesh_data = ffi::read_mesh(mesh_id).map_err(PluginError::Internal)?;
 
-        ctx.scene_allocator
-            .set_object_transform(object, translation, rotation, scale);
+    let mesh = ctx
+        .mesh_allocator
+        .alloc_mesh(mesh_data.positions, mesh_data.indices);
 
-        ctx.scene_allocator
-            .set_visible(EntityHandle::Object(object), part.meta.visible);
-    }
+    // The allocator places new objects in this node's subgraph collection.
+    let object = match ctx.scene_allocator.current_object() {
+        Some(object) => object,
+        None => ctx.scene_allocator.alloc_object(&part.name, None),
+    };
 
-    let meta_json = serde_json::to_string(&imported.meta)
-        .map_err(|error| PluginError::Internal(error.to_string()))?;
+    ctx.scene_allocator.set_object_mesh(object, mesh);
 
-    Ok(vec![
-        PortRuntimeValue::Collection(root),
-        PortRuntimeValue::String(meta_json),
-    ])
+    let (translation, rotation, scale) = transform_to_scene(&part.world_transform);
+
+    ctx.scene_allocator
+        .set_object_transform(object, translation, rotation, scale);
+
+    ctx.scene_allocator
+        .set_visible(EntityHandle::Object(object), part.visible);
+
+    Ok(vec![PortRuntimeValue::Object(object)])
 }

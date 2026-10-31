@@ -13,15 +13,20 @@
                 <div
                     *cdkVirtualFor="let node of outliner.visibleNodes(); trackBy: trackNode"
                     cdkDrag
-                    class="h-7 w-full px-2 flex items-center rounded-md hover:bg-neutral-800 cursor-default select-none"
+                    class="
+                        w-full px-2 flex items-center
+                        text-xs rounded-md cursor-default select-none
+                        transition-colors duration-150
+                        hover:bg-ui-interactive-hover
+                    "
                     [attr.data-key]="node.key"
                     [cdkDragData]="node"
                     [cdkDragDisabled]="node.kind === 'mesh'"
                     [ngClass]="{
-                        'bg-neutral-700/60': outliner.isSelected(node),
-                        'text-neutral-100': node.kind !== 'mesh' || node.active,
-                        'text-neutral-400': node.kind === 'mesh' && !node.active,
-                        'opacity-50': !node.visible
+                        'bg-ui-selection-bg hover:bg-ui-selection-bg': outliner.isSelected(node),
+                        'text-ui-text': outliner.isSelected(node) || (node.visible && (node.kind !== 'mesh' || node.active)),
+                        'text-ui-text-muted': !outliner.isSelected(node) && node.visible && node.kind === 'mesh' && !node.active,
+                        'text-ui-text-subtle': !outliner.isSelected(node) && !node.visible
                     }"
                     [style.padding-left.px]="8 + node.depth * 16"
                     (click)="onNodeSelect(node, $event)"
@@ -29,8 +34,18 @@
                     <!-- Expand / collapse -->
                     @if (node.childCount > 0) {
                         <button
-                            class="size-5 shrink-0 flex items-center justify-center rounded hover:bg-neutral-700"
+                            class="
+                                size-5 shrink-0 flex items-center justify-center
+                                rounded
+                                text-ui-text-muted
+                                hover:text-ui-text
+                                hover:bg-ui-interactive-hover
+                                focus-visible:outline-2
+                                focus-visible:outline-ui-focus
+                                focus-visible:outline-offset-1
+                            "
                             type="button"
+                            [attr.aria-expanded]="outliner.isExpanded(node)"
                             [attr.aria-label]="outliner.isExpanded(node) ? 'Collapse' : 'Expand'"
                             (click)="toggleExpand(node, $event)"
                         >
@@ -45,39 +60,75 @@
 
                     <!-- Kind icon -->
                     <div class="size-5 shrink-0 flex items-center justify-center">
-                        <ng-icon size="15" [name]="outliner.getNodeIcon(node)"/>
+                        <ng-icon
+                            size="15"
+                            [name]="outliner.getNodeIcon(node)"
+                        />
                     </div>
 
                     <!-- Name -->
-                    <span class="min-w-0 flex-1 ml-1.5 truncate" [title]="node.name">
+                    <span
+                        class="min-w-0 flex-1 ml-1.5 truncate"
+                        [title]="node.name"
+                    >
                         {{ node.name || 'Unnamed' }}
                     </span>
 
-                    <!-- Visibility (collections/objects) or displayed-mesh marker (meshes) -->
+                    <!-- Visibility / displayed mesh -->
                     @if (node.kind !== 'mesh') {
                         <button
-                            class="size-6 shrink-0 flex items-center justify-center rounded hover:bg-neutral-700 text-neutral-400"
+                            class="
+                                size-6 shrink-0 flex items-center justify-center
+                                rounded
+                                text-ui-text-muted
+                                hover:text-ui-text
+                                hover:bg-ui-interactive-hover
+                                focus-visible:outline-2
+                                focus-visible:outline-ui-focus
+                                focus-visible:outline-offset-1
+                            "
                             type="button"
+                            [attr.aria-label]="node.visible ? 'Hide ' + node.name : 'Show ' + node.name"
                             [title]="node.visible ? 'Hide' : 'Show'"
                             (click)="toggleVisibility(node, $event)"
                         >
-                            <ng-icon size="16" [name]="node.visible ? 'lucideEye' : 'lucideEyeOff'"/>
+                            <ng-icon
+                                size="16"
+                                [name]="node.visible ? 'lucideEye' : 'lucideEyeOff'"
+                            />
                         </button>
                     } @else if (node.active) {
-                        <span class="size-6 shrink-0 flex items-center justify-center" title="Displayed mesh">
-                            <span class="size-1.5 rounded-full bg-sky-400"></span>
+                        <span
+                            aria-label="Displayed mesh"
+                            class="size-6 shrink-0 flex items-center justify-center"
+                            title="Displayed mesh"
+                        >
+                            <span class="size-1.5 rounded-full bg-ui-status-info"></span>
                         </span>
                     }
 
+                    <!-- Drag preview -->
                     <ng-template cdkDragPreview>
-                        <div class="px-3 py-1.5 rounded-md bg-neutral-800 text-neutral-200 text-xs shadow-xl">
+                        <div
+                            class="
+                                px-3 py-1.5 rounded-md
+                                border border-ui-border
+                                bg-ui-surface-raised
+                                text-ui-text text-xs
+                                shadow-xl
+                            "
+                        >
                             {{ node.name }}
                         </div>
                     </ng-template>
                 </div>
             </cdk-virtual-scroll-viewport>
         } @else {
-            <div class="h-full flex items-center justify-center text-xs text-neutral-500 px-4 text-center">
+            <div class="
+                h-full flex items-center justify-center
+                text-xs text-ui-text-subtle
+                px-4 text-center
+            ">
                 @if (outliner.search()) {
                     No matching scene objects.
                 } @else {

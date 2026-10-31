@@ -1,9 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, OnDestroy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { PanelModule } from '@shared/panel/panel.module';
 import { PanelTab } from '@shared/panel/panel.types';
 import { ModelUploaderComponent } from '@core/components/model-uploader/model-uploader.component';
 import { ExportProgress, ExportResult, SceneExportService } from '@services/export/scene-export.service';
-import { Subject, takeUntil } from 'rxjs';
 import { ExportConfig } from '@interfaces/scene-format';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBell } from '@ng-icons/lucide';
@@ -12,6 +11,7 @@ import { SceneSaveManagerService } from '@services/scene/scene-save-manager.serv
 import { ModalOverlayService } from '@shared/modal-shell/services/modal-overlay.service';
 import { ImportWizardComponent } from '@components/import-wizard/import-wizard.component';
 import { DebugPanelComponent } from '@core/debugging/components/debug-panel.component';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -22,35 +22,32 @@ import { DebugPanelComponent } from '@core/debugging/components/debug-panel.comp
     viewProviders: [provideIcons({ lucideBell })],
     styles: [],
 })
-export class MenubarComponent implements OnDestroy {
+export class MenubarComponent {
     private readonly sceneExportService = inject(SceneExportService);
-    private readonly sceneSaveManager = inject(SceneSaveManagerService);
+    private readonly sceneSaveManagerService = inject(SceneSaveManagerService);
     private readonly modalOverlayService = inject(ModalOverlayService);
+    private readonly destroyRef = inject(DestroyRef);
 
-    private destroy$ = new Subject<void>();
-    exportProgress: ExportProgress | null = null;
-    isExporting = false;
-    isSaving = false;
-    lastSaveTime: Date | null = null;
+    readonly exportProgress = signal<ExportProgress | null>(null);
+    readonly isExporting = signal(false);
+    readonly isSaving = signal(false);
+    readonly lastSaveTime = signal<Date | null>(null);
 
     constructor() {
-        // Subscribe to export progress
-        this.sceneExportService.exportProgress$.pipe(takeUntil(this.destroy$)).subscribe((progress) => {
-            this.exportProgress = progress;
+        this.sceneExportService.exportProgress$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((progress) => {
+            this.exportProgress.set(progress);
         });
 
-        // Subscribe to export status
-        this.sceneExportService.isExporting$.pipe(takeUntil(this.destroy$)).subscribe((isExporting) => {
-            this.isExporting = isExporting;
+        this.sceneExportService.isExporting$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((isExporting) => {
+            this.isExporting.set(isExporting);
         });
 
-        // Subscribe to save state
-        this.sceneSaveManager
+        this.sceneSaveManagerService
             .getSaveState$()
-            .pipe(takeUntil(this.destroy$))
+            .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((state) => {
-                this.isSaving = state.isSaving;
-                this.lastSaveTime = state.lastSaveTime || null;
+                this.isSaving.set(state.isSaving);
+                this.lastSaveTime.set(state.lastSaveTime ?? null);
             });
     }
 
@@ -75,8 +72,7 @@ export class MenubarComponent implements OnDestroy {
                 {
                     id: 'recent',
                     label: 'Open Recent',
-                    shortcut: 'Ctrl+S',
-                    action: () => this.handleFileAction('save'),
+                    action: () => this.handleFileAction('recent'),
                 },
                 {
                     id: 'save',
@@ -229,20 +225,17 @@ export class MenubarComponent implements OnDestroy {
     }
 
     private async handleSave(): Promise<void> {
-        if (this.isSaving) {
+        if (this.isSaving()) {
             console.warn('Save already in progress');
             return;
         }
 
         try {
-            console.log('Saving scene...');
-            const result = await this.sceneSaveManager.save('Manual save');
+            const result = await this.sceneSaveManagerService.save('Manual save');
             console.log('Scene saved successfully', result);
             // Optionally show notification: "Scene saved"
         } catch (error) {
             console.error('Failed to save scene:', error);
-            // Optionally show error notification
-            alert(`Failed to save scene: ${error instanceof Error ? error.message : 'Unknown error'}`);
         }
     }
 
@@ -250,7 +243,7 @@ export class MenubarComponent implements OnDestroy {
      * Export scene as GLTF format
      */
     private exportAsGLTF(): void {
-        if (this.isExporting) {
+        if (this.isExporting()) {
             console.warn('Export already in progress');
             return;
         }
@@ -270,7 +263,7 @@ export class MenubarComponent implements OnDestroy {
      * Export scene as GLB format
      */
     private exportAsGLB(): void {
-        if (this.isExporting) {
+        if (this.isExporting()) {
             console.warn('Export already in progress');
             return;
         }
@@ -294,7 +287,7 @@ export class MenubarComponent implements OnDestroy {
 
         this.sceneExportService
             .exportScene(config)
-            .pipe(takeUntil(this.destroy$))
+            .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (result: ExportResult) => {
                     this.handleExportResult(result, extension);
@@ -387,10 +380,5 @@ export class MenubarComponent implements OnDestroy {
     cancelExport(): void {
         this.sceneExportService.cancelExport();
         console.log('Export operation cancelled');
-    }
-
-    ngOnDestroy(): void {
-        this.destroy$.next();
-        this.destroy$.complete();
     }
 }

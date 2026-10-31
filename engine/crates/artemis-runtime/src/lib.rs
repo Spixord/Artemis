@@ -406,6 +406,22 @@ pub fn run_tape(viewport_id: u32) -> Result<(), JsValue> {
 }
 
 #[wasm_bindgen]
+pub fn plugin_command(
+    plugin_id: &str,
+    command: &str,
+    payload_json: &str,
+) -> Result<String, JsValue> {
+    let bytes = artemis_core::core::api::plugin::plugin_command(
+        plugin_id,
+        command,
+        payload_json.as_bytes(),
+    )
+    .map_err(|error| JsValue::from_str(&error.to_string()))?;
+
+    String::from_utf8(bytes).map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+#[wasm_bindgen]
 pub fn get_node_for_object(object_handle: u32) -> u32 {
     artemis_core::core::api::scene::get_node_for_object(object_handle)
 }

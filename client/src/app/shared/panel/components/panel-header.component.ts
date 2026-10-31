@@ -1,13 +1,15 @@
-import { Component, Input, HostBinding } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostBinding, Input } from '@angular/core';
 
 @Component({
-  selector: 'app-panel-header',
-  template: `<ng-content></ng-content>`,
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    selector: 'artemis-panel-header',
+    template: ` <ng-content />`,
 })
 export class PanelHeaderComponent {
-  @Input() title?: string;
-  @HostBinding('class')
-  get headClasses() {
-    return 'flex items-center px-4 py-2';
-  }
+    @Input() title?: string;
+
+    @HostBinding('class')
+    get headClasses() {
+        return 'flex items-center px-4 py-2';
+    }
 }

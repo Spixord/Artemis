@@ -1,0 +1,29 @@
+import { inject, Injectable } from '@angular/core';
+import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
+import { StepHierarchyGraphService } from './step-hierarchy-graph.service';
+import { StepSourceService } from './step-source.service';
+import { DEFAULT_QUALITY } from '@app/plugins/cad/types/step-source.constants';
+
+@Injectable()
+export class StepImportService {
+    private readonly stepSourceService = inject(StepSourceService);
+    private readonly stepHierarchyGraphService = inject(StepHierarchyGraphService);
+    private readonly tapeExecutorService = inject(TapeExecutorService);
+
+    /** Imports an already stored file: downloads and verifies it, then builds its graph. */
+    async importStored(blobId: string, fileName: string, sizeBytes: number, quality = DEFAULT_QUALITY): Promise<void> {
+        const sourceRef = this.stepSourceService.createRef(blobId, sizeBytes, fileName, quality);
+        const bytes = await this.stepSourceService.download(sourceRef);
+        const source = await this.stepSourceService.open(sourceRef.blobId, bytes, fileName, quality);
+
+        try {
+            this.stepHierarchyGraphService.materialize(source.sourceId, source.meta, sourceRef);
+
+            if (!(await this.tapeExecutorService.execute('topology', 'viewport'))) {
+                throw new Error('[StepImportService] Executing the imported graph failed');
+            }
+        } finally {
+            this.stepSourceService.release([source]);
+        }
+    }
+}

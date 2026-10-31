@@ -749,6 +749,13 @@ impl SceneEntityPool {
                 None => {
                     let collection = self.create_collection(scope.name.as_str());
 
+                    if let Err(error) = self.bind_node_collection(NodeHandle(scope.id), collection)
+                    {
+                        web_sys::console::error_1(
+                            &format!("scope {} could not be bound: {}", scope.id, error).into(),
+                        );
+                    }
+
                     self.scope_bindings.insert(
                         scope.id,
                         ScopeBinding {

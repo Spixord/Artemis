@@ -52,6 +52,12 @@ pub trait SceneAllocator {
 
     fn alloc_object(&mut self, name: &str, parent: Option<CollectionHandle>) -> ObjectHandle;
 
+    /// Object bound to the executing node by an earlier evaluation, if any.
+    /// Lets a node update its output in place instead of creating a duplicate.
+    fn current_object(&self) -> Option<ObjectHandle> {
+        None
+    }
+
     fn set_object_mesh(&mut self, object: ObjectHandle, mesh: MeshHandle);
 
     fn set_object_transform(

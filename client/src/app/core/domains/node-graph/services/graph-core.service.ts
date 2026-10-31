@@ -116,6 +116,23 @@ export class GraphCoreService {
         return this.nodeIdByUuid.get(nodeUuid) ?? null;
     }
 
+    /** Every node, across all domains and graphs, that carries the given data reference. */
+    getNodesWithDataRef(key: string): Node[] {
+        const result: Node[] = [];
+
+        for (const map of this.domainGraphsMap.values()) {
+            for (const graph of map.values()) {
+                for (const node of graph.nodes.values()) {
+                    if (node.dataRefs?.[key]) {
+                        result.push(node);
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
     cloneGraph(graph: NodeGraph): NodeGraph {
         return {
             ...graph,

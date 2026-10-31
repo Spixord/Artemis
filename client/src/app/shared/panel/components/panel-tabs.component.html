@@ -1,64 +1,185 @@
-<nav class="flex items-center space-x-3">
-  @for (tab of tabs; track $index) {
-    <ng-container>
-      @if (tab.type !== "dropdown") {
-        <button
-          role="tab"
-          type="button"
-          [attr.aria-controls]="'panel-' + tab.id"
-          [attr.aria-selected]="tab.id === activeTab"
-          [class]="getTabClasses(tab)"
-          [disabled]="tab.disabled"
-          [id]="'tab-' + tab.id"
-          (click)="selectTab(tab)"
-        >
-          @if (tab.iconName) {
-            <button class="cursor-pointer flex items-center justify-center" type="button">
-              <ng-icon size="24" [name]="tab.iconName"/>
-            </button>
-          } @else if (tab.icon) {
-            <i class="mr-2" [class]="tab.icon"></i>
-          }
-          @if (tab.label) {
-            <span>{{ tab.label }}</span>
-          }
-          @if (tab.badge) {
-            <span [class]="getBadgeClasses()">
-              {{ tab.badge }}
-            </span>
-          }
-        </button>
-      }
+<nav aria-label="Main menu" class="flex min-w-0 items-center gap-1">
+    @for (tab of tabs(); track tab.id) {
 
-      @if (tab.type === "dropdown") {
-        <button
-          #dropdownButton
-          type="button"
-          [attr.aria-expanded]="currentTabForDropdown?.id === tab.id"
-          [attr.aria-haspopup]="true"
-          [class]="getTabClasses(tab)"
-          [disabled]="tab.disabled"
-          [id]="'dropdown-' + tab.id"
-          (click)="toggleDropdown(tab, dropdownButton)"
-          (keydown.enter)="toggleDropdown(tab, dropdownButton)"
-        >
-          @if (tab.iconName) {
-            <button class="cursor-pointer flex items-center justify-center" type="button">
-              <ng-icon size="24" [name]="tab.iconName"/>
+        @if (tab.type !== 'dropdown') {
+            <button
+                type="button"
+                [attr.aria-selected]="tab.id === activeTab()"
+                [class]="getTabClasses(tab)"
+                [disabled]="tab.disabled">
+
+                @if (tab.iconName) {
+                    <ng-icon
+                        size="16"
+                        [name]="tab.iconName" />
+                } @else if (tab.icon) {
+                    <i
+                        aria-hidden="true"
+                        [class]="tab.icon">
+                    </i>
+                }
+
+                @if (tab.label) {
+                    <span>{{ tab.label }}</span>
+                }
+
+                @if (tab.badge) {
+                    <span [class]="getBadgeClasses()">
+                        {{ tab.badge }}
+                    </span>
+                }
             </button>
-          } @else if (tab.icon) {
-            <i class="mr-2" [class]="tab.icon"></i>
-          }
-          @if (tab.label) {
-            <span>{{ tab.label }}</span>
-          }
-          @if (tab.badge) {
-            <span [class]="getBadgeClasses()">
-              {{ tab.badge }}
-            </span>
-          }
-        </button>
-      }
-    </ng-container>
-  }
+        } @else {
+            <artemis-dropdown
+                #tabDropdown
+                minWidth="12rem"
+                panelWidth="auto"
+                [disabled]="tab.disabled">
+
+                <button
+                    aria-haspopup="menu"
+                    artemisDropdownTrigger
+                    type="button"
+                    [attr.aria-expanded]="tabDropdown.isOpen()"
+                    [class]="getTabClasses(tab, tabDropdown.isOpen())"
+                    [disabled]="tab.disabled">
+
+                    @if (tab.iconName) {
+                        <ng-icon
+                            size="16"
+                            [name]="tab.iconName" />
+                    } @else if (tab.icon) {
+                        <i
+                            aria-hidden="true"
+                            [class]="tab.icon">
+                        </i>
+                    }
+
+                    @if (tab.label) {
+                        <span>{{ tab.label }}</span>
+                    }
+
+                    @if (tab.badge) {
+                        <span [class]="getBadgeClasses()">
+                            {{ tab.badge }}
+                        </span>
+                    }
+                </button>
+
+                <ng-template artemisDropdownPanel>
+                    <div
+                        class="min-w-48 rounded-md p-1"
+                        role="menu"
+                        [attr.aria-label]="tab.label + ' menu'">
+
+                        <ng-container
+                            [ngTemplateOutlet]="renderMenuItems"
+                            [ngTemplateOutletContext]="{
+                                $implicit: tab.children,
+                                rootDropdown: tabDropdown,
+                                rootTab: tab
+                            }" />
+                    </div>
+                </ng-template>
+            </artemis-dropdown>
+        }
+    }
 </nav>
+
+<!-- Recursive menu item renderer -->
+<ng-template
+    #renderMenuItems
+    let-items
+    let-rootDropdown="rootDropdown"
+    let-rootTab="rootTab">
+
+    @for (item of items; track item.id) {
+
+        @if (item.separator) {
+            <div
+                class="my-1 border-t border-ui-border-subtle"
+                role="separator">
+            </div>
+        } @else if (item.children?.length) {
+
+            <!-- Nested submenu using the shared Artemis dropdown -->
+            <artemis-dropdown
+                class="block w-full"
+                minWidth="12rem"
+                panelWidth="auto"
+                [disabled]="item.disabled">
+
+                <button
+                    aria-haspopup="menu"
+                    artemisDropdownTrigger
+                    class="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs text-ui-text transition-colors hover:bg-ui-interactive-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ui-focus disabled:cursor-not-allowed disabled:text-ui-text-subtle"
+                    type="button"
+                    [disabled]="item.disabled">
+
+                    @if (item.icon) {
+                        <i
+                            aria-hidden="true"
+                            class="shrink-0"
+                            [ngClass]="item.icon">
+                        </i>
+                    }
+
+                    <span class="min-w-0 flex-1 truncate">
+                        {{ item.label }}
+                    </span>
+
+                    <span
+                        aria-hidden="true"
+                        class="shrink-0 text-ui-text-subtle">
+                        ›
+                    </span>
+                </button>
+
+                <ng-template artemisDropdownPanel>
+                    <div
+                        class="min-w-48 rounded-md p-1"
+                        role="menu"
+                        [attr.aria-label]="item.label + ' submenu'">
+
+                        <ng-container
+                            [ngTemplateOutlet]="renderMenuItems"
+                            [ngTemplateOutletContext]="{
+                                $implicit: item.children,
+                                rootDropdown: rootDropdown,
+                                rootTab: rootTab
+                            }" />
+                    </div>
+                </ng-template>
+            </artemis-dropdown>
+
+        } @else {
+            <button
+                class="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs text-ui-text transition-colors hover:bg-ui-interactive-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ui-focus disabled:cursor-not-allowed disabled:text-ui-text-subtle"
+                data-dropdown-item
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                [disabled]="item.disabled"
+                (click)="selectDropdownItem(rootTab, item, rootDropdown)">
+
+                @if (item.icon) {
+                    <i
+                        aria-hidden="true"
+                        class="shrink-0"
+                        [ngClass]="item.icon">
+                    </i>
+                }
+
+                <span class="min-w-0 flex-1 truncate">
+                    {{ item.label }}
+                </span>
+
+                @if (item.shortcut) {
+                    <span class="ml-auto shrink-0 pl-4 text-ui-text-subtle">
+                        {{ item.shortcut }}
+                    </span>
+                }
+            </button>
+        }
+    }
+</ng-template>

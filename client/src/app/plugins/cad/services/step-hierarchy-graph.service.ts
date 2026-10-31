@@ -1,7 +1,25 @@
 import { inject, Injectable } from '@angular/core';
 
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
-import { Node, NodeGraphDomain } from '@core/domains/node-graph/types/node-graph.types';
+import {
+    DataRef,
+    Node,
+    NodeGraphDomain,
+    NodePosition,
+    WasmNodeDef,
+} from '@core/domains/node-graph/types/node-graph.types';
+
+/** Must match `display_name` of the StepPart declaration in the CAD plugin. */
+const STEP_PART_NODE_LABEL = 'Step Part';
+
+/** `dataRefs` key under which the root owner references the stored source file. */
+export const STEP_SOURCE_REF_KEY = 'source';
+
+type ImportContext = {
+    sourceId: string;
+    partDef: WasmNodeDef;
+    childrenByParent: Map<number, StepPartMeta[]>;
+};
 
 export type StepPartMeta = {
     id: number;
@@ -37,14 +55,20 @@ export class StepHierarchyGraphService {
     private readonly DOMAIN: NodeGraphDomain = 'Geometry';
 
     /**
-     * Uses the existing StepLoad graph node as the imported-file root.
-     * Each assembly/structural node gets a nested Geometry graph containing
-     * its immediate children.
+     * Materializes a previewed STEP file as a procedural graph in the global
+     * Geometry graph. The file becomes a subgraph owner, assemblies become nested
+     * owners (one scene collection each) and every geometry part becomes a
+     * `Step Part` node that references the plugin session by (importId, partId).
      *
-     * The caller must have already inserted the StepLoad node into the
-     * global Geometry graph and obtained the ImportMeta from the importer.
+     * Returns the node ID of the root owner.
      */
-    materialize(stepLoadNodeUuid: string, meta: StepImportMeta): void {
+    materialize(sourceId: string, meta: StepImportMeta, sourceRef: DataRef): number {
+        const partDef = this.graphCoreService.findNodeDefByName(this.DOMAIN, STEP_PART_NODE_LABEL);
+
+        if (!partDef) {
+            throw new Error(`[StepHierarchyGraphService] Node "${STEP_PART_NODE_LABEL}" is not registered`);
+        }
+
         const rootGraphId = this.graphCoreService.GLOBAL_GEOMETRY_ID;
         const rootGraph = this.graphCoreService.getGraphForObject(this.DOMAIN, rootGraphId);
 
@@ -52,153 +76,129 @@ export class StepHierarchyGraphService {
             throw new Error('[StepHierarchyGraphService] Global Geometry graph not found');
         }
 
-        const sourceNode = [...rootGraph.nodes.values()].find((candidate) => candidate.uuid === stepLoadNodeUuid);
+        // Validates before anything is written to the graph.
+        const childrenByParent = this.indexChildren(meta);
 
-        if (!sourceNode) {
-            throw new Error(
-                `[StepHierarchyGraphService] StepLoad node ${stepLoadNodeUuid} not found in global Geometry graph`,
-            );
+        const root = this.createOwner(
+            meta.file_name || 'STEP Import',
+            { x: 80, y: 80 + rootGraph.nodes.size * 160 },
+            { [STEP_SOURCE_REF_KEY]: sourceRef },
+        );
+
+        this.graphCoreService.addNodeToGraph(this.DOMAIN, rootGraphId, root);
+        this.populate(root, rootGraphId, 0, { sourceId, partDef, childrenByParent });
+
+        return root.nodeId;
+    }
+
+    private populate(owner: Node, parentGraphId: string, partId: number, ctx: ImportContext): void {
+        const graphId = owner.subgraphId!;
+
+        const graph = this.graphCoreService.ensureGraph(
+            this.DOMAIN,
+            graphId,
+            `Subgraph - ${owner.name}`,
+            parentGraphId,
+            owner.uuid,
+        );
+
+        const nodes = new Map<number, Node>();
+        const owners: { owner: Node; partId: number }[] = [];
+
+        (ctx.childrenByParent.get(partId) ?? []).forEach((part, index) => {
+            const name = part.name || `STEP Part ${part.id}`;
+            const position = { x: 80, y: 80 + index * 160 };
+
+            if (part.is_assembly || !part.has_geometry) {
+                const child = this.createOwner(name, position);
+
+                nodes.set(child.nodeId, child);
+                owners.push({ owner: child, partId: part.id });
+                return;
+            }
+
+            const node = this.createPartNode(ctx, part, name, position);
+
+            nodes.set(node.nodeId, node);
+        });
+
+        // One commit per level; avoids cloning the graph for every node.
+        this.graphCoreService.commitGraph(this.DOMAIN, graphId, { ...graph, nodes });
+
+        for (const child of owners) {
+            this.populate(child.owner, graphId, child.partId, ctx);
+        }
+    }
+
+    private createOwner(name: string, position: NodePosition, dataRefs?: Record<string, DataRef>): Node {
+        const uuid = this.graphCoreService.generateNodeUuid();
+
+        return {
+            uuid,
+            nodeId: this.graphCoreService.generateNodeId(),
+            nodeDefId: '0',
+            name,
+            category: 'nodegraph',
+            kind: 'collection',
+            position,
+            inputs: [],
+            outputs: [],
+            subgraphId: `${uuid}_subgraph`,
+            collapsed: false,
+            attributes: {},
+            dataRefs,
+        };
+    }
+
+    private createPartNode(ctx: ImportContext, part: StepPartMeta, name: string, position: NodePosition): Node {
+        const node = this.graphCoreService.createNode(this.DOMAIN, ctx.partDef.id, position, {}, 'object');
+
+        node.name = name;
+
+        this.setInput(node, 'source', ctx.sourceId);
+        this.setInput(node, 'part_id', part.id);
+
+        return node;
+    }
+
+    private setInput(node: Node, name: string, value: number | string): void {
+        const input = node.inputs.find((candidate) => candidate.name === name);
+
+        if (!input) {
+            throw new Error(`[StepHierarchyGraphService] Step Part has no input "${name}"`);
         }
 
+        input.value = value;
+    }
+
+    /** Groups parts by parent and checks every part is reachable from a root exactly once. */
+    private indexChildren(meta: StepImportMeta): Map<number, StepPartMeta[]> {
         if (!Array.isArray(meta.parts)) {
             throw new Error('[StepHierarchyGraphService] STEP metadata has no parts array');
         }
 
-        const partIds = new Set(meta.parts.map((part) => part.id));
-
-        for (const part of meta.parts) {
-            if (part.parent_id !== 0 && !partIds.has(part.parent_id)) {
-                throw new Error(
-                    `[StepHierarchyGraphService] Missing parent ${part.parent_id} for STEP part ${part.id}`,
-                );
-            }
-        }
-
-        // Capture old IDs before clearing the old hierarchy so matching
-        // parts can retain their numeric IDs during a rebuild.
-        const stableNodeIds = new Map<string, number | null>();
-
-        for (const part of meta.parts) {
-            const uuid = this.makePartUuid(sourceNode.uuid, part.id);
-            stableNodeIds.set(uuid, this.graphCoreService.getNodeIdByUuid(uuid));
-        }
-
-        // The STEP file node is both executable (StepLoad) and drillable.
-        // Do not mark this root as hierarchy-only.
-        this.graphCoreService.updateNodeInGraph(this.DOMAIN, rootGraphId, sourceNode.nodeId, {
-            ...sourceNode,
-            category: 'nodegraph',
-            attributes: {
-                ...(sourceNode.attributes ?? {}),
-                stepHierarchyRoot: true,
-                stepAssetId: meta.asset_id,
-                stepFileName: meta.file_name,
-            },
-        });
-
-        const currentRoot = this.graphCoreService
-            .getGraphForObject(this.DOMAIN, rootGraphId)
-            ?.nodes.get(sourceNode.nodeId);
-
-        if (!currentRoot) {
-            throw new Error('[StepHierarchyGraphService] StepLoad root disappeared during update');
-        }
-
-        const rootSubgraphId = currentRoot.subgraphId ?? `${currentRoot.uuid}_step_root`;
-
-        const rootSubgraph = this.graphCoreService.createSubgraphForNode(
-            this.DOMAIN,
-            rootGraphId,
-            currentRoot.uuid,
-            rootSubgraphId,
-            meta.file_name || currentRoot.name,
-        );
-
-        // Refreshes the contents and removes old nested child graphs.
-        this.graphCoreService.clearGraphContents(this.DOMAIN, rootSubgraph.id);
-
         const childrenByParent = new Map<number, StepPartMeta[]>();
 
         for (const part of meta.parts) {
-            const children = childrenByParent.get(part.parent_id) ?? [];
-            children.push(part);
-            childrenByParent.set(part.parent_id, children);
+            const siblings = childrenByParent.get(part.parent_id) ?? [];
+
+            siblings.push(part);
+            childrenByParent.set(part.parent_id, siblings);
         }
 
         const visited = new Set<number>();
+        const stack = [0];
 
-        const populateLevel = (parentPartId: number, graphId: string): void => {
-            const children = childrenByParent.get(parentPartId) ?? [];
-
-            children.forEach((part, index) => {
+        while (stack.length > 0) {
+            for (const part of childrenByParent.get(stack.pop()!) ?? []) {
                 if (visited.has(part.id)) {
                     throw new Error(`[StepHierarchyGraphService] Duplicate or cyclic STEP part reference: ${part.id}`);
                 }
 
                 visited.add(part.id);
-
-                const partChildren = childrenByParent.get(part.id) ?? [];
-                const isCollection = part.is_assembly || !part.has_geometry;
-
-                // A generated graph node is a UI/hierarchy representation,
-                // not a WASM operation. TapeExecutor filters it out below.
-                const uuid = this.makePartUuid(currentRoot.uuid, part.id);
-                const existingNodeId = stableNodeIds.get(uuid);
-
-                const node: Node = {
-                    ...currentRoot,
-                    uuid,
-                    nodeId: existingNodeId ?? this.graphCoreService.generateNodeId(),
-                    name: part.name || `STEP Part ${part.id}`,
-                    category: isCollection ? 'nodegraph' : 'object',
-                    position: {
-                        x: 80,
-                        y: 80 + index * 160,
-                    },
-                    inputs: [],
-                    outputs: [],
-                    subgraphId: null,
-                    collapsed: false,
-                    attributes: {
-                        stepHierarchy: {
-                            hierarchyOnly: true,
-                            sourceNodeUuid: currentRoot.uuid,
-                            assetId: meta.asset_id,
-                            partId: part.id,
-                            parentPartId: part.parent_id,
-                            partType: isCollection ? 'collection' : 'object',
-                            isAssembly: part.is_assembly,
-                            isComponent: part.is_component,
-                            hasGeometry: part.has_geometry,
-                            visible: part.visible,
-                            transform: part.transform,
-                            worldTransform: part.world_transform,
-                        },
-                    },
-                    dataRefs: undefined,
-                };
-
-                this.graphCoreService.addNodeToGraph(this.DOMAIN, graphId, node);
-
-                // Only structural nodes own nested Geometry graphs.
-                if (isCollection && partChildren.length > 0) {
-                    const childGraphId = `${node.uuid}_subgraph`;
-
-                    const childGraph = this.graphCoreService.createSubgraphForNode(
-                        this.DOMAIN,
-                        graphId,
-                        node.uuid,
-                        childGraphId,
-                        `Subgraph - ${node.name}`,
-                    );
-
-                    this.graphCoreService.clearGraphContents(this.DOMAIN, childGraph.id);
-                    populateLevel(part.id, childGraph.id);
-                }
-            });
-        };
-
-        populateLevel(0, rootSubgraph.id);
+                stack.push(part.id);
+            }
+        }
 
         if (visited.size !== meta.parts.length) {
             const missing = meta.parts.filter((part) => !visited.has(part.id)).map((part) => part.id);
@@ -207,9 +207,7 @@ export class StepHierarchyGraphService {
                 `[StepHierarchyGraphService] Some STEP parts are not reachable from a root: ${missing.join(', ')}`,
             );
         }
-    }
 
-    private makePartUuid(sourceNodeUuid: string, partId: number): string {
-        return `step_${sourceNodeUuid}_part_${partId}`.replace(/[^a-zA-Z0-9_]/g, '_');
+        return childrenByParent;
     }
 }

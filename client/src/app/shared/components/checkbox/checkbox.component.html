@@ -1,0 +1,80 @@
+<label
+  class="group inline-flex min-w-0 items-center gap-2.5 select-none"
+  [class.cursor-not-allowed]="disabled()"
+  [class.cursor-pointer]="!disabled()"
+>
+  <input
+    class="peer sr-only"
+    type="checkbox"
+    [attr.aria-label]="label() ? null : ariaLabel()"
+    [attr.name]="name()"
+    [attr.value]="value()"
+    [checked]="checked()"
+    [disabled]="disabled()"
+    [indeterminate]="indeterminate()"
+    (change)="onChange($event)"
+  />
+
+  <!-- Checkbox indicator -->
+  <span
+    aria-hidden="true"
+    class="
+      grid size-4 shrink-0 place-items-center
+      rounded-full border
+      border-ui-outline-default
+      bg-ui-surface
+      text-ui-action-primary-foreground
+
+      transition-colors duration-150
+
+      group-hover:border-ui-outline-hover
+
+      peer-checked:border-ui-action-primary
+      peer-checked:bg-ui-action-primary
+
+      peer-indeterminate:border-ui-action-primary
+      peer-indeterminate:bg-ui-action-primary
+
+      peer-focus-visible:outline-2
+      peer-focus-visible:outline-ui-focus
+      peer-focus-visible:outline-offset-2
+
+      peer-disabled:opacity-45
+
+      motion-reduce:transition-none
+    "
+  >
+    @if (indeterminate()) {
+      <svg class="size-3" fill="none" viewBox="0 0 16 16">
+        <path
+          d="M4 8H12"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-width="2"
+        />
+      </svg>
+    } @else {
+      <svg class="size-3" fill="none" viewBox="0 0 16 16">
+        <path
+          d="M3.5 8L6.5 11L12.5 4.5"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2"
+        />
+      </svg>
+    }
+  </span>
+
+  <!-- Optional label -->
+  @if (label(); as text) {
+    <span
+      class="
+        min-w-0 text-sm leading-5 text-ui-text
+        peer-disabled:text-ui-text-muted
+      "
+    >
+      {{ text }}
+    </span>
+  }
+</label>

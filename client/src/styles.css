@@ -175,14 +175,6 @@ body {
     font-family: var(--font-ui-stack), sans-serif;
 }
 
-.cdk-drag-preview {
-    display: none !important;
-}
-
-.cdk-drag-placeholder {
-    opacity: 0 !important;
-}
-
 .hide-scrollbar {
     overflow-y: auto;
     scrollbar-width: thin;

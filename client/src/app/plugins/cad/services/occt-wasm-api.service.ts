@@ -1,3 +1,5 @@
+import { Injectable } from '@angular/core';
+
 type OcctBridgeModule = {
     cwrap: (name: string, returnType: string | null, argTypes: string[]) => (...args: any[]) => any;
 
@@ -17,6 +19,7 @@ type OcctBridgeModule = {
     [key: string]: any;
 };
 
+@Injectable({ providedIn: 'root' })
 export class OcctWasmApiService {
     private occtBridge: OcctBridgeModule | null = null;
 

@@ -6,6 +6,7 @@ import { SceneApiService } from '@services/scene/scene-api.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { PersistedSceneDocument } from '@core/domains/node-graph/types/node-graph.types';
 import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-api.service';
+import { StepSourceService } from '@app/plugins/cad/services/step-source.service';
 
 export type LoadSceneContext = {
     scene: THREE.Scene;
@@ -20,6 +21,7 @@ export class SceneLoaderService {
     private readonly sceneApiService = inject(SceneApiService);
     private readonly graphCoreService = inject(GraphCoreService);
     private readonly wasmSelectionApiService = inject(WasmSelectionApiService);
+    private readonly stepSourceService = inject(StepSourceService);
 
     async loadScene(sceneId: string, context: LoadSceneContext, loadWorkingSnapshot = true): Promise<void> {
         const snapshot = await this.getSnapshotData(sceneId, loadWorkingSnapshot, context.scene);
@@ -34,6 +36,8 @@ export class SceneLoaderService {
         this.graphCoreService.importGraphDocument(snapshot);
 
         await this.hydrateSelectionData(snapshot);
+
+        await this.stepSourceService.restore();
 
         context.scene.userData['sceneId'] = sceneId;
     }

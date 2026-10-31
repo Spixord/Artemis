@@ -1,7 +1,7 @@
 <div class="p-6">
   @if (assets$ | async; as assets) {
     <div class="mb-4 flex items-center justify-between">
-      <h3 class="text-2xl font-semibold text-neutral-100">Your Files</h3>
+      <h3 artemisText variant="heading-2">Your Files</h3>
 
       @if (selectedIds.size > 0) {
         <div class="flex items-center gap-3">
@@ -38,9 +38,15 @@
 
     <div class="w-full overflow-hidden">
       @if (assets.length) {
+          @let selection = getSelectionState(assets);
         <div class="hidden md:grid grid-cols-7 gap-4 px-4 py-3 text-sm text-neutral-400 border-b border-b-neutral-700">
           <div class="col-span-3 flex items-center gap-3">
-            <input class="shrink-0" disabled type="checkbox" />
+            <artemis-checkbox
+                ariaLabel="Select all files"
+                [checked]="selection.allSelected"
+                [indeterminate]="selection.indeterminate"
+                (checkedChange)="toggleSelectAll(assets, $event)"
+            />
             Name
           </div>
           <div class="flex items-center">Sharing</div>
@@ -55,16 +61,15 @@
               (click)="openAsset(a.id)"
             >
               <div class="col-span-3 flex items-center gap-3 min-w-0">
-                <input
-                  class="shrink-0"
-                  type="checkbox"
-                  [checked]="isSelected(a.id)"
-                  (change)="toggleSelect(a.id, $any($event.target).checked)"
-                  (click)="$event.stopPropagation()"
-                  (mousedown)="$event.stopPropagation()"
+                <artemis-checkbox
+                    [ariaLabel]="'Select ' + a.name"
+                    [checked]="isSelected(a.id)"
+                    (checkedChange)="toggleSelect(a.id, $event)"
+                    (click)="$event.stopPropagation()"
+                    (mousedown)="$event.stopPropagation()"
                 />
 
-                <div class="w-10 h-10 flex-shrink-0 rounded-md overflow-hidden bg-neutral-900 flex items-center justify-center">
+                <div class="w-10 h-10 shrink-0 rounded-md overflow-hidden bg-neutral-900 flex items-center justify-center">
                   @if (a.previewUrl) {
                     <img
                       alt="{{ a.name }}"

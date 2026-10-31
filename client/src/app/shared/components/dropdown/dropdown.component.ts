@@ -29,7 +29,7 @@ import { DropdownAlignment, DropdownWidth } from './dropdown.types';
     templateUrl: './dropdown.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
     host: {
-        class: 'inline-flex min-w-0',
+        class: 'min-w-0',
         '[class.w-full]': 'fullWidth()',
     },
 })
@@ -284,8 +284,7 @@ export class ArtemisDropdownComponent implements OnDestroy {
         }
 
         return Array.from(this.overlayRef.overlayElement.querySelectorAll<HTMLElement>('[data-dropdown-item]')).filter(
-            (item) =>
-                !item.hasAttribute('disabled') && item.getAttribute('aria-disabled') !== 'true' && item.tabIndex !== -1,
+            (item) => !item.hasAttribute('disabled') && item.getAttribute('aria-disabled') !== 'true',
         );
     }
 

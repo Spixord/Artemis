@@ -1,37 +1,45 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { LayoutService } from '@services/core/layout.service';
 import { SidebarPaneComponent } from '@components/sidebar-pane/sidebar-pane.component';
 import { WorkspaceContainerComponent } from '@core/workspace/components/workspace-container/workspace-container.component';
 import { ContainerTabs, WorkspaceContainer } from '@core/workspace/models/workspace';
 import { WorkspaceManagerService } from '@core/workspace/services/workspace-manager.service';
 import { OcctWasmApiService } from '@app/plugins/cad/services/occt-wasm-api.service';
+import { StepImportService } from '@app/plugins/cad/services/step-import.service';
+import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
+import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
+import { StoredFile } from '@features/files/models/stored-file.model';
+import { AssetManagerComponent } from '@features/files/components/asset-manager/asset-manager.component';
+
+type Stage = 'select' | 'workspace';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'artemis-import-wizard',
     standalone: true,
     templateUrl: './import-wizard.component.html',
-    providers: [OcctWasmApiService],
-    imports: [SidebarPaneComponent, WorkspaceContainerComponent],
+    providers: [StepImportService, TapeExecutorService, GraphSessionService],
+    imports: [SidebarPaneComponent, WorkspaceContainerComponent, AssetManagerComponent],
 })
 export class ImportWizardComponent implements OnInit, OnDestroy {
     private readonly layoutService = inject(LayoutService);
     private readonly workspaceManagerService = inject(WorkspaceManagerService);
     private readonly occtWasmApiService = inject(OcctWasmApiService);
+    private readonly stepImportService = inject(StepImportService);
+
+    readonly stage = signal<Stage>('select');
+    readonly importing = signal(false);
+    readonly importError = signal<string | null>(null);
 
     readonly gridColumns = computed(
         () => `${this.layoutService.leftContainerWidth()}px 1fr ${this.layoutService.rightContainerWidth()}px`,
     );
 
     private layoutSnapshot: Map<WorkspaceContainer, ContainerTabs> | null = null;
+    private layoutApplied = false;
 
     ngOnInit(): void {
         this.layoutSnapshot = this.workspaceManagerService.snapshotAll();
-
-        this.workspaceManagerService.clearAll();
-        this.workspaceManagerService.addTab('viewport', 'main-center', true);
-        this.workspaceManagerService.addTab('node-graph', 'main-right', true);
-        this.workspaceManagerService.addTab('library', 'main-left', true);
 
         this.layoutService.setConfiguration('import-wizard');
 
@@ -40,8 +48,37 @@ export class ImportWizardComponent implements OnInit, OnDestroy {
         });
     }
 
+    async importSelected(files: StoredFile[]): Promise<void> {
+        if (files.length === 0) {
+            return;
+        }
+
+        this.workspaceManagerService.clearAll();
+        this.workspaceManagerService.addTab('viewport', 'main-center', true);
+        this.workspaceManagerService.addTab('node-graph', 'main-right', true);
+        this.workspaceManagerService.addTab('scene-outliner', 'main-left', true);
+
+        this.layoutApplied = true;
+        this.stage.set('workspace');
+
+        this.importing.set(true);
+        this.importError.set(null);
+
+        try {
+            // Sequential: each import mutates the graph and runs the tape.
+            for (const file of files) {
+                await this.stepImportService.importStored(file.id, file.name, file.sizeBytes);
+            }
+        } catch (error) {
+            console.error('STEP import failed', error);
+            this.importError.set(error instanceof Error ? error.message : String(error));
+        } finally {
+            this.importing.set(false);
+        }
+    }
+
     ngOnDestroy(): void {
-        if (this.layoutSnapshot) {
+        if (this.layoutApplied && this.layoutSnapshot) {
             this.workspaceManagerService.restoreAll(this.layoutSnapshot);
             this.layoutSnapshot = null;
         }

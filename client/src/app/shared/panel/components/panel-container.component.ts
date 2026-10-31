@@ -3,7 +3,7 @@ import { PanelPosition, PanelVariant } from '../panel.types';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-panel',
+    selector: 'artemis-panel',
     template: `
         <div class="panel-wrapper" [class]="wrapperClasses">
             <ng-content />
@@ -48,7 +48,13 @@ export class PanelContainerComponent {
     }
 
     get wrapperClasses(): string {
-        return ['flex', this.isHorizontal ? 'flex-row' : 'flex-col', this.getVariantWrapperClasses()]
+        return [
+            'flex',
+            'h-full',
+            'w-full',
+            this.isHorizontal ? 'flex-row' : 'flex-col',
+            this.getVariantWrapperClasses(),
+        ]
             .filter(Boolean)
             .join(' ');
     }
@@ -99,13 +105,14 @@ export class PanelContainerComponent {
     }
 
     private getVariantWrapperClasses(): string {
-        const variantClasses = {
-            toolbar: '',
-            statusbar: 'justify-center',
+        const variants = {
+            toolbar: 'items-center justify-between',
+            statusbar: 'items-center justify-center',
             sidebar: '',
             floating: '',
         };
-        return variantClasses[this.variant()];
+
+        return variants[this.variant()];
     }
 
     toggleCollapsed(): void {

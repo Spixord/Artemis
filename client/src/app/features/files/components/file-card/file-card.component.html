@@ -1,11 +1,58 @@
-<article class="card">
-  <div class="thumb" [style.backgroundImage]="asset.previewUrl ? 'url('+asset.previewUrl+')' : 'linear-gradient(#222,#1a1a1a)'">
-    @if (asset.isFolder) {
-      <div class="badge">📁</div>
+<article
+    class="group relative flex flex-col overflow-hidden rounded-lg border transition-colors"
+    [class.bg-ui-selection-bg]="selected()"
+    [class.bg-ui-surface]="!selected()"
+    [class.border-ui-border]="!selected()"
+    [class.border-ui-outline-selected]="selected()"
+    [class.hover:border-ui-outline-hover]="!selected()"
+>
+    <button
+        class="flex w-full flex-col text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ui-focus disabled:cursor-default"
+        type="button"
+        [attr.aria-pressed]="selectable() ? selected() : null"
+        [disabled]="status() !== 'ready'"
+        (click)="activate.emit(file())"
+    >
+        <div class="relative flex aspect-[4/3] w-full items-center justify-center bg-ui-canvas">
+            @if (file().thumbnailUrl; as url) {
+                <img alt="" class="h-full w-full object-cover" loading="lazy" [src]="url"/>
+            } @else {
+                <span
+                    class="rounded-md border border-ui-border px-3 py-1 text-sm font-semibold tracking-wider text-ui-text-muted"
+                >
+                    {{ file().extension || 'FILE' }}
+                </span>
+            }
+
+            @if (status() !== 'ready') {
+                <div
+                    class="absolute inset-0 flex items-center justify-center bg-ui-surface-overlay/80 text-xs"
+                    [class.text-ui-status-danger]="status() === 'failed'"
+                    [class.text-ui-text-muted]="status() === 'uploading'"
+                    [title]="statusDetail() ?? ''"
+                >
+                    {{ status() === 'uploading' ? 'Uploading...' : 'Upload failed' }}
+                </div>
+            }
+        </div>
+
+        <div class="flex min-w-0 flex-col gap-0.5 px-3 py-2">
+            <span class="truncate text-sm font-medium text-ui-text" [title]="file().name">{{ file().name }}</span>
+            <span class="truncate text-xs text-ui-text-muted">
+                {{ sizeLabel() }} · {{ file().createdAt | date: 'mediumDate' }}
+            </span>
+        </div>
+    </button>
+
+    @if (selectable() && status() === 'ready') {
+        <artemis-checkbox
+            class="absolute left-2 top-2 rounded bg-ui-surface/80 transition-opacity"
+            [ariaLabel]="'Select ' + file().name"
+            [checked]="selected()"
+            [class.group-focus-within:opacity-100]="!selected()"
+            [class.group-hover:opacity-100]="!selected()"
+            [class.opacity-0]="!selected()"
+            (checkedChange)="selectedChange.emit($event)"
+        />
     }
-  </div>
-  <div class="meta">
-    <div class="title">{{ asset.name }}</div>
-<!--    <div class="subtitle">{{ asset.sizeBytes ? (asset.sizeBytes/1024/1024 | number:'1.0-1') + ' MB' : '' }}</div>-->
-  </div>
 </article>

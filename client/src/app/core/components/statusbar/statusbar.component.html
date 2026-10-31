@@ -1,18 +1,17 @@
-<app-panel
+<artemis-panel
     class="min-w-0 bg-ui-surface"
     position="bottom"
     variant="statusbar"
 >
     <div class="min-w-0 flex-1"></div>
-    <app-panel-content class="px-1 pt-2">
-        <app-panel-tabs
+    <artemis-panel-content class="px-1 pt-2">
+        <artemis-panel-tabs
             [activeTab]="activeTab"
             [tabs]="toolbarTabs"
             [theme]="statusbarTheme"
-            (activeTabChange)="onTabChange($event)"
         />
-    </app-panel-content>
+    </artemis-panel-content>
     <div class="flex min-w-0 flex-1 justify-end items-center">
         <app-error-notification class="block min-w-0"/>
     </div>
-</app-panel>
+</artemis-panel>

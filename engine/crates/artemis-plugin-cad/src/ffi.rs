@@ -50,18 +50,6 @@ pub struct ImportedMesh {
     pub indices: Vec<u32>,
 }
 
-#[derive(Debug, Clone)]
-pub struct ImportedPart {
-    pub meta: CadPartMeta,
-    pub mesh: Option<ImportedMesh>,
-}
-
-#[derive(Debug, Clone)]
-pub struct ImportedAsset {
-    pub meta: ImportMeta,
-    pub parts: Vec<ImportedPart>,
-}
-
 #[derive(Debug, Clone, Deserialize)]
 struct AssetStructureResponse {
     pub ok: bool,
@@ -341,67 +329,6 @@ fn decode_indices(bytes: &[u8]) -> Result<Vec<u32>, String> {
     }
 
     Ok(result)
-}
-
-// ============================================================
-// Convenience API used by StepLoad
-// ============================================================
-
-pub fn import_step_asset(vfs_path: &str, linear_deflection: f64) -> Result<ImportedAsset, String> {
-    let asset = load_step_asset(vfs_path)?;
-
-    let result = (|| {
-        let mut parts = Vec::with_capacity(asset.meta.parts.len());
-
-        let mut total_vertices = 0usize;
-        let mut total_faces = 0usize;
-
-        for part_meta in asset.meta.parts.iter().cloned() {
-            if !part_meta.has_geometry {
-                parts.push(ImportedPart {
-                    meta: part_meta,
-                    mesh: None,
-                });
-
-                continue;
-            }
-
-            let mesh_id =
-                tessellate_step_part(&asset, part_meta.id, linear_deflection, 0.5, false, false)?;
-
-            let mesh = match read_mesh(mesh_id) {
-                Ok(mesh) => mesh,
-
-                Err(error) => {
-                    free_mesh(mesh_id);
-                    return Err(error);
-                }
-            };
-
-            free_mesh(mesh_id);
-
-            total_vertices += mesh.positions.len();
-
-            total_faces += mesh.indices.len() / 3;
-
-            parts.push(ImportedPart {
-                meta: part_meta,
-                mesh: Some(mesh),
-            });
-        }
-
-        let mut meta = asset.meta.clone();
-
-        meta.vertex_count = total_vertices;
-
-        meta.face_count = total_faces;
-
-        Ok(ImportedAsset { meta, parts })
-    })();
-
-    free_asset(asset.asset_id);
-
-    result
 }
 
 // ============================================================
