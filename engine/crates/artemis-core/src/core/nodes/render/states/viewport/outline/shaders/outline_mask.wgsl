@@ -30,6 +30,6 @@ fn vs(in: VSIn, @builtin(instance_index) instance_idx: u32) -> VSOut {
 }
 
 @fragment
-fn fs() -> @location(0) vec4<f32> {
-    return vec4<f32>(1.0, 0.0, 0.0, 1.0);
+fn fs() -> @location(0) f32 {
+    return 1.0;
 }

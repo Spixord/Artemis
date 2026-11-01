@@ -281,8 +281,6 @@ fn render_error_code(error: &RenderError) -> ArtemisErrorCode {
 
         RenderError::Debug(_) => ArtemisErrorCode::RenderOperationFailed,
 
-        RenderError::Outline(_) => ArtemisErrorCode::RenderOperationFailed,
-
         RenderError::Overlay(_) => ArtemisErrorCode::RenderOperationFailed,
 
         RenderError::Scene(_) => ArtemisErrorCode::RenderOperationFailed,
@@ -310,9 +308,10 @@ fn viewport_error_code(error: &ViewportError) -> ArtemisErrorCode {
         | ViewportError::MsaaDepthViewUnavailable
         | ViewportError::DepthViewUnavailable => ArtemisErrorCode::GpuResourceInvalid,
 
-        ViewportError::Camera(_) | ViewportError::Canvas(_) | ViewportError::Grid(_) => {
-            ArtemisErrorCode::RenderOperationFailed
-        }
+        ViewportError::Camera(_)
+        | ViewportError::Canvas(_)
+        | ViewportError::Grid(_)
+        | ViewportError::Outline(_) => ArtemisErrorCode::RenderOperationFailed,
     }
 }
 
@@ -405,14 +404,6 @@ fn render_error_report(
             "debug",
             "debug-operation",
             "A debug rendering operation failed.",
-            error,
-        ),
-
-        RenderError::Outline(error) => nested_render_error_report(
-            context,
-            "outline",
-            "outline-operation",
-            "An outline operation failed.",
             error,
         ),
 
@@ -511,6 +502,17 @@ fn viewport_error_report(
 
         ViewportError::Grid(detail) => {
             context.operation = Some("grid".into());
+            add_detail(context, "cause", detail);
+
+            (
+                ErrorSeverity::Error,
+                "A viewport grid operation failed.".into(),
+                false,
+            )
+        }
+
+        ViewportError::Outline(detail) => {
+            context.operation = Some("outline".into());
             add_detail(context, "cause", detail);
 
             (

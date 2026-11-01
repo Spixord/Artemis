@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, OnDestroy, OnInit } from '@angular/core';
-import { CommonModule, NgOptimizedImage } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { WasmDebugApiService } from '@services/core/wasm/api/wasm-debug-api.service';
 import {
@@ -53,7 +53,6 @@ type DebugFrame = {
         ArtemisDropdownPanelDirective,
         ArtemisTextComponent,
         NgIcon,
-        NgOptimizedImage,
     ],
     providers: [
         provideIcons({

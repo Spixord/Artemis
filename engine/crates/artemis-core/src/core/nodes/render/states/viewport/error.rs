@@ -1,7 +1,11 @@
+use crate::core::nodes::render::states::viewport::outline::error::OutlineError;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum ViewportError {
+    #[error(transparent)]
+    Outline(#[from] OutlineError),
+
     #[error("viewport {0} was not found")]
     NotFound(u32),
 

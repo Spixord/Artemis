@@ -7,7 +7,7 @@ use crate::core::nodes::render::states::shading::materialx::state::DebugTarget;
 use crate::core::nodes::render::states::utils::{make_vertex_buffer_layouts, pack_camera_uniform};
 use crate::core::nodes::render::states::viewport::error::ViewportError;
 use crate::core::nodes::render::states::viewport::state::ViewportState;
-use crate::core::nodes::render::states::{geometry, indirect, outline, overlay, scene, shading};
+use crate::core::nodes::render::states::{geometry, indirect, overlay, scene, shading};
 use crate::core::nodes::types::OpCode;
 use crate::core::picking::mesh_elements::render::render_overlay;
 use crate::core::picking::mesh_elements::state::OverlayMode;
@@ -39,7 +39,6 @@ pub struct RenderState {
     geometry: geometry::state::GeometryState,
     shading: shading::state::ShadingState,
     overlay: overlay::state::OverlayState,
-    outline: outline::state::OutlineState,
     viewports: HashMap<u32, ViewportState>,
     scene: scene::state::SceneState,
     indirect: indirect::IndirectState,
@@ -49,6 +48,10 @@ pub struct RenderState {
     render_pipelines: HashMap<ShadingMode, GpuRenderPipeline>,
 
     selected_handle: Option<ObjectHandle>,
+
+    outline_px: f32,
+    outline_color: [f32; 4],
+
     object_overlay_modes: HashMap<ObjectHandle, u8>,
     edit_mode: bool,
 
@@ -62,7 +65,6 @@ impl RenderState {
         Ok(Self {
             geometry: geometry::state::GeometryState::new(&device)?,
             overlay: overlay::state::OverlayState::new(),
-            outline: outline::state::OutlineState::new(),
             shading: shading::state::ShadingState::new(),
             viewports: HashMap::new(),
             scene: scene::state::SceneState::new(&device, 65535, 65535)?,
@@ -78,6 +80,8 @@ impl RenderState {
             queue,
             render_pipelines: HashMap::new(),
             selected_handle: None,
+            outline_color: [0.4, 0.631, 1.0, 1.0],
+            outline_px: 0.0,
             object_overlay_modes: HashMap::new(),
             edit_mode: false,
             debug_overlay: None,
@@ -186,13 +190,11 @@ impl RenderState {
         height: u32,
     ) -> Result<(), RenderError> {
         self.ensure_viewport(viewport_id)?;
+
         let device = self.device.clone();
 
         self.viewport_mut(viewport_id)?
             .on_canvas_resize(&device, width, height)?;
-
-        // Force outline resources to be recreated for the new size
-        self.outline.reset_for_canvas_resize();
 
         Ok(())
     }
@@ -601,20 +603,8 @@ impl RenderState {
             }
         }
 
-        let (w, h) = {
-            let viewport = self.viewport_ref(viewport_id)?;
-            (viewport.canvas_width(), viewport.canvas_height())
-        };
-
         if self.selected_handle.is_some() {
-            let _ = self.render_jfa_outline(
-                w,
-                h,
-                Some(&swapchain_format),
-                &camera_bg,
-                &camera_layout,
-                &swap_view,
-            );
+            let _ = self.render_outline(viewport_id, &swap_view);
         }
 
         if let Some(pass) = &self.debug_overlay {
@@ -1001,13 +991,9 @@ impl RenderState {
         Ok(())
     }
 
-    fn render_jfa_outline(
+    fn render_outline(
         &mut self,
-        w: u32,
-        h: u32,
-        swapchain_format: Option<&GpuTextureFormat>,
-        camera_bind_group: &GpuBindGroup,
-        camera_layout: &GpuBindGroupLayout,
+        viewport_id: u32,
         swap_view: &GpuTextureView,
     ) -> Result<(), RenderError> {
         let selected_object = match self.selected_handle {
@@ -1019,11 +1005,11 @@ impl RenderState {
             return Ok(());
         };
 
-        let Some(scene) = self.scene.snapshot() else {
+        let Some(scene_snapshot) = self.scene.snapshot() else {
             return Ok(());
         };
 
-        let Some(scene_object) = scene.objects.get(object_index as usize) else {
+        let Some(scene_object) = scene_snapshot.objects.get(object_index as usize) else {
             return Ok(());
         };
 
@@ -1039,20 +1025,35 @@ impl RenderState {
 
         let mesh_indices = [mesh_handle.0 as usize];
 
-        self.outline.render_jfa_outline(
-            &self.device,
-            &self.queue,
+        // Split field borrows so the viewport can be mutably borrowed
+        // while scene and geometry remain immutably accessible.
+        let Self {
+            device,
+            queue,
+            scene,
+            geometry,
+            viewports,
+            outline_px,
+            outline_color,
+            ..
+        } = self;
+
+        let viewport = viewports
+            .get_mut(&viewport_id)
+            .ok_or(ViewportError::NotFound(viewport_id))?;
+
+        viewport.render_outline(
+            device,
+            queue,
+            viewport_id,
             swap_view,
-            w,
-            h,
-            swapchain_format,
-            camera_bind_group,
-            camera_layout,
-            &self.scene.transform_bg,
-            &self.scene.transform_layout,
+            &scene.transform_bg,
+            &scene.transform_layout,
             object_index,
             &mesh_indices,
-            self.geometry.meshes(),
+            geometry.meshes(),
+            *outline_px,
+            *outline_color,
         )?;
 
         Ok(())
@@ -1066,8 +1067,8 @@ impl RenderState {
         b: f32,
         a: f32,
     ) -> Result<(), RenderError> {
-        self.outline.set_outline_params(outline_px, r, g, b, a)?;
-
+        self.outline_px = outline_px;
+        self.outline_color = [r, g, b, a];
         Ok(())
     }
 

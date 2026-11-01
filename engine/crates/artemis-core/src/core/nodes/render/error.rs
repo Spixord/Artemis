@@ -1,6 +1,5 @@
 use crate::core::debugging::error::DebugError;
 use crate::core::nodes::render::states::geometry::error::GeometryError;
-use crate::core::nodes::render::states::outline::error::OutlineError;
 use crate::core::nodes::render::states::overlay::error::OverlayError;
 use crate::core::nodes::render::states::scene::error::SceneError;
 use crate::core::nodes::render::states::shading::error::ShadingError;
@@ -18,9 +17,6 @@ pub enum RenderError {
 
     #[error(transparent)]
     MaterialX(#[from] MaterialXError),
-
-    #[error(transparent)]
-    Outline(#[from] OutlineError),
 
     #[error(transparent)]
     Overlay(#[from] OverlayError),
