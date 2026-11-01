@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
-import { AsyncPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { AsyncPipe, DatePipe } from '@angular/common';
 import { BehaviorSubject, Observable, switchMap } from 'rxjs';
 import { Router } from '@angular/router';
 
@@ -13,7 +13,7 @@ import { ArtemisCheckboxComponent } from '@shared/components/checkbox/checkbox.c
     standalone: true,
     templateUrl: './file-grid.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [AsyncPipe, DatePipe, DecimalPipe, ArtemisTextComponent, ArtemisCheckboxComponent],
+    imports: [AsyncPipe, DatePipe, ArtemisTextComponent, ArtemisCheckboxComponent],
 })
 export class FileGridComponent implements OnInit {
     assets$!: Observable<Asset[]>;

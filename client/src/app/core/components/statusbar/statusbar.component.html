@@ -6,9 +6,10 @@
     <div class="min-w-0 flex-1"></div>
     <artemis-panel-content class="px-1 pt-2">
         <artemis-panel-tabs
-            [activeTab]="activeTab"
             [tabs]="toolbarTabs"
             [theme]="statusbarTheme"
+            [(activeTab)]="activeTab"
+            (tabClick)="onTabChange($event.id)"
         />
     </artemis-panel-content>
     <div class="flex min-w-0 flex-1 justify-end items-center">

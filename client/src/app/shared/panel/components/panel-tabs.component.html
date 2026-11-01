@@ -2,21 +2,18 @@
     @for (tab of tabs(); track tab.id) {
 
         @if (tab.type !== 'dropdown') {
-            <button
-                type="button"
-                [attr.aria-selected]="tab.id === activeTab()"
-                [class]="getTabClasses(tab)"
-                [disabled]="tab.disabled">
-
+            <artemis-button
+                role="tab"
+                [ariaSelected]="tab.id === activeTab()"
+                [buttonClass]="getTabClasses(tab)"
+                [disabled]="!!tab.disabled"
+                [unstyled]="true"
+                (click)="selectTab(tab)"
+            >
                 @if (tab.iconName) {
-                    <ng-icon
-                        size="16"
-                        [name]="tab.iconName" />
+                    <ng-icon size="16" [name]="tab.iconName"/>
                 } @else if (tab.icon) {
-                    <i
-                        aria-hidden="true"
-                        [class]="tab.icon">
-                    </i>
+                    <i aria-hidden="true" [class]="tab.icon"></i>
                 }
 
                 @if (tab.label) {
@@ -25,10 +22,10 @@
 
                 @if (tab.badge) {
                     <span [class]="getBadgeClasses()">
-                        {{ tab.badge }}
-                    </span>
+            {{ tab.badge }}
+        </span>
                 }
-            </button>
+            </artemis-button>
         } @else {
             <artemis-dropdown
                 #tabDropdown
@@ -47,7 +44,7 @@
                     @if (tab.iconName) {
                         <ng-icon
                             size="16"
-                            [name]="tab.iconName" />
+                            [name]="tab.iconName"/>
                     } @else if (tab.icon) {
                         <i
                             aria-hidden="true"
@@ -78,7 +75,7 @@
                                 $implicit: tab.children,
                                 rootDropdown: tabDropdown,
                                 rootTab: tab
-                            }" />
+                            }"/>
                     </div>
                 </ng-template>
             </artemis-dropdown>
@@ -147,7 +144,7 @@
                                 $implicit: item.children,
                                 rootDropdown: rootDropdown,
                                 rootTab: rootTab
-                            }" />
+                            }"/>
                     </div>
                 </ng-template>
             </artemis-dropdown>

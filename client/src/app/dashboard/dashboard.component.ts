@@ -10,7 +10,6 @@ import { RecentActivityComponent } from '@features/files/components/recent-files
     selector: 'artemis-dashboard',
     imports: [TopbarComponent, SidebarComponent, FileGridComponent, RecentActivityComponent, RecentActivityComponent],
     templateUrl: './dashboard.component.html',
-    styleUrl: './dashboard.component.css',
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardComponent {

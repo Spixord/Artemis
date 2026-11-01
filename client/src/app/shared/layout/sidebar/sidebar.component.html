@@ -1,25 +1,26 @@
 <aside class="group bg-neutral-800/70 h-full flex flex-col justify-between border-r border-neutral-700 px-4 py-8">
-  <button class="absolute top-32 left-[calc(15%+10px)] hover:bg-neutral-900 hover:cursor-pointer bg-neutral-800 border border-neutral-600 rounded-full w-8 h-8 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-    <ng-icon name="lucideMenu" size="16" color="#a1a1a1" />
-  </button>
-  <nav class="flex flex-col gap-1 text-neutral-400 text-md">
-    @for (item of navItems; track item.label) {
-      <a
-        class="flex items-center gap-2 p-2 rounded-md cursor-pointer hover:bg-neutral-600/25 hover:text-neutral-100 transition-colors"
-        [class.active]="isActive(item.path)"
-      >
-        @if (item.icon) {
-          <ng-icon
-            [name]="item.icon"
-            size="16"
-            color="#a1a1a1"
-          />
+    <button
+        class="absolute top-32 left-[calc(15%+10px)] hover:bg-neutral-900 hover:cursor-pointer bg-neutral-800 border border-neutral-600 rounded-full w-8 h-8 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+        <ng-icon color="#a1a1a1" name="lucideMenu" size="16"/>
+    </button>
+    <nav class="flex flex-col gap-1 text-neutral-400 text-md">
+        @for (item of navItems; track item.label) {
+            <a
+                class="flex items-center gap-2 p-2 rounded-md cursor-pointer hover:bg-neutral-600/25 hover:text-neutral-100 transition-colors"
+                [class.active]="isActive(item.path)"
+            >
+                @if (item.icon) {
+                    <ng-icon
+                        color="#a1a1a1"
+                        size="16"
+                        [name]="item.icon"
+                    />
+                }
+                {{ item.label }}
+                @if (item.badge) {
+                    <span class="badge">{{ item.badge }}</span>
+                }
+            </a>
         }
-        {{ item.label }}
-        @if (item.badge) {
-          <span class="badge">{{ item.badge }}</span>
-        }
-      </a>
-    }
-  </nav>
+    </nav>
 </aside>

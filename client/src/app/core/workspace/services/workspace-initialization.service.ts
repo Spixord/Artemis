@@ -2,7 +2,6 @@ import { inject, Injectable } from '@angular/core';
 import { WorkspaceManagerService } from './workspace-manager.service';
 import { ViewportWorkspaceComponent } from '../components/viewport-workspace/viewport-workspace.component';
 import { SceneOutlinerWorkspaceComponent } from '../components/scene-outliner-workspace/scene-outliner-workspace.component';
-import { LibraryWorkspaceComponent } from '../components/library-workspace/library-workspace.component';
 import { ShaderEditorWorkspaceComponent } from '@core/workspace/components/shader-editor-workspace/shader-editor-workspace.component';
 import { NodeGraphWorkspaceComponent } from '../components/node-graph-workspace/node-graph-workspace.component';
 import { AssetManagerWorkspaceComponent } from '@core/workspace/components/asset-manager-workspace/asset-manager-workspace.component';
@@ -21,16 +20,6 @@ export class WorkspaceInitializationService {
             title: 'Viewport',
             iconName: 'lucideMonitor',
             component: ViewportWorkspaceComponent,
-            category: 'main',
-        });
-
-        this.workspaceManager.register({
-            placement: 'all',
-            size: 'full-width',
-            id: 'library',
-            title: 'Library',
-            iconName: 'lucideLibrary',
-            component: LibraryWorkspaceComponent,
             category: 'main',
         });
 
@@ -68,7 +57,7 @@ export class WorkspaceInitializationService {
             placement: 'all',
             size: 'full-width',
             id: 'asset-manager',
-            title: 'Assets',
+            title: 'Asset Manager',
             iconName: 'lucideFolderOpen',
             component: AssetManagerWorkspaceComponent,
             category: 'main',
@@ -78,7 +67,7 @@ export class WorkspaceInitializationService {
     setDefaultActiveWorkspaces(): void {
         // Set different workspaces active for different containers
         this.workspaceManager.setActive('viewport', 'main-center');
-        this.workspaceManager.setActive('library', 'main-left');
+        this.workspaceManager.setActive('asset-manager', 'main-left');
         this.workspaceManager.addTab('node-graph', 'main-right', true, true);
     }
 }

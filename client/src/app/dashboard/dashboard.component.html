@@ -1,12 +1,20 @@
-<artemis-topbar (create)="onCreate($event)"/>
-<div class="w-full h-full flex">
-    <app-sidebar class="h-full w-1/5"/>
-    <main class="w-full">
-        <section class="p-8 text-neutral-100">
-            <artemis-recent-files />
-            <div>
-                <artemis-file-grid />
-            </div>
-        </section>
-    </main>
+<div class="flex h-full w-full flex-col overflow-hidden">
+    <artemis-topbar
+        class="shrink-0"
+        (create)="onCreate($event)"
+    />
+
+    <div class="flex min-h-0 flex-1 overflow-hidden">
+        <artemis-sidebar class="h-full w-64 shrink-0" />
+
+        <main class="min-h-0 min-w-0 flex-1 overflow-y-auto">
+            <section class="p-8 pb-12">
+                <artemis-recent-files />
+
+                <div>
+                    <artemis-file-grid />
+                </div>
+            </section>
+        </main>
+    </div>
 </div>

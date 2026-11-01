@@ -50,7 +50,6 @@
             Name
           </div>
           <div class="flex items-center">Sharing</div>
-          <div class="flex items-center justify-end">Size</div>
           <div class="flex items-center justify-end">Modified</div>
         </div>
 
@@ -118,10 +117,6 @@
                 } @else {
                   <div class="text-sm text-neutral-400">{{ a.isPublic ? 'Public' : 'Private' }}</div>
                 }
-              </div>
-
-              <div class="flex items-center justify-end text-sm text-neutral-400">
-                {{ (a.sizeBytes! / 1024 / 1024) | number:'1.0-2' }} MB
               </div>
 
               <div class="flex items-center justify-end text-sm text-neutral-400">

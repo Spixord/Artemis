@@ -114,6 +114,14 @@ export class ArtemisButtonComponent {
     readonly type = input<ButtonType>('button');
     readonly align = input<ButtonAlign>('center');
 
+    readonly unstyled = input(false, {
+        transform: booleanAttribute,
+    });
+
+    readonly buttonClass = input('');
+
+    readonly role = input<string | null>(null);
+
     readonly disabled = input(false, {
         transform: booleanAttribute,
     });
@@ -146,18 +154,33 @@ export class ArtemisButtonComponent {
         alias: 'aria-haspopup',
     });
 
+    readonly ariaSelected = input<boolean | null>(null, {
+        alias: 'aria-selected',
+    });
+
     readonly title = input<string | null>(null);
 
     readonly buttonClasses = computed(() => {
         const sizeClasses = this.iconOnly() ? ICON_SIZE_CLASSES[this.size()] : SIZE_CLASSES[this.size()];
 
+        const behaviorClasses = [
+            'inline-flex min-w-0 items-center gap-2',
+            'whitespace-nowrap select-none',
+            'transition-colors duration-150',
+            'focus-visible:outline-none',
+            'focus-visible:ring-2 focus-visible:ring-ui-focus',
+            'disabled:pointer-events-none',
+            'disabled:cursor-not-allowed disabled:opacity-50',
+        ].join(' ');
+
         return [
-            BASE_CLASSES,
-            VARIANT_CLASSES[this.variant()],
-            sizeClasses,
+            this.unstyled() ? behaviorClasses : BASE_CLASSES,
+            this.unstyled() ? '' : VARIANT_CLASSES[this.variant()],
+            this.unstyled() ? '' : sizeClasses,
             this.fullWidth() ? 'w-full' : '',
             this.align() === 'start' ? 'justify-start text-left' : 'justify-center text-center',
             this.iconOnly() ? 'gap-0' : '',
+            this.buttonClass(),
         ]
             .filter(Boolean)
             .join(' ');

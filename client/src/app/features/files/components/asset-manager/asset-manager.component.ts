@@ -6,6 +6,7 @@ import { FileCardComponent } from '../file-card/file-card.component';
 
 @Component({
     selector: 'artemis-asset-manager',
+    host: { class: 'block h-full w-full min-w-0' },
     standalone: true,
     templateUrl: './asset-manager.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,

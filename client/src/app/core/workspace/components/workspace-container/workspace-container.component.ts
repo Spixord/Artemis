@@ -2,7 +2,15 @@ import { ChangeDetectionStrategy, Component, inject, Injector, input, OnDestroy,
 import { CommonModule } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBox, lucideLibrary, lucideListTree, lucideMonitor, lucideNetwork, lucideX } from '@ng-icons/lucide';
+import {
+    lucideBox,
+    lucideFolderOpen,
+    lucideLibrary,
+    lucideListTree,
+    lucideMonitor,
+    lucideNetwork,
+    lucideX,
+} from '@ng-icons/lucide';
 
 import { WorkspaceManagerService } from '../../services/workspace-manager.service';
 import { ContainerTabs, WorkspaceContainer, WorkspaceDef, WorkspaceTab } from '../../models/workspace';
@@ -16,7 +24,17 @@ import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session
     templateUrl: './workspace-container.component.html',
     standalone: true,
     imports: [CommonModule, NgIcon, WorkspaceTabSelectorComponent],
-    viewProviders: [provideIcons({ lucideX, lucideMonitor, lucideLibrary, lucideListTree, lucideNetwork, lucideBox })],
+    viewProviders: [
+        provideIcons({
+            lucideX,
+            lucideMonitor,
+            lucideLibrary,
+            lucideListTree,
+            lucideNetwork,
+            lucideBox,
+            lucideFolderOpen,
+        }),
+    ],
 })
 export class WorkspaceContainerComponent implements OnInit, OnDestroy {
     private readonly workspaceManagerService = inject(WorkspaceManagerService);

@@ -9,6 +9,7 @@ import {
 
 import { PanelTab, PanelTabDropdownItem, PanelTabsTheme } from '../panel.types';
 import { NgClass, NgTemplateOutlet } from '@angular/common';
+import { ArtemisButtonComponent } from '@shared/components/button';
 
 @Component({
     selector: 'artemis-panel-tabs',
@@ -22,6 +23,7 @@ import { NgClass, NgTemplateOutlet } from '@angular/common';
         ArtemisDropdownComponent,
         ArtemisDropdownPanelDirective,
         ArtemisDropdownTriggerDirective,
+        ArtemisButtonComponent,
     ],
 })
 export class PanelTabsComponent {

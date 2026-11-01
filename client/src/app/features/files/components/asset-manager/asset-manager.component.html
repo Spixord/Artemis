@@ -1,8 +1,8 @@
 <input #fileInput class="hidden" multiple type="file" [accept]="accept" (change)="onFilesChosen($event)"/>
 
-<section class="flex h-full w-full min-h-0 flex-col gap-4 p-4 text-ui-text">
-    <header class="flex items-center justify-between gap-3">
-        <h2 class="text-lg font-semibold">Assets</h2>
+<section class="flex h-full w-full min-h-0 min-w-0 flex-col gap-4 p-4 text-ui-text">
+    <header class="flex min-w-0 items-center justify-between gap-3">
+        <h2 class="truncate text-lg font-semibold">Assets</h2>
 
         <div class="flex items-center gap-3">
             @if (library.failedCount() > 0) {
@@ -49,7 +49,7 @@
                 }
             </div>
         } @else {
-            <div class="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(min(10rem,100%),1fr))] gap-3">
                 @for (upload of library.uploads(); track upload.file.id) {
                     <artemis-file-card
                         [file]="upload.file"
