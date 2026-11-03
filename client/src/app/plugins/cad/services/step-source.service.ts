@@ -4,8 +4,9 @@ import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.s
 import { DataRef } from '@core/domains/node-graph/types/node-graph.types';
 import { SceneApiService } from '@services/scene/scene-api.service';
 import { WasmPluginApiService } from '@services/core/wasm/api/wasm-plugin-api.service';
-import { STEP_SOURCE_REF_KEY, StepImportMeta } from './step-hierarchy-graph.service';
+import { STEP_SOURCE_REF_KEY } from './step-hierarchy-graph.service';
 import { CAD_PLUGIN_ID, DEFAULT_QUALITY, STEP_CONTENT_TYPE } from '@app/plugins/cad/types/step-source.constants';
+import { StepImportMeta } from '@app/plugins/cad/types/step-import.types';
 
 type PreviewResponse = { source_id: string; asset_id: number; meta: StepImportMeta };
 

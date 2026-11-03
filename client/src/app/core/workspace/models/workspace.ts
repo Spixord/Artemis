@@ -39,6 +39,11 @@ export type WorkspaceTab = {
     title: string;
     isPinned?: boolean;
     viewportId?: number;
+    /**
+     * Changes whenever the tab is repurposed.
+     * Prevents jobs belonging to its previous workspace from committing into its new workspace.
+     */
+    generation?: number;
 };
 
 export type ContainerTabs = {

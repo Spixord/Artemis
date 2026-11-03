@@ -2,6 +2,8 @@ import { inject, Injectable } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { ContainerTabs, WorkspaceContainer, WorkspaceDef, WorkspaceTab } from '../models/workspace';
 import { ViewportIdService } from '@core/workspace/services/viewport-id.service';
+import { JobManagerService } from '@jobs/job-manager.service';
+import { JobContext } from '@jobs/job.types';
 
 @Injectable({
     providedIn: 'root',
@@ -11,6 +13,7 @@ export class WorkspaceManagerService {
     private tabIdCounter = 0;
 
     private readonly viewportIdService = inject(ViewportIdService);
+    private readonly jobManagerService = inject(JobManagerService);
 
     // Now each container manages multiple tabs
     private containerTabs$ = {
@@ -44,6 +47,7 @@ export class WorkspaceManagerService {
 
             removed.forEach((t) => {
                 if (t.viewportId !== undefined) {
+                    this.jobManagerService.cancelByTab(t.id);
                     this.viewportIdService.release(t.viewportId);
                 }
             });
@@ -77,6 +81,7 @@ export class WorkspaceManagerService {
             title: workspace.title,
             isPinned,
             viewportId,
+            generation: 0,
         };
 
         const current = this.containerTabs$[container].value;
@@ -105,6 +110,8 @@ export class WorkspaceManagerService {
         if (closedTab.isPinned && closedTab.workspaceId === 'node-graph') {
             return;
         }
+
+        this.jobManagerService.cancelByTab(tabId);
 
         const filteredTabs = current.tabs.filter((t) => t.id !== tabId);
 
@@ -163,9 +170,12 @@ export class WorkspaceManagerService {
         const updatedTabs = [...current.tabs];
         updatedTabs[tabIndex] = {
             ...updatedTabs[tabIndex],
-            workspaceId: workspaceId,
+            workspaceId,
             title: workspace.title,
+            generation: (updatedTabs[tabIndex].generation ?? 0) + 1,
         };
+
+        this.jobManagerService.cancelByTab(tabId);
 
         this.containerTabs$[container].next({
             tabs: updatedTabs,
@@ -243,7 +253,16 @@ export class WorkspaceManagerService {
 
     clearAll(): void {
         (Object.keys(this.containerTabs$) as WorkspaceContainer[]).forEach((container) => {
-            this.containerTabs$[container].next({ tabs: [], activeTabId: null });
+            const current = this.containerTabs$[container].value;
+
+            for (const tab of current.tabs) {
+                this.jobManagerService.cancelByTab(tab.id);
+            }
+
+            this.containerTabs$[container].next({
+                tabs: [],
+                activeTabId: null,
+            });
         });
     }
 
@@ -277,5 +296,42 @@ export class WorkspaceManagerService {
 
     get(id: string): WorkspaceDef | undefined {
         return this.workspaces.get(id);
+    }
+
+    /**
+     * Returns stable identifiers for associating jobs with a workspace tab.
+     */
+    getTabJobContext(tabId: string): JobContext | null {
+        for (const container of Object.keys(this.containerTabs$) as WorkspaceContainer[]) {
+            const tab = this.containerTabs$[container].value.tabs.find((candidate) => candidate.id === tabId);
+
+            if (!tab) {
+                continue;
+            }
+
+            return {
+                workspaceId: tab.workspaceId,
+                tabId: tab.id,
+                generation: tab.generation ?? 0,
+            };
+        }
+
+        return null;
+    }
+
+    /**
+     * Checks whether a previously submitted tab job still owns
+     * the same workspace lifecycle.
+     */
+    isTabJobContextCurrent(context: JobContext): boolean {
+        if (!context.tabId || context.generation === undefined) {
+            return false;
+        }
+
+        const current = this.getTabJobContext(context.tabId);
+
+        return (
+            current !== null && current.workspaceId === context.workspaceId && current.generation === context.generation
+        );
     }
 }

@@ -1,4 +1,3 @@
-use crate::core::resources::scene_object::SceneEntity;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::Tape;
 use artemis_plugin_api::PortRuntimeValue;
@@ -44,17 +43,15 @@ pub fn transform_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame
         }
     };
 
-    if let Some(SceneEntity::Object { transform, .. }) = frame
+    frame
         .runtime_mut()
         .scene_entities_mut()
-        .object_mut(src_object_handle)
-    {
-        transform.set_local(
+        .set_transform_components(
+            src_object_handle,
             Vec3A::new(tx, ty, tz),
             Vec3A::new(rx, ry, rz),
             Vec3A::new(sx, sy, sz),
         );
-    }
 
     frame.write_value(out_reg, PortRuntimeValue::Object(src_object_handle));
 }

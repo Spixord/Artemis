@@ -3,6 +3,7 @@ import { TapeExecutorService } from '@core/domains/node-graph/services/tape-exec
 import { StepHierarchyGraphService } from './step-hierarchy-graph.service';
 import { StepSourceService } from './step-source.service';
 import { DEFAULT_QUALITY } from '@app/plugins/cad/types/step-source.constants';
+import { JobContext } from '@jobs/job.types';
 
 @Injectable()
 export class StepImportService {
@@ -11,7 +12,13 @@ export class StepImportService {
     private readonly tapeExecutorService = inject(TapeExecutorService);
 
     /** Imports an already stored file: downloads and verifies it, then builds its graph. */
-    async importStored(blobId: string, fileName: string, sizeBytes: number, quality = DEFAULT_QUALITY): Promise<void> {
+    async importStored(
+        blobId: string,
+        fileName: string,
+        sizeBytes: number,
+        quality = DEFAULT_QUALITY,
+        context?: JobContext,
+    ): Promise<void> {
         const sourceRef = this.stepSourceService.createRef(blobId, sizeBytes, fileName, quality);
         const bytes = await this.stepSourceService.download(sourceRef);
         const source = await this.stepSourceService.open(sourceRef.blobId, bytes, fileName, quality);

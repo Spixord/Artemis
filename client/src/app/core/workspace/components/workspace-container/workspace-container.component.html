@@ -15,6 +15,14 @@
                         [class.text-neutral-400]="tab.id !== containerTabs.activeTabId"
                         (click)="selectTab(tab.id)"
                     >
+                        @if (isTabBusy(tab.id)) {
+                            <ng-icon
+                                class="size-3.5 shrink-0 animate-spin text-ui-accent"
+                                name="lucideLoaderCircle"
+                                [attr.aria-label]="'Loading ' + tab.title"
+                            />
+                        }
+
                         @if (getWorkspaceForTab(tab)?.iconName) {
                             <ng-icon
                                 class="w-4 h-4 shrink-0"
@@ -48,13 +56,25 @@
     <!-- Workspace Content -->
     <div class="flex-1 overflow-hidden">
         @for (tab of containerTabs.tabs; track tab.id) {
-            <div class="h-full w-full" [class.hidden]="tab.id !== containerTabs.activeTabId">
+            <div
+                class="relative isolate h-full w-full"
+                role="tabpanel"
+                [attr.aria-busy]="isTabBusy(tab.id)"
+                [class.hidden]="tab.id !== containerTabs.activeTabId"
+            >
                 @let workspace = getWorkspaceForTab(tab);
+
                 @if (workspace) {
                     <ng-container
-                        *ngComponentOutlet="workspace.component; inputs: getTabInputs(tab); injector: getTabInjector(tab)"
+                        *ngComponentOutlet="
+                        workspace.component;
+                        inputs: getTabInputs(tab);
+                        injector: getTabInjector(tab)
+                    "
                     />
                 }
+
+                <artemis-tab-job-overlay [tabId]="tab.id"/>
             </div>
         }
 
@@ -62,8 +82,13 @@
             <div class="relative h-full w-full">
                 <div class="h-full flex items-center justify-center text-neutral-500">
                     <div class="text-center">
-                        <div class="text-lg font-medium mb-2">No workspace active</div>
-                        <div class="text-sm">Select a workspace to get started</div>
+                        <div class="text-lg font-medium mb-2">
+                            No workspace active
+                        </div>
+
+                        <div class="text-sm">
+                            Select a workspace to get started
+                        </div>
                     </div>
                 </div>
 

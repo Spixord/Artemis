@@ -4,7 +4,6 @@ import { SidebarPaneComponent } from '@components/sidebar-pane/sidebar-pane.comp
 import { WorkspaceContainerComponent } from '@core/workspace/components/workspace-container/workspace-container.component';
 import { ContainerTabs, WorkspaceContainer } from '@core/workspace/models/workspace';
 import { WorkspaceManagerService } from '@core/workspace/services/workspace-manager.service';
-import { OcctWasmApiService } from '@app/plugins/cad/services/occt-wasm-api.service';
 import { StepImportService } from '@app/plugins/cad/services/step-import.service';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
@@ -24,7 +23,6 @@ type Stage = 'select' | 'workspace';
 export class ImportWizardComponent implements OnInit, OnDestroy {
     private readonly layoutService = inject(LayoutService);
     private readonly workspaceManagerService = inject(WorkspaceManagerService);
-    private readonly occtWasmApiService = inject(OcctWasmApiService);
     private readonly stepImportService = inject(StepImportService);
 
     readonly stage = signal<Stage>('select');
@@ -42,10 +40,6 @@ export class ImportWizardComponent implements OnInit, OnDestroy {
         this.layoutSnapshot = this.workspaceManagerService.snapshotAll();
 
         this.layoutService.setConfiguration('import-wizard');
-
-        void this.occtWasmApiService.ensureOcctBridge().catch((error) => {
-            console.error('OCCT bridge initialization failed', error);
-        });
     }
 
     async importSelected(files: StoredFile[]): Promise<void> {
@@ -54,9 +48,24 @@ export class ImportWizardComponent implements OnInit, OnDestroy {
         }
 
         this.workspaceManagerService.clearAll();
-        this.workspaceManagerService.addTab('viewport', 'main-center', true);
-        this.workspaceManagerService.addTab('node-graph', 'main-right', true);
-        this.workspaceManagerService.addTab('scene-outliner', 'main-left', true);
+
+        const viewportTabId = this.workspaceManagerService.addTab('viewport', 'main-center', true);
+
+        const nodeGraphTabId = this.workspaceManagerService.addTab('node-graph', 'main-right', true, true);
+
+        const outlinerTabId = this.workspaceManagerService.addTab('scene-outliner', 'main-left', true);
+
+        if (!viewportTabId || !nodeGraphTabId || !outlinerTabId) {
+            this.importError.set('Failed to initialize the import workspace.');
+            return;
+        }
+
+        const jobContext = this.workspaceManagerService.getTabJobContext(viewportTabId);
+
+        if (!jobContext) {
+            this.importError.set('Failed to resolve the import workspace.');
+            return;
+        }
 
         this.layoutApplied = true;
         this.stage.set('workspace');
@@ -65,12 +74,12 @@ export class ImportWizardComponent implements OnInit, OnDestroy {
         this.importError.set(null);
 
         try {
-            // Sequential: each import mutates the graph and runs the tape.
             for (const file of files) {
-                await this.stepImportService.importStored(file.id, file.name, file.sizeBytes);
+                await this.stepImportService.importStored(file.id, file.name, file.sizeBytes, undefined, jobContext);
             }
         } catch (error) {
             console.error('STEP import failed', error);
+
             this.importError.set(error instanceof Error ? error.message : String(error));
         } finally {
             this.importing.set(false);

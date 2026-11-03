@@ -7,6 +7,7 @@ import {
     lucideFolderOpen,
     lucideLibrary,
     lucideListTree,
+    lucideLoaderCircle,
     lucideMonitor,
     lucideNetwork,
     lucideX,
@@ -17,13 +18,15 @@ import { ContainerTabs, WorkspaceContainer, WorkspaceDef, WorkspaceTab } from '.
 import { WorkspaceTabSelectorComponent } from '../workspace-tab-selector/workspace-tab-selector.component';
 import { PrimaryGraphSessionRegistryService } from '@core/workspace/services/primary-graph-session-registry.service';
 import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session.token';
+import { TabJobOverlayComponent } from '@shared/components/tab-job-overlay/tab-job-overlay.component';
+import { JobManagerService } from '@jobs/job-manager.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'artemis-workspace-container',
     templateUrl: './workspace-container.component.html',
     standalone: true,
-    imports: [CommonModule, NgIcon, WorkspaceTabSelectorComponent],
+    imports: [CommonModule, NgIcon, WorkspaceTabSelectorComponent, TabJobOverlayComponent],
     viewProviders: [
         provideIcons({
             lucideX,
@@ -33,12 +36,14 @@ import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session
             lucideNetwork,
             lucideBox,
             lucideFolderOpen,
+            lucideLoaderCircle,
         }),
     ],
 })
 export class WorkspaceContainerComponent implements OnInit, OnDestroy {
     private readonly workspaceManagerService = inject(WorkspaceManagerService);
-    private readonly primaryGraphSessionRegistry = inject(PrimaryGraphSessionRegistryService);
+    private readonly primaryGraphSessionRegistryService = inject(PrimaryGraphSessionRegistryService);
+    private readonly jobManagerService = inject(JobManagerService);
     private readonly injector = inject(Injector);
 
     readonly container = input.required<WorkspaceContainer>();
@@ -58,7 +63,7 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
         providers: [
             {
                 provide: SHARED_GRAPH_SESSION,
-                useValue: this.primaryGraphSessionRegistry.session,
+                useValue: this.primaryGraphSessionRegistryService.session,
             },
         ],
         parent: this.injector,
@@ -121,5 +126,13 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
         const sharesSession = workspace?.id === 'viewport' || (workspace?.id === 'node-graph' && tab.isPinned);
 
         return sharesSession ? this.sharedGraphInjector : undefined;
+    }
+
+    isTabBusy(tabId: string): boolean {
+        return this.jobManagerService.getTabState(tabId).isBusy;
+    }
+
+    getTabJobCount(tabId: string): number {
+        return this.jobManagerService.getTabState(tabId).activeJobCount;
     }
 }

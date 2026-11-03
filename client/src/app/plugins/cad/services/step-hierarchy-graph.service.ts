@@ -8,6 +8,7 @@ import {
     NodePosition,
     WasmNodeDef,
 } from '@core/domains/node-graph/types/node-graph.types';
+import { StepImportMeta, StepPartMeta } from '@app/plugins/cad/types/step-import.types';
 
 /** Must match `display_name` of the StepPart declaration in the CAD plugin. */
 const STEP_PART_NODE_LABEL = 'Step Part';
@@ -19,31 +20,6 @@ type ImportContext = {
     sourceId: string;
     partDef: WasmNodeDef;
     childrenByParent: Map<number, StepPartMeta[]>;
-};
-
-export type StepPartMeta = {
-    id: number;
-    parent_id: number;
-    name: string;
-    is_assembly: boolean;
-    is_component: boolean;
-    has_geometry: boolean;
-    visible: boolean;
-    transform: number[];
-    world_transform: number[];
-};
-
-export type StepImportMeta = {
-    asset_id: number;
-    file_name: string;
-    format: string;
-    unit: string;
-    root_count: number;
-    part_count: number;
-    vertex_count: number;
-    face_count: number;
-    bounding_box: [[number, number, number], [number, number, number]];
-    parts: StepPartMeta[];
 };
 
 @Injectable({
