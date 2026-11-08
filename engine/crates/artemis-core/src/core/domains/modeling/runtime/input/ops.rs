@@ -2,7 +2,7 @@ use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::Tape;
 use artemis_plugin_api::{NodeHandle, PortRuntimeValue};
 
-pub fn source_proxy_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+pub fn source_proxy_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let output_base = tape.output_base[op_idx] as usize;
 
     let out_reg = tape.outputs.get(output_base).copied().unwrap_or(0);

@@ -24,7 +24,6 @@ pub struct GMesh {
     pub bind_group_ro: Option<GpuBindGroup>,
 }
 
-#[allow(dead_code)]
 impl GMesh {
     pub fn new() -> Self {
         Self {

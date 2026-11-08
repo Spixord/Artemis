@@ -8,7 +8,7 @@ use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::types::{SelectionValue, Tape};
 use glam::Vec3A;
 
-pub fn extrude_handler(_: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+pub fn extrude_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let ib = tape.input_base[op_idx] as usize;
     let ob = tape.output_base[op_idx] as usize;
     let node_id = tape.output_owner.get(ob).copied().unwrap_or(0);
