@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { WasmInvokerService } from '@core/errors/services/wasm-invoker.service';
-import { ArtemisWasmModule } from '@services/core/wasm/wasm-module.types';
+import { ArtemisRendererInstance } from '@services/core/wasm/wasm-module.types';
 
 @Injectable({
     providedIn: 'root',
@@ -10,23 +10,8 @@ export class WasmRenderingApiService {
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly wasmInvokerService = inject(WasmInvokerService);
 
-    private get api(): ArtemisWasmModule {
-        return this.wasmLoaderService.getModule();
-    }
-
-    setMeshBuffers(
-        handle: number,
-        position: GPUBuffer,
-        normal: GPUBuffer,
-        uv: GPUBuffer,
-        tangent: GPUBuffer,
-        index: GPUBuffer,
-        vertexCount: number,
-        indexCount: number,
-    ): void {
-        this.wasmInvokerService.call('rendering.setMeshBuffers', () =>
-            this.api.set_mesh_buffers(handle, position, normal, uv, tangent, index, vertexCount, indexCount),
-        );
+    private get api(): ArtemisRendererInstance {
+        return this.wasmLoaderService.getRenderer();
     }
 
     async uploadMatcap(url: string): Promise<void> {

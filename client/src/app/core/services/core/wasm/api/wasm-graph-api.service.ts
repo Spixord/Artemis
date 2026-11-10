@@ -1,15 +1,17 @@
 import { inject, Injectable } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { WasmInvokerService } from '@core/errors/services/wasm-invoker.service';
-import { ArtemisWasmModule } from '@services/core/wasm/wasm-module.types';
+import { ArtemisEngineInstance } from '@services/core/wasm/wasm-module.types';
+import { WasmFrameBridgeService } from '@services/core/wasm/wasm-frame-bridge.service';
 
 @Injectable({ providedIn: 'root' })
 export class WasmGraphApiService {
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly wasmInvokerService = inject(WasmInvokerService);
+    private readonly wasmFrameBridgeService = inject(WasmFrameBridgeService);
 
-    private get api(): ArtemisWasmModule {
-        return this.wasmLoaderService.getModule();
+    private get api(): ArtemisEngineInstance {
+        return this.wasmLoaderService.getEngine();
     }
 
     compileGraph(graphJson: string): void {
@@ -23,10 +25,6 @@ export class WasmGraphApiService {
     }
 
     runTape(viewportId: number): void {
-        this.wasmInvokerService.call('graph.runTape', () => {
-            this.api.run_tape(viewportId);
-
-            return Number(this.api.get_scene_outliner_revision());
-        });
+        this.wasmFrameBridgeService.runTape(viewportId);
     }
 }

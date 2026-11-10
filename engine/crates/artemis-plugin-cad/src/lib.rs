@@ -18,11 +18,8 @@ pub struct StepImportPlugin {
 }
 
 struct PendingAsset {
-    asset_id: u64,
     meta: ImportMeta,
-
-    /// Native mesh handle per geometry-bearing XDE part.
-    meshes: HashMap<u64, u64>,
+    meshes: HashMap<u64, ffi::ImportedMesh>,
 }
 
 register_plugin!(StepImportPlugin);
@@ -89,91 +86,20 @@ impl Plugin for StepImportPlugin {
 
     fn handle_command(&mut self, command: &str, payload: &[u8]) -> PluginResult<Vec<u8>> {
         match command {
-            "preview_file" => {
-                #[derive(Deserialize)]
-                struct Req {
-                    #[serde(alias = "session_id")]
-                    file_path: String,
+            "register_preview" => {
+                let (source_id, meta, meshes) =
+                    ffi::decode_envelope(payload).map_err(PluginError::Internal)?;
 
-                    /// Stable identity of the source file (blob id).
-                    source_id: String,
-
-                    #[serde(default = "default_quality")]
-                    quality: f32,
-                }
-
-                fn default_quality() -> f32 {
-                    0.5
-                }
-
-                let req: Req = serde_json::from_slice(payload)
-                    .map_err(|e| PluginError::Internal(e.to_string()))?;
-
-                if req.source_id.is_empty() {
+                if source_id.is_empty() {
                     return Err(PluginError::Internal("missing source_id".into()));
                 }
 
-                let asset = ffi::load_step_asset(&req.file_path).map_err(PluginError::Internal)?;
-
-                let mut meshes = HashMap::<u64, u64>::new();
-
-                for part in &asset.meta.parts {
-                    if !part.has_geometry {
-                        continue;
-                    }
-
-                    let mesh_id = match ffi::tessellate_step_part(
-                        &asset,
-                        part.id,
-                        req.quality.max(0.000001) as f64,
-                        0.5,
-                        false,
-                        false,
-                    ) {
-                        Ok(id) => id,
-
-                        Err(error) => {
-                            free_pending_meshes(&meshes);
-                            ffi::free_asset(asset.asset_id);
-
-                            return Err(PluginError::Internal(error));
-                        }
-                    };
-
-                    meshes.insert(part.id, mesh_id);
-                }
-
-                let meta = asset.meta.clone();
-
-                let previous = PENDING
+                PENDING
                     .lock()
-                    .map_err(|_| {
-                        free_pending_meshes(&meshes);
-                        ffi::free_asset(asset.asset_id);
+                    .map_err(|_| PluginError::Internal("pending asset lock poisoned".into()))?
+                    .insert(source_id, PendingAsset { meta, meshes });
 
-                        PluginError::Internal("pending asset lock poisoned".into())
-                    })?
-                    .insert(
-                        req.source_id.clone(),
-                        PendingAsset {
-                            asset_id: asset.asset_id,
-                            meta: meta.clone(),
-                            meshes,
-                        },
-                    );
-
-                // Re-opening a source replaces its session instead of leaking it.
-                if let Some(previous) = previous {
-                    release_pending(previous);
-                }
-
-                let response = serde_json::json!({
-                    "source_id": req.source_id,
-                    "asset_id": asset.asset_id,
-                    "meta": meta,
-                });
-
-                serde_json::to_vec(&response).map_err(|e| PluginError::Internal(e.to_string()))
+                Ok(br#"{"ok":true}"#.to_vec())
             }
 
             "discard_preview" => {
@@ -185,14 +111,10 @@ impl Plugin for StepImportPlugin {
                 let req: Req = serde_json::from_slice(payload)
                     .map_err(|e| PluginError::Internal(e.to_string()))?;
 
-                let pending = PENDING
+                let _ = PENDING
                     .lock()
                     .map_err(|_| PluginError::Internal("pending asset lock poisoned".into()))?
                     .remove(&req.source_id);
-
-                if let Some(pending) = pending {
-                    release_pending(pending);
-                }
 
                 Ok(br#"{"ok":true}"#.to_vec())
             }
@@ -217,61 +139,37 @@ impl Plugin for StepImportPlugin {
                         PluginError::ResourceNotFound(format!("preview {}", req.source_id))
                     })?;
 
-                let mesh_ids: Vec<u64> = pending.meshes.values().copied().collect();
+                let vertex_count: usize = pending
+                    .meshes
+                    .values()
+                    .map(|mesh| mesh.positions.len())
+                    .sum();
 
-                let result = (|| {
-                    let mut vertex_count = 0usize;
-                    let mut face_count = 0usize;
+                let face_count: usize = pending
+                    .meshes
+                    .values()
+                    .map(|mesh| mesh.indices.len() / 3)
+                    .sum();
 
-                    for mesh_id in &mesh_ids {
-                        let mesh = ffi::read_mesh(*mesh_id).map_err(PluginError::Internal)?;
+                let mut meta = pending.meta;
+                meta.vertex_count = vertex_count;
+                meta.face_count = face_count;
 
-                        vertex_count += mesh.positions.len();
+                let response = serde_json::json!({
+                    "ok": true,
+                    "source_id": req.source_id,
+                    "apply_repair": req.apply_repair,
+                    "vertex_count": vertex_count,
+                    "face_count": face_count,
+                    "meta": meta,
+                });
 
-                        face_count += mesh.indices.len() / 3;
-                    }
-
-                    let mut meta = pending.meta.clone();
-
-                    meta.vertex_count = vertex_count;
-
-                    meta.face_count = face_count;
-
-                    let response = serde_json::json!({
-                        "ok": true,
-                        "source_id": req.source_id,
-                        "apply_repair": req.apply_repair,
-                        "vertex_count": vertex_count,
-                        "face_count": face_count,
-                        "meta": meta,
-                    });
-
-                    serde_json::to_vec(&response).map_err(|e| PluginError::Internal(e.to_string()))
-                })();
-
-                for mesh_id in mesh_ids {
-                    ffi::free_mesh(mesh_id);
-                }
-
-                ffi::free_asset(pending.asset_id);
-
-                result
+                serde_json::to_vec(&response).map_err(|e| PluginError::Internal(e.to_string()))
             }
 
             _ => Err(PluginError::Unsupported(command.to_string())),
         }
     }
-}
-
-fn free_pending_meshes(meshes: &HashMap<u64, u64>) {
-    for &mesh_id in meshes.values() {
-        ffi::free_mesh(mesh_id);
-    }
-}
-
-fn release_pending(pending: PendingAsset) {
-    free_pending_meshes(&pending.meshes);
-    ffi::free_asset(pending.asset_id);
 }
 
 fn transform_to_scene(matrix: &[f64]) -> ([f32; 3], [f32; 4], [f32; 3]) {
@@ -334,7 +232,8 @@ fn node_step_part(
     let source = source_input(inputs)?;
     let part_id = id_input(inputs, 1, "part_id")?;
 
-    let (part, mesh_id) = {
+    // Extract everything needed while the pending-asset lock is held.
+    let (part, mesh_data) = {
         let pending = PENDING
             .lock()
             .map_err(|_| PluginError::Internal("pending asset lock poisoned".into()))?;
@@ -353,17 +252,16 @@ fn node_step_part(
             .cloned()
             .ok_or_else(|| step_part_error(format!("part {part_id} not found in import")))?;
 
-        let mesh_id = session
+        let mesh_data = session
             .meshes
             .get(&part_id)
-            .copied()
+            .cloned()
             .ok_or_else(|| step_part_error(format!("part {part_id} has no geometry")))?;
 
-        (part, mesh_id)
+        (part, mesh_data)
     };
 
-    let mesh_data = ffi::read_mesh(mesh_id).map_err(PluginError::Internal)?;
-
+    // The lock is released here. Mesh data is now independently owned.
     let mesh = ctx
         .mesh_allocator
         .alloc_mesh(mesh_data.positions, mesh_data.indices);

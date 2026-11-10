@@ -1,4 +1,7 @@
+use crate::core::picking::mesh_elements::state::OverlayCpuData;
 use crate::core::resources::topology::Topology;
+use crate::core::runtime::frame::{MeshUpload, Versioned};
+use artemis_shared::handles::MeshHandle;
 use glam::{Vec2, Vec3A};
 use std::cell::{Ref, RefCell, RefMut};
 
@@ -61,6 +64,18 @@ impl std::ops::BitOrAssign for MeshDirty {
     fn bitor_assign(&mut self, rhs: MeshDirty) {
         self.0 |= rhs.0;
     }
+}
+
+#[derive(Default)]
+pub struct SentMeshRevisions {
+    vertex_count: u32,
+    index_count: u32,
+    positions: Option<u64>,
+    normals: Option<u64>,
+    uvs: Option<u64>,
+    tangents: Option<u64>,
+    indices: Option<u64>,
+    topology: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -396,6 +411,110 @@ impl Mesh {
         self.dirty_mask = other.dirty_mask;
     }
 
+    /// Runs every derived-data build the renderer and overlay need, on the
+    /// authoritative mesh, so revisions bump exactly once.
+    pub fn prepare_for_upload(&mut self) {
+        self.ensure_indices();
+        self.ensure_normals();
+        self.ensure_tangents();
+        self.ensure_face_metadata();
+        self.ensure_topology();
+    }
+
+    /// Call after `prepare_for_upload`. Returns None when the mesh is empty or
+    /// nothing changed since the last call for this handle.
+    pub fn build_upload(
+        &self,
+        handle: MeshHandle,
+        sent: &mut SentMeshRevisions,
+    ) -> Option<MeshUpload> {
+        let vertex_count = self.positions.len() as u32;
+        let index_count = self.indices.len() as u32;
+
+        if vertex_count == 0 || index_count == 0 {
+            return None;
+        }
+
+        // Per-vertex buffers are all rewritten when the vertex count changes.
+        let resized = vertex_count != sent.vertex_count;
+
+        let vertex_attr = |revision: u64, last: Option<u64>, data: Vec<f32>| {
+            (resized || last != Some(revision)).then_some(Versioned { revision, data })
+        };
+
+        let positions = vertex_attr(
+            self.positions_revision,
+            sent.positions,
+            flat3(&self.positions),
+        );
+        let normals = vertex_attr(self.normals_revision, sent.normals, flat3(&self.normals));
+        let tangents = vertex_attr(self.tangents_revision, sent.tangents, flat3(&self.tangents));
+        let uvs = vertex_attr(
+            self.uvs_revision,
+            sent.uvs,
+            self.flat_uvs(vertex_count as usize),
+        );
+
+        let indices = (index_count != sent.index_count
+            || sent.indices != Some(self.indices_revision))
+        .then(|| Versioned {
+            revision: self.indices_revision,
+            data: self.indices.clone(),
+        });
+
+        let overlay = (sent.topology != Some(self.topology_version)).then(|| {
+            let (edge_pairs, edge_count, face_count, topo_vertex_count) = self.with_topology(|t| {
+                (
+                    t.edge_pairs().to_vec(),
+                    (t.edge_pairs().len() / 2) as u32,
+                    t.face_count() as u32,
+                    t.vertex_count() as u32,
+                )
+            });
+
+            OverlayCpuData {
+                indices: self.triangulate_loops(),
+                tri_face_ids: self.triangle_face_id.clone(),
+                edge_pairs,
+                vertex_count: topo_vertex_count,
+                edge_count,
+                face_count,
+                topology_version: self.topology_version,
+            }
+        });
+
+        *sent = SentMeshRevisions {
+            vertex_count,
+            index_count,
+            positions: Some(self.positions_revision),
+            normals: Some(self.normals_revision),
+            uvs: Some(self.uvs_revision),
+            tangents: Some(self.tangents_revision),
+            indices: Some(self.indices_revision),
+            topology: Some(self.topology_version),
+        };
+
+        Some(MeshUpload {
+            handle,
+            vertex_count,
+            index_count,
+            positions,
+            normals,
+            uvs,
+            tangents,
+            indices,
+            overlay,
+        })
+    }
+
+    fn flat_uvs(&self, vertex_count: usize) -> Vec<f32> {
+        if self.uvs.len() == vertex_count {
+            self.uvs.iter().flat_map(|uv| [uv.x, uv.y]).collect()
+        } else {
+            vec![0.0; vertex_count * 2]
+        }
+    }
+
     pub fn set_geometry(
         &mut self,
         positions: Vec<Vec3A>,
@@ -619,4 +738,8 @@ impl Clone for Mesh {
             dirty_mask: MeshDirty::ALL,
         }
     }
+}
+
+fn flat3(values: &[Vec3A]) -> Vec<f32> {
+    values.iter().flat_map(|v| [v.x, v.y, v.z]).collect()
 }

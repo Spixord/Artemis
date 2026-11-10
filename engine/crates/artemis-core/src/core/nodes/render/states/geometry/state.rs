@@ -3,7 +3,7 @@ use crate::core::nodes::render::shader::ShaderLayoutType;
 use crate::core::nodes::render::states::geometry::error::GeometryError;
 use crate::core::nodes::types::OpCode;
 use crate::core::registry::CORE_REGISTRY;
-use crate::core::resources::mesh::Mesh;
+use crate::core::runtime::frame::MeshUpload;
 use crate::core::util::js::js_error_message;
 use artemis_plugin_api::{MeshHandle, ObjectHandle};
 use js_sys::Uint8Array;
@@ -234,155 +234,68 @@ impl GeometryState {
         &mut self,
         device: &GpuDevice,
         queue: &GpuQueue,
-        mesh_handle: MeshHandle,
-        mesh: &mut Mesh,
+        upload: &MeshUpload,
     ) -> Result<(), GeometryError> {
-        if mesh.positions().is_empty() {
+        if upload.vertex_count == 0 || upload.index_count == 0 {
             return Ok(());
         }
 
-        // Render requirements.
-        //
-        // Do not rebuild topology or overlay metadata here. The renderer only
-        // needs render attributes and triangle indices.
-        mesh.ensure_indices();
-        mesh.ensure_normals();
-        mesh.ensure_tangents();
+        self.ensure_gpu_mesh_capacity(
+            device,
+            queue,
+            upload.handle,
+            upload.vertex_count,
+            upload.index_count,
+        )?;
 
-        let vertex_count = mesh.positions().len() as u32;
-        let index_count = mesh.indices().len() as u32;
-
-        if index_count == 0 {
-            return Ok(());
-        }
-
-        self.ensure_gpu_mesh_capacity(device, mesh_handle, vertex_count, index_count)?;
-
-        let idx = mesh_handle.0 as usize;
-
-        // Positions
-        let positions_revision = mesh.positions_revision();
-
-        let needs_positions = self
+        let gm = self
             .gpu_meshes
-            .get(idx)
+            .get(upload.handle.0 as usize)
             .and_then(|m| m.as_ref())
-            .and_then(|gm| gm.positions_revision)
-            != Some(positions_revision);
+            .ok_or(GeometryError::NotFound("mesh".into()))?;
 
-        if needs_positions {
-            let gm = self
-                .gpu_meshes
-                .get(idx)
-                .and_then(|m| m.as_ref())
-                .ok_or(GeometryError::NotFound("mesh".into()))?;
-
-            write_positions(queue, gm, mesh)?;
-
-            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
-                gm.positions_revision = Some(positions_revision);
-            }
+        if let Some(v) = &upload.positions {
+            let buffer = gm
+                .position_buffer
+                .as_ref()
+                .ok_or(GeometryError::PositionBuffer(
+                    "position buffer missing".into(),
+                ))?;
+            write_bytes(queue, buffer, bytemuck::cast_slice(&v.data))?;
         }
 
-        // Normals
-        let normals_revision = mesh.normals_revision();
-
-        let needs_normals = self
-            .gpu_meshes
-            .get(idx)
-            .and_then(|m| m.as_ref())
-            .and_then(|gm| gm.normals_revision)
-            != Some(normals_revision);
-
-        if needs_normals {
-            let gm = self
-                .gpu_meshes
-                .get(idx)
-                .and_then(|m| m.as_ref())
-                .ok_or(GeometryError::NotFound("mesh".into()))?;
-
-            write_normals(queue, gm, mesh)?;
-
-            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
-                gm.normals_revision = Some(normals_revision);
-            }
+        if let Some(v) = &upload.normals {
+            let buffer = gm
+                .normal_buffer
+                .as_ref()
+                .ok_or(GeometryError::NormalBuffer("normal buffer missing".into()))?;
+            write_bytes(queue, buffer, bytemuck::cast_slice(&v.data))?;
         }
 
-        // UVs
-        let uvs_revision = mesh.uvs_revision();
-
-        let needs_uvs = self
-            .gpu_meshes
-            .get(idx)
-            .and_then(|m| m.as_ref())
-            .and_then(|gm| gm.uvs_revision)
-            != Some(uvs_revision);
-
-        if needs_uvs {
-            let gm = self
-                .gpu_meshes
-                .get(idx)
-                .and_then(|m| m.as_ref())
-                .ok_or(GeometryError::NotFound("mesh".into()))?;
-
-            write_uvs(queue, gm, mesh)?;
-
-            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
-                gm.uvs_revision = Some(uvs_revision);
-            }
+        if let Some(v) = &upload.uvs {
+            let buffer = gm
+                .uv_buffer
+                .as_ref()
+                .ok_or(GeometryError::UvBuffer("UV buffer missing".into()))?;
+            write_bytes(queue, buffer, bytemuck::cast_slice(&v.data))?;
         }
 
-        // Tangents
-        let tangents_revision = mesh.tangents_revision();
-
-        let needs_tangents = self
-            .gpu_meshes
-            .get(idx)
-            .and_then(|m| m.as_ref())
-            .and_then(|gm| gm.tangents_revision)
-            != Some(tangents_revision);
-
-        if needs_tangents {
-            let gm = self
-                .gpu_meshes
-                .get(idx)
-                .and_then(|m| m.as_ref())
-                .ok_or(GeometryError::NotFound("mesh".into()))?;
-
-            write_tangents(queue, gm, mesh)?;
-
-            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
-                gm.tangents_revision = Some(tangents_revision);
-            }
+        if let Some(v) = &upload.tangents {
+            let buffer = gm
+                .tangent_buffer
+                .as_ref()
+                .ok_or(GeometryError::TangentBuffer(
+                    "tangent buffer missing".into(),
+                ))?;
+            write_bytes(queue, buffer, bytemuck::cast_slice(&v.data))?;
         }
 
-        // Indices
-        let indices_revision = mesh.indices_revision();
-
-        let needs_indices = self
-            .gpu_meshes
-            .get(idx)
-            .and_then(|m| m.as_ref())
-            .and_then(|gm| gm.indices_revision)
-            != Some(indices_revision);
-
-        if needs_indices {
-            let gm = self
-                .gpu_meshes
-                .get(idx)
-                .and_then(|m| m.as_ref())
-                .ok_or(GeometryError::NotFound("mesh".into()))?;
-
-            write_indices(queue, gm, mesh)?;
-
-            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
-                gm.indices_revision = Some(indices_revision);
-            }
-        }
-
-        if let Some(gm) = self.gpu_meshes[idx].as_mut() {
-            gm.vertex_count = vertex_count;
-            gm.index_count = index_count;
+        if let Some(v) = &upload.indices {
+            let buffer = gm
+                .index_buffer
+                .as_ref()
+                .ok_or(GeometryError::IndexBuffer("index buffer missing".into()))?;
+            write_bytes(queue, buffer, bytemuck::cast_slice(&v.data))?;
         }
 
         Ok(())
@@ -414,6 +327,7 @@ impl GeometryState {
     fn ensure_gpu_mesh_capacity(
         &mut self,
         device: &GpuDevice,
+        queue: &GpuQueue,
         mesh_handle: MeshHandle,
         vertex_count: u32,
         index_count: u32,
@@ -467,6 +381,7 @@ impl GeometryState {
 
         self.allocate_gpu_mesh_buffers(
             device,
+            queue,
             mesh_handle,
             vertex_capacity,
             index_capacity,
@@ -478,6 +393,7 @@ impl GeometryState {
     fn allocate_gpu_mesh_buffers(
         &mut self,
         device: &GpuDevice,
+        queue: &GpuQueue,
         mesh_handle: MeshHandle,
         vertex_capacity: u32,
         index_capacity: u32,
@@ -486,17 +402,23 @@ impl GeometryState {
     ) -> Result<(), GeometryError> {
         let idx = mesh_handle.0 as usize;
 
-        let uv_usage =
-            gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::STORAGE;
+        let uv_usage = gpu_buffer_usage::VERTEX
+            | gpu_buffer_usage::COPY_DST
+            | gpu_buffer_usage::COPY_SRC
+            | gpu_buffer_usage::STORAGE;
 
-        let vert_usage = gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST;
+        let vert_usage =
+            gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::COPY_SRC;
 
-        let idx_usage =
-            gpu_buffer_usage::INDEX | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::STORAGE;
+        let idx_usage = gpu_buffer_usage::INDEX
+            | gpu_buffer_usage::COPY_DST
+            | gpu_buffer_usage::COPY_SRC
+            | gpu_buffer_usage::STORAGE;
+
+        let tangent_usage =
+            gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::COPY_SRC;
 
         let vert_usage_ext = vert_usage | gpu_buffer_usage::STORAGE;
-
-        let tangent_usage = gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST;
 
         let pos_buf = device.create_buffer(&{
             let desc = GpuBufferDescriptor::new(vertex_capacity * 12, vert_usage_ext);
@@ -528,6 +450,18 @@ impl GeometryState {
             desc
         })?;
 
+        let old = self.gpu_meshes[idx].as_ref().and_then(|gm| {
+            Some((
+                gm.position_buffer.clone()?,
+                gm.normal_buffer.clone()?,
+                gm.uv_buffer.clone()?,
+                gm.tangent_buffer.clone()?,
+                gm.index_buffer.clone()?,
+                gm.vertex_capacity as f64,
+                gm.index_capacity as f64,
+            ))
+        });
+
         let gm = self.gpu_meshes[idx].get_or_insert_with(GMesh::new);
 
         gm.set_vertex_buffers(
@@ -543,12 +477,49 @@ impl GeometryState {
         gm.vertex_capacity = vertex_capacity;
         gm.index_capacity = index_capacity;
 
-        // New buffers have no GPU contents corresponding to the CPU revisions.
-        gm.positions_revision = None;
-        gm.normals_revision = None;
-        gm.uvs_revision = None;
-        gm.tangents_revision = None;
-        gm.indices_revision = None;
+        // Attributes absent from a partial upload must survive the reallocation.
+        if let Some((old_pos, old_norm, old_uv, old_tan, old_idx, old_vc, old_ic)) = old {
+            let encoder =
+                device.create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
+
+            encoder.copy_buffer_to_buffer_with_f64_and_f64_and_f64(
+                &old_pos,
+                0.0,
+                &pos_buf,
+                0.0,
+                old_vc * 12.0,
+            )?;
+            encoder.copy_buffer_to_buffer_with_f64_and_f64_and_f64(
+                &old_norm,
+                0.0,
+                &norm_buf,
+                0.0,
+                old_vc * 12.0,
+            )?;
+            encoder.copy_buffer_to_buffer_with_f64_and_f64_and_f64(
+                &old_uv,
+                0.0,
+                &uv_buf,
+                0.0,
+                old_vc * 8.0,
+            )?;
+            encoder.copy_buffer_to_buffer_with_f64_and_f64_and_f64(
+                &old_tan,
+                0.0,
+                &tangent_buf,
+                0.0,
+                old_vc * 12.0,
+            )?;
+            encoder.copy_buffer_to_buffer_with_f64_and_f64_and_f64(
+                &old_idx,
+                0.0,
+                &index_buf,
+                0.0,
+                old_ic * 4.0,
+            )?;
+
+            queue.submit(&[encoder.finish()]);
+        }
 
         let entries = [
             GpuBindGroupEntry::new_with_gpu_buffer(0, &self.param_buffer),
@@ -587,92 +558,8 @@ fn grow_capacity(current: u32, required: u32) -> u32 {
     grown.max(required)
 }
 
-fn write_positions(queue: &GpuQueue, gm: &GMesh, mesh: &Mesh) -> Result<(), GeometryError> {
-    let flat: Vec<f32> = mesh
-        .positions()
-        .iter()
-        .flat_map(|p| [p.x, p.y, p.z])
-        .collect();
-
-    queue.write_buffer_with_f64_and_u8_array(
-        gm.position_buffer
-            .as_ref()
-            .ok_or(GeometryError::PositionBuffer(
-                "position buffer missing".into(),
-            ))?,
-        0.0,
-        &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&flat)),
-    )?;
-
-    Ok(())
-}
-
-fn write_normals(queue: &GpuQueue, gm: &GMesh, mesh: &Mesh) -> Result<(), GeometryError> {
-    let flat: Vec<f32> = mesh
-        .normals()
-        .iter()
-        .flat_map(|n| [n.x, n.y, n.z])
-        .collect();
-
-    queue.write_buffer_with_f64_and_u8_array(
-        gm.normal_buffer
-            .as_ref()
-            .ok_or(GeometryError::NormalBuffer("normal buffer missing".into()))?,
-        0.0,
-        &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&flat)),
-    )?;
-
-    Ok(())
-}
-
-fn write_uvs(queue: &GpuQueue, gm: &GMesh, mesh: &Mesh) -> Result<(), GeometryError> {
-    let vertex_count = mesh.positions().len();
-
-    let flat: Vec<f32> = if mesh.uvs().len() == vertex_count {
-        mesh.uvs().iter().flat_map(|uv| [uv.x, uv.y]).collect()
-    } else {
-        vec![0.0; vertex_count * 2]
-    };
-
-    queue.write_buffer_with_f64_and_u8_array(
-        gm.uv_buffer
-            .as_ref()
-            .ok_or(GeometryError::UvBuffer("UV buffer missing".into()))?,
-        0.0,
-        &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&flat)),
-    )?;
-
-    Ok(())
-}
-
-fn write_tangents(queue: &GpuQueue, gm: &GMesh, mesh: &Mesh) -> Result<(), GeometryError> {
-    let flat: Vec<f32> = mesh
-        .tangents()
-        .iter()
-        .flat_map(|t| [t.x, t.y, t.z])
-        .collect();
-
-    queue.write_buffer_with_f64_and_u8_array(
-        gm.tangent_buffer
-            .as_ref()
-            .ok_or(GeometryError::TangentBuffer(
-                "tangent buffer missing".into(),
-            ))?,
-        0.0,
-        &Uint8Array::from(bytemuck::cast_slice::<f32, u8>(&flat)),
-    )?;
-
-    Ok(())
-}
-
-fn write_indices(queue: &GpuQueue, gm: &GMesh, mesh: &Mesh) -> Result<(), GeometryError> {
-    queue.write_buffer_with_f64_and_u8_array(
-        gm.index_buffer
-            .as_ref()
-            .ok_or(GeometryError::IndexBuffer("index buffer missing".into()))?,
-        0.0,
-        &Uint8Array::from(bytemuck::cast_slice::<u32, u8>(mesh.indices())),
-    )?;
+fn write_bytes(queue: &GpuQueue, buffer: &GpuBuffer, bytes: &[u8]) -> Result<(), GeometryError> {
+    queue.write_buffer_with_f64_and_u8_array(buffer, 0.0, &Uint8Array::from(bytes))?;
 
     Ok(())
 }

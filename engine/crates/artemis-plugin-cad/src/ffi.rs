@@ -1,6 +1,5 @@
-use js_sys::Uint8Array;
 use serde::{Deserialize, Serialize};
-use wasm_bindgen::prelude::*;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CadPartMeta {
@@ -39,260 +38,57 @@ pub struct ImportMeta {
 }
 
 #[derive(Debug, Clone)]
-pub struct StepAsset {
-    pub asset_id: u64,
-    pub meta: ImportMeta,
-}
-
-#[derive(Debug, Clone)]
 pub struct ImportedMesh {
     pub positions: Vec<[f32; 3]>,
     pub indices: Vec<u32>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-struct AssetStructureResponse {
-    pub ok: bool,
-
-    #[serde(default)]
-    pub asset_id: u64,
-
-    #[serde(default)]
-    pub format: String,
-
-    #[serde(default)]
-    pub unit: String,
-
-    #[serde(default)]
-    pub root_count: usize,
-
-    #[serde(default)]
-    pub part_count: usize,
-
-    #[serde(default)]
-    pub bounding_box: [[f64; 3]; 2],
-
-    #[serde(default)]
-    pub parts: Vec<CadPartMeta>,
-
-    #[serde(default)]
-    pub error: Option<String>,
-}
-
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(js_name = occt_asset_load_step)]
-    fn js_occt_asset_load_step(vfs_path: &str) -> u64;
-
-    #[wasm_bindgen(js_name = occt_asset_get_structure_json)]
-    fn js_occt_asset_get_structure_json(asset_id: u64) -> String;
-
-    #[wasm_bindgen(js_name = occt_asset_tessellate_part)]
-    fn js_occt_asset_tessellate_part(
-        asset_id: u64,
-        part_id: u64,
-        linear_deflection: f64,
-        angular_deflection: f64,
-        relative_deflection: bool,
-        parallel: bool,
-    ) -> u64;
-
-    #[wasm_bindgen(js_name = occt_asset_free)]
-    fn js_occt_asset_free(asset_id: u64);
-
-    #[wasm_bindgen(js_name = occt_mesh_free)]
-    fn js_occt_mesh_free(mesh_id: u64);
-
-    #[wasm_bindgen(js_name = occt_mesh_positions_bytes)]
-    fn js_occt_mesh_positions_bytes(mesh_id: u64) -> Uint8Array;
-
-    #[wasm_bindgen(js_name = occt_mesh_indices_bytes)]
-    fn js_occt_mesh_indices_bytes(mesh_id: u64) -> Uint8Array;
-
-    #[wasm_bindgen(js_name = occt_mesh_vertex_count)]
-    fn js_occt_mesh_vertex_count(mesh_id: u64) -> u64;
-
-    #[wasm_bindgen(js_name = occt_mesh_face_count)]
-    fn js_occt_mesh_face_count(mesh_id: u64) -> u64;
-}
-
-fn u64_count_to_usize(value: u64, name: &str) -> Result<usize, String> {
-    usize::try_from(value).map_err(|_| format!("{name} is too large for this platform"))
-}
-
-pub fn load_step_asset(vfs_path: &str) -> Result<StepAsset, String> {
-    if vfs_path.trim().is_empty() {
-        return Err("missing STEP VFS path".to_string());
-    }
-
-    let asset_id = js_occt_asset_load_step(vfs_path);
-
-    if asset_id == 0 {
-        return Err("OCCT STEP load returned null asset handle".to_string());
-    }
-
-    let structure_json = match get_structure_json(asset_id) {
-        Ok(json) => json,
-        Err(error) => {
-            js_occt_asset_free(asset_id);
-            return Err(error);
-        }
-    };
-
-    let response: AssetStructureResponse = match serde_json::from_str(&structure_json) {
-        Ok(value) => value,
-        Err(error) => {
-            js_occt_asset_free(asset_id);
-
-            return Err(format!("invalid OCCT structure JSON: {error}"));
-        }
-    };
-
-    if !response.ok {
-        js_occt_asset_free(asset_id);
-
-        return Err(response
-            .error
-            .unwrap_or_else(|| "OCCT STEP load failed".to_string()));
-    }
-
-    let bounding_box = [
-        [
-            response.bounding_box[0][0] as f32,
-            response.bounding_box[0][1] as f32,
-            response.bounding_box[0][2] as f32,
-        ],
-        [
-            response.bounding_box[1][0] as f32,
-            response.bounding_box[1][1] as f32,
-            response.bounding_box[1][2] as f32,
-        ],
-    ];
-
-    let file_name = vfs_path
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(vfs_path)
-        .to_string();
-
-    let meta = ImportMeta {
-        asset_id,
-
-        file_name,
-
-        format: if response.format.is_empty() {
-            "STEP".to_string()
-        } else {
-            response.format
-        },
-
-        unit: if response.unit.is_empty() {
-            "mm".to_string()
-        } else {
-            response.unit
-        },
-
-        root_count: response.root_count,
-
-        part_count: response.part_count,
-
-        vertex_count: 0,
-
-        face_count: 0,
-
-        bounding_box,
-
-        parts: response.parts,
-    };
-
-    Ok(StepAsset { asset_id, meta })
-}
-
-fn get_structure_json(asset_id: u64) -> Result<String, String> {
-    let json = js_occt_asset_get_structure_json(asset_id);
-
-    if json.is_empty() {
-        return Err("OCCT returned empty structure JSON".to_string());
-    }
-
-    Ok(json)
-}
-
-// ============================================================
-// Tessellation
-// ============================================================
-
-pub fn tessellate_step_part(
-    asset: &StepAsset,
+#[derive(Deserialize)]
+struct MeshSlice {
     part_id: u64,
-    linear_deflection: f64,
-    angular_deflection: f64,
-    relative_deflection: bool,
-    parallel: bool,
-) -> Result<u64, String> {
-    let mesh_id = js_occt_asset_tessellate_part(
-        asset.asset_id,
-        part_id,
-        linear_deflection.max(1e-6),
-        angular_deflection.max(1e-6),
-        relative_deflection,
-        parallel,
-    );
-
-    if mesh_id == 0 {
-        return Err(format!(
-            "OCCT tessellation returned null mesh for part {}",
-            part_id
-        ));
-    }
-
-    Ok(mesh_id)
+    pos_offset: usize,
+    pos_len: usize,
+    idx_offset: usize,
+    idx_len: usize,
 }
 
-// ============================================================
-// Mesh extraction
-//
-// Geometry is transferred as binary Uint8Array data, never
-// JSON.
-// ============================================================
+#[derive(Deserialize)]
+struct EnvelopeHeader {
+    source_id: String,
+    meta: ImportMeta,
+    meshes: Vec<MeshSlice>,
+}
 
-pub fn read_mesh(mesh_id: u64) -> Result<ImportedMesh, String> {
-    if mesh_id == 0 {
-        return Err("invalid mesh handle".to_string());
+pub fn decode_envelope(
+    payload: &[u8],
+) -> Result<(String, ImportMeta, HashMap<u64, ImportedMesh>), String> {
+    let len_bytes = payload.get(0..4).ok_or("envelope too short")?;
+    let header_len = u32::from_le_bytes(len_bytes.try_into().unwrap()) as usize;
+
+    let header_bytes = payload
+        .get(4..4 + header_len)
+        .ok_or("envelope header out of range")?;
+    let header: EnvelopeHeader = serde_json::from_slice(header_bytes)
+        .map_err(|e| format!("invalid envelope header: {e}"))?;
+
+    let body = payload
+        .get(((4 + header_len + 3) & !3)..)
+        .ok_or("envelope body out of range")?;
+
+    let slice = |offset: usize, len: usize| {
+        body.get(offset..offset.checked_add(len).ok_or("slice overflow")?)
+            .ok_or_else(|| "mesh slice out of range".to_string())
+    };
+
+    let mut meshes = HashMap::with_capacity(header.meshes.len());
+
+    for s in &header.meshes {
+        let positions = decode_positions(slice(s.pos_offset, s.pos_len)?)?;
+        let indices = decode_indices(slice(s.idx_offset, s.idx_len)?)?;
+        meshes.insert(s.part_id, ImportedMesh { positions, indices });
     }
 
-    let position_bytes = js_occt_mesh_positions_bytes(mesh_id);
-
-    let index_bytes = js_occt_mesh_indices_bytes(mesh_id);
-
-    let expected_vertex_count =
-        u64_count_to_usize(js_occt_mesh_vertex_count(mesh_id), "occt_mesh_vertex_count")?;
-
-    let expected_face_count =
-        u64_count_to_usize(js_occt_mesh_face_count(mesh_id), "occt_mesh_face_count")?;
-
-    let positions = decode_positions(&position_bytes.to_vec())?;
-
-    let indices = decode_indices(&index_bytes.to_vec())?;
-
-    if positions.len() != expected_vertex_count {
-        return Err(format!(
-            "OCCT vertex count mismatch: metadata={}, buffer={}",
-            expected_vertex_count,
-            positions.len()
-        ));
-    }
-
-    let actual_face_count = indices.len() / 3;
-
-    if actual_face_count != expected_face_count {
-        return Err(format!(
-            "OCCT face count mismatch: metadata={}, buffer={}",
-            expected_face_count, actual_face_count
-        ));
-    }
-
-    Ok(ImportedMesh { positions, indices })
+    Ok((header.source_id, header.meta, meshes))
 }
 
 fn decode_positions(bytes: &[u8]) -> Result<Vec<[f32; 3]>, String> {
@@ -329,20 +125,4 @@ fn decode_indices(bytes: &[u8]) -> Result<Vec<u32>, String> {
     }
 
     Ok(result)
-}
-
-// ============================================================
-// Explicit lifecycle helpers
-// ============================================================
-
-pub fn free_asset(asset_id: u64) {
-    if asset_id != 0 {
-        js_occt_asset_free(asset_id);
-    }
-}
-
-pub fn free_mesh(mesh_id: u64) {
-    if mesh_id != 0 {
-        js_occt_mesh_free(mesh_id);
-    }
 }

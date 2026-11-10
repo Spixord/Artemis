@@ -4,6 +4,7 @@ import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { setCanvasSize } from '@core/utils/canvas-utils';
 import { WasmViewportApiService } from '@services/core/wasm/api/wasm-viewport-api.service';
 import { WasmRenderingApiService } from '@services/core/wasm/api/wasm-rendering-api.service';
+import { WasmFrameBridgeService } from '@services/core/wasm/wasm-frame-bridge.service';
 
 type ViewportRuntimeState = {
     canvas: HTMLCanvasElement;
@@ -20,6 +21,7 @@ export class RendererService {
     private readonly wasmViewportApiService = inject(WasmViewportApiService);
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly wasmRenderingApiService = inject(WasmRenderingApiService);
+    private readonly wasmFrameBridgeService = inject(WasmFrameBridgeService);
 
     async initWithDevice(
         viewportId: number,
@@ -43,8 +45,6 @@ export class RendererService {
 
         this.wasmViewportApiService.setCanvasContext(viewportId, ctx, format, canvas.width, canvas.height);
         this.wasmViewportApiService.onCanvasResize(viewportId, canvas.width, canvas.height);
-
-        this.installGlobalMeshBufferDispatcher();
     }
 
     updateResolution(viewportId: number, width: number, height: number): void {
@@ -72,6 +72,8 @@ export class RendererService {
 
         camera.updateMatrixWorld();
         camera.updateProjectionMatrix();
+
+        this.wasmFrameBridgeService.syncScene(viewportId);
 
         this.wasmRenderingApiService.renderFrame(
             viewportId,
@@ -133,73 +135,6 @@ export class RendererService {
         }
 
         this.viewports.delete(viewportId);
-    }
-
-    private installGlobalMeshBufferDispatcher(): void {
-        if ((window as any).request_mesh_buffers) {
-            return;
-        }
-
-        (window as any).request_mesh_buffers = (
-            mesh_handle: number,
-            vertex_count: number,
-            index_count: number,
-        ): void => {
-            const device = this.device;
-            if (!device) {
-                console.error('request_mesh_buffers: device not ready');
-                return;
-            }
-
-            const vcount = Math.max(1, Math.floor(vertex_count));
-            const icount = Math.max(0, Math.floor(index_count));
-
-            // eslint-disable-next-line no-bitwise
-            const vertexUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST;
-
-            // eslint-disable-next-line no-bitwise
-            const indexUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST;
-
-            const posBuf = device.createBuffer({
-                size: vcount * 3 * 4,
-                usage: vertexUsage,
-            });
-
-            const normBuf = device.createBuffer({
-                size: vcount * 3 * 4,
-                usage: vertexUsage,
-            });
-
-            const uvBuf = device.createBuffer({
-                size: vcount * 2 * 4,
-                usage: vertexUsage,
-            });
-
-            const tangentBuf = device.createBuffer({
-                size: vcount * 3 * 4,
-                usage: vertexUsage,
-            });
-
-            const indexBuf = device.createBuffer({
-                size: Math.max(4, icount * 4),
-                usage: indexUsage,
-            });
-
-            try {
-                this.wasmRenderingApiService.setMeshBuffers(
-                    mesh_handle,
-                    posBuf,
-                    normBuf,
-                    uvBuf,
-                    tangentBuf,
-                    indexBuf,
-                    vcount,
-                    icount,
-                );
-            } catch (e) {
-                console.error('set_mesh_buffers threw', e);
-            }
-        };
     }
 
     private setupSurface(viewportId: number): { ctx: GPUCanvasContext; format: GPUTextureFormat } {

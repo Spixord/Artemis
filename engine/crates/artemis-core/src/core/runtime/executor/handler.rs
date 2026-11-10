@@ -6,13 +6,11 @@ use crate::core::runtime::types::{
 use artemis_plugin_api::{
     CollectionHandle, MeshHandle, NodeHandle, ObjectHandle, PortRuntimeValue,
 };
-use std::cell::{Ref, RefCell, RefMut};
-use std::rc::Rc;
 
-pub struct OpFrame<'a, 'ctx> {
+pub struct OpFrame<'a> {
     resources: &'a mut ExecutionResources,
-    runtime: Rc<RefCell<ExecutionRuntimeState>>,
-    ctx: &'a mut ExecutionContext<'ctx>,
+    runtime: &'a mut ExecutionRuntimeState,
+    ctx: &'a mut ExecutionContext,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -21,11 +19,11 @@ pub struct BoundOutput {
     pub object_handle: ObjectHandle,
 }
 
-impl<'a, 'ctx> OpFrame<'a, 'ctx> {
+impl<'a> OpFrame<'a> {
     pub(crate) fn new(
         resources: &'a mut ExecutionResources,
-        runtime: Rc<RefCell<ExecutionRuntimeState>>,
-        ctx: &'a mut ExecutionContext<'ctx>,
+        runtime: &'a mut ExecutionRuntimeState,
+        ctx: &'a mut ExecutionContext,
     ) -> Self {
         Self {
             resources,
@@ -33,9 +31,13 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
             ctx,
         }
     }
-}
 
-impl<'a, 'ctx> OpFrame<'a, 'ctx> {
+    pub fn resources_and_runtime_mut(
+        &mut self,
+    ) -> (&mut ExecutionResources, &mut ExecutionRuntimeState) {
+        (&mut *self.resources, &mut *self.runtime)
+    }
+
     pub fn resources(&self) -> &ExecutionResources {
         &*self.resources
     }
@@ -44,19 +46,15 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
         self.resources
     }
 
-    pub fn runtime(&self) -> Ref<'_, ExecutionRuntimeState> {
-        self.runtime.borrow()
+    pub fn runtime(&self) -> &ExecutionRuntimeState {
+        self.runtime
     }
 
-    pub fn runtime_mut(&self) -> RefMut<'_, ExecutionRuntimeState> {
-        self.runtime.borrow_mut()
+    pub fn runtime_mut(&mut self) -> &mut ExecutionRuntimeState {
+        self.runtime
     }
 
-    pub fn runtime_handle(&self) -> Rc<RefCell<ExecutionRuntimeState>> {
-        self.runtime.clone()
-    }
-
-    pub fn ctx_mut(&mut self) -> &mut ExecutionContext<'ctx> {
+    pub fn ctx_mut(&mut self) -> &mut ExecutionContext {
         self.ctx
     }
 
@@ -75,10 +73,7 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
         object_handle: ObjectHandle,
     ) {
         let node_id = NodeHandle(node_id);
-
-        let mut runtime = self.runtime.borrow_mut();
-
-        let scene = runtime.scene_entities_mut();
+        let scene = self.runtime.scene_entities_mut();
 
         scene.bind_node_mesh(node_id, mesh_handle);
 
@@ -96,11 +91,7 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
     pub fn ensure_output_mesh_for_node(&mut self, node_id: u32, reg: usize) -> MeshHandle {
         let node_id = NodeHandle(node_id);
 
-        let existing = self
-            .runtime
-            .borrow()
-            .scene_entities()
-            .mesh_for_node(node_id);
+        let existing = self.runtime.scene_entities().mesh_for_node(node_id);
 
         let mesh_handle = match existing {
             Some(handle) => handle,
@@ -109,7 +100,6 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
                 let handle = self.resources.mesh_pool_mut().insert(Mesh::new());
 
                 self.runtime
-                    .borrow_mut()
                     .scene_entities_mut()
                     .bind_node_mesh(node_id, handle);
 
@@ -123,42 +113,38 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
     }
 
     pub fn bind_output_mesh(&mut self, node_id: u32, out_reg: usize) -> BoundOutput {
-        let node_id = NodeHandle(node_id);
+        let node_handle = NodeHandle(node_id);
 
-        let mesh_handle = match self
-            .runtime
-            .borrow()
-            .scene_entities()
-            .mesh_for_node(node_id)
-        {
+        let mesh_handle = match self.runtime.scene_entities().mesh_for_node(node_handle) {
             Some(handle) => handle,
 
             None => self.resources.mesh_pool_mut().insert(Mesh::new()),
         };
 
-        let object_handle = {
-            let mut runtime = self.runtime.borrow_mut();
+        let object_handle = match self.runtime.scene_entities().object_for_node(node_handle) {
+            Some(existing) => existing,
 
-            if let Some(existing) = runtime.scene_entities().object_for_node(node_id) {
-                existing
-            } else {
-                let parent = runtime
+            None => {
+                let parent = self
+                    .runtime
                     .scene_entities()
-                    .scope_collection_for_node(node_id.0);
-                let object = runtime
+                    .scope_collection_for_node(node_handle.0);
+
+                let object = self
+                    .runtime
                     .scene_entities_mut()
                     .create_object_in("Geometry", parent);
 
-                runtime
+                self.runtime
                     .scene_entities_mut()
-                    .bind_node_object(node_id, object)
+                    .bind_node_object(node_handle, object)
                     .expect("new object must exist");
 
                 object
             }
         };
 
-        self.publish_mesh_output(node_id.0, mesh_handle, object_handle);
+        self.publish_mesh_output(node_id, mesh_handle, object_handle);
 
         self.write_value(out_reg, PortRuntimeValue::Object(object_handle));
 
@@ -171,21 +157,22 @@ impl<'a, 'ctx> OpFrame<'a, 'ctx> {
     pub fn bind_output_collection(
         &mut self,
         node_id: u32,
-        out_reg: usize,
+        output_register: usize,
         collection_handle: CollectionHandle,
     ) {
         self.runtime
-            .borrow_mut()
             .scene_entities_mut()
             .bind_node_collection(NodeHandle(node_id), collection_handle)
             .expect("published collection must exist");
 
-        self.write_value(out_reg, PortRuntimeValue::Collection(collection_handle));
+        self.write_value(
+            output_register,
+            PortRuntimeValue::Collection(collection_handle),
+        );
     }
 }
 
-pub type OpHandler =
-    for<'a, 'ctx> fn(viewport_id: u32, op_idx: usize, tape: &Tape, frame: &mut OpFrame<'a, 'ctx>);
+pub type OpHandler = for<'a> fn(op_idx: usize, tape: &Tape, frame: &mut OpFrame<'a>);
 
 pub struct OpRegistry {
     handlers: Vec<Option<OpHandler>>,

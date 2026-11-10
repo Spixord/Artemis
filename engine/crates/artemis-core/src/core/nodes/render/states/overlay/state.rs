@@ -7,7 +7,6 @@ use crate::core::picking::mesh_elements::render::{
 };
 use crate::core::picking::mesh_elements::state::{OverlayCpuData, OverlayHandle, OverlayMode};
 use crate::core::picking::object::pick_state::{ObjectPickPipelines, ObjectPickState};
-use crate::core::resources::mesh::Mesh;
 use crate::core::resources::scene_object::MeshBatchRecord;
 use js_sys::Promise;
 use std::collections::HashMap;
@@ -72,35 +71,9 @@ impl OverlayState {
         sample_count: u32,
         swapchain_format: Option<&GpuTextureFormat>,
         mesh_handle: u32,
-        mesh: &mut Mesh,
+        cpu: OverlayCpuData,
     ) {
-        mesh.ensure_indices();
-        mesh.ensure_face_metadata();
-        mesh.ensure_topology();
-
-        let topo_version = mesh.topology_version();
-
-        let (edge_pairs, edge_count, face_count, vertex_count) = mesh.with_topology(|t| {
-            (
-                t.edge_pairs().to_vec(),
-                (t.edge_pairs().len() / 2) as u32,
-                t.face_count() as u32,
-                t.vertex_count() as u32,
-            )
-        });
-
-        let indices = mesh.triangulate_loops();
-        let tri_face_ids = mesh.triangle_face_id().to_vec();
-
-        let cpu = OverlayCpuData {
-            indices,
-            tri_face_ids,
-            edge_pairs,
-            vertex_count,
-            edge_count,
-            face_count,
-            topology_version: topo_version,
-        };
+        let topo_version = cpu.topology_version;
 
         let idx = mesh_handle as usize;
 
@@ -128,6 +101,7 @@ impl OverlayState {
             sample_count,
             swapchain_format,
         );
+
         if let Some(pipelines) = &self.overlay_pipelines {
             let sel_layout = &pipelines.selection_layout;
             if let Some(Some(h)) = self.overlay_handles.get_mut(idx) {
@@ -135,7 +109,7 @@ impl OverlayState {
 
                 if !h.selected.is_empty() {
                     if let Some(sel_buf) = &h.gpu.selection_buf {
-                        write_selection(&queue, sel_buf, h.gpu.element_count, &h.selected);
+                        write_selection(queue, sel_buf, h.gpu.element_count, &h.selected);
                     }
                 }
             }

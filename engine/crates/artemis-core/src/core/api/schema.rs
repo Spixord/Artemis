@@ -1,15 +1,11 @@
+use crate::core::engine::ArtemisCore;
 use crate::core::registry::CORE_REGISTRY;
 use crate::core::schema::RegistrySchema;
-use crate::state::PLUGIN_REGISTRY;
 
-pub fn get_registry_schema() -> String {
+pub fn get_registry_schema(engine: &ArtemisCore) -> String {
     let mut domains = CORE_REGISTRY.to_schema();
 
-    PLUGIN_REGISTRY.with(|r| {
-        if let Some(reg) = r.borrow().as_ref() {
-            reg.inject_into_schema(&mut domains);
-        }
-    });
+    engine.plugins().inject_into_schema(&mut domains);
 
     domains.sort_by_key(|d| d.domain.id.0);
 

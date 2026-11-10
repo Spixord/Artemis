@@ -1,6 +1,7 @@
 pub mod api;
 pub mod debugging;
 pub mod domains;
+pub mod engine;
 pub mod error;
 pub mod nodes;
 mod picking;

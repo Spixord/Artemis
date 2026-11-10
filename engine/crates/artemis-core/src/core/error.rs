@@ -1,7 +1,7 @@
 use crate::core::nodes::render::error::RenderError;
 use crate::core::nodes::render::states::shading::materialx::error::MaterialXError;
 use crate::core::nodes::render::states::viewport::error::ViewportError;
-use crate::core::runtime::error::GraphError;
+use crate::core::runtime::graph::error::CompilerError;
 use artemis_plugin_api::PluginError;
 use artemis_shared::error::{ArtemisErrorCode, ArtemisErrorReport, ErrorContext, ErrorSeverity};
 use thiserror::Error;
@@ -57,7 +57,7 @@ pub enum ArtemisError {
     },
 
     #[error(transparent)]
-    Graph(#[from] GraphError),
+    Compiler(#[from] CompilerError),
 
     #[error("No compiled tape is available")]
     NoCompiledTape,
@@ -84,7 +84,7 @@ impl ArtemisError {
             Self::PluginRegistration { .. } => ArtemisErrorCode::PluginRegistrationFailed,
             Self::NodeEval { .. } => ArtemisErrorCode::PluginEvaluationFailed,
             Self::PluginInvalidOutput { .. } => ArtemisErrorCode::PluginInvalidOutput,
-            Self::Graph(_) => ArtemisErrorCode::InvalidWasmArgument,
+            Self::Compiler(_) => ArtemisErrorCode::InvalidWasmArgument,
             Self::NoCompiledTape => ArtemisErrorCode::InternalError,
             Self::RenderOperation(error) => render_error_code(error),
             Self::InvalidArgument(_) => ArtemisErrorCode::InvalidWasmArgument,
@@ -204,7 +204,7 @@ impl ArtemisError {
                 )
             }
 
-            Self::Graph(error) => {
+            Self::Compiler(error) => {
                 context.subsystem = Some("graph".into());
                 context.operation = Some("compile".into());
                 add_detail(&mut context, "cause", error);

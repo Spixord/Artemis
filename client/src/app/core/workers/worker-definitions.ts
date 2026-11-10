@@ -11,7 +11,7 @@ export const WORKER_DEFINITIONS = new InjectionToken<readonly WorkerDefinition[]
             cancellationGraceMs: 1500,
             terminateOnCancellationTimeout: false,
 
-            create: () =>
+            create: (): Worker =>
                 new Worker(new URL('../../../workers/cad/cad.worker', import.meta.url), {
                     type: 'module',
                     name: 'artemis-cad-worker',

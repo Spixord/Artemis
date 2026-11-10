@@ -29,7 +29,6 @@ import {
     ArtemisDropdownPanelDirective,
     ArtemisDropdownTriggerDirective,
 } from '@shared/components/dropdown';
-import { OcctWasmApiService } from '@app/plugins/cad/services/occt-wasm-api.service';
 
 type VectorAxis = 'x' | 'y' | 'z' | 'w';
 
@@ -69,7 +68,6 @@ export class GenericNodeComponent {
 
     private readonly domainRegistryService = inject(DomainRegistryService);
     private readonly wasmLoaderService = inject(WasmLoaderService);
-    private readonly occtWasmApiService = inject(OcctWasmApiService);
 
     get domainConfig(): IDomainConfig | null {
         return this.domainRegistryService.getDomainConfig();
@@ -307,20 +305,19 @@ export class GenericNodeComponent {
     }
 
     async onFileInputChange(inputName: string, event: Event, inputType: string): Promise<void> {
-        const target = event.target as HTMLInputElement | null;
-        const file = target?.files?.[0];
-        if (!file) {
-            return;
-        }
-
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const vfsPath = await this.occtWasmApiService.writeOcctTempFile(file.name, bytes);
-
-        this.inputValueChange.emit({ nodeId: this.node().nodeId, inputName, value: vfsPath, inputType });
-
-        if (target) {
-            target.value = '';
-        }
+        // const target = event.target as HTMLInputElement | null;
+        // const file = target?.files?.[0];
+        // if (!file) {
+        //     return;
+        // }
+        //
+        // const bytes = new Uint8Array(await file.arrayBuffer());
+        //
+        // this.inputValueChange.emit({ nodeId: this.node().nodeId, inputName, value: vfsPath, inputType });
+        //
+        // if (target) {
+        //     target.value = '';
+        // }
     }
 
     getVectorAxes(nodeInput: NodeInput): VectorAxis[] {

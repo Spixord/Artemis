@@ -21,7 +21,7 @@ export class StepImportService {
     ): Promise<void> {
         const sourceRef = this.stepSourceService.createRef(blobId, sizeBytes, fileName, quality);
         const bytes = await this.stepSourceService.download(sourceRef);
-        const source = await this.stepSourceService.open(sourceRef.blobId, bytes, fileName, quality);
+        const source = await this.stepSourceService.open(sourceRef.blobId, bytes, fileName, quality, context);
 
         try {
             this.stepHierarchyGraphService.materialize(source.sourceId, source.meta, sourceRef);

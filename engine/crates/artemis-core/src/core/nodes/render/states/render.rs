@@ -10,9 +10,9 @@ use crate::core::nodes::render::states::viewport::state::ViewportState;
 use crate::core::nodes::render::states::{geometry, indirect, overlay, scene, shading};
 use crate::core::nodes::types::OpCode;
 use crate::core::picking::mesh_elements::render::render_overlay;
-use crate::core::picking::mesh_elements::state::OverlayMode;
-use crate::core::resources::mesh::Mesh;
+use crate::core::picking::mesh_elements::state::{OverlayCpuData, OverlayMode};
 use crate::core::resources::scene_object::SceneSnapshot;
+use crate::core::runtime::frame::MeshUpload;
 use crate::core::shading::shading::ShadingMode;
 use crate::core::shading::wgsl::assemble_shader;
 use crate::core::util::js::js_error_message;
@@ -44,6 +44,7 @@ pub struct RenderState {
     indirect: indirect::IndirectState,
 
     scene_revision: Option<u64>,
+    pending_uploads: HashMap<MeshHandle, MeshUpload>,
 
     render_pipelines: HashMap<ShadingMode, GpuRenderPipeline>,
 
@@ -76,6 +77,7 @@ impl RenderState {
                 ))
             })?,
             scene_revision: None,
+            pending_uploads: HashMap::new(),
             device,
             queue,
             render_pipelines: HashMap::new(),
@@ -563,11 +565,20 @@ impl RenderState {
                     return Ok(());
                 };
 
-                let Some(mesh_handle) =
-                    crate::core::api::scene::get_display_mesh_for_object(selected_object)
+                let Some(object_index) = self.scene.object_index_for_object_id(selected_object.0)
                 else {
                     return Ok(());
                 };
+
+                let Some(scene) = self.scene.snapshot() else {
+                    return Ok(());
+                };
+
+                let Some(scene_object) = scene.objects.get(object_index as usize) else {
+                    return Ok(());
+                };
+
+                let mesh_handle = MeshHandle(scene_object.mesh_id);
 
                 let Some(handle) = self.overlay.overlay_handle(mesh_handle.0 as usize) else {
                     return Ok(());
@@ -712,7 +723,7 @@ impl RenderState {
         sample_count: u32,
         swapchain_format: &GpuTextureFormat,
         mesh_handle: u32,
-        mesh: &mut Mesh,
+        cpu: OverlayCpuData,
     ) {
         self.overlay.rebuild_overlay(
             &self.device,
@@ -722,7 +733,7 @@ impl RenderState {
             sample_count,
             Some(swapchain_format),
             mesh_handle,
-            mesh,
+            cpu,
         );
     }
 
@@ -980,15 +991,19 @@ impl RenderState {
             .apply_overlay_selection(&self.queue, mesh_handle, mode, indices);
     }
 
-    pub fn upload_mesh(
-        &mut self,
-        mesh_handle: MeshHandle,
-        mesh: &mut Mesh,
-    ) -> Result<(), RenderError> {
+    pub fn upload_mesh(&mut self, upload: &MeshUpload) -> Result<(), RenderError> {
         self.geometry
-            .upload_mesh(&self.device, &self.queue, mesh_handle, mesh)?;
+            .upload_mesh(&self.device, &self.queue, upload)?;
 
         Ok(())
+    }
+
+    pub fn take_pending_uploads(&mut self) -> HashMap<MeshHandle, MeshUpload> {
+        std::mem::take(&mut self.pending_uploads)
+    }
+
+    pub fn defer_upload(&mut self, upload: MeshUpload) {
+        self.pending_uploads.insert(upload.handle, upload);
     }
 
     fn render_outline(

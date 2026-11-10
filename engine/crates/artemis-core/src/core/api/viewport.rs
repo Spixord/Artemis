@@ -1,56 +1,41 @@
 use crate::core::error::ArtemisError;
-use crate::core::nodes::render::error::RenderError;
-use crate::state::RENDER_STATE;
+use crate::core::nodes::render::states::render::RenderState;
 use web_sys::{GpuCanvasContext, GpuTextureFormat};
 
 pub fn set_canvas_context(
+    render_state: &mut RenderState,
     viewport_id: u32,
     ctx: GpuCanvasContext,
     format: GpuTextureFormat,
     width: u32,
     height: u32,
 ) -> Result<(), ArtemisError> {
-    RENDER_STATE.with(|state| {
-        let mut state = state.borrow_mut();
+    render_state.set_canvas_context(viewport_id, ctx, format, width, height)?;
 
-        let render_state = state.as_mut().ok_or(RenderError::RenderStateUnavailable)?;
-
-        render_state.set_canvas_context(viewport_id, ctx, format, width, height)?;
-
-        Ok(())
-    })
+    Ok(())
 }
 
-pub fn on_canvas_resize(viewport_id: u32, width: u32, height: u32) -> Result<(), ArtemisError> {
-    RENDER_STATE.with(|state| {
-        let mut state = state.borrow_mut();
+pub fn on_canvas_resize(
+    render_state: &mut RenderState,
+    viewport_id: u32,
+    width: u32,
+    height: u32,
+) -> Result<(), ArtemisError> {
+    render_state.on_canvas_resize(viewport_id, width, height)?;
 
-        let render_state = state.as_mut().ok_or(RenderError::RenderStateUnavailable)?;
-
-        render_state.on_canvas_resize(viewport_id, width, height)?;
-
-        Ok(())
-    })
+    Ok(())
 }
 
-pub fn set_grid_visible(viewport_id: u32, visible: bool) -> Result<(), ArtemisError> {
-    RENDER_STATE.with(|state| {
-        let mut state = state.borrow_mut();
+pub fn set_grid_visible(
+    render_state: &mut RenderState,
+    viewport_id: u32,
+    visible: bool,
+) -> Result<(), ArtemisError> {
+    render_state.set_grid_visible(viewport_id, visible)?;
 
-        let render_state = state.as_mut().ok_or(RenderError::RenderStateUnavailable)?;
-
-        render_state.set_grid_visible(viewport_id, visible)?;
-
-        Ok(())
-    })
+    Ok(())
 }
 
-pub fn get_grid_visible(viewport_id: u32) -> bool {
-    RENDER_STATE.with(|state| {
-        state
-            .borrow()
-            .as_ref()
-            .map(|render_state| render_state.get_grid_visible(viewport_id))
-            .unwrap_or(true)
-    })
+pub fn get_grid_visible(render_state: &RenderState, viewport_id: u32) -> bool {
+    render_state.get_grid_visible(viewport_id)
 }

@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { WasmInvokerService } from '@core/errors/services/wasm-invoker.service';
-import { ArtemisWasmModule } from '@services/core/wasm/wasm-module.types';
+import { ArtemisEngineInstance, ArtemisRendererInstance } from '@services/core/wasm/wasm-module.types';
 import { OVERLAY_MODE_U8, OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
 
 @Injectable({
@@ -11,79 +11,85 @@ export class WasmSelectionApiService {
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly wasmInvokerService = inject(WasmInvokerService);
 
-    private get api(): ArtemisWasmModule {
-        return this.wasmLoaderService.getModule();
+    private get engineApi(): ArtemisEngineInstance {
+        return this.wasmLoaderService.getEngine();
+    }
+
+    private get rendererApi(): ArtemisRendererInstance {
+        return this.wasmLoaderService.getRenderer();
     }
 
     pickObject(viewportId: number, pixelX: number, pixelY: number): Promise<number> {
         return this.wasmInvokerService.callAsync('selection.pickObject', () =>
-            this.api.pick_object(viewportId, pixelX, pixelY),
+            this.rendererApi.pick_object(viewportId, pixelX, pixelY),
         );
     }
 
     queueSelectionPick(pixelX: number, pixelY: number, additive: boolean): void {
         this.wasmInvokerService.call('selection.queueSelectionPick', () =>
-            this.api.queue_selection_pick(pixelX, pixelY, additive),
+            this.engineApi.queue_selection_pick(pixelX, pixelY, additive),
         );
     }
 
     queueBoxSelectPick(x0: number, y0: number, x1: number, y1: number, additive: boolean): void {
         this.wasmInvokerService.call('selection.queueBoxSelectPick', () =>
-            this.api.queue_box_select_pick(x0, y0, x1, y1, additive),
+            this.engineApi.queue_box_select_pick(x0, y0, x1, y1, additive),
         );
     }
 
     getOverlaySelection(meshHandle: number): Uint32Array {
         return this.wasmInvokerService.call('selection.getOverlaySelection', () =>
-            this.api.get_overlay_selection(meshHandle),
+            this.rendererApi.get_overlay_selection(meshHandle),
         );
     }
 
     setNodeSelectionData(nodeId: number, elementType: number, indices: Uint32Array): void {
         this.wasmInvokerService.call('selection.setNodeSelectionData', () =>
-            this.api.set_node_selection_data(nodeId, elementType, indices),
+            this.engineApi.set_node_selection_data(nodeId, elementType, indices),
         );
     }
 
     getNodeSelectionIndices(nodeId: number): Uint32Array {
         return this.wasmInvokerService.call('selection.getNodeSelectionIndices', () =>
-            this.api.get_node_selection_indices(nodeId),
+            this.engineApi.get_node_selection_indices(nodeId),
         );
     }
 
     getNodeSelectionElementType(nodeId: number): number {
         return this.wasmInvokerService.call('selection.getNodeSelectionElementType', () =>
-            this.api.get_node_selection_element_type(nodeId),
+            this.engineApi.get_node_selection_element_type(nodeId),
         );
     }
 
     getSelectionNodeIds(): Uint32Array {
-        return this.wasmInvokerService.call('selection.getSelectionNodeIds', () => this.api.get_selection_node_ids());
+        return this.wasmInvokerService.call('selection.getSelectionNodeIds', () =>
+            this.engineApi.get_selection_node_ids(),
+        );
     }
 
     setSelectedHandle(handle: number): void {
-        this.wasmInvokerService.call('selection.setSelectedHandle', () => this.api.set_selected_handle(handle));
+        this.wasmInvokerService.call('selection.setSelectedHandle', () => this.rendererApi.set_selected_handle(handle));
     }
 
     setOutlineParams(outlinePx: number, r: number, g: number, b: number, a: number): void {
         this.wasmInvokerService.call('selection.setOutlineParams', () =>
-            this.api.set_outline_params(outlinePx, r, g, b, a),
+            this.rendererApi.set_outline_params(outlinePx, r, g, b, a),
         );
     }
 
     removeOverlay(objectHandle: number): void {
-        this.wasmInvokerService.call('selection.removeOverlay', () => this.api.remove_overlay(objectHandle));
+        this.wasmInvokerService.call('selection.removeOverlay', () => this.rendererApi.remove_overlay(objectHandle));
     }
 
     setOverlayMode(objectHandle: number, type: OverlayType): void {
         this.wasmInvokerService.call('selection.setOverlayMode', () =>
-            this.api.set_overlay_mode(objectHandle, OVERLAY_MODE_U8[type]),
+            this.rendererApi.set_overlay_mode(objectHandle, OVERLAY_MODE_U8[type]),
         );
     }
 
     getOverlayMode(objectHandle: number): OverlayType {
         const u8: number = this.wasmInvokerService.call('selection.getOverlayMode', () =>
-            this.api.get_overlay_mode(objectHandle),
+            this.rendererApi.get_overlay_mode(objectHandle),
         );
         const map: Record<number, OverlayType> = {
             0: OverlayType.VERTEX,

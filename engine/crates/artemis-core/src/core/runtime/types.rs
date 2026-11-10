@@ -1,18 +1,16 @@
-use crate::core::nodes::render::error::RenderError;
-use crate::core::nodes::render::states::render::RenderState;
 use crate::core::nodes::types::{GeometryRequirements, OpCode, OpPlan};
+use crate::core::resources::mesh::SentMeshRevisions;
 use crate::core::resources::pools::MeshPool;
 use crate::core::resources::scene_object::{SceneEntityPool, SceneOutlinerNode};
+use crate::core::runtime::frame::{MeshUpload, SceneUpdate};
 use crate::core::runtime::graph::compiler::pack_node_port;
 use artemis_plugin_api::{
     DisplayBinding, ExecutionPolicy, MeshHandle, NodeHandle, PortRuntimeValue,
 };
 use artemis_plugin_api::{ObjectHandle, PortDataType, ViewSemantics};
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
-use std::rc::Rc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OpSource {
@@ -106,15 +104,91 @@ pub struct ValueStore {
     slots: Vec<Option<PortRuntimeValue>>,
 }
 
-pub struct ExecutionContext<'a> {
-    pub render_state: Option<&'a mut RenderState>,
+impl Default for ValueStore {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
-pub struct ExecutionState {
-    resources: ExecutionResources,
-    tape: Option<Tape>,
-    patch_map: PatchMap,
-    runtime: Rc<RefCell<ExecutionRuntimeState>>,
+impl ValueStore {
+    pub fn new() -> Self {
+        Self { slots: Vec::new() }
+    }
+
+    fn ensure_slot(&mut self, reg_index: usize) {
+        if self.slots.len() <= reg_index {
+            self.slots.resize(reg_index + 1, None);
+        }
+    }
+
+    pub fn set(&mut self, reg_index: usize, value: PortRuntimeValue) {
+        self.ensure_slot(reg_index);
+        self.slots[reg_index] = Some(value);
+    }
+
+    pub fn get(&self, reg_index: usize) -> Option<&PortRuntimeValue> {
+        self.slots.get(reg_index)?.as_ref()
+    }
+
+    pub fn clear(&mut self) {
+        self.slots.fill(None);
+    }
+}
+
+pub enum RenderCommand {
+    ApplyOverlaySelection {
+        mesh_handle: MeshHandle,
+        mode: u8,
+        indices: Vec<u32>,
+    },
+
+    DispatchBoxPick {
+        node_id: u32,
+        selection: SelectionValue,
+        display_revision: u64,
+        object_handle: ObjectHandle,
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+        additive: bool,
+    },
+
+    DispatchPixelPick {
+        node_id: u32,
+        selection: SelectionValue,
+        display_revision: u64,
+        object_handle: ObjectHandle,
+        pixel_x: f64,
+        pixel_y: f64,
+        additive: bool,
+    },
+}
+
+pub struct ExecutionContext {
+    render_commands: Vec<RenderCommand>,
+}
+
+impl Default for ExecutionContext {
+    fn default() -> Self {
+        Self {
+            render_commands: Vec::new(),
+        }
+    }
+}
+
+impl ExecutionContext {
+    pub fn push_render_command(&mut self, command: RenderCommand) {
+        self.render_commands.push(command);
+    }
+
+    pub fn take_render_commands(&mut self) -> Vec<RenderCommand> {
+        std::mem::take(&mut self.render_commands)
+    }
+
+    pub fn into_render_commands(self) -> Vec<RenderCommand> {
+        self.render_commands
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -153,29 +227,7 @@ pub struct ExecutionRuntimeState {
     node_state: HashMap<u32, HashMap<String, Vec<u8>>>,
     node_state_revision: HashMap<u32, u64>,
     node_exec_state: HashMap<u32, NodeExecState>,
-}
-
-pub struct ExecutionResources {
-    values: ValueStore,
-    mesh_pool: MeshPool,
-    pending_gpu_meshes: HashSet<MeshHandle>,
-}
-
-impl Default for ValueStore {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Default for ExecutionState {
-    fn default() -> Self {
-        Self {
-            resources: ExecutionResources::default(),
-            tape: None,
-            patch_map: HashMap::new(),
-            runtime: Rc::new(RefCell::new(ExecutionRuntimeState::default())),
-        }
-    }
+    emitted_scene_revision: Option<u64>,
 }
 
 impl Default for ExecutionRuntimeState {
@@ -192,68 +244,26 @@ impl Default for ExecutionRuntimeState {
             node_state: HashMap::new(),
             node_state_revision: HashMap::new(),
             node_exec_state: HashMap::new(),
+            emitted_scene_revision: None,
         }
-    }
-}
-
-impl Default for ExecutionResources {
-    fn default() -> Self {
-        Self {
-            values: ValueStore::default(),
-            mesh_pool: MeshPool::default(),
-            pending_gpu_meshes: HashSet::new(),
-        }
-    }
-}
-
-impl ValueStore {
-    pub fn new() -> Self {
-        Self { slots: Vec::new() }
-    }
-
-    fn ensure_slot(&mut self, reg_index: usize) {
-        if self.slots.len() <= reg_index {
-            self.slots.resize(reg_index + 1, None);
-        }
-    }
-
-    pub fn set(&mut self, reg_index: usize, value: PortRuntimeValue) {
-        self.ensure_slot(reg_index);
-        self.slots[reg_index] = Some(value);
-    }
-
-    pub fn get(&self, reg_index: usize) -> Option<&PortRuntimeValue> {
-        self.slots.get(reg_index)?.as_ref()
-    }
-}
-
-impl ExecutionState {
-    pub fn split_mut(
-        &mut self,
-    ) -> (
-        &mut ExecutionResources,
-        &mut Option<Tape>,
-        &mut PatchMap,
-        Rc<RefCell<ExecutionRuntimeState>>,
-    ) {
-        (
-            &mut self.resources,
-            &mut self.tape,
-            &mut self.patch_map,
-            self.runtime.clone(),
-        )
-    }
-
-    pub fn runtime(&self) -> Rc<RefCell<ExecutionRuntimeState>> {
-        self.runtime.clone()
-    }
-
-    pub fn resources(&self) -> &ExecutionResources {
-        &self.resources
     }
 }
 
 impl ExecutionRuntimeState {
+    pub fn split_plugin_state_mut(
+        &mut self,
+    ) -> (
+        &mut SceneEntityPool,
+        &mut HashMap<u32, HashMap<String, Vec<u8>>>,
+        &mut HashMap<u32, u64>,
+    ) {
+        (
+            &mut self.scene_entities,
+            &mut self.node_state,
+            &mut self.node_state_revision,
+        )
+    }
+
     pub fn node_selection(&self, node_id: u32) -> Option<&SelectionValue> {
         self.node_selection_pool.get(&node_id)
     }
@@ -530,9 +540,45 @@ impl ExecutionRuntimeState {
     pub fn scene_outliner_nodes(&self) -> Vec<SceneOutlinerNode> {
         self.scene_entities.outliner_nodes()
     }
+
+    pub fn invalidate_execution(&mut self) {
+        self.node_exec_state.clear();
+    }
+
+    pub fn take_scene_update(&mut self, pool: &MeshPool, force: bool) -> Option<SceneUpdate> {
+        let revision = self.scene_entities.render_revision();
+
+        if !force && self.emitted_scene_revision == Some(revision) {
+            return None;
+        }
+
+        self.emitted_scene_revision = Some(revision);
+
+        Some(SceneUpdate {
+            revision,
+            snapshot: self.scene_entities.build_scene_snapshot(pool),
+        })
+    }
 }
 
-#[allow(dead_code)]
+pub struct ExecutionResources {
+    values: ValueStore,
+    mesh_pool: MeshPool,
+    pending_gpu_meshes: HashSet<MeshHandle>,
+    sent_mesh_revisions: HashMap<MeshHandle, SentMeshRevisions>,
+}
+
+impl Default for ExecutionResources {
+    fn default() -> Self {
+        Self {
+            values: ValueStore::default(),
+            mesh_pool: MeshPool::default(),
+            pending_gpu_meshes: HashSet::new(),
+            sent_mesh_revisions: HashMap::new(),
+        }
+    }
+}
+
 impl ExecutionResources {
     pub fn values(&self) -> &ValueStore {
         &self.values
@@ -554,78 +600,118 @@ impl ExecutionResources {
         self.pending_gpu_meshes.insert(handle);
     }
 
-    pub fn drain_gpu_meshes(&mut self) -> impl Iterator<Item = MeshHandle> + '_ {
-        self.pending_gpu_meshes.drain()
-    }
-
-    pub fn synchronize_gpu_meshes(
-        &mut self,
-        viewport_id: u32,
-        gpu: &mut RenderState,
-    ) -> Result<bool, RenderError> {
-        let (camera_layout, sample_count, swapchain_format) = {
-            let viewport = match gpu.viewport_ref(viewport_id) {
-                Ok(viewport) => viewport,
-                Err(error) => {
-                    web_sys::console::error_1(
-                        &format!(
-                            "GPU mesh synchronization skipped: viewport {} unavailable: {:?}",
-                            viewport_id, error
-                        )
-                        .into(),
-                    );
-                    return Ok(false);
-                }
-            };
-
-            let swapchain_format = viewport.swapchain_format()?.clone();
-
-            (
-                viewport.camera_layout().clone(),
-                viewport.sample_count(),
-                swapchain_format,
-            )
-        };
-
-        let handles: Vec<MeshHandle> = self.drain_gpu_meshes().collect();
-        let mut scene_dirty = false;
+    pub fn take_mesh_uploads(&mut self) -> Vec<MeshUpload> {
+        let handles: Vec<MeshHandle> = self.pending_gpu_meshes.drain().collect();
+        let mut uploads = Vec::with_capacity(handles.len());
 
         for handle in handles {
             let Some(mesh) = self.mesh_pool.get_mut(handle) else {
                 continue;
             };
 
-            if !mesh.positions().is_empty() {
-                if let Err(error) = gpu.upload_mesh(handle, mesh) {
-                    web_sys::console::error_1(
-                        &format!(
-                            "GPU mesh synchronization failed for mesh {}: {:?}",
-                            handle.0, error
-                        )
-                        .into(),
-                    );
+            mesh.prepare_for_upload();
 
-                    // Do not lose the pending work. Retry on the next sync.
-                    self.pending_gpu_meshes.insert(handle);
-                    continue;
-                }
+            let sent = self.sent_mesh_revisions.entry(handle).or_default();
+
+            if let Some(upload) = mesh.build_upload(handle, sent) {
+                uploads.push(upload);
             }
-
-            scene_dirty |= gpu
-                .scene_index_count(handle)
-                .is_some_and(|count| count != mesh.indices().len() as u32);
-
-            // Rebuild the overlay for every mesh whose geometry was pending,
-            // not just the currently displayed mesh.
-            gpu.rebuild_overlay(
-                &camera_layout,
-                sample_count,
-                &swapchain_format,
-                handle.0,
-                mesh,
-            );
         }
 
-        Ok(scene_dirty)
+        uploads
+    }
+}
+
+pub struct ExecutionState {
+    resources: ExecutionResources,
+    tape: Option<Tape>,
+    patch_map: PatchMap,
+    runtime: ExecutionRuntimeState,
+}
+
+impl Default for ExecutionState {
+    fn default() -> Self {
+        Self {
+            resources: ExecutionResources::default(),
+            tape: None,
+            patch_map: HashMap::new(),
+            runtime: ExecutionRuntimeState::default(),
+        }
+    }
+}
+
+impl ExecutionState {
+    pub fn split_mut(
+        &mut self,
+    ) -> (
+        &mut ExecutionResources,
+        &mut Option<Tape>,
+        &mut PatchMap,
+        &mut ExecutionRuntimeState,
+    ) {
+        (
+            &mut self.resources,
+            &mut self.tape,
+            &mut self.patch_map,
+            &mut self.runtime,
+        )
+    }
+
+    pub fn runtime(&self) -> &ExecutionRuntimeState {
+        &self.runtime
+    }
+
+    pub fn runtime_mut(&mut self) -> &mut ExecutionRuntimeState {
+        &mut self.runtime
+    }
+
+    pub fn resources(&self) -> &ExecutionResources {
+        &self.resources
+    }
+
+    pub fn resources_mut(&mut self) -> &mut ExecutionResources {
+        &mut self.resources
+    }
+
+    pub fn tape(&self) -> Option<&Tape> {
+        self.tape.as_ref()
+    }
+
+    pub fn tape_mut(&mut self) -> Option<&mut Tape> {
+        self.tape.as_mut()
+    }
+
+    pub fn set_tape(&mut self, tape: Tape) {
+        self.tape = Some(tape);
+    }
+
+    pub fn take_tape(&mut self) -> Option<Tape> {
+        self.tape.take()
+    }
+
+    pub fn patch_map(&self) -> &PatchMap {
+        &self.patch_map
+    }
+
+    pub fn patch_map_mut(&mut self) -> &mut PatchMap {
+        &mut self.patch_map
+    }
+
+    pub fn replace_compiled_artifacts(&mut self, tape: Tape, patch_map: PatchMap) {
+        // Register values belong to the previous compiled tape.
+        // Clear their contents without recreating the ValueStore.
+        self.resources.values_mut().clear();
+
+        // Force incremental nodes to execute against the new tape.
+        self.runtime.invalidate_execution();
+
+        // Preserve the actual mesh and scene allocations.
+        self.tape = Some(tape);
+        self.patch_map = patch_map;
+    }
+
+    pub fn clear_compiled_artifacts(&mut self) {
+        self.tape = None;
+        self.patch_map.clear();
     }
 }

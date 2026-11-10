@@ -1,5 +1,9 @@
 import { inject, Injectable } from '@angular/core';
-import { ArtemisWasmModule } from '@services/core/wasm/wasm-module.types';
+import {
+    ArtemisEngineInstance,
+    ArtemisRendererInstance,
+    ArtemisWasmModule,
+} from '@services/core/wasm/wasm-module.types';
 import { ErrorService } from '@core/errors/services/error.service';
 
 @Injectable({
@@ -9,7 +13,9 @@ export class WasmLoaderService {
     private static instance: WasmLoaderService;
     private readonly errors = inject(ErrorService);
 
-    private module: ArtemisWasmModule | null = null;
+    private engine: ArtemisEngineInstance | null = null;
+    private renderer: ArtemisRendererInstance | null = null;
+    private modulePromise: Promise<ArtemisWasmModule> | null = null;
     private initialized = false;
     private initPromise: Promise<void> | null = null;
 
@@ -20,16 +26,73 @@ export class WasmLoaderService {
         WasmLoaderService.instance = this;
     }
 
+    private loadModule(): Promise<ArtemisWasmModule> {
+        this.modulePromise ??= (async () => {
+            const wasmPath = '/editor/assets/wasm/artemis_runtime.js';
+
+            const module = (await import(
+                /* @vite-ignore */
+                wasmPath
+            )) as ArtemisWasmModule;
+
+            await module.default();
+            return module;
+        })();
+
+        return this.modulePromise;
+    }
+
+    async initEngine(): Promise<void> {
+        if (this.engine) {
+            return;
+        }
+        const module = await this.loadModule();
+        this.engine ??= module.ArtemisEngine.init_engine();
+    }
+
+    async initRenderer(device: GPUDevice, queue: GPUQueue): Promise<void> {
+        if (this.renderer) {
+            return;
+        }
+        const module = await this.loadModule();
+        this.renderer ??= module.ArtemisRenderer.init_renderer(device, queue);
+    }
+
+    getEngine(): ArtemisEngineInstance {
+        if (!this.engine) {
+            throw new Error('WASM engine not initialized.');
+        }
+        return this.engine;
+    }
+
+    getRenderer(): ArtemisRendererInstance {
+        if (!this.renderer) {
+            throw new Error('WASM renderer not initialized.');
+        }
+        return this.renderer;
+    }
+
     init(device: GPUDevice, queue: GPUQueue): Promise<void> {
         if (this.initialized) {
             return Promise.resolve();
         }
 
-        if (this.initPromise) {
-            return this.initPromise;
-        }
+        if (!this.initPromise) {
+            this.initPromise = (async () => {
+                try {
+                    await this.initEngine();
+                    await this.initRenderer(device, queue);
 
-        this.initPromise = this.doInit(device, queue);
+                    this.initialized = true;
+                } catch (error) {
+                    this.initPromise = null;
+
+                    const normalizedError = error instanceof Error ? error : new Error(String(error));
+
+                    throw this.errors.report(normalizedError, 'wasm.init');
+                }
+            })();
+        }
 
         return this.initPromise;
     }
@@ -48,40 +111,5 @@ export class WasmLoaderService {
         }
 
         return this.initPromise;
-    }
-
-    getModule(): ArtemisWasmModule {
-        if (!this.module || !this.initialized) {
-            throw new Error('WASM not initialized.');
-        }
-
-        return this.module;
-    }
-
-    private async doInit(device: GPUDevice, queue: GPUQueue): Promise<void> {
-        try {
-            const wasmPath = '/editor/assets/wasm/artemis_runtime.js';
-
-            const module = (await import(
-                /* @vite-ignore */
-                wasmPath
-            )) as ArtemisWasmModule;
-
-            // Initialize the wasm-bindgen module.
-            await module.default();
-
-            // Initialize the Artemis Rust engine.
-            await module.init_engine(device, queue);
-
-            // Publish only after successful initialization.
-            this.module = module;
-            this.initialized = true;
-        } catch (error) {
-            this.module = null;
-            this.initialized = false;
-            this.initPromise = null;
-
-            throw this.errors.report(error, 'wasm.init');
-        }
     }
 }

@@ -1,35 +1,26 @@
 use crate::core::error::ArtemisError;
 use crate::core::nodes::types::{GeometryRequirements, OpCode};
 use crate::core::plugin::registry::PluginRegistry;
-use crate::core::registry::CORE_REGISTRY;
 use crate::core::runtime::executor::handler::{OpFrame, OpRegistry};
 use crate::core::runtime::graph::compiler::pack_node_port;
 use crate::core::runtime::types::{
-    ExecKind, ExecutionContext, ExecutionResources, ExecutionRuntimeState,
-    NodeFingerprintInputKind, Tape, ValueStore,
+    ExecutionContext, ExecutionResources, ExecutionRuntimeState, NodeFingerprintInputKind, Tape,
 };
 use artemis_plugin_api::{ExecutionPolicy, MeshHandle, NodeHandle, PortRuntimeValue};
-use std::cell::RefCell;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::rc::Rc;
 
 impl Tape {
     pub fn run(
         &self,
-        viewport_id: u32,
         resources: &mut ExecutionResources,
-        runtime: Rc<RefCell<ExecutionRuntimeState>>,
+        runtime: &mut ExecutionRuntimeState,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
         plugin_registry: Option<&PluginRegistry>,
     ) -> Result<(), ArtemisError> {
-        let cutoff = {
-            let rt = runtime.borrow();
-            rt.display_node()
-                .and_then(|node_id| self.node_op_end(node_id))
-        };
-
-        let mut last_kind: Option<ExecKind> = None;
+        let cutoff = runtime
+            .display_node()
+            .and_then(|node_id| self.node_op_end(node_id));
 
         for &node_id in &self.node_order {
             let Some(range) = self.node_op_ranges.get(&node_id).cloned() else {
@@ -48,122 +39,86 @@ impl Tape {
                 .copied()
                 .unwrap_or(ExecutionPolicy::Always);
 
-            let fingerprint = {
-                let rt = runtime.borrow();
-                self.node_fingerprint(node_id, &rt)
-            };
+            let fingerprint = self.node_fingerprint(node_id, runtime);
 
             let should_run = match policy {
                 ExecutionPolicy::Always => true,
                 ExecutionPolicy::Incremental => {
-                    let rt = runtime.borrow();
-                    rt.node_revision(node_id) == 0
-                        || rt.node_fingerprint(node_id) != Some(fingerprint)
+                    runtime.node_revision(node_id) == 0
+                        || runtime.node_fingerprint(node_id) != Some(fingerprint)
                 }
             };
 
             if !should_run {
-                runtime.borrow_mut().sync_node_scene_output(node_id);
+                runtime.sync_node_scene_output(node_id);
                 continue;
-            }
-
-            let kind = self.kind_for_node(node_id);
-            match (last_kind, kind) {
-                (Some(ExecKind::Cpu), ExecKind::Gpu) => {
-                    self.handle_cpu_to_gpu(resources.values_mut(), ctx)
-                }
-                (Some(ExecKind::Gpu), ExecKind::Cpu) => {
-                    self.handle_gpu_to_cpu(resources.values_mut(), ctx)
-                }
-                _ => {}
             }
 
             let start = range.start as usize;
             let end = cutoff.map_or(range.end as usize, |limit| (range.end as usize).min(limit));
 
             if start < end {
-                {
-                    let rt = runtime.borrow();
-                    self.ensure_node_geometry_requirements(node_id, resources, &rt);
-                }
+                self.ensure_node_geometry_requirements(node_id, resources, runtime);
 
                 self.run_range(
-                    viewport_id,
                     start..end,
                     resources,
-                    runtime.clone(),
+                    runtime,
                     ctx,
                     op_registry,
                     plugin_registry,
-                );
+                )?;
 
-                runtime.borrow_mut().sync_node_scene_output(node_id);
+                runtime.sync_node_scene_output(node_id);
 
-                if let Some(mesh_handle) = runtime
-                    .borrow()
-                    .scene_entities()
-                    .mesh_for_node(NodeHandle(node_id))
+                if let Some(mesh_handle) =
+                    runtime.scene_entities().mesh_for_node(NodeHandle(node_id))
                 {
                     resources.mark_gpu_mesh_pending(mesh_handle);
                 }
             }
 
-            runtime
-                .borrow_mut()
-                .commit_node_exec(node_id, fingerprint, policy);
-            last_kind = Some(kind);
+            runtime.commit_node_exec(node_id, fingerprint, policy);
         }
 
-        runtime
-            .borrow_mut()
-            .sync_display_mesh_from_node(self, resources);
-
-        if let Some(render_state) = ctx.render_state.as_deref_mut() {
-            let synchronized = resources.synchronize_gpu_meshes(viewport_id, render_state)?;
-
-            if synchronized {
-                runtime.borrow_mut().scene_entities_mut().touch_render();
-            }
-        }
+        runtime.sync_display_mesh_from_node(self, resources);
 
         Ok(())
     }
 
     fn run_range(
         &self,
-        viewport_id: u32,
         range: std::ops::Range<usize>,
         resources: &mut ExecutionResources,
-        runtime: Rc<RefCell<ExecutionRuntimeState>>,
+        runtime: &mut ExecutionRuntimeState,
         ctx: &mut ExecutionContext,
         op_registry: &OpRegistry,
         plugin_registry: Option<&PluginRegistry>,
-    ) {
-        let mut frame = OpFrame::new(resources, runtime.clone(), ctx);
+    ) -> Result<(), ArtemisError> {
+        let mut frame = OpFrame::new(resources, runtime, ctx);
 
         for op_idx in range {
             let opcode = self.opcodes[op_idx];
 
             if let Ok(core_op) = OpCode::try_from(opcode) {
                 if let Some(handler) = op_registry.get(core_op) {
-                    handler(viewport_id, op_idx, self, &mut frame);
+                    handler(op_idx, self, &mut frame);
                     continue;
                 }
             }
 
-            if let Some(pr) = plugin_registry {
-                if pr.is_plugin_opcode(opcode) {
-                    if let Err(e) = pr.eval_runtime(opcode, op_idx, self, &mut frame) {
-                        web_sys::console::log_1(
-                            &format!("plugin opcode {} failed: {:?}", opcode, e).into(),
-                        );
-                    }
+            if let Some(plugin_registry) = plugin_registry {
+                if plugin_registry.is_plugin_opcode(opcode) {
+                    plugin_registry.eval_runtime(opcode, op_idx, self, &mut frame)?;
+
                     continue;
                 }
             }
 
-            panic!("no handler for opcode {}", opcode);
+            return Err(ArtemisError::UnknownOpcode(opcode));
         }
+
+        Ok(())
     }
 
     fn node_fingerprint(&self, node_id: u32, runtime: &ExecutionRuntimeState) -> u64 {
@@ -193,9 +148,9 @@ impl Tape {
                         .hash(&mut hasher);
                 }
                 NodeFingerprintInputKind::Vec3Bits => {
-                    for i in 0..3 {
+                    for offset in 0..3 {
                         self.inputs
-                            .get(slot + i)
+                            .get(slot + offset)
                             .copied()
                             .unwrap_or(0)
                             .hash(&mut hasher);
@@ -209,34 +164,29 @@ impl Tape {
                     }
                 }
                 NodeFingerprintInputKind::AssetRef => {
-                    let asset_ref = self.inputs.get(slot).copied().unwrap_or(u32::MAX);
-                    asset_ref.hash(&mut hasher);
+                    self.inputs
+                        .get(slot)
+                        .copied()
+                        .unwrap_or(u32::MAX)
+                        .hash(&mut hasher);
                 }
                 NodeFingerprintInputKind::ValueRef => {
-                    let reg = self.inputs.get(slot).copied().unwrap_or(u32::MAX);
-                    match self.output_reg_owner.get(&reg) {
-                        Some(&owner) => runtime.node_revision(owner).hash(&mut hasher),
-                        None => reg.hash(&mut hasher),
+                    let register = self.inputs.get(slot).copied().unwrap_or(u32::MAX);
+
+                    match self.output_reg_owner.get(&register) {
+                        Some(&owner) => {
+                            runtime.node_revision(owner).hash(&mut hasher);
+                        }
+
+                        None => {
+                            register.hash(&mut hasher);
+                        }
                     }
                 }
             }
         }
 
         hasher.finish()
-    }
-
-    fn kind_for_node(&self, node_id: u32) -> ExecKind {
-        let Some(range) = self.node_op_ranges.get(&node_id) else {
-            return ExecKind::Cpu;
-        };
-        for op_idx in range.start as usize..range.end as usize {
-            if let Ok(core_op) = OpCode::try_from(self.opcodes[op_idx]) {
-                if CORE_REGISTRY.get_shader(core_op).is_some() {
-                    return ExecKind::Gpu;
-                }
-            }
-        }
-        ExecKind::Cpu
     }
 
     fn ensure_node_geometry_requirements(
@@ -310,31 +260,23 @@ impl Tape {
             return Some(selection.owner_mesh);
         }
 
-        // Fallback: producer output is a mesh.
-        let output_slot = self.outputs.iter().position(|&reg| reg == input_value)?;
-
-        match resources.values().get(output_slot) {
+        // Fallback: producer output is a mesh runtime value.
+        match resources.values().get(input_value as usize) {
             Some(PortRuntimeValue::Mesh(mesh_handle)) => Some(*mesh_handle),
             _ => None,
         }
     }
 
     pub fn node_op_end(&self, node_id: NodeHandle) -> Option<usize> {
-        self.node_op_ranges.get(&node_id.0).map(|r| r.end as usize)
+        self.node_op_ranges
+            .get(&node_id.0)
+            .map(|range| range.end as usize)
     }
 
-    pub fn owner_of_reg(&self, reg: u32) -> Option<u32> {
+    pub fn owner_of_reg(&self, register: u32) -> Option<u32> {
         self.outputs
             .iter()
-            .position(|&r| r == reg)
-            .map(|i| self.output_owner[i])
-    }
-
-    fn handle_gpu_to_cpu(&self, _values: &mut ValueStore, _ctx: &mut ExecutionContext) {
-        // Future: readback + fencing
-    }
-
-    fn handle_cpu_to_gpu(&self, _values: &mut ValueStore, _ctx: &mut ExecutionContext) {
-        // Future: upload + staging sync
+            .position(|&candidate| candidate == register)
+            .map(|index| self.output_owner[index])
     }
 }

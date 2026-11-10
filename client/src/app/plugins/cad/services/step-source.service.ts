@@ -1,5 +1,4 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { OcctWasmApiService } from '@app/plugins/cad/services/occt-wasm-api.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { DataRef } from '@core/domains/node-graph/types/node-graph.types';
 import { SceneApiService } from '@services/scene/scene-api.service';
@@ -7,16 +6,21 @@ import { WasmPluginApiService } from '@services/core/wasm/api/wasm-plugin-api.se
 import { STEP_SOURCE_REF_KEY } from './step-hierarchy-graph.service';
 import { CAD_PLUGIN_ID, DEFAULT_QUALITY, STEP_CONTENT_TYPE } from '@app/plugins/cad/types/step-source.constants';
 import { StepImportMeta } from '@app/plugins/cad/types/step-import.types';
-
-type PreviewResponse = { source_id: string; asset_id: number; meta: StepImportMeta };
+import { JobManagerService } from '@jobs/job-manager.service';
+import { JobContext } from '@jobs/job.types';
+import {
+    CAD_STEP_IMPORT_TASK,
+    CadStepImportPayload,
+    CadStepImportResult,
+} from '@app/plugins/cad/types/cad-worker.types';
 
 export type OpenedSource = { sourceId: string; meta: StepImportMeta };
 export type RestoreFailure = { sourceId: string; fileName: string; reason: string };
 
 @Injectable({ providedIn: 'root' })
 export class StepSourceService {
-    private readonly occtWasmApiService = inject(OcctWasmApiService);
     private readonly wasmPluginApiService = inject(WasmPluginApiService);
+    private readonly jobManagerService = inject(JobManagerService);
     private readonly sceneApiService = inject(SceneApiService);
     private readonly graphCoreService = inject(GraphCoreService);
 
@@ -31,21 +35,27 @@ export class StepSourceService {
     }
 
     /** Opens a native session for the file; Step Part nodes reference it by `sourceId`. */
-    async open(sourceId: string, bytes: Uint8Array, fileName: string, quality: number): Promise<OpenedSource> {
-        const vfsPath = await this.occtWasmApiService.writeOcctTempFile(fileName, bytes);
+    async open(
+        sourceId: string,
+        bytes: Uint8Array<ArrayBuffer>,
+        fileName: string,
+        quality: number,
+        context: JobContext = {},
+    ): Promise<OpenedSource> {
+        const handle = this.jobManagerService.submit<CadStepImportPayload, CadStepImportResult>({
+            type: CAD_STEP_IMPORT_TASK,
+            worker: 'cad',
+            label: `Importing ${fileName}`,
+            context,
+            payload: { sourceId, fileName, quality, bytes },
+            transfer: [bytes.buffer],
+        });
 
-        try {
-            const response = this.wasmPluginApiService.command<PreviewResponse>(CAD_PLUGIN_ID, 'preview_file', {
-                file_path: vfsPath,
-                source_id: sourceId,
-                quality,
-            });
+        const { meta, envelope } = await handle.result;
 
-            return { sourceId, meta: response.meta };
-        } finally {
-            // OCCT has read the file into its document; the temp copy is no longer needed
-            this.occtWasmApiService.removeOcctTempFile(vfsPath);
-        }
+        this.wasmPluginApiService.commandBinary(CAD_PLUGIN_ID, 'register_preview', new Uint8Array(envelope));
+
+        return { sourceId, meta };
     }
 
     release(sources: readonly OpenedSource[]): void {

@@ -11,8 +11,6 @@ import { provideNodeGraph } from '@core/domains/node-graph/providers/node-graph.
 import { provideMaterialXDomain } from '@core/domains/materialx/providers/materialx-domain.providers';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session.token';
-import { OcctWasmApiService } from '@app/plugins/cad/services/occt-wasm-api.service';
-import { WorkspaceSwitcherComponent } from '@core/workspace/components/workspace-switcher/workspace-switcher.component';
 import { provideNodeGraphOperations } from '@core/domains/node-graph/providers/node-graph-tools.providers';
 import { TOOL_SURFACE } from '@core/tools/types/tool-surface.token';
 import { provideTools } from '@core/tools/types/tools.providers';
@@ -23,7 +21,6 @@ import { provideTools } from '@core/tools/types/tools.providers';
     standalone: true,
     providers: [
         GeometryDomainConfigService,
-        OcctWasmApiService,
         ...provideTools(),
         ...provideNodeGraph(),
         ...provideNodeGraphOperations(),
