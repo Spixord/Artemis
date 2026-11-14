@@ -142,14 +142,18 @@ export class ShaderNodeEditorComponent implements OnInit {
         this.visibilityService.toggle(id);
     }
 
-    handleCanvasDrop = (event: DragEvent, worldPosition: { x: number; y: number }, dropData: any): void => {
+    handleCanvasDrop = async (
+        event: DragEvent,
+        worldPosition: { x: number; y: number },
+        dropData: any,
+    ): Promise<void> => {
         if (!this.graphModelService.currentObjectUuid) {
             this.graphModelService.switchToObjectGraph('shaderball_default');
         }
 
         const position = { x: worldPosition.x, y: worldPosition.y };
 
-        const nodeId = this.graphModelService.addNode(
+        await this.graphModelService.addNode(
             String(dropData.nodeDefId),
             position,
             String(dropData.name),
@@ -164,15 +168,12 @@ export class ShaderNodeEditorComponent implements OnInit {
         }
     }
 
-    createCustomNodeGraph(): void {
+    async createCustomNodeGraph(): Promise<void> {
         if (!this.currentObject || this.isInSubgraph) {
             return;
         }
 
-        const nodeId = this.graphModelService.createCustomNodeGraph(this.currentObject);
-        if (nodeId) {
-            this.graphModelService.selectNode(nodeId);
-        }
+        await this.graphModelService.createCustomNodeGraph(this.currentObject);
     }
 
     autoArrangeNodes(): void {
@@ -216,7 +217,7 @@ export class ShaderNodeEditorComponent implements OnInit {
     }
 
     exportMaterialX(exportAll?: boolean): void {
-        this.graphModelService.exportMaterialXDocument(exportAll);
+        void this.graphModelService.exportMaterialXDocument(exportAll);
     }
 
     onInputValueChange(event: any): void {
@@ -278,9 +279,9 @@ export class ShaderNodeEditorComponent implements OnInit {
         const isActive = this.graphModelService.isNodeAssignedToGeometry(nodeId);
 
         if (isActive) {
-            this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, -1);
+            void this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, -1);
         } else {
-            this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, nodeId);
+            void this.graphModelService.assignMaterialToGeometry(currentMesh, assignName, geomName, nodeId);
         }
     }
 }

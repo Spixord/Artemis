@@ -7,7 +7,7 @@ import { PanelTab } from '@shared/panel/panel.types';
 import { PanelTabsComponent } from '@shared/panel/components/panel-tabs.component';
 
 @Component({
-    selector: 'app-graph-status-bar',
+    selector: 'artemis-graph-status-bar',
     standalone: true,
     imports: [CommonModule, PanelTabsComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,

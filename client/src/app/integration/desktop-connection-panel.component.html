@@ -1,0 +1,68 @@
+<section class="desktop-connection-panel">
+  <h2>Spixord Desktop Runtime</h2>
+
+  <p>
+    Connection:
+    <strong>{{ desktop.state() }}</strong>
+  </p>
+
+  @if (desktop.runtimeInfo(); as runtime) {
+    <p>Runtime version: {{ runtime.runtimeVersion }}</p>
+    <p>Session: {{ runtime.sessionId }}</p>
+    <p>Capabilities: {{ runtime.capabilities.join(', ') }}</p>
+  }
+
+  <label for="desktop-pairing-token">Runtime pairing token</label>
+  <input
+    #pairingToken
+    id="desktop-pairing-token"
+    type="password"
+    autocomplete="off"
+    spellcheck="false"
+    placeholder="Paste the token printed by the runtime"
+  />
+
+  <div class="actions">
+    <button
+      type="button"
+      [disabled]="desktop.state() === 'connecting' || desktop.state() === 'connected'"
+      (click)="connect(pairingToken.value)"
+    >
+      Connect
+    </button>
+
+    <button
+      type="button"
+      [disabled]="!desktop.isConnected()"
+      (click)="ping()"
+    >
+      Test runtime ping
+    </button>
+
+    <button
+      type="button"
+      [disabled]="desktop.state() === 'disconnected'"
+      (click)="disconnect()"
+    >
+      Disconnect
+    </button>
+  </div>
+
+  @if (errorMessage()) {
+    <p role="alert">{{ errorMessage() }}</p>
+  }
+
+  @if (desktop.lastError()) {
+    <p role="status">{{ desktop.lastError() }}</p>
+  }
+
+  @if (pingResult()) {
+    <h3>Ping response</h3>
+    <pre>{{ pingResult() }}</pre>
+  }
+
+  @if (lastEvent()) {
+    <h3>Last runtime event</h3>
+    <pre>{{ formatEvent(lastEvent()) }}</pre>
+  }
+</section>

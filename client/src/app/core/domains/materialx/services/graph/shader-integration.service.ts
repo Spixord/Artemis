@@ -73,23 +73,21 @@ export class ShaderIntegrationService {
     }
 
     private getShaderPortUniformName(nodeId: number, inputName: string): string {
-        const materialXNode = this.materialXNodeService.getMaterialXNodeInCurrentContext(nodeId);
-
-        if (!materialXNode) {
+        const meta = this.materialXNodeService.getNodeMetaInCurrentContext(nodeId);
+        if (!meta) {
             return inputName;
         }
 
-        const nodeName = materialXNode.getName();
+        const nodeName = meta.name;
         const currentObjectUuid = this.graphSessionService.currentObjectUuid();
         let searchPath = `${nodeName}/${inputName}`;
 
         if (currentObjectUuid && currentObjectUuid.endsWith('_subgraph')) {
             const parentNodeId = Number(currentObjectUuid.replace('_subgraph', ''));
-            const parentNodeGraph = this.materialXNodeService.getNodeMap.get(parentNodeId);
+            const parentMeta = this.materialXNodeService.getNodeMeta(parentNodeId);
 
-            if (parentNodeGraph) {
-                const nodeGraphName = parentNodeGraph.getName();
-                searchPath = `${nodeGraphName}/${nodeName}/${inputName}`;
+            if (parentMeta) {
+                searchPath = `${parentMeta.name}/${nodeName}/${inputName}`;
             }
         }
 
@@ -125,7 +123,7 @@ export class ShaderIntegrationService {
         }
 
         if (selectedObject && type === 'filename') {
-            this.materialXShaderService.updateShaderForGeometry(
+            void this.materialXShaderService.updateShaderForGeometry(
                 selectedObject,
                 this.viewportShadingService.currentMode(),
             );
@@ -214,13 +212,10 @@ export class ShaderIntegrationService {
             graph = this.graphSessionService.currentGraph;
         }
 
-        const nodeMap = this.materialXNodeService.getNodeMap;
-
         // Find all material nodes first
         const materialNodes = new Set<number>();
         for (const [nodeId] of graph.nodes) {
-            const materialXNode = nodeMap.get(nodeId);
-            if (materialXNode?.getType() === 'material') {
+            if (this.materialXNodeService.getNodeMeta(nodeId)?.type === 'material') {
                 materialNodes.add(nodeId);
             }
         }

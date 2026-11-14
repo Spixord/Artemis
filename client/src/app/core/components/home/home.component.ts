@@ -10,6 +10,7 @@ import { filter, firstValueFrom } from 'rxjs';
 import { WorkspaceInitializationService } from '@core/workspace/services/workspace-initialization.service';
 import { ShaderNodeEditorComponent } from '@core/domains/materialx/components/materialx-node-editor/shader-node-editor.component';
 import { LayoutService } from '@services/core/layout.service';
+import { SceneLoadStateService } from '@services/scene/scene-load-state.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -25,6 +26,7 @@ export class HomeComponent implements OnInit {
     readonly layoutService = inject(LayoutService);
     private readonly sceneFacadeService = inject(SceneFacadeService);
     private readonly workspaceInitializationService = inject(WorkspaceInitializationService);
+    readonly sceneLoadStateService = inject(SceneLoadStateService);
     private readonly route = inject(ActivatedRoute);
 
     async ngOnInit(): Promise<void> {
@@ -35,23 +37,28 @@ export class HomeComponent implements OnInit {
     }
 
     private async initializeScene(): Promise<void> {
-        // Scene loading logic
         const sceneId = this.route.snapshot.paramMap.get('id');
         if (!sceneId) {
             return;
         }
 
-        // Wait until canvas & services initialize
-        await firstValueFrom(this.sceneFacadeService.sceneReady$.pipe(filter((v) => v)));
+        this.sceneLoadStateService.begin();
 
-        const head = await this.sceneFacadeService.getRemoteHead(sceneId);
-        if (!head) {
-            await this.sceneFacadeService.createAndPersistEmptyScene({
-                sceneId,
-                name: 'Untitled Scene',
-            });
-        } else {
-            await this.sceneFacadeService.loadScene(sceneId);
+        try {
+            this.sceneLoadStateService.step('Starting renderer', 10);
+            await firstValueFrom(this.sceneFacadeService.sceneReady$.pipe(filter((v) => v)));
+
+            const head = await this.sceneFacadeService.getRemoteHead(sceneId);
+            if (!head) {
+                await this.sceneFacadeService.createAndPersistEmptyScene({
+                    sceneId,
+                    name: 'Untitled Scene',
+                });
+            } else {
+                await this.sceneFacadeService.loadScene(sceneId);
+            }
+        } finally {
+            this.sceneLoadStateService.end();
         }
     }
 

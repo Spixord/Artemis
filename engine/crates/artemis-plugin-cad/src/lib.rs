@@ -6,7 +6,6 @@ use artemis_plugin_api::{
     PortRuntimeValue, ViewSemantics, register_plugin,
 };
 use ffi::ImportMeta;
-use glam::{Mat3, Quat, Vec3};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -172,38 +171,6 @@ impl Plugin for StepImportPlugin {
     }
 }
 
-fn transform_to_scene(matrix: &[f64]) -> ([f32; 3], [f32; 4], [f32; 3]) {
-    if matrix.len() < 12 {
-        return ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0]);
-    }
-
-    let translation = [matrix[3] as f32, matrix[7] as f32, matrix[11] as f32];
-
-    let x = Vec3::new(matrix[0] as f32, matrix[4] as f32, matrix[8] as f32);
-
-    let y = Vec3::new(matrix[1] as f32, matrix[5] as f32, matrix[9] as f32);
-
-    let z = Vec3::new(matrix[2] as f32, matrix[6] as f32, matrix[10] as f32);
-
-    let sx = x.length();
-    let sy = y.length();
-    let sz = z.length();
-
-    let sx_safe = if sx > 1e-8 { sx } else { 1.0 };
-    let sy_safe = if sy > 1e-8 { sy } else { 1.0 };
-    let sz_safe = if sz > 1e-8 { sz } else { 1.0 };
-
-    let rotation_matrix = Mat3::from_cols(x / sx_safe, y / sy_safe, z / sz_safe);
-
-    let rotation = Quat::from_mat3(&rotation_matrix).normalize();
-
-    (
-        translation,
-        [rotation.x, rotation.y, rotation.z, rotation.w],
-        [sx_safe, sy_safe, sz_safe],
-    )
-}
-
 fn step_part_error(msg: impl Into<String>) -> PluginError {
     PluginError::NodeEval {
         node_type: "StepPart",
@@ -273,11 +240,6 @@ fn node_step_part(
     };
 
     ctx.scene_allocator.set_object_mesh(object, mesh);
-
-    let (translation, rotation, scale) = transform_to_scene(&part.world_transform);
-
-    ctx.scene_allocator
-        .set_object_transform(object, translation, rotation, scale);
 
     ctx.scene_allocator
         .set_visible(EntityHandle::Object(object), part.visible);

@@ -7,10 +7,11 @@ import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.s
 import { MaterialXNodeOperationsService } from '@core/domains/materialx/services/graph/materialx-node-operations.service';
 import { MaterialAssignmentService } from '@core/domains/materialx/services/graph/material-assignment.service';
 import { ShaderIntegrationService } from '@core/domains/materialx/services/graph/shader-integration.service';
-import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
 import { ObjectSelectionService } from '@services/selection/object-selection.service';
 import { ConnectionCoreService } from '@core/domains/node-graph/services/connection-core.service';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
+import { MaterialXWorkerClient } from '@core/domains/materialx/services/materialx-worker-client.service';
+import { MX_TASK, MxExportRequest, MxImportResult } from '@workers/materialx/materialx-worker.types';
 
 @Injectable()
 export class GraphModelService {
@@ -22,7 +23,7 @@ export class GraphModelService {
     private readonly shaderIntegrationService = inject(ShaderIntegrationService);
     private readonly materialXShaderService = inject(MaterialXShaderService);
     private readonly objectSelectionService = inject(ObjectSelectionService);
-    private readonly materialXWasmService = inject(MaterialXWasmService);
+    private readonly client = inject(MaterialXWorkerClient);
     private readonly viewportShadingService = inject(ViewportShadingService);
 
     get currentGraph(): NodeGraph {
@@ -48,7 +49,7 @@ export class GraphModelService {
         this.graphSessionService.clearObjectGraph();
     }
 
-    addNode(nodeDefId: string, position: NodePosition, name: string, category: string, type: string): number {
+    addNode(nodeDefId: string, position: NodePosition, name: string, category: string, type: string): Promise<number> {
         return this.materialXNodeService.addNode(nodeDefId, position, name, category, type);
     }
 
@@ -87,16 +88,13 @@ export class GraphModelService {
             const obj = this.objectSelectionService.getLastSelectedObject() as THREE.Mesh;
 
             if (obj) {
-                const graph = this.currentGraph;
-                const toNode = graph.nodes.get(toNodeId);
+                const toNode = this.currentGraph.nodes.get(toNodeId);
                 const toInput = toNode?.inputs.find((i) => i.id === toInputId);
+                const meta = this.materialXNodeService.getNodeMeta(toNodeId);
 
-                const nodeMap = this.materialXNodeService.getNodeMap;
-                const toMaterialXNode = nodeMap.get(toNodeId);
-
-                if (toMaterialXNode && toMaterialXNode.getType() === 'material' && toInput?.name === 'surfaceshader') {
+                if (meta?.type === 'material' && toInput?.name === 'surfaceshader') {
                     const [assignName, geomName] = this.materialAssignmentService.createAssignNameAndGeomName(obj);
-                    this.materialAssignmentService.assignMaterialToGeometry(obj, assignName, geomName, toNodeId);
+                    void this.materialAssignmentService.assignMaterialToGeometry(obj, assignName, geomName, toNodeId);
                 }
             }
         }
@@ -109,29 +107,26 @@ export class GraphModelService {
         const connection = graph.connections.get(connectionId);
 
         if (connection) {
-            // Get current mesh if needed
             const obj = this.objectSelectionService.getLastSelectedObject() as THREE.Mesh;
-
-            const nodeMap = this.materialXNodeService.getNodeMap;
-            const materialXNode = nodeMap.get(connection.toNodeId);
+            const meta = this.materialXNodeService.getNodeMeta(connection.toNodeId);
             const toNode = graph.nodes.get(connection.toNodeId);
             const toInput = toNode?.inputs.find((i) => i.id === connection.toInputId);
 
-            if (materialXNode && materialXNode.getType() === 'material' && obj) {
+            if (meta?.type === 'material' && obj) {
                 const assignedGeometry = Array.from(
                     this.materialAssignmentService.getMaterialAssignments.entries(),
-                ).find(([assignName, materialNodeId]) => materialNodeId === connection.toNodeId);
+                ).find(([, materialNodeId]) => materialNodeId === connection.toNodeId);
 
                 if (assignedGeometry) {
                     const [assignName, geomName] = this.materialAssignmentService.createAssignNameAndGeomName(obj);
 
                     if (toInput && toInput.name === 'surfaceshader') {
-                        this.materialAssignmentService.assignMaterialToGeometry(obj, assignName, geomName, -1);
+                        void this.materialAssignmentService.assignMaterialToGeometry(obj, assignName, geomName, -1);
                     } else if (
                         toInput &&
                         (toInput.name === 'displacementshader' || toInput.name === 'backsurfaceshader')
                     ) {
-                        this.materialXShaderService.updateShaderForGeometry(
+                        void this.materialXShaderService.updateShaderForGeometry(
                             obj,
                             this.viewportShadingService.currentMode(),
                         );
@@ -147,8 +142,13 @@ export class GraphModelService {
         return this.connectionCoreService.canConnect(fromNodeId, fromOutputId, toNodeId, toInputId);
     }
 
-    assignMaterialToGeometry(obj: THREE.Mesh, assignName: string, geomName: string, materialNodeId: number): void {
-        this.materialAssignmentService.assignMaterialToGeometry(obj, assignName, geomName, materialNodeId);
+    assignMaterialToGeometry(
+        obj: THREE.Mesh,
+        assignName: string,
+        geomName: string,
+        materialNodeId: number,
+    ): Promise<void> {
+        return this.materialAssignmentService.assignMaterialToGeometry(obj, assignName, geomName, materialNodeId);
     }
 
     createAssignNameAndGeomName(obj: THREE.Mesh): [string, string] {
@@ -163,44 +163,41 @@ export class GraphModelService {
         return this.materialAssignmentService.isNodeAssignedToGeometry(nodeId);
     }
 
-    createCustomNodeGraph(obj: THREE.Mesh): number | null {
-        const timestamp = Date.now();
-        const nodeGraphName = `NG_custom_${timestamp}`;
+    async createCustomNodeGraph(obj: THREE.Mesh): Promise<number | null> {
+        const nodeGraphName = `NG_custom_${Date.now()}`;
+        const nodeId = await this.addCustomNodeGraph(nodeGraphName, { x: 500, y: 200 });
 
-        const worldPos = { x: 500, y: 200 };
-
-        const nodeId = this.addCustomNodeGraph(nodeGraphName, worldPos);
-
-        if (nodeId) {
+        if (nodeId > 0) {
             this.selectNode(nodeId);
         }
 
         return nodeId;
     }
 
-    addCustomNodeGraph(nodeGraphName: string, position: NodePosition): number {
+    addCustomNodeGraph(nodeGraphName: string, position: NodePosition): Promise<number> {
         return this.materialXNodeService.addCustomNodeGraph(nodeGraphName, position);
     }
 
-    enterSubgraph(nodeId: number): boolean {
+    async enterSubgraph(nodeId: number): Promise<boolean> {
         const success = this.graphSessionService.enterSubgraph(nodeId);
-
-        if (success) {
-            const subgraphData = this.materialXNodeService.getSubgraphNodes(nodeId);
-            this.graphSessionService.populateSubgraph(subgraphData.nodes, subgraphData.connections);
+        if (!success) {
+            return false;
         }
 
-        return success;
+        const uuidAtEntry = this.currentObjectUuid;
+        const subgraphData = await this.materialXNodeService.getSubgraphNodes(nodeId);
+        if (this.currentObjectUuid === uuidAtEntry) {
+            this.graphSessionService.populateSubgraph(subgraphData.nodes, subgraphData.connections);
+        }
+        return true;
     }
 
     exitSubgraph(): boolean {
         const subgraphId = this.currentObjectUuid;
-
         const success = this.graphSessionService.exitSubgraph();
 
         if (success && subgraphId && subgraphId.endsWith('_subgraph')) {
-            const parentNodeId = Number(subgraphId.replace('_subgraph', ''));
-            this.materialXNodeService.refreshNodeGraphInterfaces(parentNodeId);
+            void this.materialXNodeService.refreshNodeGraphInterfaces(Number(subgraphId.replace('_subgraph', '')));
         }
 
         return success;
@@ -220,380 +217,111 @@ export class GraphModelService {
         this.shaderIntegrationService.updateUniformValueDirectly(obj, nodeId, inputName, value, inputType);
     }
 
-    get getNodeMap() {
-        return this.materialXNodeService.getNodeMap;
-    }
-
-    exportMaterialXDocument(exportAll = false): void {
-        const mx = this.materialXWasmService.module;
-        const doc = this.materialXWasmService.getDocument;
-
-        if (!mx || !doc) {
-            console.error('MaterialX module or document not initialized');
+    async exportMaterialXDocument(exportAll = false): Promise<void> {
+        const uuid = this.currentObjectUuid;
+        if (!exportAll && !uuid) {
+            console.error('No current object graph selected');
             return;
         }
 
-        const exportDoc = mx.createDocument();
+        const scope: MxExportRequest['scope'] = uuid?.endsWith('_subgraph')
+            ? { kind: 'subgraph', parentNodeId: Number(uuid.replace('_subgraph', '')) }
+            : {
+                  kind: 'graph',
+                  nodeIds: Array.from(this.currentGraph.nodes.values()).map((n) => n.nodeId),
+                  currentObjectUuid: uuid ?? '',
+              };
 
-        if (exportAll) {
-            exportDoc.copyContentFrom(doc);
-        } else {
-            const currentObjectUuid = this.currentObjectUuid;
+        const { xml } = await this.client.run<MxExportRequest, { xml: string }>(
+            MX_TASK.EXPORT,
+            { exportAll, scope },
+            { label: 'Exporting MaterialX' },
+        );
 
-            if (!currentObjectUuid) {
-                console.error('No current object graph selected');
-                return;
-            }
-
-            const isInSubgraph = currentObjectUuid.endsWith('_subgraph');
-
-            if (isInSubgraph) {
-                const parentNodeId = Number(currentObjectUuid.replace('_subgraph', ''));
-                const nodeMap = this.getNodeMap;
-                const nodeGraph = nodeMap.get(parentNodeId);
-
-                if (nodeGraph) {
-                    const exportedNodeGraph = exportDoc.addNodeGraph(nodeGraph.getName());
-                    exportedNodeGraph.copyContentFrom(nodeGraph);
-                }
-            } else {
-                const currentGraph = this.currentGraph;
-                const nodeMap = this.getNodeMap;
-
-                currentGraph.nodes.forEach((graphNode) => {
-                    const materialXNode = nodeMap.get(graphNode.nodeId);
-                    if (materialXNode) {
-                        const nodeName = materialXNode.getName();
-                        const category = materialXNode.getCategory();
-
-                        if (materialXNode instanceof mx.Node) {
-                            const exportedNode = exportDoc.addNode(category, nodeName, materialXNode.getType());
-                            exportedNode.copyContentFrom(materialXNode);
-                        } else if (materialXNode instanceof mx.NodeGraph) {
-                            const exportedNodeGraph = exportDoc.addNodeGraph(nodeName);
-                            exportedNodeGraph.copyContentFrom(materialXNode);
-                        } else if (materialXNode instanceof mx.Input) {
-                            const exportedInput = exportDoc.addInput(nodeName, materialXNode.getType());
-                            exportedInput.copyContentFrom(materialXNode);
-                        } else if (materialXNode instanceof mx.Output) {
-                            const exportedOutput = exportDoc.addOutput(nodeName, materialXNode.getType());
-                            exportedOutput.copyContentFrom(materialXNode);
-                        }
-                    }
-                });
-
-                const look = doc.getLook('L_Default');
-                if (look) {
-                    const exportLook = exportDoc.addLook('L_Default');
-                    const materialAssigns = look.getMaterialAssigns();
-
-                    materialAssigns.forEach((assign: any) => {
-                        const geom = assign.getGeom();
-                        if (geom && geom.includes(currentObjectUuid)) {
-                            const exportAssign = exportLook.addMaterialAssign(assign.getName());
-                            exportAssign.copyContentFrom(assign);
-                        }
-                    });
-                }
-            }
-        }
-
-        const dirLight = exportDoc.getNode('dir_light');
-        if (dirLight) {
-            exportDoc.removeNode('dir_light');
-        }
-
-        const xmlString = mx.writeToXmlString(exportDoc);
-
-        const blob = new Blob([xmlString], { type: 'application/xml' });
+        const blob = new Blob([xml], { type: 'application/xml' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-
-        const graphName = this.currentGraph.name.replace(/[^a-zA-Z0-9]/g, '_');
-        link.download = `${graphName}_${new Date().getTime()}.mtlx`;
-
+        link.download = `${this.currentGraph.name.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}.mtlx`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
-
-        exportDoc.delete();
     }
 
     async importMaterialXToCurrentGraph(xmlContent: string): Promise<void> {
-        const mx = this.materialXWasmService.module;
-        const doc = this.materialXWasmService.getDocument;
-
-        if (!mx || !doc) {
-            console.error('MaterialX module or document not initialized');
-            return;
-        }
-
-        const currentObjectUuid = this.currentObjectUuid;
-        if (!currentObjectUuid) {
+        if (!this.currentObjectUuid) {
             console.error('No current object graph selected');
             return;
         }
 
         try {
-            const importDoc = mx.createDocument();
-            await mx.readFromXmlString(importDoc, xmlContent);
+            Array.from(this.currentGraph.nodes.keys()).forEach((id) => this.removeNode(id));
 
-            const currentGraph = this.currentGraph;
-            const nodesToRemove = Array.from(currentGraph.nodes.keys());
+            const res = await this.client.run<{ xml: string }, MxImportResult>(
+                MX_TASK.IMPORT,
+                { xml: xmlContent },
+                { label: 'Importing MaterialX' },
+            );
 
-            nodesToRemove.forEach((nodeId) => {
-                this.removeNode(nodeId);
-            });
-
-            const nodeIdMap = new Map<string, number>();
-
-            const importNodes = importDoc.getNodes();
-            importNodes.forEach((node: any) => {
-                const nodeName = node.getName();
-                const category = node.getCategory();
-                const nodeType = node.getType();
-
-                const validName = doc.createValidChildName(nodeName);
-
-                const newNode = doc.addNode(category, validName, nodeType);
-                newNode.copyContentFrom(node);
-
-                const newNodeId = this.graphCoreService.generateNodeId();
-                nodeIdMap.set(nodeName, newNodeId);
-
-                this.materialXNodeService.getNodeMap.set(newNodeId, newNode);
-
-                const graphNode: Node = {
+            const ids: Record<string, number> = {};
+            res.descriptors.forEach((d) => {
+                const nodeId = this.graphCoreService.generateNodeId();
+                ids[d.importName] = nodeId;
+                this.materialXNodeService.registerNodeMeta(nodeId, {
+                    name: d.mxName,
+                    type: d.type,
+                    category: d.category,
+                    kind: d.kind,
+                });
+                this.graphSessionService.addNode({
                     uuid: this.graphCoreService.generateNodeUuid(),
-                    nodeId: newNodeId,
-                    name: validName,
-                    category: nodeType === 'material' ? 'material' : category,
-                    nodeDefId: `ND_${category}_${nodeType}`,
+                    nodeId,
+                    name: d.name,
+                    category: d.category,
+                    nodeDefId: d.nodeDefId,
                     kind: 'material',
                     position: { x: 100, y: 100 },
-                    inputs: [],
-                    outputs: [],
-                };
-
-                const inputs = newNode.getInputs();
-                inputs.forEach((input: any) => {
-                    graphNode.inputs.push({
-                        id: input.getName(),
-                        name: input.getName(),
-                        type: input.getType(),
-                        value: this.getInputValue(input),
-                        connected: !!input.getNodeName(),
-                    });
+                    inputs: d.inputs,
+                    outputs: d.outputs,
                 });
-
-                const outputs = newNode.getOutputs();
-                if (outputs && outputs.length > 0) {
-                    outputs.forEach((output: any) => {
-                        graphNode.outputs.push({
-                            id: `${output.getName()}_${output.getType()}`,
-                            name: output.getName(),
-                            type: output.getType(),
-                            connections: [],
-                            attributes: this.materialXNodeService['getAttributes'](output),
-                        });
-                    });
-                } else {
-                    graphNode.outputs.push({
-                        id: `${nodeType}`,
-                        name: 'out',
-                        type: nodeType,
-                        connections: [],
-                        attributes: {},
-                    });
-                }
-
-                this.graphSessionService.addNode(graphNode);
             });
 
-            const importNodeGraphs = importDoc.getNodeGraphs();
-            importNodeGraphs.forEach((nodeGraph: any) => {
-                const ngName = nodeGraph.getName();
-                const validName = doc.createValidChildName(ngName);
+            await this.client.run(MX_TASK.BIND_IDS, { ids }, { label: 'Binding nodes' });
 
-                const newNodeGraph = doc.addNodeGraph(validName);
-                newNodeGraph.copyContentFrom(nodeGraph);
-
-                const newNodeId = this.graphCoreService.generateNodeId();
-                nodeIdMap.set(ngName, newNodeId);
-
-                this.materialXNodeService.getNodeMap.set(newNodeId, newNodeGraph);
-
-                const graphNode: Node = {
-                    uuid: this.graphCoreService.generateNodeUuid(),
-                    nodeId: newNodeId,
-                    name: validName,
-                    kind: 'material',
-                    category: 'nodegraph',
-                    nodeDefId: 'ND_nodegraph',
-                    position: { x: 100, y: 100 },
-                    inputs: [],
-                    outputs: [],
-                };
-
-                const inputs = newNodeGraph.getInputs();
-                inputs.forEach((input: any) => {
-                    graphNode.inputs.push({
-                        id: input.getName(),
-                        name: input.getName(),
-                        type: input.getType(),
-                        value: this.getInputValue(input),
-                        connected: false,
-                        attributes: this.materialXNodeService['getAttributes'](input),
-                    });
-                });
-
-                const outputs = newNodeGraph.getOutputs();
-                outputs.forEach((output: any) => {
-                    graphNode.outputs.push({
-                        id: output.getName(),
-                        name: output.getName(),
-                        type: output.getType(),
-                        connections: [],
-                        attributes: this.materialXNodeService['getAttributes'](output),
-                    });
-                });
-
-                this.graphSessionService.addNode(graphNode);
-            });
-
-            const allImportedNodes = importDoc.getNodes();
-            allImportedNodes.forEach((node: any) => {
-                const toNodeId = nodeIdMap.get(node.getName());
-                if (!toNodeId) {
+            const graph = this.graphSessionService.currentGraph;
+            res.connections.forEach((c) => {
+                const fromId = ids[c.fromName];
+                const toId = ids[c.toName];
+                if (!fromId || !toId) {
                     return;
                 }
-
-                const inputs = node.getInputs();
-                inputs.forEach((input: any) => {
-                    // Check if input is connected to a nodegraph output
-                    if (input.hasNodeGraphString() && input.hasOutputString()) {
-                        const nodeGraphName = input.getNodeGraphString();
-                        const outputName = input.getOutputString();
-
-                        const fromNodeGraphId = nodeIdMap.get(nodeGraphName);
-
-                        if (fromNodeGraphId) {
-                            const sourceNodeGraph = this.graphSessionService.currentGraph.nodes.get(fromNodeGraphId);
-                            const targetNode = this.graphSessionService.currentGraph.nodes.get(toNodeId);
-
-                            if (sourceNodeGraph && targetNode) {
-                                const sourceOutput = sourceNodeGraph.outputs.find((o) => o.name === outputName);
-                                const targetInput = targetNode.inputs.find((i) => i.name === input.getName());
-
-                                if (sourceOutput && targetInput) {
-                                    this.addConnection(fromNodeGraphId, sourceOutput.id, toNodeId, targetInput.id);
-                                }
-                            }
-                        }
-                    }
-                });
+                const so = graph.nodes.get(fromId)?.outputs.find((o) => o.name === c.outputName);
+                const ti = graph.nodes.get(toId)?.inputs.find((i) => i.name === c.inputName);
+                if (so && ti) {
+                    this.addConnection(fromId, so.id, toId, ti.id);
+                }
             });
 
-            const allNodes = doc.getNodes();
-            allNodes.forEach((node: any) => {
-                const toNodeName = node.getName();
-                const toNodeId = nodeIdMap.get(node.getName());
-
-                if (!toNodeId) {
-                    return;
-                }
-
-                const inputs = node.getInputs();
-                inputs.forEach((input: any) => {
-                    const connectedNodeName = input.getNodeName();
-
-                    if (connectedNodeName) {
-                        const fromNodeId = nodeIdMap.get(connectedNodeName);
-
-                        if (fromNodeId) {
-                            const sourceNode = this.graphSessionService.currentGraph.nodes.get(fromNodeId);
-                            const targetNode = this.graphSessionService.currentGraph.nodes.get(toNodeId);
-
-                            if (sourceNode && targetNode) {
-                                let outputName = 'out';
-                                if (input.hasOutputString() && input.getOutputString()) {
-                                    outputName = input.getOutputString();
-                                }
-
-                                const sourceOutput = sourceNode.outputs.find((o) => o.name === outputName);
-                                const targetInput = targetNode.inputs.find((i) => i.name === input.getName());
-
-                                if (sourceOutput && targetInput) {
-                                    this.addConnection(fromNodeId, sourceOutput.id, toNodeId, targetInput.id);
-                                }
-                            }
-                        }
-                    }
-                });
-            });
-
-            let firstMaterialNodeId: number | null = null;
-
-            for (const [_, newId] of nodeIdMap.entries()) {
-                const node = this.materialXNodeService.getNodeMap.get(newId);
-                if (node && node.getType() === 'material' && node.getName() !== 'M_Default') {
-                    firstMaterialNodeId = newId;
-                    break;
-                }
-            }
-
-            if (firstMaterialNodeId) {
-                const currentMesh = this.objectSelectionService.getLastSelectedObject() as THREE.Mesh;
-                if (currentMesh) {
-                    const [assignName, geomName] =
-                        this.materialAssignmentService.createAssignNameAndGeomName(currentMesh);
-
-                    if (assignName && geomName) {
-                        this.materialAssignmentService.assignMaterialToGeometry(
-                            currentMesh,
-                            assignName,
-                            geomName,
-                            firstMaterialNodeId,
-                        );
-                    }
+            const firstMaterialNodeId = res.firstMaterialName ? ids[res.firstMaterialName] : null;
+            const currentMesh = this.objectSelectionService.getLastSelectedObject() as THREE.Mesh;
+            if (firstMaterialNodeId && currentMesh) {
+                const [assignName, geomName] = this.materialAssignmentService.createAssignNameAndGeomName(currentMesh);
+                if (assignName && geomName) {
+                    await this.materialAssignmentService.assignMaterialToGeometry(
+                        currentMesh,
+                        assignName,
+                        geomName,
+                        firstMaterialNodeId,
+                    );
                 }
             }
 
             setTimeout(() => {
-                const nodes = Array.from(currentGraph.nodes.values());
-                this.materialXNodeService.autoArrangeNodes(nodes);
+                this.materialXNodeService.autoArrangeNodes(Array.from(this.currentGraph.nodes.values()));
             }, 100);
-
-            importDoc.delete();
         } catch (error) {
             console.error('Failed to import MaterialX:', error);
-        }
-    }
-
-    private getInputValue(input: any): any {
-        const type = input.getType();
-        const valueString = input.getValueString();
-
-        if (!valueString) {
-            return null;
-        }
-
-        switch (type) {
-            case 'float':
-            case 'integer':
-                return parseFloat(valueString);
-            case 'boolean':
-                return valueString === 'true';
-            case 'color3':
-            case 'color4':
-            case 'vector2':
-            case 'vector3':
-            case 'vector4':
-                return valueString.split(',').map((v: string) => parseFloat(v.trim()));
-            default:
-                return valueString;
         }
     }
 

@@ -14,6 +14,7 @@ import {
     FlattenedExecutionGraph,
     GraphFlatteningService,
 } from '@core/domains/node-graph/services/graph-flattening.service';
+import { SceneLoadStateService } from '@services/scene/scene-load-state.service';
 
 export type ExecTrigger = 'topology' | 'value' | 'selection';
 export type ExecSource = 'graph' | 'viewport';
@@ -43,22 +44,15 @@ type ExecutionSnapshot = {
 @Injectable()
 export class TapeExecutorService {
     private readonly wasmGraphApiService = inject(WasmGraphApiService);
-
     private readonly wasmSceneApiService = inject(WasmSceneApiService);
-
     private readonly wasmLoaderService = inject(WasmLoaderService);
-
     private readonly graphCoreService = inject(GraphCoreService);
-
     private readonly graphSessionService = inject(GraphSessionService);
-
     private readonly graphFlatteningService = inject(GraphFlatteningService);
-
     private readonly objectSelectionService = inject(ObjectSelectionService);
-
     private readonly modeManagerService = inject(ModeManagerService);
-
     private readonly viewportContextService = inject(ViewportExecutionContextService);
+    private readonly sceneLoadStateService = inject(SceneLoadStateService);
 
     private cache: CompileCache | null = null;
 
@@ -102,6 +96,22 @@ export class TapeExecutorService {
                 }
 
                 void this.execute('topology');
+            });
+        });
+
+        let handledLoadRevision = this.sceneLoadStateService.loadRevision();
+
+        effect(() => {
+            const revision = this.sceneLoadStateService.loadRevision();
+
+            if (revision === handledLoadRevision) {
+                return;
+            }
+
+            handledLoadRevision = revision;
+
+            untracked(() => {
+                void this.execute('topology', 'viewport');
             });
         });
     }
@@ -178,7 +188,7 @@ export class TapeExecutorService {
     }
 
     async execute(trigger: ExecTrigger, source: ExecSource = 'graph'): Promise<boolean> {
-        if (!this.wasmLoaderService.isInitialized()) {
+        if (this.sceneLoadStateService.active() || !this.wasmLoaderService.isInitialized()) {
             return false;
         }
 
@@ -196,8 +206,8 @@ export class TapeExecutorService {
 
             const rootGraph = this.graphCoreService.getGraphForObject(domain, rootGraphKey);
 
-            if (!rootGraph || rootGraph.nodes.size === 0) {
-                return false;
+            if (!rootGraph) {
+                throw new Error(`[TapeExecutor] Root graph not found: ${domain}/${rootGraphKey}`);
             }
 
             flattened = this.buildFlattenedExecutionGraph(domain, rootGraphKey);
@@ -265,7 +275,7 @@ export class TapeExecutorService {
      * input values changed, fall back to a complete compilation.
      */
     async patchAndRun(nodeId: number, port: number, value: unknown): Promise<void> {
-        if (!this.wasmLoaderService.isInitialized()) {
+        if (this.sceneLoadStateService.active() || !this.wasmLoaderService.isInitialized()) {
             return;
         }
 

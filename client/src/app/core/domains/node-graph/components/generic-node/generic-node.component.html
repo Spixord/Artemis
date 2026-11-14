@@ -48,7 +48,6 @@
                                 [attr.data-node-id]="node().nodeId"
                                 [attr.data-socket-id]="output.id"
                                 [attr.data-socket-type]="'output'"
-                                [ngClass]="{ 'ring-2': output.connections.length > 0 }"
                                 [style.--tw-ring-color]="getSocketColor(output.type)"
                                 [style.backgroundColor]="getSocketColor(output.type)"
                                 [title]="output.name + ' (' + output.type + ')'"

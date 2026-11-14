@@ -959,6 +959,10 @@ export class GraphCoreService {
 
         this.domainGraphsMap = nextDomainGraphs;
 
+        // The global Geometry graph is mandatory application infrastructure.
+        // Persisted documents are allowed to contain zero graphs.
+        this.ensureGraph('Geometry', this.GLOBAL_GEOMETRY_ID, 'Geometry Graph');
+
         this.reseedRuntimeCounters();
         this.reindexAllNodes();
         this.touchDocument();

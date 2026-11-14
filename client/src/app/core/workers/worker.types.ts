@@ -1,4 +1,4 @@
-export type WorkerKind = 'cad';
+export type WorkerKind = 'cad' | 'materialx';
 
 export type WorkerDefinition = {
     kind: WorkerKind;

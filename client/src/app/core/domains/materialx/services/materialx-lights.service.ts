@@ -6,6 +6,8 @@ import {
     Sh3ColorCoeffs,
     SphericalHarmonicsService,
 } from '@core/domains/materialx/services/spherical-harmonics.service';
+import { MX_TASK, MxLightDataDto, MxLightParams } from '@workers/materialx/materialx-worker.types';
+import { MaterialXWorkerClient } from '@core/domains/materialx/services/materialx-worker-client.service';
 
 /**
  * Service for managing MaterialX lighting integration with Three.js
@@ -27,7 +29,6 @@ export class MaterialXLightsService {
     private defaultLights: any = null;
     private defaultLoadedTexture: any = null;
     private lights: any = null;
-    private lightrig: any = null;
     private lightData: any = null;
     private radianceTexture: any = null;
     private irradianceTexture: any = null;
@@ -38,8 +39,10 @@ export class MaterialXLightsService {
     } | null>(null);
 
     lightParams$ = this.lightParamsSubject.asObservable();
+    private defaultLightParams: MxLightParams | null = null;
 
     private readonly sphericalHarmonicsService = inject(SphericalHarmonicsService);
+    private readonly client = inject(MaterialXWorkerClient);
 
     /**
      * Get the array of MaterialX light nodes
@@ -47,14 +50,6 @@ export class MaterialXLightsService {
      */
     get getLights(): any | null {
         return this.lights;
-    }
-
-    /**
-     * Get the MaterialX light rig document
-     * @returns MaterialX document containing light definitions or null if not initialized
-     */
-    get getLightRig(): any | null {
-        return this.lightrig;
     }
 
     /**
@@ -93,6 +88,10 @@ export class MaterialXLightsService {
         this.lightData = this.defaultLightData;
         this.lights = this.defaultLights;
 
+        if (this.defaultLightParams) {
+            void this.client.run(MX_TASK.SETUP_LIGHTS, this.defaultLightParams, { label: 'Restoring lighting' });
+        }
+
         return {
             radianceTexture: this.radianceTexture,
             irradianceTexture: this.irradianceTexture,
@@ -100,27 +99,6 @@ export class MaterialXLightsService {
             lights: this.lights,
             loadedTexture: this.defaultLoadedTexture,
         };
-    }
-
-    private cleanupLightRig(document: any): void {
-        if (this.lightrig) {
-            // Remove the light rig from the document
-            const lightNodes = this.findLights(document);
-            lightNodes.forEach((lightNode: any) => {
-                try {
-                    const parent = lightNode.getParent();
-                    if (parent) {
-                        parent.removeChild(lightNode.getName());
-                    }
-                } catch (error) {
-                    console.warn('Failed to remove light node:', error);
-                }
-            });
-
-            // Clear the light rig reference
-            this.lightrig = null;
-            this.lights = null;
-        }
     }
 
     /**
@@ -133,13 +111,7 @@ export class MaterialXLightsService {
      * @param scene - Three.js scene to add lights to
      * @returns Promise resolving to the prepared radiance texture
      */
-    async initializeLighting(
-        mx: any,
-        document: any,
-        genContext: any,
-        renderer: THREE.WebGPURenderer,
-        customHdrPath?: string,
-    ): Promise<any> {
+    async initializeLighting(renderer: THREE.WebGPURenderer, customHdrPath?: string): Promise<any> {
         const hdrPath = customHdrPath || this.HDR_PATH;
         const loader = new RGBELoader();
         const loadedTexture: any = await new Promise((resolve, reject) => {
@@ -194,12 +166,25 @@ export class MaterialXLightsService {
         };
 
         this.lightParamsSubject.next(lightParams);
-        this.cleanupLightRig(document);
-        this.lightrig = this.createLightMtlx(mx, lightParams);
-        document.importLibrary(this.lightrig);
 
-        this.lights = this.findLights(document);
-        this.lightData = this.registerLights(mx, this.lights, genContext);
+        const workerParams: MxLightParams = {
+            direction: [lightParams.direction.x, lightParams.direction.y, lightParams.direction.z],
+            color: [lightParams.color.r, lightParams.color.g, lightParams.color.b],
+            intensity: lightParams.intensity,
+        };
+        const res = await this.client.run<MxLightParams, { lightData: MxLightDataDto[] }>(
+            MX_TASK.SETUP_LIGHTS,
+            workerParams,
+            { label: 'Setting up lights' },
+        );
+        const rotation = this.getLightRotation();
+        this.lightData = res.lightData.map((l) => ({
+            type: l.type,
+            direction: new THREE.Vector3(...l.direction).transformDirection(rotation),
+            color: new THREE.Vector3(...l.color),
+            intensity: l.intensity,
+        }));
+        this.lights = this.lightData;
 
         this.irradianceTexture = this.prepareEnvTexture(
             envIrradianceMap,
@@ -222,6 +207,7 @@ export class MaterialXLightsService {
         loadedTexture.mapping = THREE.EquirectangularReflectionMapping;
 
         if (!customHdrPath) {
+            this.defaultLightParams = workerParams;
             this.defaultRadianceTexture = this.radianceTexture;
             this.defaultIrradianceTexture = this.irradianceTexture;
             this.defaultLightData = this.lightData;
@@ -252,39 +238,6 @@ export class MaterialXLightsService {
             envMap = float32Data;
         }
         return envMap;
-    }
-
-    /**
-     * Create a MaterialX light document from analyzed light parameters
-     * Initializes both Three.js and MaterialX directional lights
-     * @param mx - MaterialX library instance
-     * @param lightParams - Light parameters (direction, color, intensity)
-     * @param scene - Three.js scene for the default light
-     * @returns MaterialX document containing the light definition
-     */
-    private createLightMtlx(
-        mx: any,
-        lightParams: {
-            direction: THREE.Vector3;
-            color: THREE.Color;
-            intensity: number;
-        },
-    ) {
-        const doc = mx.createDocument();
-        const dirLight = doc.addNode('directional_light', 'dir_light', 'lightshader');
-
-        const directionInput = dirLight.addInput('direction');
-        directionInput.setValueVector3(
-            new mx.Vector3(lightParams.direction.x, lightParams.direction.y, lightParams.direction.z),
-        );
-
-        const colorInput = dirLight.addInput('color');
-        colorInput.setValueColor3(new mx.Color3(lightParams.color.r, lightParams.color.g, lightParams.color.b));
-
-        const intensityInput = dirLight.addInput('intensity');
-        intensityInput.setValueFloat(lightParams.intensity);
-
-        return doc;
     }
 
     /**
@@ -337,66 +290,5 @@ export class MaterialXLightsService {
         this.lightData[0].direction = direction;
         this.lightData[0].color = new THREE.Vector3(threeLight.color.r, threeLight.color.g, threeLight.color.b);
         this.lightData[0].intensity = threeLight.intensity;
-    }
-
-    /**
-     * Find all light shader nodes in a MaterialX document
-     * @param doc - MaterialX document to search
-     * @returns Array of light shader nodes found in the document
-     */
-    private findLights(doc: any) {
-        const lights = [];
-        for (const node of doc.getNodes()) {
-            if (node.getType() === 'lightshader') {
-                lights.push(node);
-            }
-        }
-        return lights;
-    }
-
-    /**
-     * Register lights in shader generation context
-     * Binds light shaders and extracts light data for rendering
-     * Applies global light rotation and configures max active light sources
-     * @param mx - MaterialX library instance
-     * @param lights - Array of MaterialX light nodes to register
-     * @param genContext - Shader generation context
-     * @returns Array of processed light data with type, direction, color, and intensity
-     */
-    private registerLights(mx: any, lights: any, genContext: any) {
-        mx.HwShaderGenerator.unbindLightShaders(genContext);
-
-        const lightTypesBound: any = {};
-        const lightData = [];
-        let lightId = 1;
-        for (const light of lights) {
-            const nodeDef = light.getNodeDef();
-            const nodeName = nodeDef.getName();
-            if (!lightTypesBound[nodeName]) {
-                lightTypesBound[nodeName] = lightId;
-                mx.HwShaderGenerator.bindLightShader(nodeDef, lightId++, genContext);
-            }
-
-            const lightDirection = light.getValueElement('direction').getValue().getData().data();
-            const lightColor = light.getValueElement('color').getValue().getData().data();
-            const lightIntensity = light.getValueElement('intensity').getValue().getData();
-
-            const rotatedLightDirection = new THREE.Vector3(...lightDirection);
-            rotatedLightDirection.transformDirection(this.getLightRotation());
-
-            lightData.push({
-                type: lightTypesBound[nodeName],
-                direction: rotatedLightDirection,
-                color: new THREE.Vector3(...lightColor),
-                intensity: lightIntensity,
-            });
-        }
-
-        genContext.getOptions().hwMaxActiveLightSources = Math.max(
-            genContext.getOptions().hwMaxActiveLightSources,
-            lights.length,
-        );
-
-        return lightData;
     }
 }

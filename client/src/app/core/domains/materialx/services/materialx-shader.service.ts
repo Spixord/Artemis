@@ -1,21 +1,25 @@
 import { inject, Injectable } from '@angular/core';
 import * as THREE from 'three/webgpu';
 
-import { MaterialXWasmService } from '@core/domains/materialx/services/materialx-wasm.service';
 import { MaterialXLightsService } from '@core/domains/materialx/services/materialx-lights.service';
 import { MaterialXUniformService } from '@core/domains/materialx/services/materialx-uniforms.service';
 import { ShaderBallUtilsService } from '@core/domains/materialx/services/shader-ball-utils.service';
 import { VisibilityService } from '@services/visibility-service';
 import { MaterialxRenderService } from '@core/domains/materialx/services/materialx-render.service';
+import { MX_TASK, MxGenerateResult } from '@workers/materialx/materialx-worker.types';
+import { MaterialXWorkerClient } from '@core/domains/materialx/services/materialx-worker-client.service';
+import { SceneCoreService } from '@services/scene/scene-core.service';
+import { JobContext } from '@jobs/job.types';
 
 @Injectable()
 export class MaterialXShaderService {
-    private readonly materialXWasmService = inject(MaterialXWasmService);
+    private readonly client = inject(MaterialXWorkerClient);
     private readonly materialXUniformService = inject(MaterialXUniformService);
     private readonly materialXLightsService = inject(MaterialXLightsService);
     private readonly shaderBallUtilsService = inject(ShaderBallUtilsService);
     private readonly materialXRenderService = inject(MaterialxRenderService);
     private readonly visibilityService = inject(VisibilityService);
+    private readonly sceneCoreService = inject(SceneCoreService);
 
     private shaderBallMesh!: THREE.Mesh;
 
@@ -43,24 +47,17 @@ export class MaterialXShaderService {
         return this.materialXRenderService.materialXCache;
     }
 
-    setAssignMaterial(assignName: string, geomName: string, materialName = 'M_Default', lookName = 'L_Default'): void {
-        const doc = this.materialXWasmService.getDocument;
-
-        if (!doc) {
-            throw new Error('[MaterialXShaderService] MaterialX document is not initialized');
-        }
-
-        this.materialXRenderService.setAssignMaterial(doc, assignName, geomName, materialName, lookName);
+    setAssignMaterial(
+        assignName: string,
+        geomName: string,
+        materialName = 'M_Default',
+        lookName = 'L_Default',
+    ): Promise<void> {
+        return this.materialXRenderService.setAssignMaterial(assignName, geomName, materialName, lookName);
     }
 
-    removeMaterialAssign(assignName: string, lookName = 'L_Default'): void {
-        const doc = this.materialXWasmService.getDocument;
-
-        if (!doc) {
-            return;
-        }
-
-        this.materialXRenderService.removeMaterialAssign(doc, assignName, lookName);
+    removeMaterialAssign(assignName: string, lookName = 'L_Default'): Promise<void> {
+        return this.materialXRenderService.removeMaterialAssign(assignName, lookName);
     }
 
     makeAssignName(name: string, uuid: string): string {
@@ -71,28 +68,17 @@ export class MaterialXShaderService {
         return this.materialXRenderService.makeGeomName(groupName, childName, uuid);
     }
 
-    getAssignMaterial(doc: any, assignName: string, lookName = 'L_Default'): any {
-        return this.materialXRenderService.getAssignMaterial(doc, assignName, lookName);
+    updateShaderForGeometry(obj: THREE.Mesh, currentMode = 'solid', lookName = 'L_Default'): Promise<void> {
+        return this.materialXRenderService.updateShaderForGeometry(obj, currentMode, lookName);
     }
 
-    getMaterialElement(assignMaterial: any): any {
-        return this.materialXRenderService.getMaterialElement(assignMaterial);
-    }
-
-    findShaderElement(material: any): any {
-        return this.materialXRenderService.findShaderElement(material);
-    }
-
-    generateShaderMaterial(elem: any): THREE.NodeMaterial | null {
-        return this.materialXRenderService.generateShaderMaterial(elem);
-    }
-
-    updateShaderForGeometry(obj: THREE.Mesh, currentMode = 'solid', lookName = 'L_Default'): void {
-        this.materialXRenderService.updateShaderForGeometry(obj, currentMode, lookName);
-    }
-
-    buildMaterialForMesh(child: THREE.Mesh, groupName: string, lookName = 'L_Default', currentMode = 'material'): void {
-        this.materialXRenderService.buildMaterialForMesh(child, groupName, lookName, currentMode);
+    buildMaterialForMesh(
+        child: THREE.Mesh,
+        groupName: string,
+        lookName = 'L_Default',
+        currentMode = 'material',
+    ): Promise<void> {
+        return this.materialXRenderService.buildMaterialForMesh(child, groupName, lookName, currentMode);
     }
 
     disposeMaterial(child: THREE.Mesh): void {
@@ -130,32 +116,23 @@ export class MaterialXShaderService {
         }
     }
 
-    async initDefaultConfig(): Promise<void> {
-        const mx = this.materialXWasmService.module;
-        const doc = this.materialXWasmService.getDocument;
+    async initialize(context: JobContext = {}): Promise<void> {
+        const radiance = await this.materialXLightsService.initializeLighting(
+            this.materialXRenderService.getRenderer(),
+        );
+        this.sceneCoreService.scene.userData['isRealBg'] = false;
+        this.sceneCoreService.setBackground(radiance);
 
-        if (!mx || !doc) {
-            throw new Error('Wasm module not initialized');
-        }
-
-        if (!doc.getLook('L_Default')) {
-            doc.addLook('L_Default');
-        }
-
-        const surfaceNode = doc.addNode('standard_surface', 'surface', 'surfaceshader');
-
-        const materialName = 'M_Default';
-
-        const materialNode = doc.addMaterialNode(materialName);
-
-        const surfaceShaderInput = materialNode.addInput('surfaceshader', 'surfaceshader');
-
-        surfaceShaderInput.setConnectedNode(surfaceNode);
-
-        const nodeMaterial = this.generateShaderMaterial(surfaceNode);
-
-        if (nodeMaterial) {
-            this.materialXRenderService.materialXCache.set(materialName, nodeMaterial);
+        const res = await this.client.run<unknown, MxGenerateResult>(
+            MX_TASK.GENERATE,
+            { target: { kind: 'node', name: 'surface' }, lookName: 'L_Default', cachedMaterials: [] },
+            { label: 'Default material', context, uiMode: 'BLOCK_TAB' },
+        );
+        if (res.status === 'ok') {
+            this.materialXRenderService.materialXCache.set(
+                'M_Default',
+                this.materialXRenderService.buildNodeMaterial(res),
+            );
         }
     }
 
@@ -212,8 +189,6 @@ export class MaterialXShaderService {
                 updateMaterialUniforms(shaderBall.userData['MaterialX']);
             }
         }
-
-        void this.visibilityService;
     }
 
     async importHDRI(): Promise<void> {
@@ -234,25 +209,13 @@ export class MaterialXShaderService {
             try {
                 const fileUrl = URL.createObjectURL(file);
 
-                const mx = this.materialXWasmService.module;
-
-                const doc = this.materialXWasmService.getDocument;
-
-                const genContext = this.materialXWasmService.genContext;
-
                 const renderer = this.materialXRenderService.getRenderer();
 
-                if (!mx || !doc || !genContext || !renderer) {
+                if (!renderer) {
                     throw new Error('MaterialX rendering runtime is not ready');
                 }
 
-                const radianceTexture = await this.materialXLightsService.initializeLighting(
-                    mx,
-                    doc,
-                    genContext,
-                    renderer,
-                    fileUrl,
-                );
+                const radianceTexture = await this.materialXLightsService.initializeLighting(renderer, fileUrl);
 
                 this.setEnvironment();
 

@@ -4,21 +4,25 @@ import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.s
 import {
     DataRef,
     Node,
+    NodeConnection,
     NodeGraphDomain,
     NodePosition,
     WasmNodeDef,
 } from '@core/domains/node-graph/types/node-graph.types';
 import { StepImportMeta, StepPartMeta } from '@app/plugins/cad/types/step-import.types';
+import { decomposeStepTransform, isIdentityTransform } from '@app/plugins/cad/utils/step-transform.util';
 
 /** Must match `display_name` of the StepPart declaration in the CAD plugin. */
 const STEP_PART_NODE_LABEL = 'Step Part';
 
 /** `dataRefs` key under which the root owner references the stored source file. */
 export const STEP_SOURCE_REF_KEY = 'source';
+const TRANSFORM_NODE_LABEL = 'Transform';
 
 type ImportContext = {
     sourceId: string;
     partDef: WasmNodeDef;
+    transformDef: WasmNodeDef;
     childrenByParent: Map<number, StepPartMeta[]>;
 };
 
@@ -40,9 +44,13 @@ export class StepHierarchyGraphService {
      */
     materialize(sourceId: string, meta: StepImportMeta, sourceRef: DataRef): number {
         const partDef = this.graphCoreService.findNodeDefByName(this.DOMAIN, STEP_PART_NODE_LABEL);
+        const transformDef = this.graphCoreService.findNodeDefByName(this.DOMAIN, TRANSFORM_NODE_LABEL);
 
         if (!partDef) {
             throw new Error(`[StepHierarchyGraphService] Node "${STEP_PART_NODE_LABEL}" is not registered`);
+        }
+        if (!transformDef) {
+            throw new Error(`[StepHierarchyGraphService] Node "${TRANSFORM_NODE_LABEL}" is not registered`);
         }
 
         const rootGraphId = this.graphCoreService.GLOBAL_GEOMETRY_ID;
@@ -62,7 +70,7 @@ export class StepHierarchyGraphService {
         );
 
         this.graphCoreService.addNodeToGraph(this.DOMAIN, rootGraphId, root);
-        this.populate(root, rootGraphId, 0, { sourceId, partDef, childrenByParent });
+        this.populate(root, rootGraphId, 0, { sourceId, partDef, transformDef, childrenByParent });
 
         return root.nodeId;
     }
@@ -78,7 +86,8 @@ export class StepHierarchyGraphService {
             owner.uuid,
         );
 
-        const nodes = new Map<number, Node>();
+        const nodes = new Map(graph.nodes);
+        const connections = new Map(graph.connections);
         const owners: { owner: Node; partId: number }[] = [];
 
         (ctx.childrenByParent.get(partId) ?? []).forEach((part, index) => {
@@ -93,13 +102,33 @@ export class StepHierarchyGraphService {
                 return;
             }
 
-            const node = this.createPartNode(ctx, part, name, position);
+            const partNode = this.createPartNode(ctx, part, name, position);
+            nodes.set(partNode.nodeId, partNode);
 
-            nodes.set(node.nodeId, node);
+            const transformNode = this.createTransformNode(ctx, part, name, {
+                x: position.x + 320,
+                y: position.y,
+            });
+
+            if (transformNode) {
+                nodes.set(transformNode.nodeId, transformNode);
+
+                const connection = this.createConnection(
+                    partNode,
+                    'object', // Step Part output name
+                    transformNode,
+                    'Object', // Transform input name
+                );
+
+                connections.set(connection.connectionId, connection);
+            }
         });
 
-        // One commit per level; avoids cloning the graph for every node.
-        this.graphCoreService.commitGraph(this.DOMAIN, graphId, { ...graph, nodes });
+        this.graphCoreService.commitGraph(this.DOMAIN, graphId, {
+            ...graph,
+            nodes,
+            connections,
+        });
 
         for (const child of owners) {
             this.populate(child.owner, graphId, child.partId, ctx);
@@ -137,11 +166,73 @@ export class StepHierarchyGraphService {
         return node;
     }
 
-    private setInput(node: Node, name: string, value: number | string): void {
+    private createTransformNode(
+        ctx: ImportContext,
+        part: StepPartMeta,
+        name: string,
+        position: NodePosition,
+    ): Node | null {
+        const t = decomposeStepTransform(part.world_transform);
+
+        if (isIdentityTransform(t)) {
+            return null; // nothing to apply, keep the graph clean
+        }
+
+        const node = this.graphCoreService.createNode(this.DOMAIN, ctx.transformDef.id, position, {}, 'object');
+
+        node.name = `${name} Transform`;
+
+        this.setInput(node, 'Translate', t.translation);
+        this.setInput(node, 'Rotate', t.rotation);
+        this.setInput(node, 'Scale', t.scale);
+
+        return node;
+    }
+
+    private createConnection(from: Node, fromPort: string, to: Node, toPort: string): NodeConnection {
+        const output = from.outputs.find((port) => port.name === fromPort);
+        const input = to.inputs.find((port) => port.name === toPort);
+
+        if (!output || !input) {
+            throw new Error(
+                `[StepHierarchyGraphService] Cannot connect ${from.name}.${fromPort} -> ${to.name}.${toPort}`,
+            );
+        }
+
+        const connectionId = this.graphCoreService.generateConnectionId();
+
+        const connection: NodeConnection = {
+            uuid: this.graphCoreService.generateConnectionUuid(),
+            connectionId,
+
+            fromNodeUuid: from.uuid,
+            fromNodeId: from.nodeId,
+
+            toNodeUuid: to.uuid,
+            toNodeId: to.nodeId,
+
+            fromOutputId: output.id,
+            toInputId: input.id,
+
+            fromPortKey: output.attributes?.portKey ?? output.name,
+            toPortKey: input.attributes?.portKey ?? input.name,
+
+            type: 'default',
+        };
+
+        // Keep the port-level connection state consistent with the graph.
+        output.connections.push(String(connectionId));
+        input.connected = true;
+        input.connectionId = connectionId;
+
+        return connection;
+    }
+
+    private setInput(node: Node, name: string, value: number | string | number[]): void {
         const input = node.inputs.find((candidate) => candidate.name === name);
 
         if (!input) {
-            throw new Error(`[StepHierarchyGraphService] Step Part has no input "${name}"`);
+            throw new Error(`[StepHierarchyGraphService] ${node.name} has no input "${name}"`);
         }
 
         input.value = value;

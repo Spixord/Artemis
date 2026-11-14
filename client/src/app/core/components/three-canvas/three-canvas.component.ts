@@ -37,7 +37,6 @@ import { CameraControlsService } from '@services/core/camera-controls.service';
 import { InfiniteDragEndReason, InfiniteDragMove, InfiniteDragStart } from '@directives/infinite-drag.types';
 import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-api.service';
 import { ViewportOperationSurface } from '@core/tools/types/operation-surface.types';
-import { StepSourceService } from '@app/plugins/cad/services/step-source.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -68,7 +67,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
     private readonly graphCoreService = inject(GraphCoreService);
     private readonly graphSessionService = inject(GraphSessionService);
     private readonly cameraControlsService = inject(CameraControlsService);
-    private readonly stepSourceService = inject(StepSourceService);
 
     // Pointer/drag tracking
     private pointerDownPos: { x: number; y: number } | null = null;
@@ -118,8 +116,6 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         await this.sceneFacadeService.initializeAll(this.canvasContainer()!.nativeElement, this.viewportId());
 
         await this.tapeExecutorService.execute('topology');
-
-        this.stepSourceService.releaseRestored();
 
         this.rendererService.startLoop(this.viewportId(), this.sceneFacadeService.camera);
 
@@ -183,7 +179,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         el.removeEventListener('pointerdown', this.pointerDownHandler);
         el.removeEventListener('pointermove', this.pointerMoveHandler);
         el.removeEventListener('pointerup', this.pointerUpHandler);
-        el.addEventListener('pointercancel', this.pointerCancelHandler);
+        el.removeEventListener('pointercancel', this.pointerCancelHandler);
     }
 
     private getActiveCanvas(): HTMLCanvasElement {

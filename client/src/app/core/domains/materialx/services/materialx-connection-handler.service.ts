@@ -3,80 +3,74 @@ import { IConnectionHandler } from '@core/domains/node-graph/interfaces/connecti
 import { Node, NodeInput, NodeOutput } from '@core/domains/node-graph/types/node-graph.types';
 import { MaterialXNodeOperationsService } from './graph/materialx-node-operations.service';
 import { ShaderIntegrationService } from './graph/shader-integration.service';
+import { MaterialXWorkerClient } from '@core/domains/materialx/services/materialx-worker-client.service';
+import { MX_TASK, MxGraphOp, MxGraphOpResult } from '@workers/materialx/materialx-worker.types';
 
 @Injectable()
 export class MaterialXConnectionHandlerService implements IConnectionHandler {
     private readonly materialXNodeService = inject(MaterialXNodeOperationsService);
     private readonly shaderIntegrationService = inject(ShaderIntegrationService);
+    private readonly client = inject(MaterialXWorkerClient);
 
     onConnect(fromNode: Node, fromOutput: NodeOutput, toNode: Node, toInput: NodeInput): boolean {
-        const nodeMap = this.materialXNodeService.getNodeMap;
-        const fromMaterialXNode = nodeMap.get(fromNode.nodeId);
-        const toMaterialXNode = nodeMap.get(toNode.nodeId);
-
-        if (!fromMaterialXNode || !toMaterialXNode) {
-            return true; // Allow connection even if MaterialX nodes don't exist (generic mode)
-        }
-
-        try {
-            if (fromNode.category === 'input' && toInput.name) {
-                // Input node connection
-                toMaterialXNode.getInput(toInput.name).setConnectedInterfaceName(fromNode.name);
-            } else if (toNode.category === 'output') {
-                // Output node connection
-                toMaterialXNode.setConnectedNode(fromMaterialXNode);
-            } else if (fromNode.category === 'nodegraph') {
-                // NodeGraph output connection
-                toMaterialXNode.setConnectedOutput(toInput.name, fromMaterialXNode.getOutput(fromOutput.name));
-                if (fromMaterialXNode.getOutputs().length === 1) {
-                    const inputElement = toMaterialXNode.getInput(toInput.name);
-                    inputElement.removeAttribute('output');
-                }
-            } else {
-                // Standard node connection
-                toMaterialXNode.setConnectedNode(toInput.name, fromMaterialXNode);
-            }
-
-            this.shaderIntegrationService.invalidateConnectivityCache();
+        if (
+            !this.materialXNodeService.getNodeMeta(fromNode.nodeId) ||
+            !this.materialXNodeService.getNodeMeta(toNode.nodeId)
+        ) {
             return true;
-        } catch (error) {
-            console.error('Failed to create MaterialX connection:', error);
-            return false;
         }
+
+        const kind =
+            fromNode.category === 'input' && toInput.name
+                ? 'interface'
+                : toNode.category === 'output'
+                  ? 'output'
+                  : fromNode.category === 'nodegraph'
+                    ? 'nodegraph'
+                    : 'node';
+
+        this.send(
+            {
+                op: 'connect',
+                kind,
+                fromNodeId: fromNode.nodeId,
+                fromNodeName: fromNode.name,
+                fromOutputName: fromOutput.name,
+                toNodeId: toNode.nodeId,
+                toInputName: toInput.name,
+            },
+            'Connect',
+        );
+        return true;
     }
 
     onDisconnect(toNode: Node, toInput: NodeInput): void {
-        const nodeMap = this.materialXNodeService.getNodeMap;
-        const toMaterialXNode = nodeMap.get(toNode.nodeId);
-
-        if (!toMaterialXNode) {
+        if (!this.materialXNodeService.getNodeMeta(toNode.nodeId)) {
             return;
         }
 
-        try {
-            // Store the current UI value before disconnecting
-            const currentUIValue = toInput.value;
+        this.send(
+            {
+                op: 'disconnect',
+                toNodeId: toNode.nodeId,
+                toInputName: toInput.name,
+                restoreValue: toInput.value,
+                type: toInput.type,
+            },
+            'Disconnect',
+        );
+    }
 
-            const inputNode = toMaterialXNode.getInput(toInput.name);
-            if (inputNode) {
-                inputNode.setConnectedNode(null);
-            }
-
-            // Restore the last manually-set value
-            if (currentUIValue !== undefined && currentUIValue !== null) {
-                this.materialXNodeService['setValue'](
-                    toMaterialXNode,
-                    toInput.type,
-                    toInput.name,
-                    'input',
-                    currentUIValue,
-                    null,
-                );
-            }
-
-            this.shaderIntegrationService.invalidateConnectivityCache();
-        } catch (error) {
-            console.error('Failed to remove MaterialX connection:', error);
-        }
+    private send(op: MxGraphOp, label: string): void {
+        this.shaderIntegrationService.invalidateConnectivityCache();
+        this.client
+            .run<{ ops: MxGraphOp[] }, MxGraphOpResult>(MX_TASK.GRAPH_OP, { ops: [op] }, { label })
+            .then((r) => {
+                if (r.errors[0]) {
+                    console.error(`MaterialX ${label} failed:`, r.errors[0]);
+                }
+                this.shaderIntegrationService.invalidateConnectivityCache();
+            })
+            .catch((e) => console.error(`MaterialX ${label} failed:`, e));
     }
 }

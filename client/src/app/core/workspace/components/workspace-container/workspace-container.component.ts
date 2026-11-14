@@ -20,13 +20,14 @@ import { PrimaryGraphSessionRegistryService } from '@core/workspace/services/pri
 import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session.token';
 import { TabJobOverlayComponent } from '@shared/components/tab-job-overlay/tab-job-overlay.component';
 import { JobManagerService } from '@jobs/job-manager.service';
+import { ArtemisButtonComponent } from '@shared/components/button';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'artemis-workspace-container',
     templateUrl: './workspace-container.component.html',
     standalone: true,
-    imports: [CommonModule, NgIcon, WorkspaceTabSelectorComponent, TabJobOverlayComponent],
+    imports: [CommonModule, NgIcon, WorkspaceTabSelectorComponent, TabJobOverlayComponent, ArtemisButtonComponent],
     viewProviders: [
         provideIcons({
             lucideX,
@@ -111,6 +112,7 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
         const inputs: Record<string, unknown> = {
             container: this.container(),
             active: tab.id === this.containerTabs.activeTabId,
+            tabId: tab.id,
         };
 
         if (tab.viewportId !== undefined) {

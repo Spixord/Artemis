@@ -20,6 +20,7 @@ import {
     ArtemisDropdownPanelDirective,
     ArtemisDropdownTriggerDirective,
 } from '@shared/components/dropdown';
+import { environment } from '../../../../environments/environment';
 
 @Component({
     selector: 'artemis-topbar',
@@ -96,12 +97,9 @@ export class TopbarComponent {
         });
     }
 
-    navigateTo(path: string): void {
-        window.dispatchEvent(
-            new CustomEvent('shell:navigate', {
-                detail: path,
-            }),
-        );
+    navigateToLogin(): void {
+        const loginUrl = new URL('/login', environment.spixordBaseUrl);
+        window.location.assign(loginUrl.toString());
     }
 }
 
@@ -118,13 +116,11 @@ export const generateGradient = (seed: string): string => {
         'linear-gradient(135deg, #d3321d, #ffcf67)',
     ];
 
-    const hash = seed
-        .split('')
-        .reduce(
-            // eslint-disable-next-line no-bitwise
-            (acc, char) => char.charCodeAt(0) + ((acc << 5) - acc),
-            0,
-        );
+    const hash = seed.split('').reduce(
+        // eslint-disable-next-line no-bitwise
+        (acc, char) => char.charCodeAt(0) + ((acc << 5) - acc),
+        0,
+    );
 
     const index = ((hash % gradients.length) + gradients.length) % gradients.length;
 

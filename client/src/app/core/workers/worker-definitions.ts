@@ -17,5 +17,17 @@ export const WORKER_DEFINITIONS = new InjectionToken<readonly WorkerDefinition[]
                     name: 'artemis-cad-worker',
                 }),
         },
+
+        {
+            kind: 'materialx',
+            maxInstances: 1,
+            cancellationGraceMs: 1500,
+            terminateOnCancellationTimeout: false,
+            create: (): Worker =>
+                new Worker(new URL('../../../workers/materialx/materialx.worker', import.meta.url), {
+                    type: 'module',
+                    name: 'artemis-materialx-worker',
+                }),
+        },
     ],
 });

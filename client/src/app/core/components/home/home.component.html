@@ -6,4 +6,15 @@
     </div>
 
     <artemis-statusbar/>
+
+    @if (sceneLoadStateService.active()) {
+        <div aria-live="polite"
+             class="fixed inset-0 z-[1000] flex flex-col items-center justify-center gap-4 bg-ui-canvas" role="status">
+            <div class="text-sm">{{ sceneLoadStateService.label() }}</div>
+            <div class="h-1.5 w-80 overflow-hidden rounded bg-ui-surface-raised">
+                <div class="h-full bg-blue-500 transition-[width] duration-200"
+                     [style.width.%]="sceneLoadStateService.progress()"></div>
+            </div>
+        </div>
+    }
 </div>

@@ -19,28 +19,13 @@ export class NodePaletteService {
     }
 
     initializeNodeDefinitions(): void {
-        const doc = this.materialXWasmService.getDocument;
-        const nodeDefs: NodeDefinition[] = [];
-
-        // Get all MaterialX node definitions dynamically
-        const allNodeDefs = doc.getNodeDefs() as any[];
-
-        allNodeDefs.forEach((nodeDef: any) => {
-            if (nodeDef) {
-                const definition = this.createNodeDefinition(nodeDef);
-                nodeDefs.push(definition);
-            }
-        });
-
-        // Get all MaterialX node graphs dynamically
-        const allNodeGraphs = doc.getNodeGraphs() as any[];
-
-        allNodeGraphs.forEach((nodeGraph: any) => {
-            if (nodeGraph) {
-                const definition = this.createNodeGraphDefinition(nodeGraph);
-                nodeDefs.push(definition);
-            }
-        });
+        const nodeDefs: NodeDefinition[] = this.materialXWasmService.nodeDefs.map((d) => ({
+            id: d.id,
+            name: this.getDisplayName(d.id),
+            type: d.type,
+            category: d.category,
+            description: d.description,
+        }));
 
         this.categorizeNodes(nodeDefs);
 
@@ -48,27 +33,6 @@ export class NodePaletteService {
         nodeDefs.push(...standaloneNodes);
 
         this.nodeDefsSubject.next(nodeDefs);
-    }
-
-    private createNodeDefinition(nodeDef: any): NodeDefinition {
-        return {
-            id: nodeDef.getName(),
-            name: this.getDisplayName(nodeDef.getName()),
-            type: nodeDef.getType(),
-            category: nodeDef.getNodeGroup(),
-            description: nodeDef.getDocString() || nodeDef.getAttribute('doc') || '',
-        };
-    }
-
-    private createNodeGraphDefinition(nodeGraph: any): NodeDefinition {
-        const nodeGraphId = nodeGraph.getName();
-        return {
-            id: nodeGraphId,
-            name: this.getDisplayName(nodeGraphId),
-            category: nodeGraph.getCategory(),
-            type: nodeGraph.getType(),
-            description: nodeGraph.getDocString() || nodeGraph.getAttribute('doc') || 'Material node graph',
-        };
     }
 
     private categorizeNodes(nodeDefs: NodeDefinition[]): void {

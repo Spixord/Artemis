@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { LayoutService } from '@services/core/layout.service';
 import { WorkspaceContainerComponent } from '@core/workspace/components/workspace-container/workspace-container.component';
 import { SidebarPaneComponent } from '@components/sidebar-pane/sidebar-pane.component';
+import { DesktopConnectionPanelComponent } from '@app/integration/desktop-connection-panel.component';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
     standalone: true,
-    imports: [WorkspaceContainerComponent, SidebarPaneComponent],
+    imports: [WorkspaceContainerComponent, SidebarPaneComponent, DesktopConnectionPanelComponent],
     templateUrl: './editor-layout.component.html',
     styleUrl: './editor-layout.component.css',
 })

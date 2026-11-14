@@ -18,29 +18,27 @@ export class MaterialAssignmentService {
         return this.materialAssignments;
     }
 
-    assignMaterialToGeometry(obj: THREE.Mesh, assignName: string, geomName: string, materialNodeId: number): void {
-        const nodeMap = this.materialXNodeService.getNodeMap;
-        const materialXNode = nodeMap.get(materialNodeId);
-
-        if (!obj || ((!materialXNode || materialXNode.getType() !== 'material') && materialNodeId !== -1)) {
+    async assignMaterialToGeometry(
+        obj: THREE.Mesh,
+        assignName: string,
+        geomName: string,
+        materialNodeId: number,
+    ): Promise<void> {
+        const meta = this.materialXNodeService.getNodeMeta(materialNodeId);
+        if (!obj || ((!meta || meta.type !== 'material') && materialNodeId !== -1)) {
             return;
         }
+        this.materialAssignments.set(assignName, materialNodeId);
 
-        // Store assignment
-        this.materialAssignments.set(`${assignName}`, materialNodeId);
+        await (materialNodeId === -1
+            ? this.materialXShaderService.setAssignMaterial(assignName, geomName)
+            : this.materialXShaderService.setAssignMaterial(assignName, geomName, meta!.name));
 
-        if (materialNodeId === -1) {
-            this.materialXShaderService.setAssignMaterial(assignName, geomName);
-        } else {
-            this.materialXShaderService.setAssignMaterial(assignName, geomName, materialXNode.getName());
-        }
-
-        // Update shader
-        this.materialXShaderService.updateShaderForGeometry(obj, this.viewportShadingService.currentMode());
+        await this.materialXShaderService.updateShaderForGeometry(obj, this.viewportShadingService.currentMode());
     }
 
     clearMaterialAssignment(assignName: string): void {
-        this.materialXShaderService.removeMaterialAssign(assignName);
+        void this.materialXShaderService.removeMaterialAssign(assignName);
         this.materialAssignments.delete(assignName);
     }
 
@@ -87,10 +85,9 @@ export class MaterialAssignmentService {
 
     // Remove node-related assignments when a node is removed
     clearNodeAssignments(nodeId: number): void {
-        const nodeMap = this.materialXNodeService.getNodeMap;
-        const materialXNode = nodeMap.get(nodeId);
+        const meta = this.materialXNodeService.getNodeMeta(nodeId);
 
-        if (materialXNode?.getType() === 'material') {
+        if (meta?.type === 'material') {
             // Find and clear any assignments using this material
             const assignmentsToRemove: string[] = [];
             this.materialAssignments.forEach((assignedMaterialId, assignName) => {

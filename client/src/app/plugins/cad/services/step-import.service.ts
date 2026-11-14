@@ -25,12 +25,15 @@ export class StepImportService {
 
         try {
             this.stepHierarchyGraphService.materialize(source.sourceId, source.meta, sourceRef);
-
-            if (!(await this.tapeExecutorService.execute('topology', 'viewport'))) {
-                throw new Error('[StepImportService] Executing the imported graph failed');
-            }
-        } finally {
+        } catch (error) {
+            // Nothing references this session yet; don't leak it.
             this.stepSourceService.release([source]);
+            throw error;
+        }
+
+        // The session stays open: the graph's Step Part nodes re-evaluate on every recompile.
+        if (!(await this.tapeExecutorService.execute('topology', 'viewport'))) {
+            throw new Error('[StepImportService] Executing the imported graph failed');
         }
     }
 }

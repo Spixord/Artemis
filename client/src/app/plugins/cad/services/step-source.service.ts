@@ -13,6 +13,7 @@ import {
     CadStepImportPayload,
     CadStepImportResult,
 } from '@app/plugins/cad/types/cad-worker.types';
+import { SceneLoadStateService } from '@app/core/services/scene/scene-load-state.service';
 
 export type OpenedSource = { sourceId: string; meta: StepImportMeta };
 export type RestoreFailure = { sourceId: string; fileName: string; reason: string };
@@ -23,6 +24,10 @@ export class StepSourceService {
     private readonly jobManagerService = inject(JobManagerService);
     private readonly sceneApiService = inject(SceneApiService);
     private readonly graphCoreService = inject(GraphCoreService);
+    private readonly sceneLoadStateService = inject(SceneLoadStateService);
+
+    readonly restoreFailures = signal<RestoreFailure[]>([]);
+    private readonly opened = new Map<string, OpenedSource>();
 
     /** The reference the graph persists for a stored STEP file. */
     createRef(blobId: string, sizeBytes: number, fileName: string, quality: number): DataRef {
@@ -55,11 +60,17 @@ export class StepSourceService {
 
         this.wasmPluginApiService.commandBinary(CAD_PLUGIN_ID, 'register_preview', new Uint8Array(envelope));
 
-        return { sourceId, meta };
+        const source: OpenedSource = { sourceId, meta };
+
+        this.opened.set(sourceId, source);
+
+        return source;
     }
 
     release(sources: readonly OpenedSource[]): void {
         for (const { sourceId } of sources) {
+            this.opened.delete(sourceId);
+
             try {
                 this.wasmPluginApiService.command(CAD_PLUGIN_ID, 'discard_preview', { source_id: sourceId });
             } catch (error) {
@@ -68,14 +79,10 @@ export class StepSourceService {
         }
     }
 
-    readonly restoreFailures = signal<RestoreFailure[]>([]);
-
-    private restored: OpenedSource[] = [];
-
     /** Re-opens every stored source referenced by the loaded graphs */
     async restore(): Promise<void> {
         // A newly loaded scene replaces the previous scene's sessions.
-        this.releaseRestored();
+        this.releaseAll();
 
         const refs = new Map<string, DataRef>();
 
@@ -85,17 +92,20 @@ export class StepSourceService {
             refs.set(ref.blobId, ref);
         }
 
+        let index = 0;
         const failures: RestoreFailure[] = [];
 
         // Sequential: the OCCT module is single-threaded and each open tessellates the whole file.
         for (const [sourceId, ref] of refs) {
             const fileName = String(ref.metadata?.['fileName'] ?? 'source.step');
 
+            this.sceneLoadStateService.step(`Importing ${fileName}`, 60 + (index++ / refs.size) * 35);
+
             try {
                 const bytes = await this.download(ref);
                 const quality = Number(ref.metadata?.['quality'] ?? DEFAULT_QUALITY);
 
-                this.restored.push(await this.open(sourceId, bytes, fileName, quality));
+                await this.open(sourceId, bytes, fileName, quality);
             } catch (error) {
                 failures.push({
                     sourceId,
@@ -108,9 +118,8 @@ export class StepSourceService {
         this.restoreFailures.set(failures);
     }
 
-    releaseRestored(): void {
-        this.release(this.restored);
-        this.restored = [];
+    releaseAll(): void {
+        this.release([...this.opened.values()]);
     }
 
     async download(ref: DataRef): Promise<Uint8Array<ArrayBuffer>> {

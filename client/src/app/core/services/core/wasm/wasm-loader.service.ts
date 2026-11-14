@@ -18,6 +18,7 @@ export class WasmLoaderService {
     private modulePromise: Promise<ArtemisWasmModule> | null = null;
     private initialized = false;
     private initPromise: Promise<void> | null = null;
+    private readyWaiters: { resolve: () => void; reject: (error: unknown) => void }[] = [];
 
     constructor() {
         if (WasmLoaderService.instance) {
@@ -84,17 +85,30 @@ export class WasmLoaderService {
                     await this.initRenderer(device, queue);
 
                     this.initialized = true;
+                    this.readyWaiters.splice(0).forEach((waiter) => waiter.resolve());
                 } catch (error) {
                     this.initPromise = null;
 
                     const normalizedError = error instanceof Error ? error : new Error(String(error));
+                    const reported = this.errors.report(normalizedError, 'wasm.init');
 
-                    throw this.errors.report(normalizedError, 'wasm.init');
+                    this.readyWaiters.splice(0).forEach((waiter) => waiter.reject(reported));
+
+                    throw reported;
                 }
             })();
         }
 
         return this.initPromise;
+    }
+
+    /** Resolves when engine + renderer are up; rejects if initialization fails. */
+    whenInitialized(): Promise<void> {
+        if (this.initialized) {
+            return Promise.resolve();
+        }
+
+        return new Promise<void>((resolve, reject) => this.readyWaiters.push({ resolve, reject }));
     }
 
     isInitialized(): boolean {

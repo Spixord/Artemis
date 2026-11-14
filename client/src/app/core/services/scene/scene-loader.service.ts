@@ -7,6 +7,8 @@ import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.s
 import { PersistedSceneDocument } from '@core/domains/node-graph/types/node-graph.types';
 import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-api.service';
 import { StepSourceService } from '@app/plugins/cad/services/step-source.service';
+import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
+import { SceneLoadStateService } from '@services/scene/scene-load-state.service';
 
 export type LoadSceneContext = {
     scene: THREE.Scene;
@@ -22,8 +24,14 @@ export class SceneLoaderService {
     private readonly graphCoreService = inject(GraphCoreService);
     private readonly wasmSelectionApiService = inject(WasmSelectionApiService);
     private readonly stepSourceService = inject(StepSourceService);
+    private readonly wasmLoaderService = inject(WasmLoaderService);
+    private readonly sceneLoadStateService = inject(SceneLoadStateService);
 
     async loadScene(sceneId: string, context: LoadSceneContext, loadWorkingSnapshot = true): Promise<void> {
+        this.sceneLoadStateService.step('Initializing engine', 25);
+        await this.wasmLoaderService.whenInitialized();
+
+        this.sceneLoadStateService.step('Loading scene', 40);
         const snapshot = await this.getSnapshotData(sceneId, loadWorkingSnapshot, context.scene);
 
         if (!this.isPersistedSceneDocument(snapshot)) {
@@ -37,6 +45,7 @@ export class SceneLoaderService {
 
         await this.hydrateSelectionData(snapshot);
 
+        this.sceneLoadStateService.step('Importing CAD files', 60);
         await this.stepSourceService.restore();
 
         context.scene.userData['sceneId'] = sceneId;

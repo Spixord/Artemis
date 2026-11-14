@@ -256,3 +256,16 @@ body {
         min-width: 400px;
     }
 }
+
+@keyframes job-bar-slide {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(300%);
+    }
+}
+
+.job-bar-indeterminate {
+    animation: job-bar-slide 1.2s ease-in-out infinite;
+}
