@@ -1,0 +1,30 @@
+@if (open()) {
+    <aside
+        [class]="
+                    'border-ui-border bg-ui-surface-overlay/90 absolute z-40 flex flex-col overflow-hidden rounded-xl border shadow-lg backdrop-blur-md ' +
+                    panelPos()
+                "
+        [style.width.px]="vertical() ? size() : null"
+        [style.height.px]="vertical() ? null : size()">
+        <header class="border-ui-border flex shrink-0 items-center justify-between border-b px-3 py-2">
+            <span class="text-ui-text text-xs font-medium">{{ title() }}</span>
+            <button type="button" class="cursor-pointer" title="Close" (click)="toggle()">
+                <ng-icon name="lucideX" size="14" />
+            </button>
+        </header>
+        <div class="min-h-0 flex-1 overflow-auto">
+            <ng-content />
+        </div>
+    </aside>
+} @else {
+    <button
+        type="button"
+        [class]="
+                    'border-ui-border bg-ui-surface-overlay/80 absolute z-40 cursor-pointer rounded-lg border p-2 backdrop-blur-sm ' +
+                    handlePos()
+                "
+        [title]="title()"
+        (click)="toggle()">
+        <ng-icon name="lucideSlidersHorizontal" size="16" />
+    </button>
+}

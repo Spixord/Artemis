@@ -39,4 +39,8 @@ export class WasmViewportApiService {
     getGridVisible(viewportId: number): boolean {
         return this.wasmInvokerService.call('viewport.getGridVisible', () => this.api.get_grid_visible(viewportId));
     }
+
+    setGridScale(viewportId: number, scale: number): void {
+        this.wasmInvokerService.call('viewport.setGridScale', () => this.api.set_grid_scale(viewportId, scale));
+    }
 }

@@ -14,6 +14,7 @@ pub(in crate::core::nodes::render::states) struct GridState {
     bind_group: GpuBindGroup,
     pipeline: Option<GpuRenderPipeline>,
     visible: bool,
+    scale: f32,
 }
 
 impl GridState {
@@ -30,7 +31,12 @@ impl GridState {
             bind_group,
             pipeline: None,
             visible: true,
+            scale: 0.5,
         })
+    }
+
+    pub(in crate::core::nodes::render::states) fn set_scale(&mut self, scale: f32) {
+        self.scale = scale.max(1e-4);
     }
 
     fn make_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, JsValue> {
@@ -117,7 +123,6 @@ impl GridState {
         &self,
         queue: &GpuQueue,
         inv_view_proj: &[f32; 16],
-        scale: f32,
     ) -> Result<(), JsValue> {
         let show_grid: u32 = if self.visible { 1 } else { 0 };
 
@@ -126,7 +131,7 @@ impl GridState {
             raw[i * 4..(i + 1) * 4].copy_from_slice(&inv_view_proj[i].to_ne_bytes());
         }
         raw[64..68].copy_from_slice(&show_grid.to_ne_bytes());
-        raw[68..72].copy_from_slice(&scale.to_ne_bytes());
+        raw[68..72].copy_from_slice(&self.scale.to_ne_bytes());
         raw[72..76].copy_from_slice(&0.02f32.to_ne_bytes()); // line_width
         raw[76..80].copy_from_slice(&0f32.to_ne_bytes()); // _pad
 

@@ -185,6 +185,12 @@ impl RenderState {
             .unwrap_or(true)
     }
 
+    pub fn set_grid_scale(&mut self, viewport_id: u32, scale: f32) -> Result<(), RenderError> {
+        self.ensure_viewport(viewport_id)?;
+        self.viewport_mut(viewport_id)?.set_grid_scale(scale);
+        Ok(())
+    }
+
     pub fn on_canvas_resize(
         &mut self,
         viewport_id: u32,
@@ -297,7 +303,7 @@ impl RenderState {
 
         {
             let viewport = self.viewport_ref(viewport_id)?;
-            viewport.write_uniform(&self.queue, &inv_vp, 0.5)?;
+            viewport.write_uniform(&self.queue, &inv_vp)?;
         }
 
         let grid_target = if sample_count > 1 {

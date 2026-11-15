@@ -1,78 +1,50 @@
-import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { computed, inject, Injectable, Injector, signal } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { Observable } from 'rxjs';
+import { PANEL_IDS } from '@core/workspace/panels/types/panel.types';
 
-@Injectable({
-  providedIn: 'root',
-})
+const DEFAULTS: Record<string, boolean> = {
+    [PANEL_IDS.workspace.nodeEditor.dock]: true,
+    [PANEL_IDS.workspace.nodeEditor.sideBar]: true,
+    [PANEL_IDS.workspace.nodeEditor.showShaderBall]: true,
+};
+
+/** Per-workspace open/closed state. Provide it in the workspace component's `providers`. */
+@Injectable()
 export class VisibilityService {
-  visible: any = {
-    sideBar: {
-      left: 'leftSideBar',
-      right: 'rightSideBar',
-    },
-    workspace: {
-      nodeEditor: {
-        editor: 'nodeEditor',
-        dock: 'nodeEditorDock',
-        sideBar: 'nodeEditorSideBar',
-        showShaderBall: 'nodeEditorShaderBall',
-        showHDRI: 'nodeEditorHDRI',
-      },
-    },
-  };
-  private visibilityMap: Map<string, BehaviorSubject<boolean>> = new Map();
+    readonly visible = PANEL_IDS;
 
-  registerVisibility(): void {
-    const items: [string, boolean?][] = [
-      [this.visible.sideBar.left],
-      [this.visible.sideBar.right],
-      [this.visible.workspace.nodeEditor.editor],
-      [this.visible.workspace.nodeEditor.dock, true],
-      [this.visible.workspace.nodeEditor.sideBar, true],
-      [this.visible.workspace.nodeEditor.showShaderBall, true],
-      [this.visible.workspace.nodeEditor.showHDRI, false],
-    ];
+    private readonly injector = inject(Injector);
+    private readonly state = signal<Record<string, boolean>>({ ...DEFAULTS });
+    private readonly streams = new Map<string, Observable<boolean>>();
 
-    items.forEach(([id, isVisible = false]) => this.register(id, isVisible));
-  }
-
-  // Register an item with an initial visibility state
-  register(id: string, isVisible: boolean = false): void {
-    if (!this.visibilityMap.has(id)) {
-      this.visibilityMap.set(id, new BehaviorSubject<boolean>(isVisible));
+    register(id: string, initial = false): void {
+        if (!(id in this.state())) {
+            this.state.update((s) => ({ ...s, [id]: initial }));
+        }
     }
-  }
 
-  // Toggle the visibility of an item
-  toggle(id: string): void {
-    const subject = this.visibilityMap.get(id);
-    if (subject) {
-      subject.next(!subject.value);
-    } else {
-      console.warn(`ID ${id} not found. Please register it first.`);
+    isVisible(id: string): boolean {
+        return this.state()[id] ?? false;
     }
-  }
 
-  // Set visibility explicitly
-  setVisibility(id: string, isVisible: boolean): void {
-    const subject = this.visibilityMap.get(id);
-    if (subject) {
-      subject.next(isVisible);
-    } else {
-      console.warn(`ID ${id} not found. Please register it first.`);
+    toggle(id: string): void {
+        this.setVisibility(id, !this.isVisible(id));
     }
-  }
 
-  // Get the visibility as an observable (for async pipe in templates)
-  visibility$(id: string): Observable<boolean> {
-    if (!this.visibilityMap.has(id)) {
-      this.register(id); // auto-register with default false
+    setVisibility(id: string, isVisible: boolean): void {
+        this.state.update((s) => ({ ...s, [id]: isVisible }));
     }
-    return this.visibilityMap.get(id)!.asObservable();
-  }
 
-  // Get the current visibility snapshot (non-reactive)
-  isVisible(id: string): boolean {
-    return this.visibilityMap.get(id)?.value ?? false;
-  }
+    visibility$(id: string): Observable<boolean> {
+        let stream = this.streams.get(id);
+        if (!stream) {
+            stream = toObservable(
+                computed(() => this.isVisible(id)),
+                { injector: this.injector },
+            );
+            this.streams.set(id, stream);
+        }
+        return stream;
+    }
 }

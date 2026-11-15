@@ -135,14 +135,17 @@ impl ViewportState {
         self.grid.bind_group()
     }
 
+    pub fn set_grid_scale(&mut self, scale: f32) {
+        self.grid.set_scale(scale);
+    }
+
     pub fn write_uniform(
         &self,
         queue: &GpuQueue,
         inv_view_proj: &[f32; 16],
-        scale: f32,
     ) -> Result<(), ViewportError> {
         self.grid
-            .write_uniform(queue, inv_view_proj, scale)
+            .write_uniform(queue, inv_view_proj)
             .map_err(|error| ViewportError::Grid(js_error_message(error)))
     }
 

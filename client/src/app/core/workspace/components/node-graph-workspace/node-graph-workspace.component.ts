@@ -14,6 +14,7 @@ import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session
 import { provideNodeGraphOperations } from '@core/domains/node-graph/providers/node-graph-tools.providers';
 import { TOOL_SURFACE } from '@core/tools/types/tool-surface.token';
 import { provideTools } from '@core/tools/types/tools.providers';
+import { VisibilityService } from '@services/visibility-service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -21,6 +22,7 @@ import { provideTools } from '@core/tools/types/tools.providers';
     standalone: true,
     providers: [
         GeometryDomainConfigService,
+        VisibilityService,
         ...provideTools(),
         ...provideNodeGraph(),
         ...provideNodeGraphOperations(),

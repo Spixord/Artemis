@@ -7,7 +7,7 @@ use artemis_core::core::runtime::frame::{GraphFrame, PickResult};
 use artemis_core::core::runtime::renderer::command::PickTicket;
 use js_sys::{Float32Array, Uint8Array, Uint32Array};
 use wasm_bindgen::prelude::*;
-use web_sys::{GpuBuffer, GpuCanvasContext, GpuDevice, GpuQueue, GpuTextureFormat};
+use web_sys::{GpuCanvasContext, GpuDevice, GpuQueue, GpuTextureFormat};
 
 #[wasm_bindgen]
 pub struct ArtemisEngine {
@@ -619,6 +619,15 @@ impl ArtemisRenderer {
 
     pub fn get_grid_visible(&self, viewport_id: u32) -> bool {
         artemis_core::core::api::viewport::get_grid_visible(&self.render, viewport_id)
+    }
+
+    #[wasm_bindgen]
+    pub fn set_grid_scale(&mut self, viewport_id: u32, scale: f32) -> Result<(), JsValue> {
+        to_js_result(artemis_core::core::api::viewport::set_grid_scale(
+            &mut self.render,
+            viewport_id,
+            scale,
+        ))
     }
 
     pub fn apply_graph_frame(

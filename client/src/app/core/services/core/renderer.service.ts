@@ -5,12 +5,23 @@ import { setCanvasSize } from '@core/utils/canvas-utils';
 import { WasmViewportApiService } from '@services/core/wasm/api/wasm-viewport-api.service';
 import { WasmRenderingApiService } from '@services/core/wasm/api/wasm-rendering-api.service';
 import { WasmFrameBridgeService } from '@services/core/wasm/wasm-frame-bridge.service';
+import { CameraControlsService } from '@services/core/camera-controls.service';
+
+// Grid cell size is distance * 0.05, snapped to 1-2-5 steps
+const GRID_CELLS_PER_DISTANCE = 0.05;
+
+function niceStep(x: number): number {
+    const exp = 10 ** Math.floor(Math.log10(x));
+    const m = x / exp;
+    return (m < 1.414 ? 1 : m < 3.162 ? 2 : m < 7.071 ? 5 : 10) * exp;
+}
 
 type ViewportRuntimeState = {
     canvas: HTMLCanvasElement;
     running: boolean;
     knownHandles: Set<number>;
     rafId: number | null;
+    gridScale: number;
 };
 
 @Injectable({ providedIn: 'root' })
@@ -22,6 +33,7 @@ export class RendererService {
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly wasmRenderingApiService = inject(WasmRenderingApiService);
     private readonly wasmFrameBridgeService = inject(WasmFrameBridgeService);
+    private readonly cameraControlsService = inject(CameraControlsService);
 
     async initWithDevice(
         viewportId: number,
@@ -36,6 +48,7 @@ export class RendererService {
             running: false,
             knownHandles: new Set<number>(),
             rafId: null,
+            gridScale: 0,
         });
 
         await this.wasmLoaderService.init(device, device.queue);
@@ -65,14 +78,29 @@ export class RendererService {
         return state.canvas;
     }
 
+    private updateGridScale(viewportId: number, state: ViewportRuntimeState, camera: THREE.PerspectiveCamera): void {
+        const controls = this.cameraControlsService.getControls(viewportId);
+        const distance = controls ? camera.position.distanceTo(controls.target) : camera.position.length();
+        const scale = niceStep(Math.max(distance, 1e-3) * GRID_CELLS_PER_DISTANCE);
+
+        if (scale === state.gridScale) {
+            return;
+        }
+
+        state.gridScale = scale;
+        this.wasmViewportApiService.setGridScale(viewportId, scale);
+    }
+
     renderFrame(viewportId: number, camera: THREE.PerspectiveCamera): void {
-        if (!this.viewports.has(viewportId)) {
+        const state = this.viewports.get(viewportId);
+        if (!state) {
             return;
         }
 
         camera.updateMatrixWorld();
         camera.updateProjectionMatrix();
 
+        this.updateGridScale(viewportId, state, camera);
         this.wasmFrameBridgeService.syncScene(viewportId);
 
         this.wasmRenderingApiService.renderFrame(

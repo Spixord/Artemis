@@ -1,4 +1,4 @@
-<app-base-workspace class="flex-1" [container]="container()">
+<artemis-base-workspace class="flex-1" [container]="container()">
     <div class="relative w-full h-full flex flex-col overflow-hidden">
         <div class="absolute top-4 left-0 right-0 z-50 px-4
                     grid grid-cols-[1fr_auto_1fr] items-start
@@ -19,5 +19,9 @@
 
         <artemis-three-canvas class="w-full h-full block" [viewportId]="viewportId()"/>
         <artemis-tool-shelf class="z-10"/>
+
+        <artemis-side-panel side="right" title="View" [defaultOpen]="true" [panelId]="panels.viewportSidebar">
+            <artemis-viewport-settings-panel/>
+        </artemis-side-panel>
     </div>
-</app-base-workspace>
+</artemis-base-workspace>

@@ -1,0 +1,19 @@
+<div class="text-ui-text flex flex-col gap-2 p-3 text-xs">
+    <span class="text-ui-text-muted">Clip</span>
+    <div class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
+        <span>Start</span>
+        <artemis-draggable-number-input
+            [max]="settings.clipEnd()"
+            [min]="minNear"
+            [step]="0.1"
+            [value]="settings.clipStart()"
+            (valueChange)="settings.setClipStart($event)"/>
+        <span>End</span>
+        <artemis-draggable-number-input
+            [max]="maxFar"
+            [min]="settings.clipStart()"
+            [step]="10"
+            [value]="settings.clipEnd()"
+            (valueChange)="settings.setClipEnd($event)"/>
+    </div>
+</div>

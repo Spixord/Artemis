@@ -53,23 +53,30 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
     let near_w = near_h.xyz / near_h.w;
     let far_w  = far_h.xyz  / far_h.w;
 
-    let dY = far_w.y - near_w.y;
-    let t  = -near_w.y / dY;
+    let dir   = far_w - near_w;
+    let valid = abs(dir.y) > 1e-6;
+    let t     = select(0.0, -near_w.y / dir.y, valid);
+    let hit   = near_w + t * dir;
 
-    let hit = near_w + t * (far_w - near_w);
+    let uv = hit.xz / u.scale;
+    let g  = grid_line(uv, u.line_width);
 
-    let g = grid_line(hit.xz / u.scale, u.line_width);
+    // Fade out at grazing angles, where precision and derivatives break down.
+    let graze        = abs(normalize(dir).y);
+    let horizon_fade = smoothstep(0.02, 0.15, graze);
 
-    let ray_hits_plane = f32(abs(dY) > 1e-6 && t > 0.0);
+    // Fade out once cells approach pixel size, which is what causes the moire.
+    let cell_px      = max(
+        length(vec2<f32>(dpdx(uv.x), dpdy(uv.x))),
+        length(vec2<f32>(dpdx(uv.y), dpdy(uv.y))),
+    );
+    let density_fade = 1.0 - smoothstep(0.1, 0.3, cell_px);
+
+    let ray_hits_plane = f32(valid && t > 0.0);
     let grid_on        = f32(u.show_grid != 0u);
 
-    let fade  = 1.0 - smoothstep(40.0 * u.scale, 120.0 * u.scale, t);
-    let grid_intensity = g * fade * ray_hits_plane * grid_on;
+    let grid_intensity = g * horizon_fade * density_fade * ray_hits_plane * grid_on;
 
-    // color only where grid exists
     let color = vec3<f32>(0.47 * grid_intensity);
-
-    let alpha = grid_intensity;
-
-    return vec4<f32>(color, alpha);
+    return vec4<f32>(color, grid_intensity);
 }

@@ -20,6 +20,11 @@ import { provideMaterialXDomain } from '@core/domains/materialx/providers/materi
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
 import { SHARED_GRAPH_SESSION } from '@core/workspace/types/shared-graph-session.token';
 import { TOOL_SURFACE } from '@core/tools/types/tool-surface.token';
+import { ViewportSettingsService } from '@core/workspace/services/viewport-settings.service';
+import { VisibilityService } from '@services/visibility-service';
+import { PANEL_IDS } from '@core/workspace/panels/types/panel.types';
+import { SidePanelComponent } from '@core/workspace/panels/components/side-panel.component';
+import { ViewportSettingsPanelComponent } from '@core/workspace/components/viewport-workspace/viewport-settings-panel.component';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -28,6 +33,8 @@ import { TOOL_SURFACE } from '@core/tools/types/tool-surface.token';
     providers: [
         OverlayControllerService,
         EditModeControllerService,
+        VisibilityService,
+        ViewportSettingsService,
 
         ...provideTools(),
         { provide: TOOL_SURFACE, useValue: 'viewport' },
@@ -55,18 +62,24 @@ import { TOOL_SURFACE } from '@core/tools/types/tool-surface.token';
         ViewportShadingComponent,
         ThreeCanvasComponent,
         ToolShelfComponent,
+        SidePanelComponent,
+        ViewportSettingsPanelComponent,
     ],
     templateUrl: './viewport-workspace.component.html',
 })
 export class ViewportWorkspaceComponent implements OnInit {
     private readonly domainInitializerService = inject(DomainInitializerService);
     private readonly editModeControllerService = inject(EditModeControllerService);
+    private readonly viewportSettings = inject(ViewportSettingsService);
 
     readonly container = input.required<WorkspaceContainer>();
     readonly active = input<boolean>(false);
     readonly viewportId = input<number>(ViewportIdService.NONE);
 
+    protected readonly panels = PANEL_IDS;
+
     ngOnInit(): void {
+        this.viewportSettings.bind(this.viewportId());
         this.editModeControllerService.setViewportId(this.viewportId());
         this.domainInitializerService.initialize(['Geometry', 'Modeling']);
     }

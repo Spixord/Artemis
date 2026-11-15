@@ -39,3 +39,12 @@ pub fn set_grid_visible(
 pub fn get_grid_visible(render_state: &RenderState, viewport_id: u32) -> bool {
     render_state.get_grid_visible(viewport_id)
 }
+
+pub fn set_grid_scale(
+    render_state: &mut RenderState,
+    viewport_id: u32,
+    scale: f32,
+) -> Result<(), ArtemisError> {
+    render_state.set_grid_scale(viewport_id, scale)?;
+    Ok(())
+}

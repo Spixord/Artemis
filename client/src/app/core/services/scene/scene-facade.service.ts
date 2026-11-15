@@ -1,6 +1,6 @@
 import { EventEmitter, inject, Injectable } from '@angular/core';
 import * as THREE from 'three/webgpu';
-import { filter, firstValueFrom, Observable } from 'rxjs';
+import { filter, firstValueFrom, Observable, Subject } from 'rxjs';
 
 import { SceneCoreService } from './scene-core.service';
 import { CameraControlsService } from '@services/core/camera-controls.service';
@@ -24,6 +24,8 @@ import { PersistedSceneDocument } from '@core/domains/node-graph/types/node-grap
 })
 export class SceneFacadeService {
     private readonly initializedViewports = new Set<number>();
+    private readonly viewportReady = new Subject<number>();
+    readonly viewportReady$ = this.viewportReady.asObservable();
 
     private readonly sceneCoreService = inject(SceneCoreService);
     private readonly cameraControlsService = inject(CameraControlsService);
@@ -52,14 +54,6 @@ export class SceneFacadeService {
         return this.sceneHelpersService;
     }
 
-    get objectSelection(): ObjectSelectionService {
-        return this.objectSelectionService;
-    }
-
-    get sceneOutliner(): SceneOutlinerService {
-        return this.sceneOutlinerService;
-    }
-
     get outlineEffect(): OutlineEffectService {
         return this.outlineEffectService;
     }
@@ -82,10 +76,6 @@ export class SceneFacadeService {
 
     get sceneReady$(): Observable<boolean> {
         return this.sceneCoreService.sceneReady$;
-    }
-
-    get objectsDeleted(): EventEmitter<string[]> {
-        return this.objectSelectionService.objectsDeleted;
     }
 
     async initializeAll(container: HTMLElement, viewportId: number): Promise<void> {
@@ -162,6 +152,8 @@ export class SceneFacadeService {
 
         await this.rendererService.initWithDevice(viewportId, device, wasmCanvas, container);
         await this.viewportShadingService.initMatcap();
+
+        this.viewportReady.next(viewportId);
 
         this.cameraControlsService.initControls(viewportId, container);
 
@@ -280,12 +272,6 @@ export class SceneFacadeService {
             disposeObjectRecursive: this.disposeObjectRecursive.bind(this),
             render: this.render.bind(this),
         };
-        //
-        // try {
-        //     await this.ensureWasmReady();
-        // } catch (e) {
-        //     console.warn('MaterialX WASM not ready - skipping MaterialX assign', e);
-        // }
 
         return this.sceneLoaderService.loadScene(sceneId, context, loadWorkingSnapshot);
     }

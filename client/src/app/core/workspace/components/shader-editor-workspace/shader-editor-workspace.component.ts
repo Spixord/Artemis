@@ -21,6 +21,7 @@ import { provideMaterialXDomain } from '@core/domains/materialx/providers/materi
     providers: [
         GraphModelService,
         MaterialAssignmentService,
+        VisibilityService,
 
         ...provideNodeGraph(),
         ...provideModelingDomain(),
