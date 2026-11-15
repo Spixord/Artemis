@@ -14,7 +14,7 @@ import { DomainRegistryService } from '../../services/domain-registry.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { tablerX } from '@ng-icons/tabler-icons';
 import { lucideCheck, lucideChevronDown, lucideEye, lucideEyeOff } from '@ng-icons/lucide';
-import { DraggableNumberInputComponent } from './draggable-number-input/draggable-number-input.component';
+import { DraggableNumberInputComponent } from '@shared/components/draggable-number-input/draggable-number-input.component';
 import {
     getInputKind,
     getNumericBounds,

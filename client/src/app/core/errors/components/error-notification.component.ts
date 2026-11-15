@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { ErrorService } from '@core/errors/services/error.service';
 
 @Component({
-    selector: 'app-error-notification',
+    selector: 'artemis-error-notification',
     standalone: true,
     templateUrl: 'error-notification.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,

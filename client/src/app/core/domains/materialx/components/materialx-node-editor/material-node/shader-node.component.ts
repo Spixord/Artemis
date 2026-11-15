@@ -15,7 +15,7 @@ import { DomainRegistryService } from '@core/domains/node-graph/services/domain-
 import { GraphModelService } from '@core/domains/materialx/services/graph-model.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { tablerFileUpload, tablerX } from '@ng-icons/tabler-icons';
-import { DraggableNumberInputComponent } from '@core/domains/node-graph/components/generic-node/draggable-number-input/draggable-number-input.component';
+import { DraggableNumberInputComponent } from '@shared/components/draggable-number-input/draggable-number-input.component';
 import { ColorInputComponent } from './color-input/color-input.component';
 import { VectorInputComponent } from './vector-input/vector-input.component';
 import { getNumericBounds, getNumericStep, isIntegerInput } from '@core/domains/node-graph/utils/node-input.utils';

@@ -1,11 +1,7 @@
 import { Injectable, signal } from '@angular/core';
-
 import { ERROR_CATALOG, ErrorDescriptor } from '../error-catalog';
-
 import { ERROR_CODES } from '../error-codes';
-
 import { ClientError } from '../client-error';
-
 import { ErrorReport } from '../error.types';
 
 export type ArtemisErrorEvent = {

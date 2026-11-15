@@ -6,7 +6,7 @@ import { lucideChevronLeft, lucideChevronRight } from '@ng-icons/lucide';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-sidebar-pane',
+    selector: 'artemis-sidebar-pane',
     imports: [ResizerDirective, NgIcon],
     viewProviders: [
         provideIcons({

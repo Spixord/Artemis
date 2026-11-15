@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { PanelModule } from '@shared/panel/panel.module';
 import { PanelTab } from '@shared/panel/panel.types';
-import { ModelUploaderComponent } from '@core/components/model-uploader/model-uploader.component';
 import { ExportProgress, ExportResult, SceneExportService } from '@services/export/scene-export.service';
 import { ExportConfig } from '@interfaces/scene-format';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -17,7 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'artemis-menubar',
     standalone: true,
-    imports: [PanelModule, ModelUploaderComponent, NgIcon, NgOptimizedImage, DebugPanelComponent],
+    imports: [PanelModule, NgIcon, NgOptimizedImage, DebugPanelComponent],
     templateUrl: './menubar.component.html',
     viewProviders: [provideIcons({ lucideBell })],
     styles: [],
