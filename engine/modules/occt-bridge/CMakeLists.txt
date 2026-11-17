@@ -51,14 +51,23 @@ target_link_libraries(occt_bridge PRIVATE
 )
 
 if(EMSCRIPTEN)
-    target_compile_options(occt_bridge PRIVATE "-O3")
-    target_link_options(occt_bridge PRIVATE
+    target_compile_options(occt_bridge PRIVATE
             "-O3"
+            "-pthread"
+        )
+
+        target_link_options(occt_bridge PRIVATE
+            "-O3"
+            "-pthread"
+
+            "-sPTHREAD_POOL_SIZE=4"
+
             "-sMODULARIZE=1"
             "-sEXPORT_ES6=1"
             "-sALLOW_MEMORY_GROWTH=1"
             "-sFILESYSTEM=1"
+
             "-sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,UTF8ToString,stringToUTF8,HEAPU8,HEAPU32"
             "-sEXPORTED_FUNCTIONS=['_malloc','_free']"
-    )
+        )
 endif()

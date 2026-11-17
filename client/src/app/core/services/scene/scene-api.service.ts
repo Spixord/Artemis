@@ -131,11 +131,11 @@ export class SceneApiService {
         );
     }
 
-    listBlobs(options: { contentTypes?: string[]; limit?: number; offset?: number } = {}): Promise<BlobPage> {
+    listBlobs(options: { contentTypes?: readonly string[]; limit?: number; offset?: number } = {}): Promise<BlobPage> {
         const params: Record<string, string | string[]> = {};
 
         if (options.contentTypes?.length) {
-            params['content_type'] = options.contentTypes;
+            params['content_type'] = [...options.contentTypes];
         }
 
         if (options.limit) {

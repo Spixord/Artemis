@@ -12,6 +12,8 @@
 
 extern "C" {
 
+OCCT_EXPORT int occt_init_threadpool(int threads);
+
 // ---------------------------------------------------------
 // Asset lifecycle
 // ---------------------------------------------------------
@@ -43,6 +45,15 @@ OCCT_EXPORT char* occt_asset_get_structure_json(
 OCCT_EXPORT std::uint64_t occt_asset_tessellate_part(
     std::uint64_t asset_id,
     std::uint64_t part_id,
+    double linear_deflection,
+    double angular_deflection,
+    bool relative_deflection,
+    bool parallel,
+    char** error_json
+);
+
+OCCT_EXPORT std::uint32_t occt_asset_mesh_all(
+    std::uint64_t asset_id,
     double linear_deflection,
     double angular_deflection,
     bool relative_deflection,

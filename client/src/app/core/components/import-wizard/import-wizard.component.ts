@@ -7,8 +7,10 @@ import { WorkspaceManagerService } from '@core/workspace/services/workspace-mana
 import { StepImportService } from '@app/plugins/cad/services/step-import.service';
 import { TapeExecutorService } from '@core/domains/node-graph/services/tape-executor.service';
 import { GraphSessionService } from '@core/domains/node-graph/services/graph-session.service';
-import { StoredFile } from '@features/files/models/stored-file.model';
+import { extensionOf, StoredFile } from '@features/files/models/stored-file.model';
 import { AssetManagerComponent } from '@features/files/components/asset-manager/asset-manager.component';
+import { CadFileImporter } from '@app/plugins/cad/services/cad-file-importer';
+import { FILE_IMPORTERS, FileImporter } from '@features/files/models/file-importer';
 
 type Stage = 'select' | 'workspace';
 
@@ -17,13 +19,20 @@ type Stage = 'select' | 'workspace';
     selector: 'artemis-import-wizard',
     standalone: true,
     templateUrl: './import-wizard.component.html',
-    providers: [StepImportService, TapeExecutorService, GraphSessionService],
+    providers: [
+        StepImportService,
+        TapeExecutorService,
+        GraphSessionService,
+        CadFileImporter,
+        { provide: FILE_IMPORTERS, useExisting: CadFileImporter, multi: true },
+    ],
     imports: [SidebarPaneComponent, WorkspaceContainerComponent, AssetManagerComponent],
 })
 export class ImportWizardComponent implements OnInit, OnDestroy {
     private readonly layoutService = inject(LayoutService);
     private readonly workspaceManagerService = inject(WorkspaceManagerService);
     private readonly stepImportService = inject(StepImportService);
+    private readonly importers = inject(FILE_IMPORTERS, { optional: true }) ?? [];
 
     readonly stage = signal<Stage>('select');
     readonly importing = signal(false);
@@ -42,17 +51,37 @@ export class ImportWizardComponent implements OnInit, OnDestroy {
         this.layoutService.setConfiguration('import-wizard');
     }
 
+    private importerFor(file: StoredFile): FileImporter | undefined {
+        return this.importers.find((importer) => importer.extensions.includes(file.extension));
+    }
+
     async importSelected(files: StoredFile[]): Promise<void> {
         if (files.length === 0) {
+            return;
+        }
+
+        const runnable: { file: StoredFile; importer: FileImporter }[] = [];
+        const errors: string[] = [];
+
+        for (const file of files) {
+            const importer = this.importerFor(file);
+
+            if (importer) {
+                runnable.push({ file, importer });
+            } else {
+                errors.push(`${file.name}: no importer for .${extensionOf(file.name)} files yet`);
+            }
+        }
+
+        if (runnable.length === 0) {
+            this.importError.set(errors.join(' · '));
             return;
         }
 
         this.workspaceManagerService.clearAll();
 
         const viewportTabId = this.workspaceManagerService.addTab('viewport', 'main-center', true);
-
         const nodeGraphTabId = this.workspaceManagerService.addTab('node-graph', 'main-right', true, true);
-
         const outlinerTabId = this.workspaceManagerService.addTab('scene-outliner', 'main-left', true);
 
         if (!viewportTabId || !nodeGraphTabId || !outlinerTabId) {
@@ -73,17 +102,17 @@ export class ImportWizardComponent implements OnInit, OnDestroy {
         this.importing.set(true);
         this.importError.set(null);
 
-        try {
-            for (const file of files) {
-                await this.stepImportService.importStored(file.id, file.name, file.sizeBytes, undefined, jobContext);
+        for (const { file, importer } of runnable) {
+            try {
+                await importer.import(file, jobContext);
+            } catch (error) {
+                console.error('Import failed', file.name, error);
+                errors.push(`${file.name}: ${error instanceof Error ? error.message : String(error)}`);
             }
-        } catch (error) {
-            console.error('STEP import failed', error);
-
-            this.importError.set(error instanceof Error ? error.message : String(error));
-        } finally {
-            this.importing.set(false);
         }
+
+        this.importError.set(errors.length > 0 ? errors.join(' · ') : null);
+        this.importing.set(false);
     }
 
     ngOnDestroy(): void {

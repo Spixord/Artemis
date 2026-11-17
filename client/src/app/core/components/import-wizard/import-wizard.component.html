@@ -1,6 +1,12 @@
 @switch (stage()) {
     @case ('select') {
-        <artemis-asset-manager pickLabel="Import selected" (picked)="importSelected($event)"/>
+        <div class="flex h-full w-full min-h-0 flex-col">
+            @if (importError(); as message) {
+                <div class="px-4 pt-2 text-xs text-ui-status-danger">{{ message }}</div>
+            }
+            <artemis-asset-manager class="min-h-0 flex-1" pickLabel="Import selected"
+                                   (picked)="importSelected($event)"/>
+        </div>
     }
     @case ('workspace') {
         <div class="h-full flex flex-col items-center justify-center">

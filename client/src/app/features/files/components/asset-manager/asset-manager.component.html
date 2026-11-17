@@ -5,13 +5,13 @@
         <h2 class="truncate text-lg font-semibold">Assets</h2>
 
         <div class="flex items-center gap-3">
-            @if (library.failedCount() > 0) {
+            @if (assetLibraryService.failedCount() > 0) {
                 <button
-                    class="text-xs text-ui-status-danger hover:underline"
-                    type="button"
-                    (click)="library.dismissFailed()"
+                        class="text-xs text-ui-status-danger hover:underline"
+                        type="button"
+                        (click)="assetLibraryService.dismissFailed()"
                 >
-                    Clear failed ({{ library.failedCount() }})
+                    Clear failed ({{ assetLibraryService.failedCount() }})
                 </button>
             }
 
@@ -36,13 +36,13 @@
     }
 
     <div class="hide-scrollbar min-h-0 flex-1 overflow-y-auto">
-        @if (library.error(); as message) {
+        @if (assetLibraryService.error(); as message) {
             <div class="mb-3 text-sm text-ui-status-danger">{{ message }}</div>
         }
 
-        @if (library.files().length === 0 && library.uploads().length === 0) {
+        @if (assetLibraryService.files().length === 0 && assetLibraryService.uploads().length === 0) {
             <div class="p-8 text-center text-sm text-ui-text-muted">
-                @if (library.loading()) {
+                @if (assetLibraryService.loading()) {
                     Loading...
                 } @else {
                     No assets yet. Upload a STEP file to get started.
@@ -50,32 +50,32 @@
             </div>
         } @else {
             <div class="grid grid-cols-[repeat(auto-fill,minmax(min(10rem,100%),1fr))] gap-3">
-                @for (upload of library.uploads(); track upload.file.id) {
+                @for (upload of assetLibraryService.uploads(); track upload.file.id) {
                     <artemis-file-card
-                        [file]="upload.file"
-                        [status]="upload.status"
-                        [statusDetail]="upload.error ?? null"
+                            [file]="upload.file"
+                            [status]="upload.status"
+                            [statusDetail]="upload.error ?? null"
                     />
                 }
 
-                @for (file of library.files(); track file.id) {
+                @for (file of assetLibraryService.files(); track file.id) {
                     <artemis-file-card
-                        [file]="file"
-                        [selectable]="true"
-                        [selected]="selectedIds().has(file.id)"
-                        (activate)="toggle($event)"
-                        (selectedChange)="setSelected(file.id, $event)"
+                            [file]="file"
+                            [selectable]="true"
+                            [selected]="selectedIds().has(file.id)"
+                            (activate)="toggle($event)"
+                            (selectedChange)="setSelected(file.id, $event)"
                     />
                 }
             </div>
 
-            @if (library.hasMore()) {
+            @if (assetLibraryService.hasMore()) {
                 <div class="flex justify-center py-4">
                     <artemis-button
-                        size="sm"
-                        variant="ghost"
-                        [disabled]="library.loading()"
-                        (click)="library.loadMore()"
+                            size="sm"
+                            variant="ghost"
+                            [disabled]="assetLibraryService.loading()"
+                            (click)="assetLibraryService.loadMore()"
                     >
                         Load more
                     </artemis-button>

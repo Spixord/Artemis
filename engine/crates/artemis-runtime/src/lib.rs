@@ -561,14 +561,23 @@ impl ArtemisRenderer {
         ))
     }
 
-    pub async fn pick_object(&mut self, viewport_id: u32, pixel_x: u32, pixel_y: u32) -> u32 {
-        artemis_core::core::api::selection::pick_object(
+    pub fn begin_object_pick(
+        &mut self,
+        viewport_id: u32,
+        pixel_x: u32,
+        pixel_y: u32,
+    ) -> Result<JsValue, JsValue> {
+        to_js_result(artemis_core::core::api::selection::begin_object_pick(
             &mut self.render,
             viewport_id,
             pixel_x,
             pixel_y,
-        )
-        .await
+        ))
+        .map(JsValue::from)
+    }
+
+    pub fn finish_object_pick(&mut self, viewport_id: u32) -> u32 {
+        artemis_core::core::api::selection::finish_object_pick(&mut self.render, viewport_id)
     }
 
     pub fn set_selected_handle(&mut self, handle: u32) {

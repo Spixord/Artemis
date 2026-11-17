@@ -1,12 +1,12 @@
 use crate::core::engine::ArtemisCore;
+use crate::core::error::ArtemisError;
 use crate::core::nodes::render::error::RenderError;
 use crate::core::nodes::render::states::render::RenderState;
 use crate::core::runtime::types::{PendingBoxPick, PendingSelectionPick};
 use artemis_shared::handles::ObjectHandle;
-use js_sys::Uint32Array;
+use js_sys::{Promise, Uint32Array};
 use wasm_bindgen::JsValue;
-use wasm_bindgen_futures::JsFuture;
-use web_sys::{GpuBindGroup, GpuBindGroupLayout};
+use wasm_bindgen::sys::Undefined;
 
 pub fn queue_selection_pick(engine: &mut ArtemisCore, pixel_x: u32, pixel_y: u32, additive: bool) {
     engine
@@ -95,29 +95,28 @@ pub fn get_selection_node_ids(engine: &ArtemisCore) -> Uint32Array {
     result
 }
 
-pub async fn pick_object(
+pub fn begin_object_pick(
     render_state: &mut RenderState,
     viewport_id: u32,
     pixel_x: u32,
     pixel_y: u32,
-) -> u32 {
-    type ViewportParams = (GpuBindGroup, GpuBindGroupLayout, u32, u32);
-
-    let params: Result<ViewportParams, RenderError> = (|| {
-        let viewport = render_state.viewport_ref(viewport_id)?;
-        Ok((
-            viewport.camera_bind_group()?.clone(),
+) -> Result<Promise<Undefined>, ArtemisError> {
+    let (camera_bind_group, camera_layout, canvas_width, canvas_height) = {
+        let viewport = render_state
+            .viewport_ref(viewport_id)
+            .map_err(RenderError::from)?;
+        (
+            viewport
+                .camera_bind_group()
+                .map_err(RenderError::from)?
+                .clone(),
             viewport.camera_layout().clone(),
             viewport.canvas_width(),
             viewport.canvas_height(),
-        ))
-    })();
-
-    let Ok((camera_bind_group, camera_layout, canvas_width, canvas_height)) = params else {
-        return u32::MAX;
+        )
     };
 
-    if let Err(e) = render_state.dispatch_object_pick(
+    render_state.dispatch_object_pick(
         viewport_id,
         &camera_bind_group,
         camera_layout,
@@ -125,29 +124,12 @@ pub async fn pick_object(
         canvas_height,
         pixel_x,
         pixel_y,
-    ) {
-        web_sys::console::error_1(&JsValue::from_str(&format!(
-            "dispatch_object_pick failed: {:?}",
-            e
-        )));
-        return u32::MAX;
-    }
+    )?;
 
-    let promise = match render_state.map_object_pick_readback(viewport_id) {
-        Ok(promise) => promise,
-        Err(e) => {
-            web_sys::console::error_1(&JsValue::from_str(&format!(
-                "map_object_pick_readback failed: {:?}",
-                e
-            )));
-            return u32::MAX;
-        }
-    };
+    Ok(render_state.map_object_pick_readback(viewport_id)?)
+}
 
-    if JsFuture::from(promise).await.is_err() {
-        return u32::MAX;
-    }
-
+pub fn finish_object_pick(render_state: &mut RenderState, viewport_id: u32) -> u32 {
     render_state
         .finish_object_pick(viewport_id, false)
         .map(|handle| handle.0)

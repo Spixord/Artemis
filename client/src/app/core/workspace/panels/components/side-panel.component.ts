@@ -6,14 +6,14 @@ import { PanelSide } from '../types/panel.types';
 
 const PANEL_POS: Record<PanelSide, string> = {
     left: 'top-4 bottom-4 left-4',
-    right: 'top-4 bottom-4 right-4',
+    right: 'top-0 bottom-0 right-0',
     top: 'top-4 left-4 right-4',
     bottom: 'bottom-4 left-4 right-4',
 };
 
 const HANDLE_POS: Record<PanelSide, string> = {
     left: 'top-4 left-4',
-    right: 'top-4 right-4',
+    right: 'top-1/2 right-4',
     top: 'top-4 left-1/2 -translate-x-1/2',
     bottom: 'bottom-4 left-1/2 -translate-x-1/2',
 };

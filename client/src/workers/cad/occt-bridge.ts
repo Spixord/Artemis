@@ -12,8 +12,12 @@ type OcctModule = {
 
 const OCCT_URL = '/editor/assets/wasm/occt_bridge.js';
 
+const OCCT_MAX_THREADS = 4;
+
 export class OcctBridge {
     private static instance: Promise<OcctBridge> | null = null;
+    private readonly initThreadPoolFn: Fn;
+    private readonly meshAllFn: Fn;
 
     static load(): Promise<OcctBridge> {
         this.instance ??= OcctBridge.init().catch((error) => {
@@ -33,7 +37,13 @@ export class OcctBridge {
                 throw new Error(`OCCT bridge did not expose ${key}`);
             }
         }
-        return new OcctBridge(m);
+
+        const bridge = new OcctBridge(m);
+
+        // Must run before any other OCCT call; the pool size is fixed on first creation.
+        bridge.initThreadPool();
+
+        return bridge;
     }
 
     private readonly loadStepFn: Fn;
@@ -46,10 +56,19 @@ export class OcctBridge {
     private readonly freeStringFn: Fn;
 
     private constructor(private readonly m: OcctModule) {
+        this.initThreadPoolFn = m.cwrap('occt_init_threadpool', 'number', ['number']);
         this.loadStepFn = m.cwrap('occt_asset_load_step', 'bigint', ['string', 'number']);
         this.structureFn = m.cwrap('occt_asset_get_structure_json', 'number', ['bigint']);
         this.tessellateFn = m.cwrap('occt_asset_tessellate_part', 'bigint', [
             'bigint',
+            'bigint',
+            'number',
+            'number',
+            'number',
+            'number',
+            'number',
+        ]);
+        this.meshAllFn = m.cwrap('occt_asset_mesh_all', 'number', [
             'bigint',
             'number',
             'number',
@@ -62,6 +81,14 @@ export class OcctBridge {
         this.positionsFn = m.cwrap('occt_mesh_positions', 'number', ['bigint', 'number']);
         this.indicesFn = m.cwrap('occt_mesh_indices', 'number', ['bigint', 'number']);
         this.freeStringFn = m.cwrap('occt_free_string', null, ['number']);
+    }
+
+    private initThreadPool(): void {
+        const cores = typeof navigator === 'undefined' ? 1 : navigator.hardwareConcurrency || 1;
+        const requested = Math.max(1, Math.min(OCCT_MAX_THREADS, cores));
+        const actual = Number(this.initThreadPoolFn(requested));
+
+        console.info(`[OCCT] thread pool: ${actual} threads (requested ${requested})`);
     }
 
     writeTempFile(fileName: string, bytes: Uint8Array): string {
@@ -98,6 +125,13 @@ export class OcctBridge {
             return this.m.UTF8ToString(ptr);
         } finally {
             this.freeStringFn(ptr);
+        }
+    }
+
+    meshAll(assetId: bigint, linear: number, angular: number): void {
+        const ok = this.withErrorOut((err) => this.meshAllFn(assetId, linear, angular, 0, 1, err) as number);
+        if (!ok) {
+            throw new Error('OCCT asset tessellation failed');
         }
     }
 

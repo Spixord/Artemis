@@ -19,9 +19,13 @@ export class WasmSelectionApiService {
         return this.wasmLoaderService.getRenderer();
     }
 
-    pickObject(viewportId: number, pixelX: number, pixelY: number): Promise<number> {
-        return this.wasmInvokerService.callAsync('selection.pickObject', () =>
-            this.rendererApi.pick_object(viewportId, pixelX, pixelY),
+    async pickObject(viewportId: number, pixelX: number, pixelY: number): Promise<number> {
+        const readback: Promise<unknown> = this.wasmInvokerService.call('selection.beginObjectPick', () =>
+            this.rendererApi.begin_object_pick(viewportId, pixelX, pixelY),
+        );
+        await readback;
+        return this.wasmInvokerService.call('selection.finishObjectPick', () =>
+            this.rendererApi.finish_object_pick(viewportId),
         );
     }
 

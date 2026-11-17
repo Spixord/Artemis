@@ -52,6 +52,8 @@ struct OcctAsset {
 
     std::uint64_t root_count = 0;
 
+    bool meshed = false;
+
     // The coordinate system used internally by OCCT for this asset.
     // For your current pipeline, STEP is interpreted into MM.
     std::string unit = "mm";
@@ -69,10 +71,10 @@ struct OcctMesh {
     std::vector<std::uint32_t> indices;
 
     std::uint64_t vertex_count() const {
-        return static_cast<std::uint64_t>(positions.size() / 3);
+        return positions.size() / 3;
     }
 
     std::uint64_t face_count() const {
-        return static_cast<std::uint64_t>(indices.size() / 3);
+        return indices.size() / 3;
     }
 };

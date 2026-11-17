@@ -1,4 +1,4 @@
-export interface StepPartMeta {
+export type StepPartMeta = {
     id: number;
     parent_id: number;
     name: string;
@@ -8,9 +8,9 @@ export interface StepPartMeta {
     visible: boolean;
     transform: number[];
     world_transform: number[];
-}
+};
 
-export interface StepImportMeta {
+export type StepImportMeta = {
     asset_id: number;
     file_name: string;
     format: string;
@@ -19,15 +19,12 @@ export interface StepImportMeta {
     part_count: number;
     vertex_count: number;
     face_count: number;
-    bounding_box: [
-        [number, number, number],
-        [number, number, number],
-    ];
+    bounding_box: [[number, number, number], [number, number, number]];
     parts: StepPartMeta[];
-}
+};
 
-export interface PreviewResponse {
+export type PreviewResponse = {
     source_id: string;
     asset_id: number;
     meta: StepImportMeta;
-}
+};

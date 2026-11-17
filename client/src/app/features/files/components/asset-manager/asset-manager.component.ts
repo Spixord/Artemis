@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { ArtemisButtonComponent } from '@shared/components/button';
 import { AssetLibraryService } from '../../services/asset-library.service';
-import { StoredFile } from '../../models/stored-file.model';
+import { ASSET_ACCEPT, StoredFile } from '../../models/stored-file.model';
 import { FileCardComponent } from '../file-card/file-card.component';
 
 @Component({
@@ -14,19 +14,21 @@ import { FileCardComponent } from '../file-card/file-card.component';
     imports: [FileCardComponent, ArtemisButtonComponent],
 })
 export class AssetManagerComponent implements OnInit {
-    readonly library = inject(AssetLibraryService);
+    readonly assetLibraryService = inject(AssetLibraryService);
 
     /** When set, the selection can be confirmed with this action label. */
     readonly pickLabel = input<string | null>(null);
     readonly picked = output<StoredFile[]>();
 
-    readonly accept = '.step,.stp';
+    readonly accept = ASSET_ACCEPT;
 
     readonly selectedIds = signal<ReadonlySet<string>>(new Set());
-    readonly selectedFiles = computed(() => this.library.files().filter((file) => this.selectedIds().has(file.id)));
+    readonly selectedFiles = computed(() =>
+        this.assetLibraryService.files().filter((file) => this.selectedIds().has(file.id)),
+    );
 
     ngOnInit(): void {
-        void this.library.refresh();
+        void this.assetLibraryService.refresh();
     }
 
     toggle(file: StoredFile): void {
@@ -59,6 +61,6 @@ export class AssetManagerComponent implements OnInit {
 
         input.value = '';
 
-        void this.library.upload(files);
+        void this.assetLibraryService.upload(files);
     }
 }

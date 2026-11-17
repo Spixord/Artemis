@@ -21,7 +21,7 @@ const TIP_RADIUS = 12;
 const DRAG_SENSITIVITY = 0.01;
 
 @Component({
-    selector: 'app-viewport-gizmo',
+    selector: 'artemis-viewport-gizmo',
     standalone: true,
     templateUrl: './viewport-gizmo.component.html',
     styleUrl: './viewport-gizmo.component.css',

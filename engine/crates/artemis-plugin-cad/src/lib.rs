@@ -1,4 +1,5 @@
 mod ffi;
+mod stl;
 
 use artemis_plugin_api::{
     DisplayBinding, EntityHandle, ExecutionPolicy, NodeDeclaration, NodeEvalContext, Plugin,
@@ -11,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 #[derive(Default)]
-pub struct StepImportPlugin {
+pub struct CadPlugin {
     plugin_id: u32,
     opcode_base: u32,
 }
@@ -21,14 +22,27 @@ struct PendingAsset {
     meshes: HashMap<u64, ffi::ImportedMesh>,
 }
 
-register_plugin!(StepImportPlugin);
+register_plugin!(CadPlugin);
 
 static PENDING: LazyLock<Mutex<HashMap<String, PendingAsset>>> = LazyLock::new(Default::default);
 
 #[doc(hidden)]
 pub fn link_plugin() {}
 
-impl Plugin for StepImportPlugin {
+fn store_pending(source_id: String, asset: PendingAsset) -> PluginResult<()> {
+    if source_id.is_empty() {
+        return Err(PluginError::Internal("missing source_id".into()));
+    }
+
+    PENDING
+        .lock()
+        .map_err(|_| PluginError::Internal("pending asset lock poisoned".into()))?
+        .insert(source_id, asset);
+
+    Ok(())
+}
+
+impl Plugin for CadPlugin {
     fn manifest(&self) -> PluginManifest {
         PluginManifest {
             id: "io.artemis.cad",
@@ -89,14 +103,7 @@ impl Plugin for StepImportPlugin {
                 let (source_id, meta, meshes) =
                     ffi::decode_envelope(payload).map_err(PluginError::Internal)?;
 
-                if source_id.is_empty() {
-                    return Err(PluginError::Internal("missing source_id".into()));
-                }
-
-                PENDING
-                    .lock()
-                    .map_err(|_| PluginError::Internal("pending asset lock poisoned".into()))?
-                    .insert(source_id, PendingAsset { meta, meshes });
+                store_pending(source_id, PendingAsset { meta, meshes })?;
 
                 Ok(br#"{"ok":true}"#.to_vec())
             }
@@ -164,6 +171,30 @@ impl Plugin for StepImportPlugin {
                 });
 
                 serde_json::to_vec(&response).map_err(|e| PluginError::Internal(e.to_string()))
+            }
+
+            "import_stl" => {
+                let (source_id, file_name, bytes) =
+                    ffi::decode_stl_request(payload).map_err(PluginError::Internal)?;
+
+                let (meta, mesh) = stl::import(&file_name, bytes).map_err(PluginError::Internal)?;
+
+                let response = serde_json::to_vec(&serde_json::json!({
+                    "source_id": &source_id,
+                    "asset_id": meta.asset_id,
+                    "meta": &meta,
+                }))
+                .map_err(|e| PluginError::Internal(e.to_string()))?;
+
+                store_pending(
+                    source_id,
+                    PendingAsset {
+                        meta,
+                        meshes: HashMap::from([(1u64, mesh)]),
+                    },
+                )?;
+
+                Ok(response)
             }
 
             _ => Err(PluginError::Unsupported(command.to_string())),

@@ -126,3 +126,26 @@ fn decode_indices(bytes: &[u8]) -> Result<Vec<u32>, String> {
 
     Ok(result)
 }
+
+#[derive(Deserialize)]
+struct StlRequestHeader {
+    source_id: String,
+    file_name: String,
+}
+
+/// request = [u32 LE headerLen][header JSON { source_id, file_name }][raw STL bytes]
+pub fn decode_stl_request(payload: &[u8]) -> Result<(String, String, &[u8]), String> {
+    let len_bytes = payload.get(0..4).ok_or("request too short")?;
+    let header_len = u32::from_le_bytes(len_bytes.try_into().unwrap()) as usize;
+    let header_end = 4usize
+        .checked_add(header_len)
+        .ok_or("request header overflow")?;
+
+    let header_bytes = payload
+        .get(4..header_end)
+        .ok_or("request header out of range")?;
+    let header: StlRequestHeader =
+        serde_json::from_slice(header_bytes).map_err(|e| format!("invalid request header: {e}"))?;
+
+    Ok((header.source_id, header.file_name, &payload[header_end..]))
+}

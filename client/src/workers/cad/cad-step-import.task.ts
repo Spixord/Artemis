@@ -32,7 +32,7 @@ export async function importStep(
     let assetId: bigint;
 
     try {
-        assetId = occt.loadStep(vfsPath);
+        assetId = timed('read+transfer', () => occt.loadStep(vfsPath));
     } finally {
         occt.removeTempFile(vfsPath); // OCCT has read the file into its document
     }
@@ -46,6 +46,9 @@ export async function importStep(
 
         const geometryParts = structure.parts.filter((part) => part.has_geometry);
         const linear = Math.max(payload.quality, 1e-6);
+
+        ctx.reportProgress({ phase: 'Meshing', message: payload.fileName });
+        occt.meshAll(assetId, linear, ANGULAR_DEFLECTION);
 
         const slices: EnvelopeMeshSlice[] = [];
         const chunks: Uint8Array[] = [];
@@ -108,7 +111,7 @@ export async function importStep(
     }
 }
 
-function packEnvelope(header: object, chunks: Uint8Array[], bodyLength: number): ArrayBuffer {
+export function packEnvelope(header: object, chunks: Uint8Array[], bodyLength: number): ArrayBuffer {
     const headerBytes = new TextEncoder().encode(JSON.stringify(header));
     // eslint-disable-next-line no-bitwise
     const bodyStart = (4 + headerBytes.byteLength + 3) & ~3;
@@ -123,4 +126,13 @@ function packEnvelope(header: object, chunks: Uint8Array[], bodyLength: number):
         offset += chunk.byteLength;
     }
     return out.buffer;
+}
+
+function timed<T>(label: string, fn: () => T): T {
+    const start = performance.now();
+    try {
+        return fn();
+    } finally {
+        console.info(`[STEP] ${label}: ${(performance.now() - start).toFixed(0)} ms`);
+    }
 }

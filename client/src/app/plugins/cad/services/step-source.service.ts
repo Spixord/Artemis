@@ -4,8 +4,8 @@ import { DataRef } from '@core/domains/node-graph/types/node-graph.types';
 import { SceneApiService } from '@services/scene/scene-api.service';
 import { WasmPluginApiService } from '@services/core/wasm/api/wasm-plugin-api.service';
 import { STEP_SOURCE_REF_KEY } from './step-hierarchy-graph.service';
-import { CAD_PLUGIN_ID, DEFAULT_QUALITY, STEP_CONTENT_TYPE } from '@app/plugins/cad/types/step-source.constants';
-import { StepImportMeta } from '@app/plugins/cad/types/step-import.types';
+import { CAD_PLUGIN_ID, cadFormatOf, DEFAULT_QUALITY } from '@app/plugins/cad/types/step-source.constants';
+import { PreviewResponse, StepImportMeta } from '@app/plugins/cad/types/step-import.types';
 import { JobManagerService } from '@jobs/job-manager.service';
 import { JobContext } from '@jobs/job.types';
 import {
@@ -31,15 +31,20 @@ export class StepSourceService {
 
     /** The reference the graph persists for a stored STEP file. */
     createRef(blobId: string, sizeBytes: number, fileName: string, quality: number): DataRef {
+        const cad = cadFormatOf(fileName);
+
+        if (!cad) {
+            throw new Error(`Unsupported CAD file: ${fileName}`);
+        }
+
         return {
             blobId,
             size: sizeBytes,
-            contentType: STEP_CONTENT_TYPE,
-            metadata: { fileName, format: 'STEP', quality },
+            contentType: cad.contentType,
+            metadata: { fileName, format: cad.format, quality },
         };
     }
 
-    /** Opens a native session for the file; Step Part nodes reference it by `sourceId`. */
     async open(
         sourceId: string,
         bytes: Uint8Array<ArrayBuffer>,
@@ -47,6 +52,32 @@ export class StepSourceService {
         quality: number,
         context: JobContext = {},
     ): Promise<OpenedSource> {
+        const cad = cadFormatOf(fileName);
+
+        if (!cad) {
+            throw new Error(`Unsupported CAD file: ${fileName}`);
+        }
+
+        const meta =
+            cad.format === 'STL'
+                ? this.openStl(sourceId, bytes, fileName)
+                : await this.openStep(sourceId, bytes, fileName, quality, context);
+
+        const source: OpenedSource = { sourceId, meta };
+
+        this.opened.set(sourceId, source);
+
+        return source;
+    }
+
+    /** STEP needs OCCT: tessellate in the worker, then hand the envelope to the plugin. */
+    private async openStep(
+        sourceId: string,
+        bytes: Uint8Array<ArrayBuffer>,
+        fileName: string,
+        quality: number,
+        context: JobContext,
+    ): Promise<StepImportMeta> {
         const handle = this.jobManagerService.submit<CadStepImportPayload, CadStepImportResult>({
             type: CAD_STEP_IMPORT_TASK,
             worker: 'cad',
@@ -60,11 +91,21 @@ export class StepSourceService {
 
         this.wasmPluginApiService.commandBinary(CAD_PLUGIN_ID, 'register_preview', new Uint8Array(envelope));
 
-        const source: OpenedSource = { sourceId, meta };
+        return meta;
+    }
 
-        this.opened.set(sourceId, source);
+    /** STL is already triangles: the plugin parses and welds it natively. */
+    private openStl(sourceId: string, bytes: Uint8Array<ArrayBuffer>, fileName: string): StepImportMeta {
+        const header = new TextEncoder().encode(JSON.stringify({ source_id: sourceId, file_name: fileName }));
+        const request = new Uint8Array(4 + header.byteLength + bytes.byteLength);
 
-        return source;
+        new DataView(request.buffer).setUint32(0, header.byteLength, true);
+        request.set(header, 4);
+        request.set(bytes, 4 + header.byteLength);
+
+        const response = this.wasmPluginApiService.commandBinary<PreviewResponse>(CAD_PLUGIN_ID, 'import_stl', request);
+
+        return response.meta;
     }
 
     release(sources: readonly OpenedSource[]): void {

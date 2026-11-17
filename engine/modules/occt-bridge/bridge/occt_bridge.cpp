@@ -5,15 +5,20 @@
 #include <BRepBndLib.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Tool.hxx>
+#include <BRep_Builder.hxx>
+
+#include <IMeshTools_Parameters.hxx>
 
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
+
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopTools_MapOfShape.hxx>
 
 #include <IFSelect_ReturnStatus.hxx>
 
 #include <STEPCAFControl_Reader.hxx>
-
-#include <TopLoc_Location.hxx>
 
 #include <TDataStd_Name.hxx>
 #include <TDF_LabelSequence.hxx>
@@ -23,6 +28,8 @@
 #include <XCAFDoc_ShapeTool.hxx>
 
 #include <Standard_Failure.hxx>
+
+#include <OSD_ThreadPool.hxx>
 
 #include <algorithm>
 #include <memory>
@@ -304,74 +311,51 @@ static void append_shape_mesh(
         const gp_Trsf face_transform =
             location.Transformation();
 
-        for (int t = 1;
-             t <= triangulation->NbTriangles();
-             ++t) {
+        const bool reversed = face.Orientation() == TopAbs_REVERSED;
 
-            const Poly_Triangle triangle =
-                triangulation->Triangle(t);
+        const auto base = static_cast<std::uint32_t>(mesh.positions.size() / 3);
 
-            int n1;
-            int n2;
-            int n3;
+        for (int n = 1; n <= triangulation->NbNodes(); ++n) {
+            gp_Pnt point = triangulation->Node(n);
+            point.Transform(face_transform);
 
-            triangle.Get(
-                n1,
-                n2,
-                n3
-            );
+            mesh.positions.push_back(static_cast<float>(point.X()));
+            mesh.positions.push_back(static_cast<float>(point.Y()));
+            mesh.positions.push_back(static_cast<float>(point.Z()));
+        }
 
-            const auto base =
-                static_cast<std::uint32_t>(
-                    mesh.positions.size() / 3
-                );
+        for (int t = 1; t <= triangulation->NbTriangles(); ++t) {
+            int n1, n2, n3;
+            triangulation->Triangle(t).Get(n1, n2, n3);
 
-            const auto append_node =
-                [&](const int n) {
-                    gp_Pnt point =
-                        triangulation->Node(n);
+            if (reversed) {
+                std::swap(n2, n3);
+            }
 
-                    point.Transform(
-                        face_transform
-                    );
-
-                    mesh.positions.push_back(
-                        static_cast<float>(
-                            point.X()
-                        )
-                    );
-
-                    mesh.positions.push_back(
-                        static_cast<float>(
-                            point.Y()
-                        )
-                    );
-
-                    mesh.positions.push_back(
-                        static_cast<float>(
-                            point.Z()
-                        )
-                    );
-                };
-
-            append_node(n1);
-            append_node(n2);
-            append_node(n3);
-
-            mesh.indices.push_back(
-                base + 0
-            );
-            mesh.indices.push_back(
-                base + 1
-            );
-            mesh.indices.push_back(
-                base + 2
-            );
+            mesh.indices.push_back(base + static_cast<std::uint32_t>(n1 - 1));
+            mesh.indices.push_back(base + static_cast<std::uint32_t>(n2 - 1));
+            mesh.indices.push_back(base + static_cast<std::uint32_t>(n3 - 1));
         }
     }
 }
 
+extern "C"
+OCCT_EXPORT
+int occt_init_threadpool(const int threads) {
+    return OSD_ThreadPool::DefaultPool(threads > 0 ? threads : 1)->NbThreads();
+}
 
+
+struct StepTimer {
+    std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
+
+    void lap(const char* label) {
+        const auto now = std::chrono::steady_clock::now();
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - last).count();
+        std::printf("[OCCT] %s: %lld ms\n", label, static_cast<long long>(ms));
+        last = now;
+    }
+};
 // =========================================================
 // Load STEP
 // =========================================================
@@ -401,6 +385,7 @@ std::uint64_t occt_asset_load_step(
 
         auto asset =
             std::make_shared<OcctAsset>();
+            StepTimer timer;
 
         asset->source_path = vfs_path;
 
@@ -432,9 +417,16 @@ std::uint64_t occt_asset_load_step(
         reader.SetNameMode(true);
         reader.SetLayerMode(true);
         reader.SetPropsMode(true);
+        reader.SetMetaMode(false);
+        reader.SetGDTMode(false);
+        reader.SetMatMode(false);
+        reader.SetViewMode(false);
+        reader.SetProductMetaMode(false);
+        reader.SetSHUOMode(false);
 
         const IFSelect_ReturnStatus status =
             reader.ReadFile(vfs_path);
+            timer.lap("ReadFile (parse)");
 
         if (status != IFSelect_RetDone) {
             if (error_json) {
@@ -462,6 +454,8 @@ std::uint64_t occt_asset_load_step(
 
             return 0;
         }
+
+        timer.lap("Transfer (STEP -> B-rep/XDE)");
 
         // -------------------------------------------------
         // XDE shape tool
@@ -505,6 +499,8 @@ std::uint64_t occt_asset_load_step(
             );
         }
 
+        timer.lap("XDE hierarchy walk");
+
         // -------------------------------------------------
         // Asset bounds
         // -------------------------------------------------
@@ -523,6 +519,8 @@ std::uint64_t occt_asset_load_step(
             );
         }
 
+        timer.lap("Bounding box");
+        
         const auto id =
             OcctAssetStore::instance()
                 .insert_asset(asset);
@@ -769,6 +767,82 @@ char* occt_asset_get_structure_json(
     }
 }
 
+extern "C"
+OCCT_EXPORT
+std::uint32_t occt_asset_mesh_all(
+    const std::uint64_t asset_id,
+    const double linear_deflection,
+    const double angular_deflection,
+    const bool relative_deflection,
+    const bool parallel,
+    char** error_json
+) {
+    if (error_json) {
+        *error_json = nullptr;
+    }
+
+    try {
+        const auto asset = OcctAssetStore::instance().get_asset(asset_id);
+
+        if (!asset) {
+            if (error_json) {
+                *error_json = dup_cstr(make_error_json("unknown asset"));
+            }
+            return 0;
+        }
+
+        // One compound of unique shapes. Instances sharing a definition share
+        // a TShape (locations were cleared), so IsSame() dedupes them.
+        BRep_Builder builder;
+        TopoDS_Compound compound;
+        builder.MakeCompound(compound);
+
+        TopTools_MapOfShape seen;
+
+        for (const auto& part : asset->parts) {
+            if (part.has_geometry && !part.shape.IsNull() && seen.Add(part.shape)) {
+                builder.Add(compound, part.shape);
+            }
+        }
+
+        IMeshTools_Parameters params;
+        params.Deflection         = std::max(1e-6, linear_deflection);
+        params.DeflectionInterior = params.Deflection;
+        params.Angle              = std::max(1e-6, angular_deflection);
+        params.AngleInterior      = params.Angle;
+        params.Relative           = relative_deflection;
+        params.InParallel         = parallel;
+
+        BRepMesh_IncrementalMesh mesher(compound, params);
+
+        if (!mesher.IsDone()) {
+            if (error_json) {
+                *error_json = dup_cstr(make_error_json("asset tessellation failed"));
+            }
+            return 0;
+        }
+
+        asset->meshed = true;
+        return 1;
+
+    } catch (const Standard_Failure& e) {
+        if (error_json) {
+            const char* msg = e.what();
+            *error_json = dup_cstr(make_error_json(msg ? msg : "OCCT failure"));
+        }
+        return 0;
+    } catch (const std::exception& e) {
+        if (error_json) {
+            *error_json = dup_cstr(make_error_json(e.what()));
+        }
+        return 0;
+    } catch (...) {
+        if (error_json) {
+            *error_json = dup_cstr(make_error_json("unknown native exception"));
+        }
+        return 0;
+    }
+}
 
 // =========================================================
 // Tessellation
@@ -834,40 +908,25 @@ std::uint64_t occt_asset_tessellate_part(
             return 0;
         }
 
-        const double safe_deflection =
-            std::max(
-                1e-6,
-                linear_deflection
+        if (!asset->meshed) {
+            // Fallback: mesh this part alone (sequential-loop behavior).
+            BRepMesh_IncrementalMesh mesher(
+                part->shape,
+                std::max(1e-6, linear_deflection),
+                relative_deflection,
+                std::max(1e-6, angular_deflection),
+                parallel
             );
 
-        const double safe_angle =
-            std::max(
-                1e-6,
-                angular_deflection
-            );
-
-        auto mesh =
-            std::make_shared<OcctMesh>();
-
-        BRepMesh_IncrementalMesh mesher(
-            part->shape,
-            safe_deflection,
-            relative_deflection,
-            safe_angle,
-            parallel
-        );
-
-        if (!mesher.IsDone()) {
-            if (error_json) {
-                *error_json = dup_cstr(
-                    make_error_json(
-                        "part tessellation failed"
-                    )
-                );
+            if (!mesher.IsDone()) {
+                if (error_json) {
+                    *error_json = dup_cstr(make_error_json("part tessellation failed"));
+                }
+                return 0;
             }
-
-            return 0;
         }
+
+        auto mesh = std::make_shared<OcctMesh>();
 
         append_shape_mesh(
             part->shape,

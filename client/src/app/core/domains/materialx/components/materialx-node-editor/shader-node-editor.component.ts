@@ -31,10 +31,11 @@ import { PanelTabsComponent } from '@shared/panel/components/panel-tabs.componen
 import { ShaderIntegrationService } from '@core/domains/materialx/services/graph/shader-integration.service';
 import { NodeGraph, ViewportState } from '@core/domains/node-graph/types/node-graph.types';
 import { GraphStatusBarComponent } from '@core/domains/node-graph/components/generic-node/graph-status-bar/graph-status-bar.component';
+import { SidePanelComponent } from '@core/workspace/panels/components/side-panel.component';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-shader-node-editor',
+    selector: 'artemis-shader-node-editor',
     standalone: true,
     imports: [
         CommonModule,
@@ -44,6 +45,7 @@ import { GraphStatusBarComponent } from '@core/domains/node-graph/components/gen
         GenericNodeEditorComponent,
         PanelTabsComponent,
         GraphStatusBarComponent,
+        SidePanelComponent,
     ],
     viewProviders: [
         provideIcons({

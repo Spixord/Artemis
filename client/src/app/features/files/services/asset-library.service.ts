@@ -1,11 +1,13 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { STEP_CONTENT_TYPE } from '@app/plugins/cad/types/step-source.constants';
-import { assertStepFile } from '@app/plugins/cad/utils/step-file';
 import { SceneApiService } from '@services/scene/scene-api.service';
-import { StoredFile, storedFileFromBlob, storedFileFromFile } from '../models/stored-file.model';
+import {
+    ASSET_CONTENT_TYPES,
+    contentTypeOfFileName,
+    StoredFile,
+    storedFileFromBlob,
+    storedFileFromFile,
+} from '@features/files/models/stored-file.model';
 
-/** User-facing asset types. Other stored blobs (selection data, snapshots) are internal. */
-const ASSET_CONTENT_TYPES = [STEP_CONTENT_TYPE];
 const DEFAULT_PAGE_SIZE = 48;
 
 export type PendingUpload = {
@@ -65,10 +67,15 @@ export class AssetLibraryService {
         // Sequential: bounds memory use and keeps each status accurate.
         for (const { file, upload } of queued) {
             try {
+                const contentType = contentTypeOfFileName(file.name);
+
+                if (!contentType) {
+                    throw new Error(`Unsupported file type: ${file.name}`);
+                }
+
                 const bytes = new Uint8Array(await file.arrayBuffer());
 
-                assertStepFile(file.name, bytes);
-                await this.sceneApiService.uploadBinaryBlob(bytes, file.name, STEP_CONTENT_TYPE);
+                await this.sceneApiService.uploadBinaryBlob(bytes, file.name, contentType);
 
                 this.uploads.update((current) => current.filter((entry) => entry.file.id !== upload.file.id));
             } catch (error) {
