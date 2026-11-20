@@ -410,7 +410,7 @@ pub fn render_overlay(
                 pass.set_pipeline(&pipelines.edge_pipeline);
                 pass.set_bind_group(2, Some(zero_bg));
                 pass.set_bind_group(3, Some(&topo_bg));
-                pass.draw(handle.gpu.edge_count * 6);
+                draw_for_object(&pass, handle.gpu.edge_count * 6, object_index);
             }
 
             if let Some(ph) = &handle.gpu.placeholder_buf {
@@ -419,12 +419,7 @@ pub fn render_overlay(
                 pass.set_bind_group(2, Some(sel_bg));
                 pass.set_bind_group(3, Some(&topo_bg));
 
-                pass.draw_with_instance_count_and_first_vertex_and_first_instance(
-                    vertex_count * 6,
-                    1,
-                    0,
-                    object_index,
-                );
+                draw_for_object(&pass, vertex_count * 6, object_index);
             }
         }
 
@@ -436,12 +431,7 @@ pub fn render_overlay(
                 pass.set_bind_group(2, Some(sel_bg));
                 pass.set_bind_group(3, Some(&topo_bg));
 
-                pass.draw_with_instance_count_and_first_vertex_and_first_instance(
-                    handle.gpu.edge_count * 6,
-                    1,
-                    0,
-                    object_index,
-                );
+                draw_for_object(&pass, handle.gpu.edge_count * 6, object_index);
             }
         }
 
@@ -455,7 +445,7 @@ pub fn render_overlay(
                 pass.set_bind_group(2, Some(sel_bg));
                 pass.set_bind_group(3, Some(&topo_bg));
 
-                pass.draw(handle.gpu.face_tri_count * 3);
+                draw_for_object(&pass, handle.gpu.face_tri_count * 3, object_index);
             }
 
             if let (Some(ep), Some(ph), Some(zero_bg)) = (
@@ -468,7 +458,7 @@ pub fn render_overlay(
                 pass.set_bind_group(2, Some(zero_bg)); // edges always dark in face mode
                 pass.set_bind_group(3, Some(&topo_bg));
 
-                pass.draw(handle.gpu.edge_count * 6);
+                draw_for_object(&pass, handle.gpu.edge_count * 6, object_index);
             }
         }
     }
@@ -479,4 +469,8 @@ pub fn render_overlay(
     queue.submit(&[command_buffers]);
 
     Ok(())
+}
+
+fn draw_for_object(pass: &web_sys::GpuRenderPassEncoder, count: u32, object_index: u32) {
+    pass.draw_with_instance_count_and_first_vertex_and_first_instance(count, 1, 0, object_index);
 }

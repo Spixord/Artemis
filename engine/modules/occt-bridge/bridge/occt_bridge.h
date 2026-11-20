@@ -14,16 +14,17 @@ extern "C" {
 
 OCCT_EXPORT int occt_init_threadpool(int threads);
 
-// ---------------------------------------------------------
-// Asset lifecycle
-// ---------------------------------------------------------
-
 // Returns an opaque asset handle.
 // Returns 0 on failure.
-//
 // The optional error_json is a malloc'd JSON string.
 // Free with occt_free_string().
 OCCT_EXPORT std::uint64_t occt_asset_load_step(
+    const char* vfs_path,
+    char** error_json
+);
+
+// Opens a BinXCAF (.xbf) document produced by the native translator.
+OCCT_EXPORT std::uint64_t occt_asset_load_xbf(
     const char* vfs_path,
     char** error_json
 );

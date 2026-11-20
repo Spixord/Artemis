@@ -8,6 +8,7 @@ type OcctModule = {
     _free: (ptr: number) => void;
     HEAPU8: Uint8Array;
     HEAPU32: Uint32Array;
+    wasmMemory?: WebAssembly.Memory;
 };
 
 const OCCT_URL = '/editor/assets/wasm/occt_bridge.js';
@@ -16,8 +17,6 @@ const OCCT_MAX_THREADS = 4;
 
 export class OcctBridge {
     private static instance: Promise<OcctBridge> | null = null;
-    private readonly initThreadPoolFn: Fn;
-    private readonly meshAllFn: Fn;
 
     static load(): Promise<OcctBridge> {
         this.instance ??= OcctBridge.init().catch((error) => {
@@ -46,9 +45,12 @@ export class OcctBridge {
         return bridge;
     }
 
+    private readonly initThreadPoolFn: Fn;
     private readonly loadStepFn: Fn;
+    private readonly loadXbfFn: Fn;
     private readonly structureFn: Fn;
     private readonly tessellateFn: Fn;
+    private readonly meshAllFn: Fn;
     private readonly assetFreeFn: Fn;
     private readonly meshFreeFn: Fn;
     private readonly positionsFn: Fn;
@@ -58,6 +60,7 @@ export class OcctBridge {
     private constructor(private readonly m: OcctModule) {
         this.initThreadPoolFn = m.cwrap('occt_init_threadpool', 'number', ['number']);
         this.loadStepFn = m.cwrap('occt_asset_load_step', 'bigint', ['string', 'number']);
+        this.loadXbfFn = m.cwrap('occt_asset_load_xbf', 'bigint', ['string', 'number']);
         this.structureFn = m.cwrap('occt_asset_get_structure_json', 'number', ['bigint']);
         this.tessellateFn = m.cwrap('occt_asset_tessellate_part', 'bigint', [
             'bigint',
@@ -107,8 +110,16 @@ export class OcctBridge {
     }
 
     loadStep(path: string): bigint {
+        return this.load(this.loadStepFn, path);
+    }
+
+    loadXbf(path: string): bigint {
+        return this.load(this.loadXbfFn, path);
+    }
+
+    private load(fn: Fn, path: string): bigint {
         return this.withErrorOut((err) => {
-            const id = this.loadStepFn(path, err) as bigint;
+            const id = fn(path, err) as bigint;
             if (id <= 0n) {
                 throw new Error('OCCT asset load returned a null handle');
             }
@@ -161,6 +172,15 @@ export class OcctBridge {
         this.assetFreeFn(assetId);
     }
 
+    private heap(): { u8: Uint8Array; u32: Uint32Array } {
+        // wasmMemory.buffer always reflects the current size
+        const buffer = this.m.wasmMemory?.buffer;
+        if (buffer) {
+            return { u8: new Uint8Array(buffer), u32: new Uint32Array(buffer) };
+        }
+        return { u8: this.m.HEAPU8, u32: this.m.HEAPU32 }; // fallback
+    }
+
     private readBuffer(meshId: bigint, fn: Fn, bytesPer: number): Uint8Array {
         const countOut = this.m._malloc(4);
         if (!countOut) {
@@ -168,14 +188,25 @@ export class OcctBridge {
         }
         try {
             // eslint-disable-next-line no-bitwise
-            this.m.HEAPU32[countOut >>> 2] = 0;
+            this.heap().u32[countOut >>> 2] = 0;
             const ptr = fn(meshId, countOut) as number;
+
+            // The call above may have grown memory, so take views again.
+            const { u8, u32 } = this.heap();
             // eslint-disable-next-line no-bitwise
-            const count = this.m.HEAPU32[countOut >>> 2];
-            if (!ptr || count === 0) {
+            const count = u32[countOut >>> 2];
+
+            if (!ptr || !count) {
                 return new Uint8Array(0);
             }
-            return this.m.HEAPU8.slice(ptr, ptr + count * bytesPer);
+
+            const end = ptr + count * bytesPer;
+            if (end > u8.length) {
+                throw new Error(`OCCT: mesh buffer out of heap range (ptr ${ptr}, end ${end}, heap ${u8.length})`);
+            }
+
+            // slice() copies into a normal ArrayBuffer, even with a SharedArrayBuffer heap.
+            return u8.slice(ptr, end);
         } finally {
             this.m._free(countOut);
         }

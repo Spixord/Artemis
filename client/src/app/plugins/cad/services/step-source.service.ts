@@ -4,7 +4,14 @@ import { DataRef } from '@core/domains/node-graph/types/node-graph.types';
 import { SceneApiService } from '@services/scene/scene-api.service';
 import { WasmPluginApiService } from '@services/core/wasm/api/wasm-plugin-api.service';
 import { STEP_SOURCE_REF_KEY } from './step-hierarchy-graph.service';
-import { CAD_PLUGIN_ID, cadFormatOf, DEFAULT_QUALITY } from '@app/plugins/cad/types/step-source.constants';
+import {
+    CAD_PLUGIN_ID,
+    cadFormatOf,
+    DEFAULT_QUALITY,
+    LOCAL_JOB_TIMEOUT_MS,
+    LOCAL_STEP_CAPABILITY,
+    LOCAL_STEP_TOOL,
+} from '@app/plugins/cad/types/step-source.constants';
 import { PreviewResponse, StepImportMeta } from '@app/plugins/cad/types/step-import.types';
 import { JobManagerService } from '@jobs/job-manager.service';
 import { JobContext } from '@jobs/job.types';
@@ -14,6 +21,7 @@ import {
     CadStepImportResult,
 } from '@app/plugins/cad/types/cad-worker.types';
 import { SceneLoadStateService } from '@app/core/services/scene/scene-load-state.service';
+import { DesktopConnectionService } from '@app/integration/desktop-connection.service';
 
 export type OpenedSource = { sourceId: string; meta: StepImportMeta };
 export type RestoreFailure = { sourceId: string; fileName: string; reason: string };
@@ -25,6 +33,7 @@ export class StepSourceService {
     private readonly sceneApiService = inject(SceneApiService);
     private readonly graphCoreService = inject(GraphCoreService);
     private readonly sceneLoadStateService = inject(SceneLoadStateService);
+    private readonly desktopConnectionService = inject(DesktopConnectionService);
 
     readonly restoreFailures = signal<RestoreFailure[]>([]);
     private readonly opened = new Map<string, OpenedSource>();
@@ -78,13 +87,16 @@ export class StepSourceService {
         quality: number,
         context: JobContext,
     ): Promise<StepImportMeta> {
+        const xbf = await this.translateLocally(bytes, fileName);
+        const input = xbf ?? bytes;
+
         const handle = this.jobManagerService.submit<CadStepImportPayload, CadStepImportResult>({
             type: CAD_STEP_IMPORT_TASK,
             worker: 'cad',
             label: `Importing ${fileName}`,
             context,
-            payload: { sourceId, fileName, quality, bytes },
-            transfer: [bytes.buffer],
+            payload: { sourceId, fileName, quality, bytes: input, format: xbf ? 'xbf' : 'step' },
+            transfer: [input.buffer],
         });
 
         const { meta, envelope } = await handle.result;
@@ -106,6 +118,30 @@ export class StepSourceService {
         const response = this.wasmPluginApiService.commandBinary<PreviewResponse>(CAD_PLUGIN_ID, 'import_stl', request);
 
         return response.meta;
+    }
+
+    /** Offloads STEP read + transfer to the local runtime when it offers the tool; null means use WASM. */
+    private async translateLocally(
+        bytes: Uint8Array<ArrayBuffer>,
+        fileName: string,
+    ): Promise<Uint8Array<ArrayBuffer> | null> {
+        if (!this.desktopConnectionService.runtimeInfo()?.capabilities.includes(LOCAL_STEP_CAPABILITY)) {
+            return null;
+        }
+
+        try {
+            const { body } = await this.desktopConnectionService.requestBinary(
+                'job.run',
+                { tool: LOCAL_STEP_TOOL },
+                bytes,
+                LOCAL_JOB_TIMEOUT_MS,
+            );
+
+            return body.byteLength > 0 ? body : null;
+        } catch (error) {
+            console.warn(`[StepSourceService] Local translation of ${fileName} failed; using WASM`, error);
+            return null;
+        }
     }
 
     release(sources: readonly OpenedSource[]): void {

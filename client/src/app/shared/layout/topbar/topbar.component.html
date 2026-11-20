@@ -120,23 +120,66 @@
         <!-- User avatar / Login -->
         <div>
             @if (user()) {
-                @if (avatarUrl()) {
-                    <img
-                        alt="User avatar"
-                        class="size-9 rounded-full object-cover"
-                        loading="lazy"
-                        [src]="avatarUrl()"
-                        (error)="onAvatarError()"
-                    />
-                } @else {
-                    <div
-                        class="flex size-9 items-center justify-center rounded-full text-sm text-neutral-100"
-                        title="{{ user()?.firstName ?? user()?.email ?? user()?.id }}"
-                        [ngStyle]="{ background: gradient() }"
+                <artemis-dropdown
+                    #profileDropdown
+                    maxWidth="min(90vw, 10rem)"
+                    minWidth="10rem"
+                    panelWidth="auto"
+                >
+                    <artemis-button
+                        aria-haspopup="menu"
+                        artemisDropdownTrigger
+                        size="lg"
+                        type="button"
+                        [aria-expanded]="profileDropdown.isOpen()"
+                        [buttonClass]="'rounded-full'"
+                        [unstyled]="true"
                     >
-                        {{ initials() }}
+                        @if (avatarUrl()) {
+                            <img
+                                alt="User avatar"
+                                class="size-8 rounded-full object-cover"
+                                loading="lazy"
+                                [src]="avatarUrl()"
+                                (error)="onAvatarError()"
+                            />
+                        } @else {
+                            <div
+                                class="flex size-9 items-center justify-center rounded-full text-sm text-neutral-100"
+                                title="{{ user()?.firstName ?? user()?.email ?? user()?.id }}"
+                                [ngStyle]="{ background: gradient() }"
+                            >
+                                {{ initials() }}
+                            </div>
+                        }
+                    </artemis-button>
+
+                    <ng-template artemisDropdownPanel>
+                    <div
+                        aria-label="User account"
+                        class="flex flex-col gap-0.5 text-ui-text"
+                        role="menu"
+                    >
+                        <artemis-button
+                            align="start"
+                            data-dropdown-item
+                            role="menuitem"
+                            size="sm"
+                            tabindex="-1"
+                            type="button"
+                            variant="ghost"
+                            [fullWidth]="true"
+                            (click)="select('scene')"
+                        >
+                            <ng-icon
+                                class="size-4 shrink-0 text-ui-text-muted"
+                                name="lucideSettings"
+                            />
+                            <span class="min-w-0 flex-1 truncate">Settings</span>
+                        </artemis-button>
                     </div>
-                }
+                </ng-template>
+                </artemis-dropdown>
             } @else {
                 <artemis-button
                     size="md"

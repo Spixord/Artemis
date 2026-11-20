@@ -26,13 +26,19 @@ export async function importStep(
 ): Promise<WorkerTaskResult<CadStepImportResult>> {
     const occt = await OcctBridge.load();
 
-    ctx.reportProgress({ phase: 'Reading STEP', message: payload.fileName });
+    const isXbf = payload.format === 'xbf';
 
-    const vfsPath = occt.writeTempFile(payload.fileName, payload.bytes);
+    ctx.reportProgress({
+        phase: isXbf ? 'Opening translated document' : 'Reading STEP',
+        message: payload.fileName,
+    });
+
+    const vfsPath = occt.writeTempFile(isXbf ? 'document.xbf' : payload.fileName, payload.bytes);
     let assetId: bigint;
 
     try {
-        assetId = timed('read+transfer', () => occt.loadStep(vfsPath));
+        assetId =
+            isXbf ? occt.loadXbf(vfsPath) : occt.loadStep(vfsPath);
     } finally {
         occt.removeTempFile(vfsPath); // OCCT has read the file into its document
     }
@@ -126,13 +132,4 @@ export function packEnvelope(header: object, chunks: Uint8Array[], bodyLength: n
         offset += chunk.byteLength;
     }
     return out.buffer;
-}
-
-function timed<T>(label: string, fn: () => T): T {
-    const start = performance.now();
-    try {
-        return fn();
-    } finally {
-        console.info(`[STEP] ${label}: ${(performance.now() - start).toFixed(0)} ms`);
-    }
 }

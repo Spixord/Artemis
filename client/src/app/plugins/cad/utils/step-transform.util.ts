@@ -22,7 +22,7 @@ export function decomposeStepTransform(m: readonly number[]): DecomposedTransfor
         return { translation: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
     }
 
-    const len = (a: number, b: number, c: number) => {
+    const len = (a: number, b: number, c: number): number => {
         const l = Math.hypot(a, b, c);
         return l > EPS ? l : 1;
     };
@@ -31,13 +31,18 @@ export function decomposeStepTransform(m: readonly number[]): DecomposedTransfor
     const sy = len(m[1], m[5], m[9]);
     const sz = len(m[2], m[6], m[10]);
 
-    let r00 = m[0] / sx, r10 = m[4] / sx, r20 = m[8] / sx;
-    const r01 = m[1] / sy, r11 = m[5] / sy, r21 = m[9] / sy;
-    const r02 = m[2] / sz, r12 = m[6] / sz, r22 = m[10] / sz;
+    let r00 = m[0] / sx;
+    let r10 = m[4] / sx;
+    let r20 = m[8] / sx;
+    const r01 = m[1] / sy;
+    const r11 = m[5] / sy;
+    const r21 = m[9] / sy;
+    const r02 = m[2] / sz;
+    const r12 = m[6] / sz;
+    const r22 = m[10] / sz;
 
     // A mirrored placement can't be expressed as a pure rotation; push the flip into scale X.
-    const det =
-        r00 * (r11 * r22 - r12 * r21) - r01 * (r10 * r22 - r12 * r20) + r02 * (r10 * r21 - r11 * r20);
+    const det = r00 * (r11 * r22 - r12 * r21) - r01 * (r10 * r22 - r12 * r20) + r02 * (r10 * r21 - r11 * r20);
 
     if (det < 0) {
         sx = -sx;
@@ -62,6 +67,6 @@ export function decomposeStepTransform(m: readonly number[]): DecomposedTransfor
     return {
         translation: [m[3], m[7], m[11]],
         rotation: [a, b, c],
-        scale: [sx, sy, sz]
+        scale: [sx, sy, sz],
     };
 }

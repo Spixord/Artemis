@@ -6,7 +6,9 @@ export type CadStepImportPayload = {
     sourceId: string;
     fileName: string;
     quality: number;
+    /** STEP file bytes, or a BinXCAF document when `format` is 'xbf'. */
     bytes: Uint8Array;
+    format: 'step' | 'xbf';
 };
 
 /** envelope = [u32 LE headerLen][header JSON][pad to 4][body]. Header: { source_id, meta, meshes[] }. */

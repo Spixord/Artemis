@@ -13,6 +13,9 @@ engine/dist/
 
 **/build-wasm/
 **/install-wasm/
+**/build-static/
+**/install-native/
+**/build-native-tool/
 
 # -----------------------------------------------------------------------------
 # Dependencies

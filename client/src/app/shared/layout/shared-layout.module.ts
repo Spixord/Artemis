@@ -4,16 +4,17 @@ import { SidebarComponent } from './sidebar/sidebar.component';
 import { TopbarComponent } from './topbar/topbar.component';
 import { NgIconsModule } from '@ng-icons/core';
 import {
-  lucideAxis3d,
-  lucideBox,
-  lucideClock,
-  lucideFolder,
-  lucideFolderTree,
-  lucideHouse,
-  lucideMenu,
-  lucidePlus,
-  lucideStar,
-  lucideTrash2,
+    lucideAxis3d,
+    lucideBox,
+    lucideClock,
+    lucideFolder,
+    lucideFolderTree,
+    lucideHouse,
+    lucideMenu,
+    lucidePlus,
+    lucideSettings,
+    lucideStar,
+    lucideTrash2,
 } from '@ng-icons/lucide';
 
 @NgModule({
@@ -33,6 +34,7 @@ import {
       lucideClock,
       lucideStar,
       lucideTrash2,
+        lucideSettings,
     }),
   ],
   exports: [SidebarComponent, TopbarComponent],

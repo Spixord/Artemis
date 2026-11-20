@@ -31,6 +31,11 @@
 
 #include <OSD_ThreadPool.hxx>
 
+#include "../reader/occt_step_reader.h"
+#include <BinXCAFDrivers.hxx>
+#include <PCDM_ReaderStatus.hxx>
+#include <TCollection_ExtendedString.hxx>
+
 #include <algorithm>
 #include <memory>
 #include <sstream>
@@ -356,6 +361,49 @@ struct StepTimer {
         last = now;
     }
 };
+
+static void set_error(char** error_json, const std::string& msg) {
+    if (error_json) {
+        *error_json = dup_cstr(make_error_json(msg));
+    }
+}
+
+// Shared by STEP and XBF loading: walks the XDE tree, computes bounds, stores the asset.
+static std::uint64_t finalize_asset(const std::shared_ptr<OcctAsset>& asset, StepTimer& timer) {
+    Handle(XCAFDoc_ShapeTool) shape_tool =
+        XCAFDoc_DocumentTool::ShapeTool(asset->document->Main());
+
+    if (shape_tool.IsNull()) {
+        throw Standard_Failure("failed to acquire XCAF shape tool");
+    }
+
+    TDF_LabelSequence roots;
+    shape_tool->GetFreeShapes(roots);
+    asset->root_count = static_cast<std::uint64_t>(roots.Length());
+
+    gp_Trsf identity;
+    std::uint64_t next_part_id = 1;
+
+    for (int i = 1; i <= roots.Length(); ++i) {
+        collect_label_tree(shape_tool, roots.Value(i), 0, identity, *asset, next_part_id);
+    }
+    timer.lap("XDE hierarchy walk");
+
+    asset->bounds.SetVoid();
+    for (const auto& part : asset->parts) {
+        if (part.has_geometry) {
+            BRepBndLib::Add(part.shape, asset->bounds, false);
+        }
+    }
+    timer.lap("Bounding box");
+
+    const auto id = OcctAssetStore::instance().insert_asset(asset);
+    if (id == 0) {
+        throw Standard_Failure("failed to store OCCT asset");
+    }
+    return id;
+}
+
 // =========================================================
 // Load STEP
 // =========================================================
@@ -412,17 +460,7 @@ std::uint64_t occt_asset_load_step(
         // -------------------------------------------------
 
         STEPCAFControl_Reader reader;
-
-        reader.SetColorMode(true);
-        reader.SetNameMode(true);
-        reader.SetLayerMode(true);
-        reader.SetPropsMode(true);
-        reader.SetMetaMode(false);
-        reader.SetGDTMode(false);
-        reader.SetMatMode(false);
-        reader.SetViewMode(false);
-        reader.SetProductMetaMode(false);
-        reader.SetSHUOMode(false);
+        configure_step_reader(reader);
 
         const IFSelect_ReturnStatus status =
             reader.ReadFile(vfs_path);
@@ -457,81 +495,7 @@ std::uint64_t occt_asset_load_step(
 
         timer.lap("Transfer (STEP -> B-rep/XDE)");
 
-        // -------------------------------------------------
-        // XDE shape tool
-        // -------------------------------------------------
-
-        Handle(XCAFDoc_ShapeTool) shape_tool =
-            XCAFDoc_DocumentTool::ShapeTool(
-                asset->document->Main()
-            );
-
-        if (shape_tool.IsNull()) {
-            throw Standard_Failure(
-                "failed to acquire XCAF shape tool"
-            );
-        }
-
-        TDF_LabelSequence roots;
-
-        shape_tool->GetFreeShapes(roots);
-
-        asset->root_count =
-            static_cast<std::uint64_t>(
-                roots.Length()
-            );
-
-        gp_Trsf identity;
-
-        std::uint64_t next_part_id = 1;
-
-        for (int i = 1;
-             i <= roots.Length();
-             ++i) {
-
-            collect_label_tree(
-                shape_tool,
-                roots.Value(i),
-                0,
-                identity,
-                *asset,
-                next_part_id
-            );
-        }
-
-        timer.lap("XDE hierarchy walk");
-
-        // -------------------------------------------------
-        // Asset bounds
-        // -------------------------------------------------
-
-        asset->bounds.SetVoid();
-
-        for (const auto& part : asset->parts) {
-            if (!part.has_geometry) {
-                continue;
-            }
-
-            BRepBndLib::Add(
-                part.shape,
-                asset->bounds,
-                false
-            );
-        }
-
-        timer.lap("Bounding box");
-        
-        const auto id =
-            OcctAssetStore::instance()
-                .insert_asset(asset);
-
-        if (id == 0) {
-            throw Standard_Failure(
-                "failed to store OCCT asset"
-            );
-        }
-
-        return id;
+        return finalize_asset(asset, timer);
 
     } catch (const Standard_Failure& e) {
 
@@ -575,6 +539,48 @@ std::uint64_t occt_asset_load_step(
     }
 }
 
+extern "C"
+OCCT_EXPORT
+std::uint64_t occt_asset_load_xbf(const char* vfs_path, char** error_json) {
+    if (error_json) {
+        *error_json = nullptr;
+    }
+
+    try {
+        if (!vfs_path || !*vfs_path) {
+            set_error(error_json, "missing VFS path");
+            return 0;
+        }
+
+        auto asset = std::make_shared<OcctAsset>();
+        StepTimer timer;
+        asset->source_path = vfs_path;
+
+        Handle(XCAFApp_Application) app = XCAFApp_Application::GetApplication();
+        static const bool formats_defined = (BinXCAFDrivers::DefineFormat(app), true);
+        (void)formats_defined;
+
+        const PCDM_ReaderStatus status =
+            app->Open(TCollection_ExtendedString(vfs_path, true), asset->document);
+        timer.lap("Open BinXCAF");
+
+        if (status != PCDM_RS_OK || asset->document.IsNull()) {
+            set_error(error_json, "BinXCAF open failed");
+            return 0;
+        }
+
+        return finalize_asset(asset, timer);
+    } catch (const Standard_Failure& e) {
+        set_error(error_json, e.what() ? e.what() : "OCCT failure");
+        return 0;
+    } catch (const std::exception& e) {
+        set_error(error_json, e.what());
+        return 0;
+    } catch (...) {
+        set_error(error_json, "unknown native exception");
+        return 0;
+    }
+}
 
 // =========================================================
 // Asset structure JSON
