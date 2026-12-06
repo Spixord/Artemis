@@ -12,47 +12,42 @@
         <p>Capabilities: {{ runtime.capabilities.join(', ') }}</p>
     }
 
-    <label for="desktop-pairing-token">Runtime pairing token</label>
-    <input
-        #pairingToken
-        autocomplete="off"
-        id="desktop-pairing-token"
-        placeholder="Paste the token printed by the runtime"
-        spellcheck="false"
-        type="password"
-    />
-
-    <div class="actions">
-        <button
-            type="button"
-            [disabled]="desktop.state() === 'connecting' || desktop.state() === 'connected'"
-            (click)="connect(pairingToken.value)"
-        >
-            Connect
-        </button>
-
-        <button
-            type="button"
-            [disabled]="!desktop.isConnected()"
-            (click)="ping()"
-        >
-            Test runtime ping
-        </button>
-
-        <button
-            type="button"
-            [disabled]="desktop.state() === 'disconnected'"
-            (click)="disconnect()"
-        >
-            Disconnect
-        </button>
-    </div>
+    @switch (desktop.state()) {
+        @case ('not_running') {
+            <p>The Spixord runtime was not detected on this computer.</p>
+            @if (launching()) {
+                <p>Waiting for the runtime. Finish signing in if a browser window opened.</p>
+            } @else {
+                <div class="actions">
+                    <button type="button" (click)="launch()">Open Spixord Runtime</button>
+                    <button type="button" (click)="connect()">Retry</button>
+                </div>
+            }
+        }
+        @case ('connecting') {
+            <p>Connecting…</p>
+        }
+        @case ('reconnecting') {
+            <p>Reconnecting…</p>
+        }
+        @case ('disconnected') {
+            <button type="button" (click)="connect()">Connect</button>
+        }
+        @case ('connected') {
+            <div class="actions">
+                <button type="button" (click)="listPeers()">List peers</button>
+                <button type="button" (click)="echoPeer()">Echo via Max</button>
+                <button type="button" (click)="echoPeerBinary()">Echo with body</button>
+                <button type="button" (click)="failPeer()">Failing call</button>
+            </div>
+        }
+    }
 
     @if (errorMessage()) {
         <p role="alert">{{ errorMessage() }}</p>
     }
 
-    @if (desktop.lastError()) {
+    @if (desktop.lastError() && desktop.state() !== 'not_running') {
         <p role="status">{{ desktop.lastError() }}</p>
     }
 
@@ -64,5 +59,10 @@
     @if (lastEvent()) {
         <h3>Last runtime event</h3>
         <pre>{{ formatEvent(lastEvent()) }}</pre>
+    }
+
+    @if (peerResult()) {
+        <h3>Peer response</h3>
+        <pre>{{ peerResult() }}</pre>
     }
 </section>

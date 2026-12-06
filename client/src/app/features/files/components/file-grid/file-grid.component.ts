@@ -7,13 +7,14 @@ import { DashboardService } from '../../services/dashboard.service';
 import { Asset } from '../../models/asset.model';
 import { ArtemisTextComponent } from '@shared/components/text';
 import { ArtemisCheckboxComponent } from '@shared/components/checkbox/checkbox.component';
+import { NgIcon } from '@ng-icons/core';
 
 @Component({
     selector: 'artemis-file-grid',
     standalone: true,
     templateUrl: './file-grid.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [AsyncPipe, DatePipe, ArtemisTextComponent, ArtemisCheckboxComponent],
+    imports: [AsyncPipe, DatePipe, ArtemisTextComponent, ArtemisCheckboxComponent, NgIcon],
 })
 export class FileGridComponent implements OnInit {
     assets$!: Observable<Asset[]>;

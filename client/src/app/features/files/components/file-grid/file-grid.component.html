@@ -77,9 +77,9 @@
                       [src]="a.previewUrl"
                     />
                   } @else {
-                    <span class="text-neutral-300 text-lg">
+                    <ng-icon class="text-neutral-300 text-lg" [name]="a.type === 'scene' ? 'lucideAxis3d': (a.type === 'model' ? '' : '📄')">
                       {{ a.type === 'scene' ? '🎬' : (a.type === 'model' ? '🧩' : '📄') }}
-                    </span>
+                    </ng-icon>
                   }
                 </div>
 

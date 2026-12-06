@@ -1,6 +1,6 @@
 export const DESKTOP_PROTOCOL_VERSION = 1 as const;
 
-export type DesktopConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
+export type DesktopConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'not_running';
 
 export type ClientHelloMessage = {
     type: 'hello';

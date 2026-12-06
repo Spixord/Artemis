@@ -18,6 +18,11 @@ const HANDSHAKE_TIMEOUT_MS = 10_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;
 
+const RUNTIME_LAUNCH_URL = 'spixord://launch';
+const LINK_URL = '/oidc/link/';
+const LAUNCH_WAIT_MS = 120_000; // first launch includes the user signing in
+const LAUNCH_POLL_MS = 1_500;
+
 type RequestResult<T = unknown> = { payload: T; body: Uint8Array<ArrayBuffer> | null };
 
 type PendingRequest = {
@@ -37,7 +42,7 @@ export class DesktopConnectionService {
     readonly events$: Observable<DesktopRuntimeEvent> = this.eventSubject.asObservable();
 
     private socket: WebSocket | null = null;
-    private pairingToken: string | null = null;
+    private wanted = false;
     private clientInstanceId = crypto.randomUUID();
     private manualDisconnect = false;
     private hasConnectedOnce = false;
@@ -47,10 +52,9 @@ export class DesktopConnectionService {
     private readonly pendingRequests = new Map<string, PendingRequest>();
 
     /** Connects to the local runtime using the pairing token shown in its terminal. */
-    connect(pairingToken: string): Promise<void> {
-        const token = pairingToken.trim();
-        if (!token) {
-            return Promise.reject(new Error('Enter the runtime pairing token.'));
+    connect(): Promise<void> {
+        if (this.state() === 'connected') {
+            return Promise.resolve();
         }
 
         if (this.state() === 'connected') {
@@ -76,7 +80,7 @@ export class DesktopConnectionService {
 
         this.rejectAllPending('Starting a new desktop runtime session.');
         this.runtimeInfo.set(null);
-        this.pairingToken = token;
+        this.wanted = true;
         this.clientInstanceId = crypto.randomUUID();
         this.lastError.set(null);
 
@@ -159,7 +163,7 @@ export class DesktopConnectionService {
     disconnect(): void {
         this.manualDisconnect = true;
         this.hasConnectedOnce = false;
-        this.pairingToken = null;
+        this.wanted = false;
         this.clearReconnectTimer();
 
         const socket = this.socket;
@@ -191,6 +195,8 @@ export class DesktopConnectionService {
 
         return new Promise<void>((resolve, reject) => {
             let handshakeSettled = false;
+            let opened = false;
+
             const handshakeTimer = setTimeout(() => {
                 failHandshake(new Error('Timed out waiting for the runtime handshake.'));
                 socket.close();
@@ -207,19 +213,11 @@ export class DesktopConnectionService {
             };
 
             socket.onopen = (): void => {
-                const hello: ClientHelloMessage = {
-                    type: 'hello',
-                    protocol_version: DESKTOP_PROTOCOL_VERSION,
-                    pairing_token: this.pairingToken ?? '',
-                    client_instance_id: this.clientInstanceId,
-                };
-
-                try {
-                    socket.send(JSON.stringify(hello));
-                } catch (error) {
-                    failHandshake(error instanceof Error ? error : new Error('Could not send the runtime handshake.'));
+                opened = true;
+                void this.sendHello(socket).catch((error: unknown) => {
+                    failHandshake(error instanceof Error ? error : new Error('Could not start the runtime handshake.'));
                     socket.close();
-                }
+                });
             };
 
             socket.onmessage = (event: MessageEvent<unknown>): void => {
@@ -306,10 +304,10 @@ export class DesktopConnectionService {
 
                 this.socket = null;
                 this.runtimeInfo.set(null);
-                this.state.set('disconnected');
+                this.state.set(opened ? 'disconnected' : 'not_running');
                 this.rejectAllPending('The desktop runtime connection was closed.');
 
-                if (!this.manualDisconnect && this.hasConnectedOnce && this.pairingToken) {
+                if (!this.manualDisconnect && this.hasConnectedOnce && this.wanted) {
                     this.scheduleReconnect();
                 }
             };
@@ -346,7 +344,7 @@ export class DesktopConnectionService {
     }
 
     private scheduleReconnect(): void {
-        if (this.reconnectTimer || this.manualDisconnect || !this.pairingToken) {
+        if (this.reconnectTimer || this.manualDisconnect || !this.wanted) {
             return;
         }
 
@@ -357,7 +355,7 @@ export class DesktopConnectionService {
 
         this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
-            if (this.manualDisconnect || !this.pairingToken || this.socket) {
+            if (this.manualDisconnect || !this.wanted || this.socket) {
                 return;
             }
 
@@ -371,6 +369,48 @@ export class DesktopConnectionService {
                 }
             });
         }, delay);
+    }
+
+    /** Starts the runtime through the spixord:// handler, then connects once it is up. */
+    async launchAndConnect(): Promise<void> {
+        window.location.assign(RUNTIME_LAUNCH_URL);
+        const deadline = Date.now() + LAUNCH_WAIT_MS;
+        while (Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, LAUNCH_POLL_MS));
+            try {
+                await this.connect();
+                return;
+            } catch {
+                // still starting, or the user is still signing in
+            }
+        }
+        throw new Error('The runtime did not start. Make sure Spixord Runtime is installed.');
+    }
+
+    private async sendHello(socket: WebSocket): Promise<void> {
+        const hello: ClientHelloMessage = {
+            type: 'hello',
+            protocol_version: DESKTOP_PROTOCOL_VERSION,
+            pairing_token: await this.fetchLinkCode(),
+            client_instance_id: this.clientInstanceId,
+        };
+        socket.send(JSON.stringify(hello));
+    }
+
+    private async fetchLinkCode(): Promise<string> {
+        const response = await fetch(LINK_URL, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+        });
+        if (response.status === 401) {
+            throw new Error('You are signed out. Sign in again to use the desktop runtime.');
+        }
+        if (!response.ok) {
+            throw new Error(`Could not authorize the desktop runtime (${response.status}).`);
+        }
+        return ((await response.json()) as { code: string }).code;
     }
 
     private clearReconnectTimer(): void {
