@@ -1,10 +1,7 @@
 import { inject, Injectable } from '@angular/core';
-import {
-    ArtemisEngineInstance,
-    ArtemisRendererInstance,
-    ArtemisWasmModule,
-} from '@services/core/wasm/wasm-module.types';
+import { ArtemisRendererInstance, ArtemisWasmModule } from '@services/core/wasm/wasm-module.types';
 import { ErrorService } from '@core/errors/services/error.service';
+import { EngineClientService } from '@services/core/wasm/engine-client.service';
 
 @Injectable({
     providedIn: 'root',
@@ -12,8 +9,8 @@ import { ErrorService } from '@core/errors/services/error.service';
 export class WasmLoaderService {
     private static instance: WasmLoaderService;
     private readonly errors = inject(ErrorService);
+    private readonly engineClient = inject(EngineClientService);
 
-    private engine: ArtemisEngineInstance | null = null;
     private renderer: ArtemisRendererInstance | null = null;
     private modulePromise: Promise<ArtemisWasmModule> | null = null;
     private initialized = false;
@@ -44,11 +41,7 @@ export class WasmLoaderService {
     }
 
     async initEngine(): Promise<void> {
-        if (this.engine) {
-            return;
-        }
-        const module = await this.loadModule();
-        this.engine ??= module.ArtemisEngine.init_engine();
+        await this.engineClient.call('get_display_node', []); // resolves once the worker is ready
     }
 
     async initRenderer(device: GPUDevice, queue: GPUQueue): Promise<void> {
@@ -57,13 +50,6 @@ export class WasmLoaderService {
         }
         const module = await this.loadModule();
         this.renderer ??= module.ArtemisRenderer.init_renderer(device, queue);
-    }
-
-    getEngine(): ArtemisEngineInstance {
-        if (!this.engine) {
-            throw new Error('WASM engine not initialized.');
-        }
-        return this.engine;
     }
 
     getRenderer(): ArtemisRendererInstance {

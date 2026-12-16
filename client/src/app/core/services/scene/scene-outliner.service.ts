@@ -47,14 +47,15 @@ export class SceneOutlinerService {
 
     constructor() {
         let frame = 0;
+        let busy = false;
 
         const poll = (): void => {
-            if (this.wasmLoaderService.isInitialized()) {
-                const revision = Number(this.wasmSceneApiService.getSceneOutlinerRevision());
+            if (!busy && this.wasmLoaderService.isInitialized()) {
+                busy = true;
 
-                if (revision !== this._revision()) {
-                    this.ngZone.run(() => this.load(revision));
-                }
+                this.sync(false)
+                    .catch((error) => console.error('Scene outliner sync failed', error))
+                    .finally(() => (busy = false));
             }
 
             frame = requestAnimationFrame(poll);
@@ -75,19 +76,25 @@ export class SceneOutlinerService {
 
     async refresh(force = false, knownRevision?: number): Promise<void> {
         await this.wasmLoaderService.ready();
-
-        const revision = knownRevision ?? Number(this.wasmSceneApiService.getSceneOutlinerRevision());
-
-        if (force || revision !== this._revision()) {
-            this.load(revision);
-        }
+        await this.sync(force, knownRevision);
     }
 
-    private load(revision: number): void {
-        const parsed: unknown = JSON.parse(this.wasmSceneApiService.getSceneOutlinerSnapshot());
+    private async sync(force: boolean, knownRevision?: number): Promise<void> {
+        const revision = knownRevision ?? Number(await this.wasmSceneApiService.getSceneOutlinerRevision());
 
-        // Record the revision even on failure so a bad snapshot doesn't retry every frame.
+        if (!force && revision === this._revision()) {
+            return;
+        }
+
+        const snapshot = await this.wasmSceneApiService.getSceneOutlinerSnapshot();
+
+        this.ngZone.run(() => this.apply(revision, snapshot));
+    }
+
+    private apply(revision: number, snapshot: string): void {
         this._revision.set(revision);
+
+        const parsed: unknown = JSON.parse(snapshot);
 
         if (!Array.isArray(parsed)) {
             console.error('Scene outliner snapshot is not an array', parsed);

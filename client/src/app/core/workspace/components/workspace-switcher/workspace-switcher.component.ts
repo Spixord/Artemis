@@ -5,7 +5,6 @@ import {
     lucideCheck,
     lucideChevronDown,
     lucideFolderOpen,
-    lucideLibrary,
     lucideListTree,
     lucideMonitor,
     lucideNetwork,
@@ -39,7 +38,6 @@ import {
             lucideBox,
             lucideCheck,
             lucideChevronDown,
-            lucideLibrary,
             lucideListTree,
             lucideMonitor,
             lucideNetwork,
@@ -66,7 +64,7 @@ export class WorkspaceSwitcherComponent implements OnInit, OnDestroy {
             }),
         );
 
-        this.availableWorkspaces = this.workspaceManagerService.getByCategory();
+        this.availableWorkspaces = this.workspaceManagerService.getAll();
     }
 
     ngOnDestroy(): void {

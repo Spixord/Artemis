@@ -12,8 +12,8 @@ const PANEL_POS: Record<PanelSide, string> = {
 };
 
 const HANDLE_POS: Record<PanelSide, string> = {
-    left: 'top-4 left-4',
-    right: 'top-1/2 right-4',
+    left: 'top-4 left-0',
+    right: 'top-1/2 right-0',
     top: 'top-4 left-1/2 -translate-x-1/2',
     bottom: 'bottom-4 left-1/2 -translate-x-1/2',
 };

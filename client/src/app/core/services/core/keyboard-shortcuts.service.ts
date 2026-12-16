@@ -3,6 +3,8 @@ import { ObjectSelectionService } from '../selection/object-selection.service';
 import { ContextMenuService } from './context-menu.service';
 import { SceneSaveManagerService } from '@services/scene/scene-save-manager.service';
 import { SceneHelpersService } from '@services/scene/scene-helpers.service';
+import { isEditableTarget } from '@core/tools/shortcuts/shortcut.utils';
+import { ToolShortcutService } from '@app/core/tools/shortcuts/services/tool-shortcut.service';
 
 @Injectable({
     providedIn: 'root',
@@ -12,42 +14,46 @@ export class KeyboardShortcutsService {
     private readonly contextMenuService = inject(ContextMenuService);
     private readonly sceneSaveManagerService = inject(SceneSaveManagerService);
     private readonly sceneHelpersService = inject(SceneHelpersService);
+    private readonly toolShortcutService = inject(ToolShortcutService);
 
     private initialized = false;
 
-    initializeKeyboardListeners(viewportId: number): void {
+    initializeKeyboardListeners(): void {
         if (this.initialized) {
             return;
         }
         this.initialized = true;
-        document.addEventListener('keydown', (event) => this.onKeyDown(event, viewportId));
+        document.addEventListener('keydown', (event) => this.onKeyDown(event));
     }
 
-    private onKeyDown(event: KeyboardEvent, viewportId: number): void {
-        if ((event.key === 'g' || event.key === 'G') && event.ctrlKey && event.shiftKey) {
-            event.preventDefault();
-            this.sceneHelpersService.toggleGrid(viewportId);
-        }
+    private onKeyDown(event: KeyboardEvent): void {
+        const key = event.key.toLowerCase();
 
-        if ((event.ctrlKey || event.metaKey) && (event.key === 's' || event.key === 'S')) {
+        if ((event.ctrlKey || event.metaKey) && key === 's') {
             event.preventDefault();
-            this.handleSave();
+            void this.handleSave();
             return;
         }
 
-        if (event.key === 'a' || event.key === 'A') {
-            if (!event.shiftKey) {
-                this.objectSelectionService.selectAllMeshes();
-            }
-        }
-
-        if ((event.key === 'a' || event.key === 'A') && event.shiftKey) {
-            event.preventDefault();
-            this.openAddMenu(event);
-        }
-
-        if (event.key === 'Escape') {
+        if (key === 'escape') {
             this.contextMenuService.closeAll();
+            return;
+        }
+
+        if (isEditableTarget(event.target)) {
+            return;
+        }
+
+        const viewportId = this.toolShortcutService.hoveredViewportId();
+        if (viewportId === null) {
+            return;
+        }
+
+        if (key === 'g' && event.ctrlKey && event.shiftKey) {
+            event.preventDefault();
+            this.sceneHelpersService.toggleGrid(viewportId);
+        } else if (key === 'a' && !event.shiftKey) {
+            this.objectSelectionService.selectAllMeshes();
         }
     }
 
@@ -59,17 +65,7 @@ export class KeyboardShortcutsService {
         }
     }
 
-    private openAddMenu(event: KeyboardEvent): void {
-        const centerX = window.innerWidth / 2;
-        const centerY = window.innerHeight / 2;
-
-        const mockMouseEvent = new MouseEvent('contextmenu', {
-            clientX: centerX,
-            clientY: centerY,
-            bubbles: true,
-            cancelable: true,
-        });
-
+    private openAddMenu(): void {
         /* TODO: implement domain-specific context menu event */
     }
 }

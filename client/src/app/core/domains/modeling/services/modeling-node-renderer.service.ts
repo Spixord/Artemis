@@ -40,6 +40,10 @@ export class ModelingNodeRendererService implements INodeRenderer {
             classes.push('modeling-node--display');
         }
 
+        if (this.tapeExecutorService.isNodeLoading(Number(node.nodeId))) {
+            classes.push('modeling-node--loading');
+        }
+
         return classes.join(' ');
     }
 

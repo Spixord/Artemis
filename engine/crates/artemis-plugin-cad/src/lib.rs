@@ -177,7 +177,8 @@ impl Plugin for CadPlugin {
                 let (source_id, file_name, bytes) =
                     ffi::decode_stl_request(payload).map_err(PluginError::Internal)?;
 
-                let (meta, mesh) = stl::import(&file_name, bytes).map_err(PluginError::Internal)?;
+                let (meta, meshes) =
+                    stl::import(&file_name, bytes).map_err(PluginError::Internal)?;
 
                 let response = serde_json::to_vec(&serde_json::json!({
                     "source_id": &source_id,
@@ -186,13 +187,7 @@ impl Plugin for CadPlugin {
                 }))
                 .map_err(|e| PluginError::Internal(e.to_string()))?;
 
-                store_pending(
-                    source_id,
-                    PendingAsset {
-                        meta,
-                        meshes: HashMap::from([(1u64, mesh)]),
-                    },
-                )?;
+                store_pending(source_id, PendingAsset { meta, meshes })?;
 
                 Ok(response)
             }

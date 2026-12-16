@@ -1,7 +1,8 @@
 import { inject, Injectable } from '@angular/core';
 import { WasmLoaderService } from '../wasm-loader.service';
 import { WasmInvokerService } from '@core/errors/services/wasm-invoker.service';
-import { ArtemisEngineInstance, ArtemisRendererInstance } from '../wasm-module.types';
+import { ArtemisRendererInstance } from '../wasm-module.types';
+import { EngineClientService } from '../engine-client.service';
 
 @Injectable({
     providedIn: 'root',
@@ -9,29 +10,30 @@ import { ArtemisEngineInstance, ArtemisRendererInstance } from '../wasm-module.t
 export class WasmDebugApiService {
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly wasmInvokerService = inject(WasmInvokerService);
-
-    private get engineApi(): ArtemisEngineInstance {
-        return this.wasmLoaderService.getEngine();
-    }
+    private readonly engine = inject(EngineClientService);
 
     private get rendererApi(): ArtemisRendererInstance {
         return this.wasmLoaderService.getRenderer();
     }
 
-    debugSetEnabled(enabled: boolean): void {
-        this.wasmInvokerService.call('debug.debugSetEnabled', () => this.engineApi.debug_set_enabled(enabled));
+    debugSetEnabled(enabled: boolean): Promise<void> {
+        return this.wasmInvokerService.callAsync('debug.debugSetEnabled', () =>
+            this.engine.call('debug_set_enabled', [enabled]),
+        );
     }
 
-    debugGetLastFrame(): string {
-        return this.wasmInvokerService.call('debug.debugGetLastFrame', () => this.engineApi.debug_get_last_frame());
+    debugGetLastFrame(): Promise<string> {
+        return this.wasmInvokerService.callAsync('debug.debugGetLastFrame', () =>
+            this.engine.call('debug_get_last_frame', []),
+        );
     }
 
-    debugFlush(): void {
-        this.wasmInvokerService.call('debug.debugFlush', () => this.engineApi.debug_flush());
+    debugFlush(): Promise<void> {
+        return this.wasmInvokerService.callAsync('debug.debugFlush', () => this.engine.call('debug_flush', []));
     }
 
-    debugClear(): void {
-        this.wasmInvokerService.call('debug.debugClear', () => this.engineApi.debug_clear());
+    debugClear(): Promise<void> {
+        return this.wasmInvokerService.callAsync('debug.debugClear', () => this.engine.call('debug_clear', []));
     }
 
     debugDrawRect(x0: number, y0: number, x1: number, y1: number, r = 0.2, g = 0.8, b = 1.0, a = 1.0): void {

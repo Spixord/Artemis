@@ -69,7 +69,7 @@ export class StepSourceService {
 
         const meta =
             cad.format === 'STL'
-                ? this.openStl(sourceId, bytes, fileName)
+                ? await this.openStl(sourceId, bytes, fileName)
                 : await this.openStep(sourceId, bytes, fileName, quality, context);
 
         const source: OpenedSource = { sourceId, meta };
@@ -107,7 +107,7 @@ export class StepSourceService {
     }
 
     /** STL is already triangles: the plugin parses and welds it natively. */
-    private openStl(sourceId: string, bytes: Uint8Array<ArrayBuffer>, fileName: string): StepImportMeta {
+    private async openStl(sourceId: string, bytes: Uint8Array<ArrayBuffer>, fileName: string): Promise<StepImportMeta> {
         const header = new TextEncoder().encode(JSON.stringify({ source_id: sourceId, file_name: fileName }));
         const request = new Uint8Array(4 + header.byteLength + bytes.byteLength);
 
@@ -115,7 +115,11 @@ export class StepSourceService {
         request.set(header, 4);
         request.set(bytes, 4 + header.byteLength);
 
-        const response = this.wasmPluginApiService.commandBinary<PreviewResponse>(CAD_PLUGIN_ID, 'import_stl', request);
+        const response = await this.wasmPluginApiService.commandBinary<PreviewResponse>(
+            CAD_PLUGIN_ID,
+            'import_stl',
+            request,
+        );
 
         return response.meta;
     }
@@ -148,11 +152,9 @@ export class StepSourceService {
         for (const { sourceId } of sources) {
             this.opened.delete(sourceId);
 
-            try {
-                this.wasmPluginApiService.command(CAD_PLUGIN_ID, 'discard_preview', { source_id: sourceId });
-            } catch (error) {
-                console.error('[StepSourceService] Failed to release source', sourceId, error);
-            }
+            this.wasmPluginApiService
+                .command(CAD_PLUGIN_ID, 'discard_preview', { source_id: sourceId })
+                .catch((error) => console.error('[StepSourceService] Failed to release source', sourceId, error));
         }
     }
 

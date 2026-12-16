@@ -21,14 +21,6 @@ pub struct ArtemisRenderer {
     awaited: usize,
 }
 
-/// Opaque. Valid only inside the WASM instance that created it.
-#[wasm_bindgen]
-pub struct GraphFrameHandle(GraphFrame);
-
-/// Opaque. Same restriction.
-#[wasm_bindgen]
-pub struct PickBatch(Vec<PickResult>);
-
 #[wasm_bindgen]
 impl ArtemisEngine {
     pub fn init_engine() -> Result<ArtemisEngine, JsValue> {
@@ -64,14 +56,15 @@ impl ArtemisEngine {
         artemis_core::core::api::schema::list_node_names(category_name)
     }
 
-    pub fn commit_picks(&mut self, batch: PickBatch) -> u32 {
+    pub fn commit_picks(&mut self, batch: &[u8]) -> Result<u32, JsValue> {
+        let results: Vec<PickResult> = decode(batch)?;
         let mut committed = 0;
-        for result in batch.0 {
+        for result in results {
             if artemis_core::core::api::graph::commit_pick_result(&mut self.core, result) {
                 committed += 1;
             }
         }
-        committed
+        Ok(committed)
     }
 
     pub fn queue_selection_pick(&mut self, pixel_x: u32, pixel_y: u32, additive: bool) {
@@ -131,14 +124,14 @@ impl ArtemisEngine {
         artemis_core::core::api::graph::patch_node_value(&mut self.core, node_id, port, value_json)
     }
 
-    pub fn run_tape(&mut self) -> Result<GraphFrameHandle, JsValue> {
-        artemis_core::core::api::graph::run_tape(&mut self.core)
-            .map(GraphFrameHandle)
-            .map_err(|e| to_js_error(&e))
+    pub fn run_tape(&mut self) -> Result<Vec<u8>, JsValue> {
+        let frame = artemis_core::core::api::graph::run_tape(&mut self.core)
+            .map_err(|e| to_js_error(&e))?;
+        encode(&frame)
     }
 
-    pub fn take_frame(&mut self) -> GraphFrameHandle {
-        GraphFrameHandle(artemis_core::core::api::graph::take_graph_frame(
+    pub fn take_frame(&mut self) -> Result<Vec<u8>, JsValue> {
+        encode(&artemis_core::core::api::graph::take_graph_frame(
             &mut self.core,
             Vec::new(),
         ))
@@ -639,15 +632,12 @@ impl ArtemisRenderer {
         ))
     }
 
-    pub fn apply_graph_frame(
-        &mut self,
-        viewport_id: u32,
-        frame: GraphFrameHandle,
-    ) -> Result<(), JsValue> {
+    pub fn apply_graph_frame(&mut self, viewport_id: u32, frame: &[u8]) -> Result<(), JsValue> {
+        let frame: GraphFrame = decode(frame)?;
         let tickets = artemis_core::core::runtime::renderer::command::apply_graph_frame(
             &mut self.render,
             viewport_id,
-            frame.0,
+            frame,
         )
         .map_err(|e| to_js_error(&e))?;
 
@@ -660,20 +650,17 @@ impl ArtemisRenderer {
         self.picks.iter().map(|t| t.promise.clone()).collect()
     }
 
-    pub fn finish_picks(&mut self) -> PickBatch {
+    pub fn finish_picks(&mut self) -> Result<Vec<u8>, JsValue> {
         let done: Vec<_> = self.picks.drain(..self.awaited).collect();
         self.awaited = 0;
 
-        PickBatch(
-            done.into_iter()
-                .map(|ticket| {
-                    artemis_core::core::runtime::renderer::command::finish_pick(
-                        &mut self.render,
-                        ticket,
-                    )
-                })
-                .collect(),
-        )
+        let results: Vec<PickResult> = done
+            .into_iter()
+            .map(|t| {
+                artemis_core::core::runtime::renderer::command::finish_pick(&mut self.render, t)
+            })
+            .collect();
+        encode(&results)
     }
 
     pub fn drop_picks(&mut self) {
@@ -764,6 +751,14 @@ impl ArtemisRenderer {
                 .map_err(|error| to_js_error(&error))
         }))
     }
+}
+
+fn encode<T: serde::Serialize>(value: &T) -> Result<Vec<u8>, JsValue> {
+    postcard::to_allocvec(value).map_err(|e| JsValue::from_str(&e.to_string()))
+}
+
+fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, JsValue> {
+    postcard::from_bytes(bytes).map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
 fn to_js_error(error: &ArtemisError) -> JsValue {

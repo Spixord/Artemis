@@ -5,7 +5,6 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
     lucideBox,
     lucideFolderOpen,
-    lucideLibrary,
     lucideListTree,
     lucideLoaderCircle,
     lucideMonitor,
@@ -32,7 +31,6 @@ import { ArtemisButtonComponent } from '@shared/components/button';
         provideIcons({
             lucideX,
             lucideMonitor,
-            lucideLibrary,
             lucideListTree,
             lucideNetwork,
             lucideBox,
@@ -50,7 +48,6 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
     readonly container = input.required<WorkspaceContainer>();
 
     containerTabs: ContainerTabs = { tabs: [], activeTabId: null };
-    activeWorkspace: WorkspaceDef | null = null;
 
     /**
      * Stable injector identity for every workspace in this container that
@@ -76,12 +73,6 @@ export class WorkspaceContainerComponent implements OnInit, OnDestroy {
         this.subscription.add(
             this.workspaceManagerService.getContainerTabs$(this.container()).subscribe((tabs) => {
                 this.containerTabs = tabs;
-            }),
-        );
-
-        this.subscription.add(
-            this.workspaceManagerService.getActive$(this.container()).subscribe((workspace) => {
-                this.activeWorkspace = workspace;
             }),
         );
     }

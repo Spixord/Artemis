@@ -1,0 +1,8 @@
+<span class="inline-flex items-center gap-1">
+    @for (key of keys(); track $index) {
+        <kbd
+                class="border-ui-border bg-ui-surface-raised text-ui-text-muted min-w-5 rounded border border-b-2 px-1.5 py-0.5 text-center font-sans text-[11px] leading-none font-medium"
+        >{{ key }}</kbd
+        >
+    }
+</span>

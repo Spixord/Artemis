@@ -1,7 +1,8 @@
 import { inject, Injectable } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { WasmInvokerService } from '@core/errors/services/wasm-invoker.service';
-import { ArtemisEngineInstance, ArtemisRendererInstance } from '@services/core/wasm/wasm-module.types';
+import { ArtemisRendererInstance } from '@services/core/wasm/wasm-module.types';
+import { EngineClientService } from '@services/core/wasm/engine-client.service';
 import { OVERLAY_MODE_U8, OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
 
 @Injectable({
@@ -10,10 +11,7 @@ import { OVERLAY_MODE_U8, OverlayType } from '@core/domains/modeling/types/overl
 export class WasmSelectionApiService {
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly wasmInvokerService = inject(WasmInvokerService);
-
-    private get engineApi(): ArtemisEngineInstance {
-        return this.wasmLoaderService.getEngine();
-    }
+    private readonly engine = inject(EngineClientService);
 
     private get rendererApi(): ArtemisRendererInstance {
         return this.wasmLoaderService.getRenderer();
@@ -29,15 +27,15 @@ export class WasmSelectionApiService {
         );
     }
 
-    queueSelectionPick(pixelX: number, pixelY: number, additive: boolean): void {
-        this.wasmInvokerService.call('selection.queueSelectionPick', () =>
-            this.engineApi.queue_selection_pick(pixelX, pixelY, additive),
+    queueSelectionPick(pixelX: number, pixelY: number, additive: boolean): Promise<void> {
+        return this.wasmInvokerService.callAsync('selection.queueSelectionPick', () =>
+            this.engine.call('queue_selection_pick', [pixelX, pixelY, additive]),
         );
     }
 
-    queueBoxSelectPick(x0: number, y0: number, x1: number, y1: number, additive: boolean): void {
-        this.wasmInvokerService.call('selection.queueBoxSelectPick', () =>
-            this.engineApi.queue_box_select_pick(x0, y0, x1, y1, additive),
+    queueBoxSelectPick(x0: number, y0: number, x1: number, y1: number, additive: boolean): Promise<void> {
+        return this.wasmInvokerService.callAsync('selection.queueBoxSelectPick', () =>
+            this.engine.call('queue_box_select_pick', [x0, y0, x1, y1, additive]),
         );
     }
 
@@ -47,27 +45,28 @@ export class WasmSelectionApiService {
         );
     }
 
-    setNodeSelectionData(nodeId: number, elementType: number, indices: Uint32Array): void {
-        this.wasmInvokerService.call('selection.setNodeSelectionData', () =>
-            this.engineApi.set_node_selection_data(nodeId, elementType, indices),
+    /** Indices are copied to the worker, so the caller keeps its array. */
+    setNodeSelectionData(nodeId: number, elementType: number, indices: Uint32Array): Promise<void> {
+        return this.wasmInvokerService.callAsync('selection.setNodeSelectionData', () =>
+            this.engine.call('set_node_selection_data', [nodeId, elementType, indices]),
         );
     }
 
-    getNodeSelectionIndices(nodeId: number): Uint32Array {
-        return this.wasmInvokerService.call('selection.getNodeSelectionIndices', () =>
-            this.engineApi.get_node_selection_indices(nodeId),
+    getNodeSelectionIndices(nodeId: number): Promise<Uint32Array> {
+        return this.wasmInvokerService.callAsync('selection.getNodeSelectionIndices', () =>
+            this.engine.call('get_node_selection_indices', [nodeId]),
         );
     }
 
-    getNodeSelectionElementType(nodeId: number): number {
-        return this.wasmInvokerService.call('selection.getNodeSelectionElementType', () =>
-            this.engineApi.get_node_selection_element_type(nodeId),
+    getNodeSelectionElementType(nodeId: number): Promise<number> {
+        return this.wasmInvokerService.callAsync('selection.getNodeSelectionElementType', () =>
+            this.engine.call('get_node_selection_element_type', [nodeId]),
         );
     }
 
-    getSelectionNodeIds(): Uint32Array {
-        return this.wasmInvokerService.call('selection.getSelectionNodeIds', () =>
-            this.engineApi.get_selection_node_ids(),
+    getSelectionNodeIds(): Promise<Uint32Array> {
+        return this.wasmInvokerService.callAsync('selection.getSelectionNodeIds', () =>
+            this.engine.call('get_selection_node_ids', []),
         );
     }
 

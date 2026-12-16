@@ -57,7 +57,7 @@ export class GraphCoreService {
 
         this.schemaLoadPromise = (async () => {
             await this.wasmLoaderService.ready();
-            const raw = this.wasmSchemaApiService.getRegistrySchema();
+            const raw = await this.wasmSchemaApiService.getRegistrySchema();
             this.schema = JSON.parse(raw);
             this.buildIndex();
         })().finally(() => {

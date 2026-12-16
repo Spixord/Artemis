@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, inject, input, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { WorkspaceContainer } from '@core/workspace/models/workspace';
 import { DomainRegistryService } from '@core/domains/node-graph/services/domain-registry.service';
 import { GeometryNodeEditorComponent } from '@core/domains/geometry/components/geometry-node-editor.component';
@@ -15,6 +14,7 @@ import { provideNodeGraphOperations } from '@core/domains/node-graph/providers/n
 import { TOOL_SURFACE } from '@core/tools/types/tool-surface.token';
 import { provideTools } from '@core/tools/types/tools.providers';
 import { VisibilityService } from '@services/visibility-service';
+import { ShortcutScopeDirective } from '@core/tools/shortcuts/directives/shortcut-scope.directive';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,7 +36,7 @@ import { VisibilityService } from '@services/visibility-service';
             deps: [SHARED_GRAPH_SESSION],
         },
     ],
-    imports: [CommonModule, GeometryNodeEditorComponent, BaseWorkspaceComponent],
+    imports: [GeometryNodeEditorComponent, BaseWorkspaceComponent, ShortcutScopeDirective],
     templateUrl: './node-graph-workspace.component.html',
 })
 export class NodeGraphWorkspaceComponent implements OnInit {
@@ -45,15 +45,11 @@ export class NodeGraphWorkspaceComponent implements OnInit {
 
     protected readonly container = input.required<WorkspaceContainer>();
     readonly active = input<boolean>(false);
+    readonly tabId = input<string>();
 
     readonly currentDomain = this.domainRegistryService.currentDomain;
 
-    async ngOnInit(): Promise<void> {
-        await this.initializeGeometry();
-    }
-
-    private async initializeGeometry(): Promise<void> {
+    ngOnInit(): void {
         this.domainInitializerService.initialize(['Geometry', 'Modeling']);
-        console.log('[NodeGraphWorkspace] Initialized');
     }
 }

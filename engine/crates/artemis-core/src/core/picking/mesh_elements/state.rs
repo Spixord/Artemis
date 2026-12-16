@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use web_sys::{GpuBindGroup, GpuBuffer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +19,7 @@ impl OverlayMode {
     }
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct OverlayCpuData {
     pub indices: Vec<u32>,
     pub tri_face_ids: Vec<u32>,

@@ -86,7 +86,7 @@ export class SceneFacadeService {
         this.initializedViewports.add(viewportId);
         const isFirstViewport = this.initializedViewports.size === 1;
 
-        this.keyboardShortcutsService.initializeKeyboardListeners(viewportId);
+        this.keyboardShortcutsService.initializeKeyboardListeners();
 
         if (!this.sceneCoreService.getSceneReady) {
             await this.sceneCoreService.initScene(container);

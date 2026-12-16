@@ -234,7 +234,6 @@ export class BoxSelectGizmo implements IGizmo {
 
     dispose(): void {
         this.unmount();
-        this.group.removeFromParent();
         this.border.geometry.dispose();
         (this.border.material as THREE.Material).dispose();
         this.fill.geometry.dispose();

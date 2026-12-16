@@ -87,7 +87,6 @@ export class BoxSelectOperationHandler implements IOperationHandler<
             ...state.rect,
             canvasWidth: size.width,
             canvasHeight: size.height,
-            ...(context.surface.kind === 'viewport' ? { camera: context.surface.camera } : {}),
         };
     }
 

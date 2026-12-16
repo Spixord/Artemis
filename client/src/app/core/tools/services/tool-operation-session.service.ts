@@ -1,6 +1,5 @@
 import { inject, Injectable } from '@angular/core';
 import { Subject } from 'rxjs';
-import { CameraControlsService } from '@services/core/camera-controls.service';
 import { ToolOperationRegistryService } from './tool-operation-registry.service';
 import {
     ActiveOperationSession,
@@ -22,7 +21,6 @@ export class ToolOperationSessionService {
     readonly completed$ = this.completedSubject.asObservable();
 
     private readonly toolOperationRegistryService = inject(ToolOperationRegistryService);
-    private readonly cameraControlsService = inject(CameraControlsService);
 
     arm(operationId: string): void {
         this.armedOperationId = operationId;

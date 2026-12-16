@@ -135,6 +135,7 @@ impl ValueStore {
     }
 }
 
+#[derive(Serialize, Deserialize)]
 pub enum RenderCommand {
     ApplyOverlaySelection {
         mesh_handle: MeshHandle,
@@ -207,7 +208,7 @@ pub struct PendingBoxPick {
     pub additive: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SelectionValue {
     pub owner_mesh: MeshHandle,
     pub element_type: u8,

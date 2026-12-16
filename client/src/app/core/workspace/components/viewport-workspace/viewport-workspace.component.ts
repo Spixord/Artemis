@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, inject, input, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { ViewportIdService } from '@core/workspace/services/viewport-id.service';
 import { WorkspaceContainer } from '@core/workspace/models/workspace';
 import { BaseWorkspaceComponent } from '@core/workspace/components/base-workspace/base-workspace.component';
@@ -25,6 +24,7 @@ import { VisibilityService } from '@services/visibility-service';
 import { PANEL_IDS } from '@core/workspace/panels/types/panel.types';
 import { SidePanelComponent } from '@core/workspace/panels/components/side-panel.component';
 import { ViewportSettingsPanelComponent } from '@core/workspace/components/viewport-workspace/viewport-settings-panel.component';
+import { ShortcutScopeDirective } from '@core/tools/shortcuts/directives/shortcut-scope.directive';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,7 +44,7 @@ import { ViewportSettingsPanelComponent } from '@core/workspace/components/viewp
         ...provideEditModeOperations(),
         {
             provide: GraphSessionService,
-            useFactory: (shared: GraphSessionService | null) => {
+            useFactory: (shared: GraphSessionService | null): GraphSessionService => {
                 if (!shared) {
                     throw new Error('[ViewportWorkspace] Missing shared GraphSessionService from workspace container');
                 }
@@ -54,7 +54,6 @@ import { ViewportSettingsPanelComponent } from '@core/workspace/components/viewp
         },
     ],
     imports: [
-        CommonModule,
         BaseWorkspaceComponent,
         WorkspaceSwitcherComponent,
         ModeSwitcherComponent,
@@ -64,6 +63,7 @@ import { ViewportSettingsPanelComponent } from '@core/workspace/components/viewp
         ToolShelfComponent,
         SidePanelComponent,
         ViewportSettingsPanelComponent,
+        ShortcutScopeDirective,
     ],
     templateUrl: './viewport-workspace.component.html',
 })
@@ -75,6 +75,7 @@ export class ViewportWorkspaceComponent implements OnInit {
     readonly container = input.required<WorkspaceContainer>();
     readonly active = input<boolean>(false);
     readonly viewportId = input<number>(ViewportIdService.NONE);
+    readonly tabId = input<string>();
 
     protected readonly panels = PANEL_IDS;
 

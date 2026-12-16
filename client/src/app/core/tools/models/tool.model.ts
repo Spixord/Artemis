@@ -1,27 +1,24 @@
 import { Mode } from '@core/mode/models/mode.model';
 import { ToolSurfaceKind } from '@core/tools/types/operation-surface.types';
 
-export type Tool = {
-    id: string;
-    mode: string;
-    title: string;
-    iconName: string;
-    shortcut?: string;
-    order: number;
-    surfaces?: ToolSurfaceKind[];
-    action: () => void | Promise<void>;
-    children?: Tool[];
-};
+import type { TooltipContent, TooltipMedia } from '@shared/components/tooltip/tooltip.types';
 
 export type ToolConfig = {
     id: string;
-    mode: string;
     title: string;
+    description?: string;
+    media?: TooltipMedia;
     iconName: string;
-    shortcut?: string;
     order: number;
     surfaces?: ToolSurfaceKind[];
     children?: ToolConfig[];
+};
+
+export type Tool = Omit<ToolConfig, 'children'> & {
+    /** Raw chord from the bindings of this tool's surface, e.g. "ctrl+r". */
+    shortcut?: string;
+    tooltip: TooltipContent;
+    children?: Tool[];
 };
 
 export type ModeToolsConfig = {

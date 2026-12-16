@@ -1,18 +1,19 @@
 <artemis-panel
-    class="min-w-0 bg-ui-surface"
-    position="bottom"
-    variant="statusbar"
+        class="min-w-0 bg-ui-surface"
+        position="bottom"
+        variant="statusbar"
 >
     <div class="min-w-0 flex-1"></div>
     <artemis-panel-content class="px-1 pt-2">
         <artemis-panel-tabs
-            [tabs]="toolbarTabs"
-            [theme]="statusbarTheme"
-            [(activeTab)]="activeTab"
-            (tabClick)="onTabChange($event.id)"
+                [tabs]="toolbarTabs"
+                [theme]="statusbarTheme"
+                [(activeTab)]="activeTab"
+                (tabClick)="onTabChange($event.id)"
         />
     </artemis-panel-content>
-    <div class="flex min-w-0 flex-1 justify-end items-center">
+    <div class="flex min-w-0 flex-1 items-center justify-end gap-2 pr-2">
         <artemis-error-notification class="block min-w-0"/>
+        <artemis-desktop-connection-panel class="shrink-0"/>
     </div>
 </artemis-panel>

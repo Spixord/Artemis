@@ -16,9 +16,12 @@ struct Welded {
     bounding_box: [[f32; 3]; 2],
 }
 
-/// Parses binary or ASCII STL, welds identical vertices, and builds the
-/// same (meta, mesh) pair the STEP path produces. STL is a single part (id 1).
-pub fn import(file_name: &str, bytes: &[u8]) -> Result<(ImportMeta, ImportedMesh), String> {
+/// Parses binary or ASCII STL, welds identical vertices, then splits the mesh into
+/// connected components. Each component becomes a part (ids 1..=N) under root 0.
+pub fn import(
+    file_name: &str,
+    bytes: &[u8],
+) -> Result<(ImportMeta, HashMap<u64, ImportedMesh>), String> {
     if bytes.is_empty() || bytes.len() > MAX_STL_BYTES {
         return Err(format!(
             "{file_name}: file size is outside the supported range"
@@ -38,10 +41,34 @@ pub fn import(file_name: &str, bytes: &[u8]) -> Result<(ImportMeta, ImportedMesh
     }
     .map_err(|e| format!("{file_name}: {e}"))?;
 
+    let components = split_components(&welded);
+
     let stem = file_name
         .rsplit_once('.')
         .map_or(file_name, |(stem, _)| stem);
     let name = if stem.is_empty() { "STL Part" } else { stem };
+    let multi = components.len() > 1;
+
+    let parts: Vec<CadPartMeta> = (0..components.len())
+        .map(|i| CadPartMeta {
+            id: i as u64 + 1,
+            parent_id: 0,
+            name: if multi {
+                format!("{name} {}", i + 1)
+            } else {
+                name.to_string()
+            },
+            is_assembly: false,
+            is_component: false,
+            has_geometry: true,
+            visible: true,
+            transform: IDENTITY_3X4.to_vec(),
+            world_transform: IDENTITY_3X4.to_vec(),
+        })
+        .collect();
+
+    let vertex_count = components.iter().map(|m| m.positions.len()).sum();
+    let face_count = components.iter().map(|m| m.indices.len() / 3).sum();
 
     let meta = ImportMeta {
         asset_id: 0,
@@ -49,30 +76,70 @@ pub fn import(file_name: &str, bytes: &[u8]) -> Result<(ImportMeta, ImportedMesh
         format: "STL".to_string(),
         unit: "mm".to_string(), // STL is unitless; matches the STEP default
         root_count: 1,
-        part_count: 1,
-        vertex_count: welded.positions.len(),
-        face_count: welded.indices.len() / 3,
+        part_count: parts.len(),
+        vertex_count,
+        face_count,
         bounding_box: welded.bounding_box,
-        parts: vec![CadPartMeta {
-            id: 1,
-            parent_id: 0,
-            name: name.to_string(),
-            is_assembly: false,
-            is_component: false,
-            has_geometry: true,
-            visible: true,
-            transform: IDENTITY_3X4.to_vec(),
-            world_transform: IDENTITY_3X4.to_vec(),
-        }],
+        parts,
     };
 
-    Ok((
-        meta,
-        ImportedMesh {
-            positions: welded.positions,
-            indices: welded.indices,
-        },
-    ))
+    let meshes = components
+        .into_iter()
+        .enumerate()
+        .map(|(i, mesh)| (i as u64 + 1, mesh))
+        .collect();
+
+    Ok((meta, meshes))
+}
+
+/// Groups triangles into connected components (shared welded vertices) using union-find.
+fn split_components(welded: &Welded) -> Vec<ImportedMesh> {
+    fn find(parent: &mut [u32], mut x: u32) -> u32 {
+        while parent[x as usize] != x {
+            parent[x as usize] = parent[parent[x as usize] as usize];
+            x = parent[x as usize];
+        }
+        x
+    }
+
+    let mut parent: Vec<u32> = (0..welded.positions.len() as u32).collect();
+
+    for tri in welded.indices.chunks_exact(3) {
+        let a = find(&mut parent, tri[0]);
+        for &v in &tri[1..] {
+            let b = find(&mut parent, v);
+            if a != b {
+                parent[b as usize] = a;
+            }
+        }
+    }
+
+    // Each vertex belongs to exactly one component, so one global remap table is enough.
+    let mut remap = vec![u32::MAX; welded.positions.len()];
+    let mut component_of_root: HashMap<u32, usize> = HashMap::new();
+    let mut meshes: Vec<ImportedMesh> = Vec::new();
+
+    for tri in welded.indices.chunks_exact(3) {
+        let root = find(&mut parent, tri[0]);
+        let c = *component_of_root.entry(root).or_insert_with(|| {
+            meshes.push(ImportedMesh {
+                positions: Vec::new(),
+                indices: Vec::new(),
+            });
+            meshes.len() - 1
+        });
+
+        let mesh = &mut meshes[c];
+        for &v in tri {
+            if remap[v as usize] == u32::MAX {
+                remap[v as usize] = mesh.positions.len() as u32;
+                mesh.positions.push(welded.positions[v as usize]);
+            }
+            mesh.indices.push(remap[v as usize]);
+        }
+    }
+
+    meshes
 }
 
 /// Binary STL is the only layout whose size is exactly header + count * 50.

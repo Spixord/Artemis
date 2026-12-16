@@ -1,28 +1,52 @@
 import { inject, Injectable } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { WasmInvokerService } from '@core/errors/services/wasm-invoker.service';
+import { EngineClientService } from './engine-client.service';
 
 @Injectable({ providedIn: 'root' })
 export class WasmFrameBridgeService {
     private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly wasmInvokerService = inject(WasmInvokerService);
+
+    private readonly engine = inject(EngineClientService);
+    private running: Promise<void> | null = null;
+    private dirty = false;
+    private viewportId = 0;
     private pumping = false;
 
-    runTape(viewportId: number): void {
-        this.wasmInvokerService.call('bridge.runTape', () => {
-            const frame = this.wasmLoaderService.getEngine().run_tape();
-            this.wasmLoaderService.getRenderer().apply_graph_frame(viewportId, frame);
-        });
-
-        void this.settlePicks();
+    runTape(viewportId: number): Promise<void> {
+        this.viewportId = viewportId;
+        this.dirty = true;
+        return (this.running ??= this.drain());
     }
 
     /** Cheap when nothing changed: the engine returns an empty frame. */
-    syncScene(viewportId: number): void {
-        this.wasmInvokerService.call('bridge.syncScene', () => {
-            const frame = this.wasmLoaderService.getEngine().take_frame();
-            this.wasmLoaderService.getRenderer().apply_graph_frame(viewportId, frame);
-        });
+    async syncScene(viewportId: number): Promise<void> {
+        const frame = await this.wasmInvokerService.callAsync('bridge.syncScene', () =>
+            this.engine.call('take_frame', []),
+        );
+        this.apply(viewportId, frame);
+    }
+
+    private async drain(): Promise<void> {
+        try {
+            while (this.dirty) {
+                this.dirty = false;
+                const frame = await this.wasmInvokerService.callAsync('bridge.runTape', () =>
+                    this.engine.call('run_tape', []),
+                );
+                this.apply(this.viewportId, frame);
+            }
+        } finally {
+            this.running = null;
+        }
+    }
+
+    private apply(viewportId: number, frame: Uint8Array): void {
+        this.wasmInvokerService.call('bridge.applyFrame', () =>
+            this.wasmLoaderService.getRenderer().apply_graph_frame(viewportId, frame),
+        );
+        void this.settlePicks();
     }
 
     private async settlePicks(): Promise<void> {
@@ -48,7 +72,7 @@ export class WasmFrameBridgeService {
                 }
 
                 const batch = renderer.finish_picks();
-                this.wasmLoaderService.getEngine().commit_picks(batch);
+                await this.engine.call('commit_picks', [batch], [batch.buffer]);
             }
         } catch (error) {
             console.error('[WasmFrameBridgeService] pick readback failed', error);

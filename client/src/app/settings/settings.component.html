@@ -1,0 +1,26 @@
+<aside class="flex w-60 shrink-0 flex-col gap-4 border-r border-ui-border bg-ui-surface p-4">
+    <a
+        class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ui-text-muted transition-colors hover:bg-ui-interactive-hover hover:text-ui-text"
+        routerLink="/">
+        <ng-icon class="size-4" name="lucideArrowLeft" />
+        Back
+    </a>
+
+    <h1 class="px-2 text-xs font-medium tracking-wide text-ui-text-subtle uppercase">Settings</h1>
+
+    <nav class="flex flex-col gap-1">
+        @for (item of nav; track item.path) {
+            <a
+                class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ui-text-muted transition-colors hover:bg-ui-interactive-hover hover:text-ui-text"
+                routerLinkActive="bg-ui-interactive-active text-ui-text!"
+                [routerLink]="item.path">
+                <ng-icon class="size-4" [name]="item.icon" />
+                {{ item.label }}
+            </a>
+        }
+    </nav>
+</aside>
+
+<main class="min-w-0 flex-1 overflow-y-auto p-8">
+    <router-outlet />
+</main>

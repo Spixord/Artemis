@@ -21,6 +21,7 @@ import {
     ArtemisDropdownTriggerDirective,
 } from '@shared/components/dropdown';
 import { environment } from '../../../../environments/environment';
+import { Router } from '@angular/router';
 
 @Component({
     selector: 'artemis-topbar',
@@ -40,6 +41,7 @@ import { environment } from '../../../../environments/environment';
 export class TopbarComponent {
     private readonly authService = inject(AuthService);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly router = inject(Router);
 
     @Output()
     create = new EventEmitter<'scene' | 'project' | 'folder' | 'asset'>();
@@ -95,6 +97,10 @@ export class TopbarComponent {
             ...user,
             avatarUrl: null,
         });
+    }
+
+    openSettings(): void {
+        void this.router.navigateByUrl('/settings');
     }
 
     navigateToLogin(): void {

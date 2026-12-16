@@ -1,45 +1,48 @@
 import { inject, Injectable } from '@angular/core';
 import { WasmInvokerService } from '@core/errors/services/wasm-invoker.service';
-import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
-import { ArtemisEngineInstance } from '@services/core/wasm/wasm-module.types';
+import { EngineClientService } from '@services/core/wasm/engine-client.service';
 
 @Injectable({
     providedIn: 'root',
 })
 export class WasmSceneApiService {
-    private readonly wasmLoaderService = inject(WasmLoaderService);
     private readonly wasmInvokerService = inject(WasmInvokerService);
+    private readonly engine = inject(EngineClientService);
 
-    private get api(): ArtemisEngineInstance {
-        return this.wasmLoaderService.getEngine();
-    }
-
-    getNodeForObject(objectHandle: number): number {
-        return this.wasmInvokerService.call('scene.getNodeForObject', () => this.api.get_node_for_object(objectHandle));
-    }
-
-    getObjectForNode(nodeId: number): number {
-        return this.wasmInvokerService.call('scene.getObjectForNode', () => this.api.get_object_for_node(nodeId));
-    }
-
-    setDisplayNode(nodeId: number): void {
-        // eslint-disable-next-line no-bitwise
-        this.wasmInvokerService.call('scene.setDisplayNode', () => this.api.set_display_node(nodeId >>> 0));
-    }
-
-    getDisplayNode(): number {
-        return this.wasmInvokerService.call('scene.getDisplayNode', () => this.api.get_display_node());
-    }
-
-    getSceneOutlinerRevision(): bigint {
-        return this.wasmInvokerService.call('scene.getSceneOutlinerRevision', () =>
-            this.api.get_scene_outliner_revision(),
+    getNodeForObject(objectHandle: number): Promise<number> {
+        return this.wasmInvokerService.callAsync('scene.getNodeForObject', () =>
+            this.engine.call('get_node_for_object', [objectHandle]),
         );
     }
 
-    getSceneOutlinerSnapshot(): string {
-        return this.wasmInvokerService.call('scene.getSceneOutlinerSnapshot', () =>
-            this.api.get_scene_outliner_snapshot(),
+    getObjectForNode(nodeId: number): Promise<number> {
+        return this.wasmInvokerService.callAsync('scene.getObjectForNode', () =>
+            this.engine.call('get_object_for_node', [nodeId]),
+        );
+    }
+
+    setDisplayNode(nodeId: number): Promise<void> {
+        return this.wasmInvokerService.callAsync('scene.setDisplayNode', () =>
+            // eslint-disable-next-line no-bitwise
+            this.engine.call('set_display_node', [nodeId >>> 0]),
+        );
+    }
+
+    getDisplayNode(): Promise<number> {
+        return this.wasmInvokerService.callAsync('scene.getDisplayNode', () =>
+            this.engine.call('get_display_node', []),
+        );
+    }
+
+    getSceneOutlinerRevision(): Promise<bigint> {
+        return this.wasmInvokerService.callAsync('scene.getSceneOutlinerRevision', () =>
+            this.engine.call('get_scene_outliner_revision', []),
+        );
+    }
+
+    getSceneOutlinerSnapshot(): Promise<string> {
+        return this.wasmInvokerService.callAsync('scene.getSceneOutlinerSnapshot', () =>
+            this.engine.call('get_scene_outliner_snapshot', []),
         );
     }
 }

@@ -45,6 +45,7 @@ export class ObjectSelectionService extends BaseThreeService {
 
     private selectionLocked = false;
     private lastSelectedGroupName!: string;
+    private selectTicket = 0;
 
     readonly sceneTreeUpdateRequested = new EventEmitter<void>();
     readonly objectsDeleted = new EventEmitter<string[]>();
@@ -76,31 +77,30 @@ export class ObjectSelectionService extends BaseThreeService {
         return this.selectedObject().nodeId;
     }
 
-    selectObject(objectHandle: number): void {
+    async selectObject(objectHandle: number): Promise<void> {
         if (this.selectionLocked) {
             return;
         }
 
-        const nodeId = ((): number => {
-            try {
-                return this.wasmSceneApiService.getNodeForObject(objectHandle);
-            } catch {
-                return NONE;
-            }
-        })();
-
-        this.selectedObject.set({ objectHandle, nodeId });
+        const ticket = ++this.selectTicket;
 
         this.wasmSelectionApiService.setSelectedHandle(objectHandle);
         this.outlineEffectService.setSelectedHandle(objectHandle);
+
+        const nodeId = await this.wasmSceneApiService.getNodeForObject(objectHandle).catch(() => NONE);
+
+        if (ticket === this.selectTicket) {
+            this.selectedObject.set({ objectHandle, nodeId });
+        }
     }
 
-    selectObjectForNode(nodeId: number): void {
-        let objectHandle: number = NONE;
-        try {
-            objectHandle = this.wasmSceneApiService.getObjectForNode(nodeId);
-        } catch {
-            objectHandle = NONE;
+    async selectObjectForNode(nodeId: number): Promise<void> {
+        const ticket = ++this.selectTicket;
+
+        let objectHandle: number = await this.wasmSceneApiService.getObjectForNode(nodeId).catch(() => NONE);
+
+        if (ticket !== this.selectTicket) {
+            return;
         }
 
         if (objectHandle === 0xffffffff) {
@@ -200,7 +200,7 @@ export class ObjectSelectionService extends BaseThreeService {
             if (event.shiftKey && objectHandle === wasmResult) {
                 this.clearWasmMesh();
             } else {
-                this.selectObject(wasmResult);
+                await this.selectObject(wasmResult);
             }
             return;
         }

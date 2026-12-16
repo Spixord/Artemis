@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, signal, Signal } from '@angular/core';
 import { BehaviorSubject, combineLatest, Observable } from 'rxjs';
 import { distinctUntilChanged, map } from 'rxjs/operators';
 import { Mode } from '@core/mode/models/mode.model';
@@ -7,31 +7,35 @@ import { ModeToolsConfig, Tool, ToolConfig } from '@core/tools';
 import { EditModeControllerService } from '../../mode/services/edit-mode-controller.service';
 import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
 import { TOOL_SURFACE } from '@core/tools/types/tool-surface.token';
+import { ToolShortcutService } from '@core/tools/shortcuts/services/tool-shortcut.service';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 
 @Injectable()
 export class ToolRegistryService {
     private readonly modeManagerService = inject(ModeManagerService);
     private readonly editModeControllerService = inject(EditModeControllerService, { optional: true });
     private readonly toolOperationSessionService = inject(ToolOperationSessionService);
+    private readonly toolShortcutService = inject(ToolShortcutService);
 
     private readonly toolConfigs$ = new BehaviorSubject<Map<Mode, ModeToolsConfig>>(new Map());
     private readonly toolActions = new Map<string, () => void | Promise<void>>();
 
     readonly activeTools$: Observable<Tool[]>;
+    readonly activeToolId = signal('cursor');
+    readonly activeTools: Signal<Tool[]>;
 
     private readonly toolSurface = inject(TOOL_SURFACE);
 
     constructor() {
-        this.activeTools$ = combineLatest([this.modeManagerService.mode$, this.toolConfigs$]).pipe(
-            map(([currentMode, configs]) => this.resolveToolsForMode(currentMode, configs)),
+        this.activeTools$ = combineLatest([
+            this.modeManagerService.mode$,
+            this.toolConfigs$,
+            toObservable(this.toolShortcutService.overrides), // re-resolve when user bindings load
+        ]).pipe(
+            map(([mode, configs]) => this.resolveToolsForMode(mode, configs)),
             distinctUntilChanged((a, b) => this.areToolArraysEqual(a, b)),
         );
-    }
-
-    registerModeTools(config: ModeToolsConfig): void {
-        const configs = this.toolConfigs$.value;
-        configs.set(config.mode, config);
-        this.toolConfigs$.next(new Map(configs));
+        this.activeTools = toSignal(this.activeTools$, { initialValue: [] });
     }
 
     registerMultipleModeTools(configs: ModeToolsConfig[]): void {
@@ -66,8 +70,9 @@ export class ToolRegistryService {
         }
 
         try {
-            this.toolOperationSessionService?.cancelActive();
+            this.toolOperationSessionService.cancelActive();
             this.editModeControllerService?.clearGizmo();
+            this.activeToolId.set(toolId);
             await action();
         } catch (error) {
             console.error(`ToolRegistry: Error executing tool "${toolId}"`, error);
@@ -109,20 +114,24 @@ export class ToolRegistryService {
             .sort((a, b) => a.order - b.order);
     }
 
-    private toTool(toolConfig: ToolConfig): Tool {
+    /** True if the tool exists in the current mode on this surface (children included). */
+    hasTool(toolId: string): boolean {
+        return this.activeTools().some((t) => t.id === toolId || !!t.children?.some((c) => c.id === toolId));
+    }
+
+    private toTool(config: ToolConfig): Tool {
+        const shortcut = this.toolShortcutService.chordFor(this.toolSurface, config.id);
         return {
-            ...toolConfig,
-            action:
-                this.toolActions.get(toolConfig.id) ||
-                ((): void => {
-                    console.warn(`No action registered for tool: ${toolConfig.id}`);
-                }),
-            children: toolConfig.children?.map((child) => this.toTool(child)),
+            ...config,
+            shortcut,
+            tooltip: { title: config.title, description: config.description, media: config.media, shortcut },
+            children: config.children?.map((child) => this.toTool(child)),
         };
     }
 
     private filterToolForSurface(config: ToolConfig): ToolConfig | null {
-        if (config.surfaces && !config.surfaces.includes(this.toolSurface)) {
+        const surfaces = config.surfaces ?? ['viewport'];
+        if (!surfaces.includes(this.toolSurface)) {
             return null;
         }
 
@@ -137,10 +146,7 @@ export class ToolRegistryService {
     }
 
     private areToolArraysEqual(a: Tool[], b: Tool[]): boolean {
-        if (a.length !== b.length) {
-            return false;
-        }
-        return a.every((tool, index) => tool.id === b[index].id && tool.mode === b[index].mode);
+        return a.length === b.length && a.every((t, i) => t.id === b[i].id && t.shortcut === b[i].shortcut);
     }
 
     clear(): void {

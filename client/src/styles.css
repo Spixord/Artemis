@@ -1,16 +1,17 @@
-@import "tailwindcss";
+@layer ng-icon;
+@import 'tailwindcss';
 
 @font-face {
-    font-family: "Inter";
-    src: url("assets/fonts/InterVariable.woff2") format("woff2");
+    font-family: 'Inter';
+    src: url('assets/fonts/InterVariable.woff2') format('woff2');
     font-style: normal;
     font-weight: 100 900;
     font-display: swap;
 }
 
 @font-face {
-    font-family: "Montserrat";
-    src: url("assets/fonts/Montserrat-variable.woff2") format("woff2");
+    font-family: 'Montserrat';
+    src: url('assets/fonts/Montserrat-variable.woff2') format('woff2');
     font-style: normal;
     font-weight: 100 900;
     font-display: swap;
@@ -19,14 +20,14 @@
 :root {
     color-scheme: dark;
 
-    --brand-artemis-primary-1: #FFD500;
-    --brand-artemis-primary-2: #EFDB76;
-    --brand-artemis-accent-1: #003B99;
-    --brand-artemis-accent-2: #F4E8B1;
-    --brand-artemis-accent-3: #FFFAE1;
+    --brand-artemis-primary-1: #ffd500;
+    --brand-artemis-primary-2: #efdb76;
+    --brand-artemis-accent-1: #003b99;
+    --brand-artemis-accent-2: #f4e8b1;
+    --brand-artemis-accent-3: #fffae1;
 
-    --font-ui-stack: "Inter", "Segoe UI", sans-serif;
-    --font-secondary-stack: "Montserrat", "Segoe UI", sans-serif;
+    --font-ui-stack: 'Inter', 'Segoe UI', sans-serif;
+    --font-secondary-stack: 'Montserrat', 'Segoe UI', sans-serif;
 
     --ui-canvas: var(--color-neutral-800);
     --ui-surface: var(--color-neutral-900);
@@ -49,7 +50,7 @@
     --ui-action-secondary: var(--brand-artemis-accent-1);
     --ui-action-secondary-hover: color-mix(in srgb, var(--ui-action-secondary) 85%, black);
     --ui-action-secondary-active: color-mix(in srgb, var(--ui-action-secondary) 75%, black);
-    --ui-action-secondary-foreground: #FFFFFF;
+    --ui-action-secondary-foreground: #ffffff;
 
     --ui-focus: var(--brand-artemis-primary-1);
     --ui-selection: var(--brand-artemis-primary-1);
@@ -63,10 +64,10 @@
     --ui-link-hover: var(--brand-artemis-primary-2);
 
     /* Destructive actions */
-    --ui-action-danger: #B91C1C;
-    --ui-action-danger-hover: #991B1B;
-    --ui-action-danger-active: #7F1D1D;
-    --ui-action-danger-foreground: #FFFFFF;
+    --ui-action-danger: #b91c1c;
+    --ui-action-danger-hover: #991b1b;
+    --ui-action-danger-active: #7f1d1d;
+    --ui-action-danger-foreground: #ffffff;
 
     --ui-action-danger-subtle: color-mix(in srgb, var(--ui-status-danger) 14%, transparent);
 
@@ -78,18 +79,14 @@
     --graph-node-surface: var(--color-neutral-800);
     --graph-node-border: var(--color-neutral-600);
 
-    --ui-selection-bg: color-mix(
-        in srgb,
-        var(--brand-artemis-primary-1) 18%,
-        transparent
-    );
+    --ui-selection-bg: color-mix(in srgb, var(--brand-artemis-primary-1) 18%, transparent);
 
-    --ui-status-success: #4ADE80;
-    --ui-status-warning: #FBBF24;
-    --ui-status-danger: #F87171;
-    --ui-status-info: #60A5FA;
+    --ui-status-success: #4ade80;
+    --ui-status-warning: #fbbf24;
+    --ui-status-danger: #f87171;
+    --ui-status-info: #60a5fa;
 
-    --ui-marquee-color: #D4D4D4;
+    --ui-marquee-color: #d4d4d4;
     --ui-marquee-border-opacity: 0.9;
     --ui-marquee-fill-opacity: 0.08;
     --ui-marquee-border-width: 1px;
@@ -163,7 +160,8 @@
     --font-montserrat: var(--font-secondary-stack);
 }
 
-html, body {
+html,
+body {
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -248,6 +246,16 @@ body {
     margin-left: var(--left-sidebar-width);
     margin-right: var(--right-sidebar-width);
     position: relative;
+}
+
+.modeling-node--loading {
+    animation: node-loading 0.9s ease-in-out infinite;
+}
+
+@keyframes node-loading {
+    50% {
+        opacity: 0.55;
+    }
 }
 
 /* Ensure the main container doesn't get squeezed below minimum width */

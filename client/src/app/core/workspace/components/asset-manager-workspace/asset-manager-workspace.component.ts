@@ -14,4 +14,5 @@ export class AssetManagerWorkspaceComponent {
     // Supplied by WorkspaceContainerComponent for every workspace tab.
     readonly container = input.required<WorkspaceContainer>();
     readonly active = input<boolean>(false);
+    readonly tabId = input<string>();
 }

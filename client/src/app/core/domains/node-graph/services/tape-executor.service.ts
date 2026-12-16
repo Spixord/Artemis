@@ -1,4 +1,4 @@
-import { computed, effect, inject, Injectable, untracked } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { NodeGraphDomain, NONE, WasmDataType } from '@core/domains/node-graph/types/node-graph.types';
@@ -54,6 +54,13 @@ export class TapeExecutorService {
     private readonly viewportContextService = inject(ViewportExecutionContextService);
     private readonly sceneLoadStateService = inject(SceneLoadStateService);
 
+    private queue: Promise<unknown> = Promise.resolve();
+
+    private readonly loadingCounts = new Map<number, number>();
+    private busyCount = 0;
+    private readonly loadingVersion = signal(0);
+    private readonly pendingPatches = new Map<string, { nodeId: number; port: number; value: unknown }>();
+    private patchFlush: Promise<void> | null = null;
     private cache: CompileCache | null = null;
 
     private lastSuccessful: ExecutionSnapshot | null = null;
@@ -187,7 +194,63 @@ export class TapeExecutorService {
         }
     }
 
-    async execute(trigger: ExecTrigger, source: ExecSource = 'graph'): Promise<boolean> {
+    private enqueue<T>(task: () => Promise<T>): Promise<T> {
+        const result = this.queue.then(task, task);
+        this.queue = result.catch(() => undefined);
+        return result;
+    }
+
+    isNodeLoading(nodeId: number): boolean {
+        this.loadingVersion(); // read for signal tracking
+        return (this.loadingCounts.get(nodeId) ?? 0) > 0 || (this.busyCount > 0 && this.isDisplayNode(nodeId));
+    }
+
+    private track(nodeId: number | null, work: Promise<unknown>): void {
+        if (nodeId === null) {
+            this.busyCount++;
+        } else {
+            this.loadingCounts.set(nodeId, (this.loadingCounts.get(nodeId) ?? 0) + 1);
+        }
+        this.loadingVersion.update((v) => v + 1);
+
+        const done = (): void => {
+            if (nodeId === null) {
+                this.busyCount--;
+            } else {
+                const left = (this.loadingCounts.get(nodeId) ?? 1) - 1;
+                left > 0 ? this.loadingCounts.set(nodeId, left) : this.loadingCounts.delete(nodeId);
+            }
+            this.loadingVersion.update((v) => v + 1);
+        };
+
+        work.then(done, done);
+    }
+
+    execute(trigger: ExecTrigger, source: ExecSource = 'graph'): Promise<boolean> {
+        const result = this.enqueue(() => this.executeNow(trigger, source));
+        this.track(null, result);
+        return result;
+    }
+
+    patchAndRun(nodeId: number, port: number, value: unknown): Promise<void> {
+        this.pendingPatches.set(`${nodeId}:${port}`, { nodeId, port, value }); // latest wins
+
+        this.patchFlush ??= this.enqueue(async () => {
+            this.patchFlush = null; // events arriving from now on start a new batch
+            const batch = [...this.pendingPatches.values()];
+            this.pendingPatches.clear();
+
+            for (const p of batch) {
+                await this.patchNow(p.nodeId, p.port, p.value);
+            }
+        });
+
+        const flush = this.patchFlush;
+        this.track(nodeId, flush);
+        return flush;
+    }
+
+    private async executeNow(trigger: ExecTrigger, source: ExecSource = 'graph'): Promise<boolean> {
         if (this.sceneLoadStateService.active() || !this.wasmLoaderService.isInitialized()) {
             return false;
         }
@@ -229,7 +292,7 @@ export class TapeExecutorService {
             this.cache.bundleHash !== bundleHash ||
             this.cache.displayNodeId !== rootDisplayNodeId;
 
-        if (needsCompile && !this.compile(payloadJson)) {
+        if (needsCompile && !(await this.compile(payloadJson))) {
             return false;
         }
 
@@ -255,14 +318,14 @@ export class TapeExecutorService {
          * NONE clears the runtime display target.
          */
         try {
-            this.wasmSceneApiService.setDisplayNode(rootDisplayNodeId ?? NONE);
+            await this.wasmSceneApiService.setDisplayNode(rootDisplayNodeId ?? NONE);
         } catch (error) {
             console.error('[TapeExecutor] Failed to update runtime display node', error);
 
             return false;
         }
 
-        this.run();
+        await this.run();
 
         return true;
     }
@@ -274,7 +337,7 @@ export class TapeExecutorService {
      * If topology, metadata, connections, the display target, or other
      * input values changed, fall back to a complete compilation.
      */
-    async patchAndRun(nodeId: number, port: number, value: unknown): Promise<void> {
+    private async patchNow(nodeId: number, port: number, value: unknown): Promise<void> {
         if (this.sceneLoadStateService.active() || !this.wasmLoaderService.isInitialized()) {
             return;
         }
@@ -353,7 +416,7 @@ export class TapeExecutorService {
         let patched: boolean;
 
         try {
-            patched = this.wasmGraphApiService.patchNodeValue(
+            patched = await this.wasmGraphApiService.patchNodeValue(
                 endpoint.nodeId,
                 endpoint.port,
                 JSON.stringify(coercedValue),
@@ -393,29 +456,26 @@ export class TapeExecutorService {
             flattened: current,
         };
 
-        this.run();
+        await this.run();
     }
 
     invalidate(): void {
         this.cache = null;
     }
 
-    private compile(payloadJson: string): boolean {
+    private async compile(payloadJson: string): Promise<boolean> {
         try {
-            this.wasmGraphApiService.compileGraph(payloadJson);
+            await this.wasmGraphApiService.compileGraph(payloadJson);
             return true;
         } catch (error) {
             console.error('[TapeExecutor] compile_graph failed', error);
-
             return false;
         }
     }
 
-    private run(): void {
-        const viewportId = this.viewportContextService.getViewportId();
-
+    private async run(): Promise<void> {
         try {
-            this.wasmGraphApiService.runTape(viewportId);
+            await this.wasmGraphApiService.runTape(this.viewportContextService.getViewportId());
         } catch (error) {
             console.error('[TapeExecutor] run_tape failed', error);
         }

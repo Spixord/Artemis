@@ -1,68 +1,111 @@
-<section class="desktop-connection-panel">
-    <h2>Spixord Desktop Runtime</h2>
+<artemis-dropdown
+    #dropdown
+    alignment="end"
+    maxWidth="min(90vw, 22rem)"
+    minWidth="18rem"
+    panelPadding="false"
+    panelWidth="auto"
+    [closeOnItemClick]="false"
+>
+    <artemis-button
+            aria-haspopup="dialog"
+            artemisDropdownTrigger
+            size="xs"
+            tooltipSide="top"
+            variant="ghost"
+            [aria-expanded]="dropdown.isOpen()"
+            [aria-label]="'Spixord Desktop: ' + meta().label"
+            [artemisTooltip]="tooltip()"
+            [iconOnly]="true"
+    >
+        <ng-icon
+                class="size-4 shrink-0"
+                [class]="meta().tone"
+                [class.animate-spin]="meta().spin"
+                [name]="meta().icon"
+        />
+    </artemis-button>
 
-    <p>
-        Connection:
-        <strong>{{ desktop.state() }}</strong>
-    </p>
-
-    @if (desktop.runtimeInfo(); as runtime) {
-        <p>Runtime version: {{ runtime.runtimeVersion }}</p>
-        <p>Session: {{ runtime.sessionId }}</p>
-        <p>Capabilities: {{ runtime.capabilities.join(', ') }}</p>
-    }
-
-    @switch (desktop.state()) {
-        @case ('not_running') {
-            <p>The Spixord runtime was not detected on this computer.</p>
-            @if (launching()) {
-                <p>Waiting for the runtime. Finish signing in if a browser window opened.</p>
-            } @else {
-                <div class="actions">
-                    <button type="button" (click)="launch()">Open Spixord Runtime</button>
-                    <button type="button" (click)="connect()">Retry</button>
+    <ng-template artemisDropdownPanel>
+        <div class="flex flex-col text-ui-text">
+            <div class="flex items-start gap-3 p-4">
+                <ng-icon
+                        class="mt-0.5 size-5 shrink-0"
+                        [class]="meta().tone"
+                        [class.animate-spin]="meta().spin"
+                        [name]="meta().icon"
+                />
+                <div class="flex min-w-0 flex-col gap-0.5">
+                    <span class="text-sm font-medium">{{ meta().label }}</span>
+                    <p class="text-xs text-ui-text-muted">{{ description() }}</p>
                 </div>
-            }
-        }
-        @case ('connecting') {
-            <p>Connecting…</p>
-        }
-        @case ('reconnecting') {
-            <p>Reconnecting…</p>
-        }
-        @case ('disconnected') {
-            <button type="button" (click)="connect()">Connect</button>
-        }
-        @case ('connected') {
-            <div class="actions">
-                <button type="button" (click)="listPeers()">List peers</button>
-                <button type="button" (click)="echoPeer()">Echo via Max</button>
-                <button type="button" (click)="echoPeerBinary()">Echo with body</button>
-                <button type="button" (click)="failPeer()">Failing call</button>
             </div>
-        }
-    }
 
-    @if (errorMessage()) {
-        <p role="alert">{{ errorMessage() }}</p>
-    }
+            @if (desktop.runtimeInfo(); as runtime) {
+                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-ui-border-subtle px-4 py-3 text-xs">
+                    <dt class="text-ui-text-subtle">Version</dt>
+                    <dd class="truncate text-right">{{ runtime.runtimeVersion }}</dd>
 
-    @if (desktop.lastError() && desktop.state() !== 'not_running') {
-        <p role="status">{{ desktop.lastError() }}</p>
-    }
+                    <dt class="text-ui-text-subtle">Session</dt>
+                    <dd class="truncate text-right font-mono" [title]="runtime.sessionId">{{ runtime.sessionId }}</dd>
+                </dl>
 
-    @if (pingResult()) {
-        <h3>Ping response</h3>
-        <pre>{{ pingResult() }}</pre>
-    }
+                <!--                @if (runtime.capabilities.length > 0) {-->
+                        <!--                    <div class="flex flex-wrap gap-1 border-t border-ui-border-subtle px-4 py-3">-->
+                        <!--                        @for (capability of runtime.capabilities; track capability) {-->
+                        <!--                            <span-->
+                        <!--                                    class="rounded border border-ui-border-subtle bg-ui-surface px-1.5 py-0.5 text-[11px] text-ui-text-muted"-->
+                        <!--                            >{{ capability }}</span>-->
+                        <!--                        }-->
+                        <!--                    </div>-->
+                        <!--                }-->
+            }
 
-    @if (lastEvent()) {
-        <h3>Last runtime event</h3>
-        <pre>{{ formatEvent(lastEvent()) }}</pre>
-    }
+            @if (error(); as message) {
+                <p class="border-t border-ui-border-subtle px-4 py-3 text-xs text-ui-status-danger" role="alert">
+                    {{ message }}
+                </p>
+            }
 
-    @if (peerResult()) {
-        <h3>Peer response</h3>
-        <pre>{{ peerResult() }}</pre>
-    }
-</section>
+            <div class="flex items-center justify-end gap-2 border-t border-ui-border-subtle p-3">
+                @switch (desktop.state()) {
+                    @case ('not_running') {
+                        <artemis-button
+                                data-dropdown-item
+                                size="sm"
+                                variant="outline"
+                                [disabled]="launching()"
+                                (click)="connect()"
+                        >
+                            Retry
+                        </artemis-button>
+                        <artemis-button
+                                data-dropdown-item
+                                size="sm"
+                                variant="primary"
+                                [loading]="launching()"
+                                (click)="launch()"
+                        >
+                            Open Runtime
+                        </artemis-button>
+                    }
+                    @case ('disconnected') {
+                        <artemis-button data-dropdown-item size="sm" variant="primary" (click)="connect()">
+                            Connect
+                        </artemis-button>
+                    }
+                    @case ('connected') {
+                        <artemis-button data-dropdown-item size="sm" variant="outline" (click)="disconnect()">
+                            Disconnect
+                        </artemis-button>
+                    }
+                    @default {
+                        <artemis-button data-dropdown-item size="sm" variant="ghost" (click)="disconnect()">
+                            Cancel
+                        </artemis-button>
+                    }
+                }
+            </div>
+        </div>
+    </ng-template>
+</artemis-dropdown>

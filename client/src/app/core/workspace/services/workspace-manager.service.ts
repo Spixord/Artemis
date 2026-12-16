@@ -286,10 +286,6 @@ export class WorkspaceManagerService {
         return Array.from(this.workspaces.values()).filter((ws) => this.canPlaceIn(ws, container));
     }
 
-    getByCategory(): WorkspaceDef[] {
-        return Array.from(this.workspaces.values());
-    }
-
     getAll(): WorkspaceDef[] {
         return Array.from(this.workspaces.values());
     }

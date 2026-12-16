@@ -1,11 +1,11 @@
-<artemis-base-workspace class="flex-1" [container]="container()">
+<artemis-base-workspace artemisShortcutScope class="flex-1" [container]="container()" [viewportId]="viewportId()">
     <div class="relative w-full h-full flex flex-col overflow-hidden">
         <div class="absolute top-4 left-0 right-0 z-50 px-4
                     grid grid-cols-[1fr_auto_1fr] items-start
                     pointer-events-none">
             <div class="flex items-center justify-self-start">
                 <div
-                    class="flex items-center p-1 rounded-lg bg-ui-surface-overlay/80 shadow-lg backdrop-blur-sm border border-ui-border pointer-events-auto">
+                        class="flex items-center p-1 rounded-lg bg-ui-surface-overlay/80 shadow-lg backdrop-blur-sm border border-ui-border pointer-events-auto">
                     <artemis-workspace-switcher [container]="container()"/>
                     <div class="w-px h-4 bg-ui-surface-raised mx-1"></div>
                     <artemis-mode-switcher/>

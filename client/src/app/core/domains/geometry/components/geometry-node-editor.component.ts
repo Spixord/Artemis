@@ -115,7 +115,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
         }
 
         this.objectSelectionService.setOutlineVisible(false);
-        this.objectSelectionService.selectObjectForNode(event.nodeId);
+        await this.objectSelectionService.selectObjectForNode(event.nodeId);
 
         await this.modeManagerService.setMode(Mode.EDIT);
         await this.modelingGraphBootstrapService.openObjectModelGraph(Number(event.nodeId));
@@ -154,7 +154,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
         }
 
         if (target?.kind === 'object') {
-            this.objectSelectionService.selectObjectForNode(target.nodeId ?? NONE);
+            await this.objectSelectionService.selectObjectForNode(target.nodeId ?? NONE);
         }
 
         this.graphSessionService.syncWithDrillDown();
@@ -193,7 +193,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
         this.refreshEditor();
     };
 
-    onCustomAction(event: { nodeId: number; actionId: string }): void {
+    async onCustomAction(event: { nodeId: number; actionId: string }): Promise<void> {
         if (event.actionId !== 'toggle-output') {
             return;
         }
@@ -219,7 +219,7 @@ export class GeometryNodeEditorComponent implements OnInit, OnDestroy {
             }
         }
 
-        this.tapeExecutorService.execute('topology');
+        await this.tapeExecutorService.execute('topology');
         this.refreshEditor();
     }
 

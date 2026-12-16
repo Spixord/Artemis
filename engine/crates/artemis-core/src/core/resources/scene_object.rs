@@ -3,7 +3,7 @@ use crate::core::runtime::graph::types::GraphScope;
 use artemis_plugin_api::{CollectionHandle, EntityHandle, MeshHandle, NodeHandle, ObjectHandle};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3A};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone)]
@@ -1475,7 +1475,7 @@ impl Default for SceneEntityPool {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable, Debug)]
+#[derive(Clone, Copy, Pod, Zeroable, Debug, Serialize, Deserialize)]
 pub struct MeshBatchRecord {
     pub mesh_id: u32,
     pub first_instance: u32,
@@ -1487,7 +1487,7 @@ pub struct MeshBatchRecord {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable, Debug)]
+#[derive(Clone, Copy, Pod, Zeroable, Debug, Serialize, Deserialize)]
 pub struct SceneObjectRecord {
     pub object_id: u32,
     pub mesh_id: u32,
@@ -1495,7 +1495,7 @@ pub struct SceneObjectRecord {
     pub material_index: u32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SceneSnapshot {
     pub objects: Vec<SceneObjectRecord>,
     pub transforms: Vec<[f32; 16]>,

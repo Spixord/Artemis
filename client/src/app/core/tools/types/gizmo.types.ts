@@ -16,7 +16,6 @@ export type GizmoUpdateContext =
           y1: number;
           canvasWidth: number;
           canvasHeight: number;
-          camera?: THREE.Camera;
       };
 
 export type IGizmo = {

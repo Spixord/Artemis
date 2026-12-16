@@ -5,7 +5,6 @@ import { SerializationContext } from '@features/extensions/base-extension';
 import { PersistedSceneDocument } from '@core/domains/node-graph/types/node-graph.types';
 import { GraphCoreService } from '@core/domains/node-graph/services/graph-core.service';
 import { SceneApiService } from '@services/scene/scene-api.service';
-import { WasmLoaderService } from '@services/core/wasm/wasm-loader.service';
 import { WasmSelectionApiService } from '@services/core/wasm/api/wasm-selection-api.service';
 
 @Injectable({
@@ -72,9 +71,8 @@ export class SceneSerializerService {
     }
 
     private async persistSelectionData(document: PersistedSceneDocument): Promise<void> {
-        const selectionNodeIds = this.wasmSelectionApiService.getSelectionNodeIds();
+        const selectionNodeIds = await this.wasmSelectionApiService.getSelectionNodeIds();
 
-        console.log(selectionNodeIds);
         if (selectionNodeIds.length === 0) {
             return;
         }
@@ -104,9 +102,9 @@ export class SceneSerializerService {
                 continue;
             }
 
-            const indices = this.wasmSelectionApiService.getNodeSelectionIndices(runtimeNodeId);
+            const indices = await this.wasmSelectionApiService.getNodeSelectionIndices(runtimeNodeId);
 
-            const elementType = this.wasmSelectionApiService.getNodeSelectionElementType(runtimeNodeId);
+            const elementType = await this.wasmSelectionApiService.getNodeSelectionElementType(runtimeNodeId);
 
             const dataRefs = {
                 ...(persistedNode.dataRefs ?? {}),

@@ -1,5 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -18,18 +17,26 @@ import {
 
 import { ToolRegistryService } from '@core/tools/services/tool-registry.service';
 import { Tool } from '@core/tools/models/tool.model';
-import { ALL_MODE_TOOLS } from '@core/tools/configs';
+import { ALL_MODE_TOOLS } from '@core/tools';
 import { ObjectSelectionService, TransformMode } from '@services/selection/object-selection.service';
 import { SceneFacadeService } from '@services/scene/scene-facade.service';
 import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
-import { Operation } from '@core/tools/types/operation.types';
 import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
 import { ArtemisButtonComponent } from '@shared/components/button';
+import { Operation } from '@core/tools/types/operation.types';
+import { ArtemisTooltipDirective } from '@shared/components/tooltip';
 
 @Component({
     selector: 'artemis-tool-shelf',
     standalone: true,
-    imports: [CommonModule, NgIcon, CdkOverlayOrigin, CdkConnectedOverlay, ArtemisButtonComponent],
+    imports: [
+        CommonModule,
+        NgIcon,
+        CdkOverlayOrigin,
+        CdkConnectedOverlay,
+        ArtemisButtonComponent,
+        ArtemisTooltipDirective,
+    ],
     providers: [
         provideIcons({
             lucideMousePointer2,
@@ -54,10 +61,9 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
     private readonly objectSelectionService = inject(ObjectSelectionService);
     private readonly sceneFacadeService = inject(SceneFacadeService);
     private readonly operationSessionService = inject(ToolOperationSessionService);
-    private readonly destroyRef = inject(DestroyRef);
 
-    protected readonly tools = signal<Tool[]>([]);
-    protected readonly activeMode = signal<string>('cursor');
+    protected readonly tools = this.toolRegistryService.activeTools;
+    protected readonly activeMode = this.toolRegistryService.activeToolId;
     protected readonly openFlyout = signal<string | null>(null);
 
     protected readonly childFlyoutPositions: ConnectedPosition[] = [
@@ -89,39 +95,26 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
 
     ngOnInit(): void {
         this.toolRegistryService.registerMultipleModeTools(ALL_MODE_TOOLS);
-        this.registerToolActions();
-
-        this.toolRegistryService.activeTools$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((tools) => {
-            this.tools.set(tools);
-        });
-
-        this.operationSessionService.completed$
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe(({ operationId }) => {
-                const handler = this.operationSessionService.getHandler(operationId);
-                if (handler?.rearmOnComplete && this.activeMode() === handler.id) {
-                    this.operationSessionService.arm(operationId);
-                }
-            });
-    }
-
-    private registerToolActions(): void {
         this.toolRegistryService.registerToolActions({
             cursor: () => this.setTransformMode('cursor'),
-            'box-select': () => this.activateBoxSelect(),
+            'box-select': () => this.activateOperation(Operation.BOX_SELECT),
             translate: () => this.setTransformMode('translate'),
             rotate: () => this.setTransformMode('rotate'),
             scale: () => this.setTransformMode('scale'),
-
-            extrude: () => this.activateEditModeTool(Operation.EXTRUDE),
+            extrude: () => this.activateOperation(Operation.EXTRUDE),
             'loop-cut': () => console.log('Loop cut tool - TODO'),
             knife: () => console.log('Knife tool - TODO'),
         });
     }
 
-    private activateEditModeTool(operation: Operation): void {
-        this.activeMode.set(operation);
+    private activateOperation(operation: Operation): void {
         this.operationSessionService.arm(operation);
+        void this.sceneFacadeService.render();
+    }
+
+    private setTransformMode(mode: TransformMode): void {
+        this.operationSessionService.cancelActive();
+        this.objectSelectionService.setTransformMode(mode);
         void this.sceneFacadeService.render();
     }
 
@@ -132,33 +125,17 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
             event.stopPropagation();
             return;
         }
-
-        const targetId = this.lastSelectedChild.get(tool.id) ?? tool.id;
-        await this.toolRegistryService.executeTool(targetId);
-
-        const allTools = this.tools();
-        const resolved = allTools.flatMap((t) => [t, ...(t.children ?? [])]).find((t) => t.id === targetId);
-        if (resolved) {
-            this.activeMode.set(resolved.mode);
-        }
-    }
-
-    private setTransformMode(mode: TransformMode): void {
-        this.operationSessionService.cancelActive();
-        this.activeMode.set(mode);
-        this.objectSelectionService.setTransformMode(mode);
-        void this.sceneFacadeService.render();
+        await this.toolRegistryService.executeTool(this.lastSelectedChild.get(tool.id) ?? tool.id);
     }
 
     protected isToolActive(tool: Tool): boolean {
         const active = this.activeMode();
-        return active === tool.mode || (tool.children?.some((c) => c.mode === active) ?? false);
+        return active === tool.id || (tool.children?.some((c) => c.id === active) ?? false);
     }
 
     protected getEffectiveIcon(tool: Tool): string {
         const active = this.activeMode();
-        const activeChild = tool.children?.find((c) => c.mode === active);
-        return activeChild?.iconName ?? tool.iconName;
+        return tool.children?.find((c) => c.id === active)?.iconName ?? tool.iconName;
     }
 
     protected getFlyoutTools(tool: Tool): Tool[] {
@@ -223,7 +200,6 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
         event.preventDefault();
         event.stopPropagation();
         this.lastSelectedChild.set(parent.id, child.id);
-        this.activeMode.set(child.mode);
         void this.toolRegistryService.executeTool(child.id);
         this.closeFlyout();
     }
@@ -239,16 +215,6 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
             this.longPressTimer = null;
         }
         this.longPressTriggered = false;
-    }
-
-    private setBoxSelectMode(): void {
-        this.activeMode.set('box-select');
-    }
-
-    private activateBoxSelect(): void {
-        this.activeMode.set('box-select');
-        this.operationSessionService.arm(Operation.BOX_SELECT);
-        void this.sceneFacadeService.render();
     }
 
     ngOnDestroy(): void {

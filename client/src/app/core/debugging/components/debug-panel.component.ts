@@ -84,6 +84,8 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
     private pollTimer: ReturnType<typeof setInterval> | null = null;
     private lastFrameIndex: number | null = null;
 
+    private pulling = false;
+
     private lastBoxRect: [number, number, number, number] | null = null;
 
     ngOnInit(): void {
@@ -96,7 +98,7 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
 
     toggleDebug(): void {
         this.enabled = !this.enabled;
-        this.safeCall(() => this.wasmDebugApiService.debugSetEnabled(this.enabled));
+        void this.safeCall(() => this.wasmDebugApiService.debugSetEnabled(this.enabled));
 
         if (this.enabled) {
             this.startPolling();
@@ -108,13 +110,13 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
     }
 
-    flush(): void {
-        this.safeCall(() => this.wasmDebugApiService.debugFlush());
-        this.pullFrame();
+    async flush(): Promise<void> {
+        await this.safeCall(() => this.wasmDebugApiService.debugFlush());
+        await this.pullFrame();
     }
 
     clear(): void {
-        this.safeCall(() => this.wasmDebugApiService.debugClear());
+        void this.safeCall(() => this.wasmDebugApiService.debugClear());
         this.frame = null;
         this.filteredRecords = [];
         this.allChannels = [];
@@ -254,14 +256,17 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
         }
     }
 
-    private pullFrame(): void {
-        if (!this.enabled) {
+    private async pullFrame(): Promise<void> {
+        if (!this.enabled || this.pulling) {
             return;
         }
 
+        this.pulling = true;
+
         try {
-            const raw = this.wasmDebugApiService.debugGetLastFrame();
-            if (!raw || raw === 'null') {
+            const raw = await this.wasmDebugApiService.debugGetLastFrame();
+
+            if (!this.enabled || !raw || raw === 'null') {
                 return;
             }
 
@@ -278,6 +283,8 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
             this.cdr.markForCheck();
         } catch (e) {
             console.error('debug frame parse failed', e);
+        } finally {
+            this.pulling = false;
         }
     }
 
@@ -316,9 +323,9 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
         };
     }
 
-    private safeCall(fn: () => void): void {
+    private async safeCall(fn: () => void | Promise<void>): Promise<void> {
         try {
-            fn();
+            await fn();
         } catch (e) {
             console.error(e);
         }

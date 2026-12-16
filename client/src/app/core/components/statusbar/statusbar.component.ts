@@ -3,12 +3,13 @@ import { PanelModule } from '@shared/panel/panel.module';
 import { PanelTab, PanelTabsTheme } from '@shared/panel/panel.types';
 import { LayoutService } from '@services/core/layout.service';
 import { ErrorNotificationComponent } from '@core/errors/components/error-notification.component';
+import { DesktopConnectionPanelComponent } from '@app/integration/desktop-connection-panel.component';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'artemis-statusbar',
     standalone: true,
-    imports: [PanelModule, ErrorNotificationComponent],
+    imports: [PanelModule, ErrorNotificationComponent, DesktopConnectionPanelComponent],
     templateUrl: './statusbar.component.html',
     styles: [],
 })
