@@ -18,6 +18,7 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
     viewport: {
         cursor: 'q',
         'box-select': 'b',
+        'frame-selection': '.',
         translate: 'g',
         rotate: 'r',
         scale: 's',
@@ -28,5 +29,6 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
     'node-graph': {
         cursor: 'q',
         'box-select': 'b',
+        'frame-selection': '.',
     },
 };

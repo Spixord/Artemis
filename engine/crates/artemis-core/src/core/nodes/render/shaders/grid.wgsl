@@ -1,5 +1,5 @@
 struct GridUniforms {
-    inv_view_proj: mat4x4<f32>,
+    rays: mat4x4<f32>,
     show_grid: u32,
     scale: f32,
     line_width: f32,
@@ -48,23 +48,19 @@ fn grid_line(uv: vec2<f32>, lw: f32) -> f32 {
 
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4<f32> {
-    let near_h = u.inv_view_proj * vec4<f32>(in.ndc, 0.0, 1.0);
-    let far_h  = u.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
-    let near_w = near_h.xyz / near_h.w;
-    let far_w  = far_h.xyz  / far_h.w;
-
-    let dY = far_w.y - near_w.y;
-    let t  = -near_w.y / dY;
-
-    let hit = near_w + t * (far_w - near_w);
+    let eye = u.rays[3].xyz;
+    let dir = u.rays[0].xyz * in.ndc.x + u.rays[1].xyz * in.ndc.y + u.rays[2].xyz;
+    let t = -eye.y / dir.y;
+    let hit = eye + t * dir;
 
     let g = grid_line(hit.xz / u.scale, u.line_width);
 
-    let ray_hits_plane = f32(abs(dY) > 1e-6 && t > 0.0);
+    let ray_hits_plane = f32(abs(dir.y) > 1e-6 && t > 0.0);
     let grid_on        = f32(u.show_grid != 0u);
 
-    let fade  = 1.0 - smoothstep(40.0 * u.scale, 120.0 * u.scale, t);
-    let grid_intensity = g * fade * ray_hits_plane * grid_on;
+    let fade = 1.0 - smoothstep(40.0 * u.scale, 120.0 * u.scale, t * length(dir));
+    let edge_fade = smoothstep(0.2 * u.scale, 2.0 * u.scale, abs(eye.y));
+    let grid_intensity = g * fade * edge_fade * ray_hits_plane * grid_on;
 
     // color only where grid exists
     let color = vec3<f32>(0.47 * grid_intensity);

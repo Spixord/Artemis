@@ -7,12 +7,13 @@ import { map } from 'rxjs/operators';
 import { OverlayControllerService } from '@core/domains/modeling/services/overlay/overlay-controller.service';
 import { OverlayType } from '@core/domains/modeling/types/overlay-mode.types';
 import { ArtemisButtonComponent } from '@shared/components/button';
+import { ArtemisTooltipDirective, TooltipContent } from '@shared/components/tooltip';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
     selector: 'artemis-overlay-switcher',
     standalone: true,
-    imports: [CommonModule, ArtemisButtonComponent],
+    imports: [CommonModule, ArtemisButtonComponent, ArtemisTooltipDirective],
     templateUrl: './overlay-switcher.component.html',
     styles: [
         `
@@ -38,16 +39,19 @@ export class OverlaySwitcherComponent {
         return this.overlayControllerService.currentType() === type;
     }
 
-    getTooltip(type: OverlayType): string {
+    getTooltip(type: OverlayType): TooltipContent {
         switch (type) {
             case OverlayType.VERTEX:
-                return 'Vertex Mode - Select individual vertices';
+                return { title: 'Vertex Mode' };
+
             case OverlayType.EDGE:
-                return 'Edge Mode - Select edges between vertices';
+                return { title: 'Edge Mode' };
+
             case OverlayType.FACE:
-                return 'Face Mode - Select faces/polygons';
+                return { title: 'Face Mode' };
+
             default:
-                return '';
+                return { title: '' };
         }
     }
 

@@ -297,13 +297,18 @@ impl RenderState {
             .device
             .create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
 
-        let inv_vp = (Mat4::from_cols_array(proj) * Mat4::from_cols_array(view))
-            .inverse()
-            .to_cols_array();
+        let world = Mat4::from_cols_array(view).inverse();
+        let grid_rays = Mat4::from_cols(
+            world.x_axis / proj[0],
+            world.y_axis / proj[5],
+            -world.z_axis,
+            world.w_axis,
+        )
+        .to_cols_array();
 
         {
             let viewport = self.viewport_ref(viewport_id)?;
-            viewport.write_uniform(&self.queue, &inv_vp)?;
+            viewport.write_uniform(&self.queue, &grid_rays)?;
         }
 
         let grid_target = if sample_count > 1 {

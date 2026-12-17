@@ -1,7 +1,13 @@
 export type PanelSide = 'left' | 'right' | 'top' | 'bottom';
 
 export const PANEL_IDS = {
-    viewportSidebar: 'viewportSideBar',
+    viewport: {
+        toolShelf: 'viewport.tool-shelf',
+        settings: 'viewport.settings',
+    },
+    nodeGraph: {
+        toolShelf: 'node-graph.tool-shelf',
+    },
     sideBar: { left: 'leftSideBar', right: 'rightSideBar' },
     workspace: {
         nodeEditor: {

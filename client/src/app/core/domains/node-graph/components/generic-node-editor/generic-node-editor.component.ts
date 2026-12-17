@@ -39,6 +39,7 @@ import { GraphSessionService } from '@core/domains/node-graph/services/graph-ses
 import { ToolOperationSessionService } from '@core/tools/services/tool-operation-session.service';
 import { NodeGraphOperationBeginContext, Operation } from '@core/tools/types/operation.types';
 import { NodeGraphOperationSurface } from '@core/tools/types/operation-surface.types';
+import { isEditableTarget } from '@core/tools/shortcuts/shortcut.utils';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -779,55 +780,29 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
     @HostListener('document:keydown', ['$event'])
     onKeyDown(event: KeyboardEvent): void {
-        const target = event.target;
-
-        const isTypingTarget =
-            target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable="true"]');
-
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'g' && !event.repeat && !isTypingTarget) {
-            event.preventDefault();
-
-            if (!this.isGraphOperationActive() && this.graphSessionService.groupSelectedIntoSubgraph()) {
-                this.connectionChanged.emit();
-            }
-
-            return;
-        }
-
-        if (event.key.toLowerCase() === 'b' && !event.repeat && !isTypingTarget) {
-            const session = this.toolOperationSessionService;
-
-            if (!session) {
-                console.error('[BoxSelect] ToolOperationSessionService is not provided.');
-                return;
-            }
-
-            if (!session.getHandler(Operation.BOX_SELECT)) {
-                console.error('[BoxSelect] Handler not registered. Check operation providers.');
-                return;
-            }
-
-            session.arm(Operation.BOX_SELECT);
-
-            console.info('[BoxSelect] Armed. Drag a rectangle over the graph.');
-
-            event.preventDefault();
-            return;
-        }
         if (event.key === 'Escape') {
             this.interactionService.selectConnection(null);
             if (this.interactionService.current.isConnecting) {
                 this.interactionService.cancelConnection();
             }
-            if (this.isGraphOperationActive()) {
-                this.toolOperationSessionService?.cancelActiveForSurface(this.getGraphSurfaceId());
-            }
+            return;
         }
-        if (
-            (event.key === 'Delete' || event.key === 'Backspace') &&
-            this.interactionService.current.selectedConnectionId
-        ) {
-            this.onConnectionDelete(this.interactionService.current.selectedConnectionId);
+
+        if (isEditableTarget(event.target)) {
+            return;
+        }
+
+        if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'g' && !event.repeat) {
+            event.preventDefault();
+            if (!this.isGraphOperationActive() && this.graphSessionService.groupSelectedIntoSubgraph()) {
+                this.connectionChanged.emit();
+            }
+            return;
+        }
+
+        const connectionId = this.interactionService.current.selectedConnectionId;
+        if ((event.key === 'Delete' || event.key === 'Backspace') && connectionId) {
+            this.onConnectionDelete(connectionId);
             event.preventDefault();
         }
     }

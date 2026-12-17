@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -25,6 +25,9 @@ import { ToolOperationSessionService } from '@core/tools/services/tool-operation
 import { ArtemisButtonComponent } from '@shared/components/button';
 import { Operation } from '@core/tools/types/operation.types';
 import { ArtemisTooltipDirective } from '@shared/components/tooltip';
+import { TOOL_SURFACE } from '@core/tools/types/tool-surface.token';
+
+const FLYOUT_OFFSET = 8 + 1 + 8;
 
 @Component({
     selector: 'artemis-tool-shelf',
@@ -72,14 +75,24 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
             originY: 'top',
             overlayX: 'center',
             overlayY: 'bottom',
-            offsetY: -8,
+            offsetY: -FLYOUT_OFFSET,
         },
         {
             originX: 'center',
             originY: 'bottom',
             overlayX: 'center',
             overlayY: 'top',
-            offsetY: 8,
+            offsetY: FLYOUT_OFFSET,
+        },
+    ];
+
+    protected readonly sideFlyoutPositions: ConnectedPosition[] = [
+        {
+            originX: 'end',
+            originY: 'bottom',
+            overlayX: 'start',
+            overlayY: 'center',
+            offsetX: FLYOUT_OFFSET,
         },
     ];
 
@@ -89,6 +102,9 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
     private suppressNextClick = false;
     private pointerStartX = 0;
     private pointerStartY = 0;
+
+    private readonly surface = inject(TOOL_SURFACE);
+    readonly vertical = input(false);
 
     private readonly LONG_PRESS_MS = 250;
     private readonly MOVE_TOLERANCE_PX = 8;
@@ -114,6 +130,9 @@ export class ToolShelfComponent implements OnInit, OnDestroy {
 
     private setTransformMode(mode: TransformMode): void {
         this.operationSessionService.cancelActive();
+        if (this.surface !== 'viewport') {
+            return;
+        }
         this.objectSelectionService.setTransformMode(mode);
         void this.sceneFacadeService.render();
     }

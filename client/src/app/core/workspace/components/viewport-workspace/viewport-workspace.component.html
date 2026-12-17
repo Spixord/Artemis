@@ -1,27 +1,28 @@
 <artemis-base-workspace artemisShortcutScope class="flex-1" [container]="container()" [viewportId]="viewportId()">
-    <div class="relative w-full h-full flex flex-col overflow-hidden">
-        <div class="absolute top-4 left-0 right-0 z-50 px-4
-                    grid grid-cols-[1fr_auto_1fr] items-start
-                    pointer-events-none">
+    <div class="relative flex h-full w-full flex-col overflow-hidden">
+        <div
+            class="pointer-events-none absolute top-4 right-0 left-0 z-50 grid grid-cols-[1fr_auto_1fr] items-start px-4">
             <div class="flex items-center justify-self-start">
                 <div
-                        class="flex items-center p-1 rounded-lg bg-ui-surface-overlay/80 shadow-lg backdrop-blur-sm border border-ui-border pointer-events-auto">
-                    <artemis-workspace-switcher [container]="container()"/>
-                    <div class="w-px h-4 bg-ui-surface-raised mx-1"></div>
-                    <artemis-mode-switcher/>
-                    <artemis-overlay-switcher/>
+                    class="pointer-events-auto flex items-center rounded-lg border border-ui-border bg-ui-surface-overlay/80 p-1 shadow-lg backdrop-blur-sm">
+                    <artemis-workspace-switcher [container]="container()" />
+                    <div class="mx-1 h-4 w-px bg-ui-surface-raised"></div>
+                    <artemis-mode-switcher />
+                    <artemis-overlay-switcher />
                 </div>
             </div>
-            <div class="flex items-center justify-self-center shrink-0 pointer-events-auto">
-                <artemis-viewport-shading/>
+            <div class="pointer-events-auto flex shrink-0 items-center justify-self-center">
+                <artemis-viewport-shading />
             </div>
         </div>
 
-        <artemis-three-canvas class="w-full h-full block" [viewportId]="viewportId()"/>
-        <artemis-tool-shelf class="z-10"/>
+        <artemis-three-canvas class="block h-full w-full" [viewportId]="viewportId()" />
+        <artemis-side-panel side="bottom" variant="content" [defaultOpen]="true" [panelId]="panels.viewport.toolShelf">
+            <artemis-tool-shelf class="block" />
+        </artemis-side-panel>
 
-        <artemis-side-panel side="right" title="View" [defaultOpen]="true" [panelId]="panels.viewportSidebar">
-            <artemis-viewport-settings-panel/>
+        <artemis-side-panel side="right" title="View" [defaultOpen]="true" [panelId]="panels.viewport.settings">
+            <artemis-viewport-settings-panel />
         </artemis-side-panel>
     </div>
 </artemis-base-workspace>

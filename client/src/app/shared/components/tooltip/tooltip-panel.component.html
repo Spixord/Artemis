@@ -1,5 +1,5 @@
 <div
-    class="my-1 overflow-hidden rounded-lg border border-ui-border bg-ui-surface-overlay/90 text-ui-text shadow-lg backdrop-blur-3xl"
+    class="my-1 overflow-hidden rounded-lg border border-ui-border bg-ui-surface-overlay text-ui-text shadow-lg backdrop-blur-3xl"
     role="tooltip">
     @if (content().media; as media) {
         <div class="aspect-video bg-ui-surface">
@@ -17,9 +17,9 @@
         </div>
     }
 
-    <div class="flex flex-col gap-1 p-3">
+    <div class="flex flex-col gap-1 p-2">
         <div class="flex items-center justify-between gap-3">
-            <span class="text-sm font-medium">{{ content().title }}</span>
+            <span class="text-xs font-medium">{{ content().title }}</span>
             @if (content().shortcut; as chord) {
                 <artemis-shortcut-keys [chord]="chord" />
             }

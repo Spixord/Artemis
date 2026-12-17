@@ -64,8 +64,4 @@ export class KeyboardShortcutsService {
             console.error('[KeyboardShortcuts] Save failed:', error);
         }
     }
-
-    private openAddMenu(): void {
-        /* TODO: implement domain-specific context menu event */
-    }
 }

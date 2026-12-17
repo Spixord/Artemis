@@ -39,7 +39,7 @@ export class ArtemisTooltipDirective implements OnDestroy {
     private static lastHiddenAt = 0;
 
     readonly content = input<TooltipContent | null | undefined>(null, { alias: 'artemisTooltip' });
-    readonly side = input<'top' | 'bottom'>('top', { alias: 'tooltipSide' });
+    readonly tooltipSide = input<'top' | 'bottom' | 'right' | 'left'>('top');
 
     private readonly overlay = inject(Overlay);
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -94,7 +94,7 @@ export class ArtemisTooltipDirective implements OnDestroy {
         if (!content) {
             return;
         }
-        const positions = this.side() === 'top' ? [ABOVE, BELOW] : [BELOW, ABOVE];
+        const positions = this.tooltipSide() === 'top' ? [ABOVE, BELOW] : [BELOW, ABOVE];
         const ref = this.overlay.create({
             positionStrategy: this.overlay.position().flexibleConnectedTo(this.host).withPositions(positions),
             scrollStrategy: this.overlay.scrollStrategies.close(),

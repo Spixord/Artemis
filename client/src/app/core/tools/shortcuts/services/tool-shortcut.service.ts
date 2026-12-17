@@ -78,7 +78,7 @@ export class ToolShortcutService {
             return;
         }
         const chord = chordFromEvent(event);
-        const toolId = chord ? this.lookup().get(target.scope)?.get(chord) : undefined;
+        const toolId = chord === 'escape' ? 'cursor' : chord ? this.lookup().get(target.scope)?.get(chord) : undefined;
         if (!toolId || !target.has(toolId)) {
             return;
         }
