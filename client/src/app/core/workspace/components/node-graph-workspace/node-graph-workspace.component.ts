@@ -15,6 +15,9 @@ import { TOOL_SURFACE } from '@core/tools/types/tool-surface.token';
 import { provideTools } from '@core/tools/types/tools.providers';
 import { VisibilityService } from '@services/visibility-service';
 import { ShortcutScopeDirective } from '@core/tools/shortcuts/directives/shortcut-scope.directive';
+import { ToolShelfComponent } from '@components/tool-shelf/tool-shelf.component';
+import { SidePanelComponent } from '@core/workspace/panels/components/side-panel.component';
+import { PANEL_IDS } from '@core/workspace/panels/types/panel.types';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,7 +39,13 @@ import { ShortcutScopeDirective } from '@core/tools/shortcuts/directives/shortcu
             deps: [SHARED_GRAPH_SESSION],
         },
     ],
-    imports: [GeometryNodeEditorComponent, BaseWorkspaceComponent, ShortcutScopeDirective],
+    imports: [
+        GeometryNodeEditorComponent,
+        BaseWorkspaceComponent,
+        ShortcutScopeDirective,
+        ToolShelfComponent,
+        SidePanelComponent,
+    ],
     templateUrl: './node-graph-workspace.component.html',
 })
 export class NodeGraphWorkspaceComponent implements OnInit {
@@ -46,6 +55,8 @@ export class NodeGraphWorkspaceComponent implements OnInit {
     protected readonly container = input.required<WorkspaceContainer>();
     readonly active = input<boolean>(false);
     readonly tabId = input<string>();
+
+    protected readonly panels = PANEL_IDS;
 
     readonly currentDomain = this.domainRegistryService.currentDomain;
 

@@ -70,6 +70,12 @@ export class WasmSelectionApiService {
         );
     }
 
+    getNodeObjectBounds(nodeId: number): Promise<Float32Array | undefined> {
+        return this.wasmInvokerService.callAsync('selection.getNodeObjectBounds', () =>
+            this.engine.call('get_node_object_bounds', [nodeId]),
+        );
+    }
+
     setSelectedHandle(handle: number): void {
         this.wasmInvokerService.call('selection.setSelectedHandle', () => this.rendererApi.set_selected_handle(handle));
     }

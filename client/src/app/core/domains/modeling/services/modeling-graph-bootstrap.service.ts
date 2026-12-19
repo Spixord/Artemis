@@ -10,11 +10,11 @@ export class ModelingGraphBootstrapService {
     private readonly tapeExecutorService = inject(TapeExecutorService);
 
     private readonly NODES = {
-        SOURCE_PROXY: 'Source'
+        SOURCE_PROXY: 'Source',
     };
 
     async openObjectModelGraph(sourceNodeId: number): Promise<boolean> {
-        const sourceNode = this.graphSessionService.currentGraph.nodes.get(sourceNodeId);
+        const sourceNode = this.graphCoreService.findNodeById('Geometry', sourceNodeId);
 
         if (!sourceNode) {
             return false;

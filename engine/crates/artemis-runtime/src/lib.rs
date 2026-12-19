@@ -113,6 +113,10 @@ impl ArtemisEngine {
         artemis_core::core::api::selection::get_selection_node_ids(&self.core)
     }
 
+    pub fn get_node_object_bounds(&self, node_id: u32) -> Option<Float32Array> {
+        artemis_core::core::api::selection::get_node_object_bounds(&self.core, node_id)
+    }
+
     pub fn compile_graph(&mut self, graph_json: &str) -> Result<(), JsValue> {
         to_js_result(artemis_core::core::api::graph::compile_graph(
             &mut self.core,

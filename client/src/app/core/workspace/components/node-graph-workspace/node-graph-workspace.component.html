@@ -1,9 +1,13 @@
 <artemis-base-workspace artemisShortcutScope class="flex-1" [container]="container()">
-    <div class="h-full w-full">
-        <div class="absolute z-30 bottom-2 right-2 px-3 py-1 font-bold text-lg text-neutral-600">
+    <div class="relative h-full w-full">
+        <div class="absolute right-2 bottom-2 z-30 px-3 py-1 text-lg font-bold text-neutral-600">
             {{ currentDomain() }}
         </div>
 
-        <artemis-geometry-node-editor class="h-full w-full"/>
+        <artemis-geometry-node-editor class="h-full w-full" />
+
+        <artemis-side-panel side="left" variant="content" [defaultOpen]="false" [panelId]="panels.nodeGraph.toolShelf">
+            <artemis-tool-shelf class="block" [vertical]="true" />
+        </artemis-side-panel>
     </div>
 </artemis-base-workspace>

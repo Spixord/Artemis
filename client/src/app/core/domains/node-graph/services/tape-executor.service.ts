@@ -15,6 +15,7 @@ import {
     GraphFlatteningService,
 } from '@core/domains/node-graph/services/graph-flattening.service';
 import { SceneLoadStateService } from '@services/scene/scene-load-state.service';
+import { trace } from './trace';
 
 export type ExecTrigger = 'topology' | 'value' | 'selection';
 export type ExecSource = 'graph' | 'viewport';
@@ -194,10 +195,11 @@ export class TapeExecutorService {
         }
     }
 
-    private enqueue<T>(task: () => Promise<T>): Promise<T> {
-        const result = this.queue.then(task, task);
+    private enqueue<T>(label: string, task: () => Promise<T>): Promise<T> {
+        const run = (): Promise<T> => trace(`running ${label}`, task());
+        const result = this.queue.then(run, run);
         this.queue = result.catch(() => undefined);
-        return result;
+        return trace(`pending ${label}`, result);
     }
 
     isNodeLoading(nodeId: number): boolean {
@@ -227,7 +229,8 @@ export class TapeExecutorService {
     }
 
     execute(trigger: ExecTrigger, source: ExecSource = 'graph'): Promise<boolean> {
-        const result = this.enqueue(() => this.executeNow(trigger, source));
+        const result = this.enqueue(`execute:${trigger}:${source}`, () => this.executeNow(trigger, source));
+
         this.track(null, result);
         return result;
     }
@@ -235,7 +238,7 @@ export class TapeExecutorService {
     patchAndRun(nodeId: number, port: number, value: unknown): Promise<void> {
         this.pendingPatches.set(`${nodeId}:${port}`, { nodeId, port, value }); // latest wins
 
-        this.patchFlush ??= this.enqueue(async () => {
+        this.patchFlush ??= this.enqueue('patch', async () => {
             this.patchFlush = null; // events arriving from now on start a new batch
             const batch = [...this.pendingPatches.values()];
             this.pendingPatches.clear();
@@ -365,7 +368,7 @@ export class TapeExecutorService {
         } catch (error) {
             console.error('[TapeExecutor] Could not prepare graph for patching', error);
 
-            await this.execute('topology');
+            await this.executeNow('topology');
             return;
         }
 
@@ -377,7 +380,7 @@ export class TapeExecutorService {
          * the standard execution path rather than guessing an ID.
          */
         if (!endpoint) {
-            await this.execute('value');
+            await this.executeNow('topology');
             return;
         }
 
@@ -391,7 +394,7 @@ export class TapeExecutorService {
             previous.domain !== domain ||
             previous.rootGraphKey !== rootGraphKey
         ) {
-            await this.execute('topology');
+            await this.executeNow('topology');
             return;
         }
 
@@ -404,7 +407,7 @@ export class TapeExecutorService {
         const currentSignature = this.payloadSignatureExceptInput(current, endpoint);
 
         if (previousSignature !== currentSignature) {
-            await this.execute('topology');
+            await this.executeNow('topology');
             return;
         }
 
@@ -424,12 +427,12 @@ export class TapeExecutorService {
         } catch (error) {
             console.error('[TapeExecutor] patch_node_value failed', error);
 
-            await this.execute('topology');
+            await this.executeNow('topology');
             return;
         }
 
         if (!patched) {
-            await this.execute('topology');
+            await this.executeNow('topology');
             return;
         }
 
@@ -475,7 +478,7 @@ export class TapeExecutorService {
 
     private async run(): Promise<void> {
         try {
-            await this.wasmGraphApiService.runTape(this.viewportContextService.getViewportId());
+            await trace('runTape', this.wasmGraphApiService.runTape(this.viewportContextService.getViewportId()));
         } catch (error) {
             console.error('[TapeExecutor] run_tape failed', error);
         }

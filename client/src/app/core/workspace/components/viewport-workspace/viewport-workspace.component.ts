@@ -25,6 +25,7 @@ import { PANEL_IDS } from '@core/workspace/panels/types/panel.types';
 import { SidePanelComponent } from '@core/workspace/panels/components/side-panel.component';
 import { ViewportSettingsPanelComponent } from '@core/workspace/components/viewport-workspace/viewport-settings-panel.component';
 import { ShortcutScopeDirective } from '@core/tools/shortcuts/directives/shortcut-scope.directive';
+import { ViewportShortcutsService } from '@core/workspace/components/viewport-workspace/viewport-shortcuts.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -35,6 +36,7 @@ import { ShortcutScopeDirective } from '@core/tools/shortcuts/directives/shortcu
         EditModeControllerService,
         VisibilityService,
         ViewportSettingsService,
+        ViewportShortcutsService,
 
         ...provideTools(),
         { provide: TOOL_SURFACE, useValue: 'viewport' },
@@ -70,7 +72,8 @@ import { ShortcutScopeDirective } from '@core/tools/shortcuts/directives/shortcu
 export class ViewportWorkspaceComponent implements OnInit {
     private readonly domainInitializerService = inject(DomainInitializerService);
     private readonly editModeControllerService = inject(EditModeControllerService);
-    private readonly viewportSettings = inject(ViewportSettingsService);
+    private readonly viewportSettingsService = inject(ViewportSettingsService);
+    private readonly viewportShortcutsService = inject(ViewportShortcutsService);
 
     readonly container = input.required<WorkspaceContainer>();
     readonly active = input<boolean>(false);
@@ -80,8 +83,9 @@ export class ViewportWorkspaceComponent implements OnInit {
     protected readonly panels = PANEL_IDS;
 
     ngOnInit(): void {
-        this.viewportSettings.bind(this.viewportId());
+        this.viewportSettingsService.bind(this.viewportId());
         this.editModeControllerService.setViewportId(this.viewportId());
         this.domainInitializerService.initialize(['Geometry', 'Modeling']);
+        this.viewportShortcutsService.register(() => this.viewportId());
     }
 }

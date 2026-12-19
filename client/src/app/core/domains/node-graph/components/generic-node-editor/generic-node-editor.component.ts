@@ -40,6 +40,7 @@ import { ToolOperationSessionService } from '@core/tools/services/tool-operation
 import { NodeGraphOperationBeginContext, Operation } from '@core/tools/types/operation.types';
 import { NodeGraphOperationSurface } from '@core/tools/types/operation-surface.types';
 import { isEditableTarget } from '@core/tools/shortcuts/shortcut.utils';
+import { ToolRegistryService } from '@core/tools';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -109,6 +110,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     private readonly connectionRendererService = inject(ConnectionRendererService);
     private readonly domainRegistryService = inject(DomainRegistryService);
     private readonly toolOperationSessionService = inject(ToolOperationSessionService, { optional: true });
+    private readonly toolRegistryService = inject(ToolRegistryService, { optional: true });
 
     readonly viewport = this.viewportService.viewport;
     readonly interaction = this.interactionService.state;
@@ -131,6 +133,7 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
     ngOnInit(): void {
         this.updateContainerSize();
         this.setupResizeObserver();
+        this.toolRegistryService?.registerShortcutAction('frame-selection', () => this.frameSelection());
     }
 
     ngAfterViewInit(): void {
@@ -809,6 +812,35 @@ export class GenericNodeEditorComponent implements OnInit, AfterViewInit, OnDest
 
     resetViewport(): void {
         this.viewportService.reset();
+    }
+
+    private frameSelection(): void {
+        const selected = this.graph().selectedNodes;
+
+        if (selected.size === 0) {
+            return;
+        }
+
+        const container = this.graphContainer().nativeElement;
+        let x0 = Infinity;
+        let y0 = Infinity;
+        let x1 = -Infinity;
+        let y1 = -Infinity;
+
+        for (const node of this.graphNodes()) {
+            if (!selected.has(node.nodeId)) {
+                continue;
+            }
+
+            const el = container.querySelector<HTMLElement>(`artemis-node-wrapper[data-node-id="${node.nodeId}"]`);
+
+            x0 = Math.min(x0, node.position.x);
+            y0 = Math.min(y0, node.position.y);
+            x1 = Math.max(x1, node.position.x + (el?.offsetWidth ?? 200));
+            y1 = Math.max(y1, node.position.y + (el?.offsetHeight ?? 100));
+        }
+
+        this.viewportService.frameRect(x0, y0, x1, y1, container.clientWidth, container.clientHeight);
     }
 
     toggleAllCategories(): void {

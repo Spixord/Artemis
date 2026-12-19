@@ -19,6 +19,7 @@ export class ToolRegistryService {
 
     private readonly toolConfigs$ = new BehaviorSubject<Map<Mode, ModeToolsConfig>>(new Map());
     private readonly toolActions = new Map<string, () => void | Promise<void>>();
+    private readonly shortcutActions = new Map<string, () => void | Promise<void>>();
 
     readonly activeTools$: Observable<Tool[]>;
     readonly activeToolId = signal('cursor');
@@ -54,6 +55,22 @@ export class ToolRegistryService {
         Object.entries(actions).forEach(([toolId, action]) => {
             this.toolActions.set(toolId, action);
         });
+    }
+
+    registerShortcutAction(id: string, action: () => void | Promise<void>): void {
+        this.shortcutActions.set(id, action);
+    }
+
+    hasShortcutAction(id: string): boolean {
+        return this.shortcutActions.has(id);
+    }
+
+    async runShortcutAction(id: string): Promise<void> {
+        try {
+            await this.shortcutActions.get(id)?.();
+        } catch (error) {
+            console.error(`ToolRegistry: Error running action "${id}"`, error);
+        }
     }
 
     unregisterModeTools(mode: Mode): void {
@@ -152,5 +169,6 @@ export class ToolRegistryService {
     clear(): void {
         this.toolConfigs$.next(new Map());
         this.toolActions.clear();
+        this.shortcutActions.clear();
     }
 }

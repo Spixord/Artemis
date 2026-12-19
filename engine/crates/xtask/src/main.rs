@@ -12,6 +12,7 @@ fn main() -> Result<()> {
         "build-wasm" => build_wasm(),
         "check" => check(),
         "dev" => dev(),
+        "docs" => docs(),
         "clean" => clean(),
         _ => help(),
     }
@@ -26,6 +27,7 @@ fn help() -> Result<()> {
         cargo run -p xtask build-wasm
         cargo run -p xtask check
         cargo run -p xtask dev
+        cargo run -p xtask -- docs
         cargo run -p xtask clean
         "#
     );
@@ -46,6 +48,127 @@ fn check() -> Result<()> {
 
 fn dev() -> Result<()> {
     build()
+}
+
+fn docs() -> Result<()> {
+    ensure_mdbook()?;
+
+    let repo = repo_root();
+
+    let book_dir = repo.join("docs");
+
+    let target_dir = repo.join("target");
+    let site_dir = target_dir.join("docs-site");
+
+    // rustdoc's generated output
+    let rustdoc_output = target_dir.join("wasm32-unknown-unknown").join("doc");
+
+    // Final published Rust API reference location
+    let rustdoc_site = site_dir.join("reference").join("rust");
+
+    if !book_dir.join("book.toml").is_file() {
+        anyhow::bail!("Documentation book.toml not found");
+    }
+
+    if !book_dir.join("src").join("SUMMARY.md").is_file() {
+        anyhow::bail!("Documentation SUMMARY.md not found");
+    }
+
+    // Clean only the documentation website output. Do not touch dist/pkg
+    if site_dir.exists() {
+        fs::remove_dir_all(&site_dir)?;
+    }
+
+    // Build manual mdBook documentation.
+    run(Command::new("mdbook")
+        .arg("build")
+        .arg(&book_dir)
+        .arg("--dest-dir")
+        .arg(&site_dir)
+        .current_dir(&repo))?;
+
+    // Remove previous Rustdoc output to avoid stale files.
+    run(Command::new("cargo")
+        .args(["clean", "--doc", "--target-dir"])
+        .arg(&target_dir)
+        .current_dir(&repo))?;
+
+    // Exclude xtask because it is repository tooling, not part of the Artemis public API.
+    let mut rustdoc = Command::new("cargo");
+
+    rustdoc
+        .args([
+            "doc",
+            "--workspace",
+            "--no-deps",
+            "--exclude",
+            "xtask",
+            "--target",
+            "wasm32-unknown-unknown",
+            "--target-dir",
+        ])
+        .arg(&target_dir)
+        .current_dir(&repo);
+
+    // Enable the web-sys experimental WebGPU API configuration.
+    append_env_flag(&mut rustdoc, "RUSTFLAGS", "--cfg=web_sys_unstable_apis");
+
+    append_env_flag(&mut rustdoc, "RUSTDOCFLAGS", "--cfg=web_sys_unstable_apis");
+
+    run(&mut rustdoc)?;
+
+    if !rustdoc_output.is_dir() {
+        anyhow::bail!("Rustdoc output directory was not generated");
+    }
+
+    copy_dir_all(&rustdoc_output, &rustdoc_site)?;
+    write_rustdoc_index(&rustdoc_site)?;
+
+    println!();
+    println!("Documentation build complete.");
+    println!("Website: {}", site_dir.display());
+    println!("Rust API: {}", rustdoc_site.display());
+
+    Ok(())
+}
+
+fn write_rustdoc_index(dir: &Path) -> Result<()> {
+    fs::write(
+        dir.join("index.html"),
+        r#"<!doctype html><meta http-equiv="refresh" content="0; url=artemis_core/index.html">"#,
+    )?;
+    Ok(())
+}
+
+fn ensure_mdbook() -> Result<()> {
+    let status = Command::new("mdbook")
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+
+    match status {
+        Ok(status) if status.success() => Ok(()),
+        _ => {
+            anyhow::bail!("mdBook is not installed.\nInstall using:\ncargo install mdbook --locked")
+        }
+    }
+}
+
+fn append_env_flag(cmd: &mut Command, name: &str, flag: &str) {
+    let existing = env::var(name).unwrap_or_default();
+
+    if existing.split_whitespace().any(|part| part == flag) {
+        cmd.env(name, existing);
+    } else {
+        let value = if existing.is_empty() {
+            flag.to_string()
+        } else {
+            format!("{existing} {flag}")
+        };
+
+        cmd.env(name, value);
+    }
 }
 
 fn clean() -> Result<()> {

@@ -25,13 +25,9 @@ import { SceneOutlinerService } from '@services/scene/scene-outliner.service';
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
-
     selector: 'artemis-scene-outliner',
-
     templateUrl: './scene-outliner.component.html',
-
     standalone: true,
-
     imports: [
         NgClass,
         NgIcon,
@@ -42,7 +38,6 @@ import { SceneOutlinerService } from '@services/scene/scene-outliner.service';
         CdkDragPreview,
         CdkDropList,
     ],
-
     providers: [
         provideIcons({
             lucideBox,

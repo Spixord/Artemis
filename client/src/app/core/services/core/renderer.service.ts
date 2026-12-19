@@ -91,6 +91,28 @@ export class RendererService {
         this.wasmViewportApiService.setGridScale(viewportId, scale);
     }
 
+    frameBounds(viewportId: number, camera: THREE.PerspectiveCamera, bounds: Float32Array): void {
+        const controls = this.cameraControlsService.getControls(viewportId);
+        if (!controls) {
+            return;
+        }
+
+        const min = new THREE.Vector3(bounds[0], bounds[1], bounds[2]);
+        const max = new THREE.Vector3(bounds[3], bounds[4], bounds[5]);
+        const center = min.clone().add(max).multiplyScalar(0.5);
+        const radius = Math.max(min.distanceTo(max) * 0.5, 1e-3);
+
+        const vFov = THREE.MathUtils.degToRad(camera.fov);
+        const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+        const distance = (radius / Math.sin(Math.min(vFov, hFov) / 2)) * 1.1;
+
+        const dir = camera.position.clone().sub(controls.target).normalize();
+
+        controls.target.copy(center);
+        camera.position.copy(center).addScaledVector(dir, distance);
+        controls.update();
+    }
+
     renderFrame(viewportId: number, camera: THREE.PerspectiveCamera): void {
         const state = this.viewports.get(viewportId);
         if (!state) {

@@ -36,6 +36,18 @@ export class ViewportService {
         this._viewport.set(initialViewport);
     }
 
+    frameRect(x0: number, y0: number, x1: number, y1: number, width: number, height: number, padding = 80): void {
+        const w = Math.max(x1 - x0, 1);
+        const h = Math.max(y1 - y0, 1);
+        const zoom = Math.max(0.1, Math.min(1, (width - padding * 2) / w, (height - padding * 2) / h));
+
+        this._viewport.set({
+            zoom,
+            panX: width / 2 - ((x0 + x1) / 2) * zoom,
+            panY: height / 2 - ((y0 + y1) / 2) * zoom,
+        });
+    }
+
     screenToWorld(screenX: number, screenY: number): { x: number; y: number } {
         const v = this.current;
         return {

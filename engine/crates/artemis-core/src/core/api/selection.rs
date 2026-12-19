@@ -3,8 +3,8 @@ use crate::core::error::ArtemisError;
 use crate::core::nodes::render::error::RenderError;
 use crate::core::nodes::render::states::render::RenderState;
 use crate::core::runtime::types::{PendingBoxPick, PendingSelectionPick};
-use artemis_shared::handles::ObjectHandle;
-use js_sys::{Promise, Uint32Array};
+use artemis_shared::handles::{NodeHandle, ObjectHandle};
+use js_sys::{Float32Array, Promise, Uint32Array};
 use wasm_bindgen::JsValue;
 use wasm_bindgen::sys::Undefined;
 
@@ -93,6 +93,26 @@ pub fn get_selection_node_ids(engine: &ArtemisCore) -> Uint32Array {
     }
 
     result
+}
+
+/// World-space AABB of the node's object as [minX, minY, minZ, maxX, maxY, maxZ].
+pub fn get_node_object_bounds(engine: &ArtemisCore, node_id: u32) -> Option<Float32Array> {
+    let execution = engine.execution();
+    let scene = execution.runtime().scene_entities();
+
+    let object = scene.object_for_node(NodeHandle(node_id))?;
+    let mesh_handle = scene.display_mesh(object)?;
+    let mesh = execution.resources().mesh_pool().get(mesh_handle)?;
+
+    let world = scene.world_matrix(object);
+
+    let mut points = mesh.positions().iter().map(|&p| world.transform_point3a(p));
+    let first = points.next()?;
+    let (min, max) = points.fold((first, first), |(min, max), p| (min.min(p), max.max(p)));
+
+    let out = Float32Array::new_with_length(6);
+    out.copy_from(&[min.x, min.y, min.z, max.x, max.y, max.z]);
+    Some(out)
 }
 
 pub fn begin_object_pick(

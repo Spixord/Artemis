@@ -22,8 +22,11 @@ export class ShortcutScopeDirective implements OnDestroy {
         scope: inject(TOOL_SURFACE),
         element: inject<ElementRef<HTMLElement>>(ElementRef).nativeElement,
         viewportId: () => this.viewportId(),
-        has: (toolId) => this.toolRegistryService.hasTool(toolId),
-        run: (toolId) => this.toolRegistryService.executeTool(toolId),
+        has: (toolId) => this.toolRegistryService.hasTool(toolId) || this.toolRegistryService.hasShortcutAction(toolId),
+        run: (toolId) =>
+            this.toolRegistryService.hasShortcutAction(toolId)
+                ? this.toolRegistryService.runShortcutAction(toolId)
+                : this.toolRegistryService.executeTool(toolId),
     };
 
     enter(): void {

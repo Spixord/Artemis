@@ -348,7 +348,7 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
                 return;
             }
 
-            const label = this.graphSessionService.currentGraph.nodes.get(nodeId)?.name ?? 'Object';
+            const label = this.graphCoreService.findNodeById('Geometry', nodeId)?.name ?? 'Object';
 
             this.nodeDrillDownService.push({
                 kind: 'object',
@@ -379,16 +379,10 @@ export class ThreeCanvasComponent implements OnInit, AfterViewInit, OnDestroy {
         if (leftObject) {
             this.nodeDrillDownService.pop();
             this.domainRegistryService.switchDomain('Geometry');
-        }
-
-        this.tapeExecutorService.clearDisplayNode();
-        this.tapeExecutorService.invalidate(); // drop stale cache key
-
-        if (leftObject) {
             this.graphSessionService.syncWithDrillDown();
         }
 
-        await this.tapeExecutorService.execute('topology', 'viewport');
+        await this.tapeExecutorService.execute('value', 'viewport');
 
         const selectedObjectHandle = this.objectSelectionService.getSelectedObject();
         if (selectedObjectHandle === NONE) {

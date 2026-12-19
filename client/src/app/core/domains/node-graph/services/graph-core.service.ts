@@ -133,6 +133,19 @@ export class GraphCoreService {
         return result;
     }
 
+    /** Finds a node by its session-unique id in any graph of the domain. */
+    findNodeById(domain: NodeGraphDomain, nodeId: number): Node | undefined {
+        for (const graph of this.getDomainGraphsMap(domain).values()) {
+            const node = graph.nodes.get(nodeId);
+
+            if (node) {
+                return node;
+            }
+        }
+
+        return undefined;
+    }
+
     cloneGraph(graph: NodeGraph): NodeGraph {
         return {
             ...graph,

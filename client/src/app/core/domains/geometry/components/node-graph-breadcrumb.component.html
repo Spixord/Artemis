@@ -1,18 +1,20 @@
 @if (crumbs().length > 1) {
-    <div class="flex items-center gap-1.5 px-3 py-1.5 select-none">
-        @for (crumb of crumbs(); track $index) {
-            <artemis-button
-                class="cursor-pointer"
-                size="xs"
-                [disabled]="$last"
-                [variant]="$last ? 'surface' : 'ghost'"
-                (click)="onCrumbClick($index)"
-            >
-                {{ crumb }}
-            </artemis-button>
-            @if (!$last) {
-                <span class="text-neutral-600">/</span>
+    <div class="w-full min-w-0 overflow-x-auto overflow-y-hidden">
+        <div class="flex w-max min-w-max items-center gap-1.5 px-3 py-1.5 whitespace-nowrap select-none">
+            @for (crumb of crumbs(); track $index) {
+                <artemis-button
+                    class="shrink-0 cursor-pointer"
+                    size="xs"
+                    [disabled]="$last"
+                    [variant]="$last ? 'surface' : 'ghost'"
+                    (click)="onCrumbClick($index)">
+                    {{ crumb }}
+                </artemis-button>
+
+                @if (!$last) {
+                    <span class="shrink-0 text-neutral-600">/</span>
+                }
             }
-        }
+        </div>
     </div>
 }

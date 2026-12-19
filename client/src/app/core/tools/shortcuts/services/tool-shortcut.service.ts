@@ -39,6 +39,8 @@ export class ToolShortcutService {
     });
 
     private hovered: ShortcutTarget | null = null;
+    private readonly globalActions = new Map<string, { run: () => void | Promise<void>; whileTyping: boolean }>();
+    private readonly modalStack: Map<string, () => void>[] = [];
 
     constructor() {
         document.addEventListener('keydown', this.onKeyDown);
@@ -62,6 +64,26 @@ export class ToolShortcutService {
         this.hovered = target;
     }
 
+    /** Shortcut that works in every workspace. */
+    registerGlobal(id: string, run: () => void | Promise<void>, options: { whileTyping?: boolean } = {}): void {
+        this.globalActions.set(id, { run, whileTyping: options.whileTyping ?? false });
+    }
+
+    /**
+     * Temporary keymap that wins over everything else until disposed.
+     */
+    pushModal(keymap: Record<string, () => void>): () => void {
+        const modal = new Map(Object.entries(keymap));
+        this.modalStack.push(modal);
+
+        return () => {
+            const index = this.modalStack.indexOf(modal);
+            if (index >= 0) {
+                this.modalStack.splice(index, 1);
+            }
+        };
+    }
+
     clearHovered(target: ShortcutTarget): void {
         if (this.hovered === target) {
             this.hovered = null;
@@ -69,20 +91,45 @@ export class ToolShortcutService {
     }
 
     private readonly onKeyDown = (event: KeyboardEvent): void => {
-        const target = this.hovered;
-        if (!target || event.repeat || isEditableTarget(event.target)) {
+        if (event.repeat) {
             return;
         }
-        // Hidden tab (display: none) can keep a stale hover.
-        if (target.element.getClientRects().length === 0) {
-            return;
-        }
+
         const chord = chordFromEvent(event);
-        const toolId = chord === 'escape' ? 'cursor' : chord ? this.lookup().get(target.scope)?.get(chord) : undefined;
-        if (!toolId || !target.has(toolId)) {
+        if (!chord) {
             return;
         }
-        event.preventDefault();
-        void target.run(toolId);
+
+        const typing = isEditableTarget(event.target);
+
+        // Active modal flow
+        if (!typing) {
+            const handler = this.modalStack[this.modalStack.length - 1]?.get(chord);
+            if (handler) {
+                event.preventDefault();
+                handler();
+                return;
+            }
+        }
+
+        // The workspace under the cursor, tool or action
+        const target = this.hovered;
+        // Hidden tab can keep a stale hover
+        if (!typing && target && target.element.getClientRects().length > 0) {
+            const id = this.lookup().get(target.scope)?.get(chord);
+            if (id && target.has(id)) {
+                event.preventDefault();
+                void target.run(id);
+                return;
+            }
+        }
+
+        // Global
+        const globalId = this.lookup().get('global')?.get(chord);
+        const action = globalId ? this.globalActions.get(globalId) : undefined;
+        if (action && (!typing || action.whileTyping)) {
+            event.preventDefault();
+            void action.run();
+        }
     };
 }

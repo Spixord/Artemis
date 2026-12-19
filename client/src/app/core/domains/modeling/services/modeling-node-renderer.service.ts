@@ -63,7 +63,6 @@ export class ModelingNodeRendererService implements INodeRenderer {
                 title: isDisplayNode ? 'Clear display node' : 'Set as display node',
                 handler: (): void => {
                     this.tapeExecutorService.setDisplayNode(nodeId);
-                    void this.tapeExecutorService.execute('topology');
                 },
             },
         ];
