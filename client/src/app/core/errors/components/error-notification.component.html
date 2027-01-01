@@ -1,0 +1,52 @@
+@if (activeError(); as state) {
+    <div
+        aria-live="polite"
+        class="flex max-w-[40vw] min-w-0 items-center gap-2 text-xs"
+        [attr.role]="
+                    state.error.report.severity === 'fatal'
+                        ? 'alert'
+                        : 'status'
+                "
+    >
+        <span
+            class="shrink-0 rounded border px-1.5 py-0.5 font-medium uppercase tracking-wide"
+            [class.border-amber-500]="
+        state.error.report.severity === 'warning'
+        "
+            [class.border-orange-500]="
+        state.error.report.severity === 'error'
+        "
+            [class.border-red-500]="
+        state.error.report.severity === 'fatal'
+        "
+            [class.text-amber-300]="
+        state.error.report.severity === 'warning'
+        "
+            [class.text-orange-300]="
+        state.error.report.severity === 'error'
+        "
+            [class.text-red-300]="
+        state.error.report.severity === 'fatal'
+        "
+        >
+        {{ state.error.report.severity }}
+        </span>
+
+        <span
+            class="min-w-0 truncate text-neutral-200"
+            [attr.title]="state.descriptor.description"
+        >
+                    {{ state.descriptor.title }}
+                </span>
+
+        <button
+            aria-label="Dismiss error notification"
+            class="ml-1 shrink-0 rounded px-1.5 py-0.5 text-neutral-400 hover:bg-neutral-800 hover:text-white focus:outline-none focus:ring-1 focus:ring-neutral-500"
+            title="Dismiss"
+            type="button"
+            (click)="dismiss(state.error.incidentId)"
+        >
+            ×
+        </button>
+    </div>
+}

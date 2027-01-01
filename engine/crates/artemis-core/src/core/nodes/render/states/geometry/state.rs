@@ -1,0 +1,565 @@
+use crate::core::nodes::render::gmesh::GMesh;
+use crate::core::nodes::render::shader::ShaderLayoutType;
+use crate::core::nodes::render::states::geometry::error::GeometryError;
+use crate::core::nodes::types::OpCode;
+use crate::core::registry::CORE_REGISTRY;
+use crate::core::runtime::frame::MeshUpload;
+use crate::core::util::js::js_error_message;
+use artemis_plugin_api::{MeshHandle, ObjectHandle};
+use js_sys::Uint8Array;
+use std::collections::HashMap;
+use web_sys::{
+    GpuBindGroupDescriptor, GpuBindGroupEntry, GpuBindGroupLayout, GpuBindGroupLayoutDescriptor,
+    GpuBindGroupLayoutEntry, GpuBuffer, GpuBufferBindingLayout, GpuBufferBindingType,
+    GpuBufferDescriptor, GpuCommandBufferDescriptor, GpuCommandEncoderDescriptor,
+    GpuComputePassDescriptor, GpuComputePipeline, GpuComputePipelineDescriptor, GpuDevice,
+    GpuPipelineLayoutDescriptor, GpuProgrammableStage, GpuQueue, GpuShaderModuleDescriptor,
+    gpu_buffer_usage, gpu_shader_stage,
+};
+
+pub struct GeometryState {
+    geometry_layout: GpuBindGroupLayout,
+    geometry_layout_ro: GpuBindGroupLayout,
+    pipeline_cache: HashMap<OpCode, GpuComputePipeline>,
+    gpu_meshes: Vec<Option<GMesh>>,
+    mesh_to_object: HashMap<MeshHandle, ObjectHandle>,
+    param_buffer: GpuBuffer,
+}
+
+impl GeometryState {
+    pub fn new(device: &GpuDevice) -> Result<Self, GeometryError> {
+        let geometry_layout = Self::make_geometry_layout(device)?;
+
+        let geometry_layout_ro = Self::make_geometry_layout_ro(device)?;
+
+        let pipeline_cache = Self::build_compute_cache(device, &geometry_layout);
+
+        let param_buffer = device
+            .create_buffer(&GpuBufferDescriptor::new(
+                256,
+                gpu_buffer_usage::UNIFORM | gpu_buffer_usage::COPY_DST,
+            ))
+            .map_err(|e| GeometryError::ParamBuffer(js_error_message(e)))?;
+
+        Ok(Self {
+            geometry_layout,
+            geometry_layout_ro,
+            pipeline_cache,
+            gpu_meshes: Vec::new(),
+            mesh_to_object: HashMap::new(),
+            param_buffer,
+        })
+    }
+
+    fn make_geometry_layout(device: &GpuDevice) -> Result<GpuBindGroupLayout, GeometryError> {
+        let entries: Vec<GpuBindGroupLayoutEntry> = (0..5u32)
+            .map(|i| {
+                let entry = GpuBindGroupLayoutEntry::new(i, gpu_shader_stage::COMPUTE);
+
+                let buffer_layout = GpuBufferBindingLayout::new();
+                buffer_layout.set_type(if i == 0 {
+                    GpuBufferBindingType::Uniform
+                } else {
+                    GpuBufferBindingType::Storage
+                });
+
+                entry.set_buffer(&buffer_layout);
+                entry
+            })
+            .collect();
+
+        let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+        desc.set_label("geometry_layout");
+
+        let bg_layout = device.create_bind_group_layout(&desc)?;
+        Ok(bg_layout)
+    }
+
+    fn make_geometry_layout_ro(device: &GpuDevice) -> Result<GpuBindGroupLayout, GeometryError> {
+        let entries: Vec<GpuBindGroupLayoutEntry> = (0..5u32)
+            .map(|i| {
+                let entry = GpuBindGroupLayoutEntry::new(
+                    i,
+                    gpu_shader_stage::COMPUTE
+                        | gpu_shader_stage::VERTEX
+                        | gpu_shader_stage::FRAGMENT,
+                );
+                let bl = GpuBufferBindingLayout::new();
+                bl.set_type(if i == 0 {
+                    GpuBufferBindingType::Uniform
+                } else {
+                    GpuBufferBindingType::ReadOnlyStorage
+                });
+                entry.set_buffer(&bl);
+                entry
+            })
+            .collect();
+
+        let desc = GpuBindGroupLayoutDescriptor::new(&entries);
+        desc.set_label("geometry_layout_ro");
+        let bg_layout = device.create_bind_group_layout(&desc)?;
+
+        Ok(bg_layout)
+    }
+
+    fn build_compute_cache(
+        device: &GpuDevice,
+        geometry_layout: &GpuBindGroupLayout,
+    ) -> HashMap<OpCode, GpuComputePipeline> {
+        let layouts: [js_sys::JsOption<GpuBindGroupLayout>; 1] =
+            [js_sys::JsOption::<GpuBindGroupLayout>::wrap(
+                geometry_layout.clone(),
+            )];
+
+        let pl_desc = GpuPipelineLayoutDescriptor::new(&layouts);
+        let pl = device.create_pipeline_layout(&pl_desc);
+
+        CORE_REGISTRY
+            .shaders
+            .iter()
+            .filter(|def| def.layout == ShaderLayoutType::Geometry)
+            .map(|def| {
+                let sm = GpuShaderModuleDescriptor::new(def.source);
+                let module = device.create_shader_module(&sm);
+                let stage = GpuProgrammableStage::new(&module);
+                if let Some(ep) = def.entry_point {
+                    stage.set_entry_point(ep);
+                }
+                (
+                    def.opcode,
+                    device.create_compute_pipeline(&GpuComputePipelineDescriptor::new(&pl, &stage)),
+                )
+            })
+            .collect()
+    }
+
+    pub fn set_mesh_buffers(
+        &mut self,
+        device: &GpuDevice,
+        handle: MeshHandle,
+        pos: GpuBuffer,
+        norm: GpuBuffer,
+        uv: GpuBuffer,
+        tangent: GpuBuffer,
+        index: GpuBuffer,
+        vertex_count: u32,
+        index_count: u32,
+    ) {
+        let idx = handle.0 as usize;
+        if idx >= self.gpu_meshes.len() {
+            self.gpu_meshes.resize_with(idx + 1, || None);
+        }
+        let gm = self.gpu_meshes[idx].get_or_insert_with(GMesh::new);
+        gm.set_vertex_buffers(
+            Some(pos.clone()),
+            Some(norm.clone()),
+            Some(uv.clone()),
+            Some(tangent.clone()),
+            vertex_count,
+        );
+        gm.set_index_buffer(Some(index.clone()), index_count);
+
+        let entries = [
+            GpuBindGroupEntry::new_with_gpu_buffer(0, &self.param_buffer),
+            GpuBindGroupEntry::new_with_gpu_buffer(1, &pos),
+            GpuBindGroupEntry::new_with_gpu_buffer(2, &norm),
+            GpuBindGroupEntry::new_with_gpu_buffer(3, &uv),
+            GpuBindGroupEntry::new_with_gpu_buffer(4, &index),
+        ];
+
+        let desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout);
+        desc.set_label(&format!("geometry_bg_{}", handle.0));
+        gm.bind_group = Some(device.create_bind_group(&desc));
+
+        let ro_desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout_ro);
+        ro_desc.set_label(&format!("geometry_bg_ro_{}", handle.0));
+        gm.bind_group_ro = Some(device.create_bind_group(&ro_desc));
+    }
+
+    pub fn dispatch_geometry(
+        &self,
+        device: &GpuDevice,
+        queue: &GpuQueue,
+        opcode: OpCode,
+        params: &[u8],
+        handle: MeshHandle,
+    ) {
+        let gm = match self
+            .gpu_meshes
+            .get(handle.0 as usize)
+            .and_then(|o| o.as_ref())
+        {
+            Some(m) if m.bind_group.is_some() => m,
+            _ => {
+                web_sys::console::error_1(
+                    &"dispatch_geometry: bind group missing — call set_mesh_buffers first".into(),
+                );
+                return;
+            }
+        };
+        let pipeline = match self.pipeline_cache.get(&opcode) {
+            Some(p) => p,
+            None => {
+                web_sys::console::error_1(
+                    &format!("dispatch_geometry: no pipeline for {:?}", opcode).into(),
+                );
+                return;
+            }
+        };
+
+        queue
+            .write_buffer_with_u32_and_u8_array(&self.param_buffer, 0, &Uint8Array::from(params))
+            .expect("write params");
+
+        let n = gm.vertex_count.max(gm.index_count);
+        if n == 0 {
+            web_sys::console::warn_1(&"dispatch_geometry: zero-sized mesh".into());
+            return;
+        }
+
+        let encoder =
+            device.create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
+
+        let pass = encoder.begin_compute_pass_with_descriptor(&GpuComputePassDescriptor::new());
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, gm.bind_group.as_ref());
+        pass.dispatch_workgroups((n + 63) / 64);
+        pass.end();
+
+        let command_buffer = &[encoder.finish_with_descriptor(&GpuCommandBufferDescriptor::new())];
+        queue.submit(command_buffer);
+    }
+
+    pub fn upload_mesh(
+        &mut self,
+        device: &GpuDevice,
+        queue: &GpuQueue,
+        upload: &MeshUpload,
+    ) -> Result<(), GeometryError> {
+        if upload.vertex_count == 0 || upload.index_count == 0 {
+            return Ok(());
+        }
+
+        self.ensure_gpu_mesh_capacity(
+            device,
+            queue,
+            upload.handle,
+            upload.vertex_count,
+            upload.index_count,
+        )?;
+
+        let gm = self
+            .gpu_meshes
+            .get(upload.handle.0 as usize)
+            .and_then(|m| m.as_ref())
+            .ok_or(GeometryError::NotFound("mesh".into()))?;
+
+        if let Some(v) = &upload.positions {
+            let buffer = gm
+                .position_buffer
+                .as_ref()
+                .ok_or(GeometryError::PositionBuffer(
+                    "position buffer missing".into(),
+                ))?;
+            write_bytes(queue, buffer, bytemuck::cast_slice(&v.data))?;
+        }
+
+        if let Some(v) = &upload.normals {
+            let buffer = gm
+                .normal_buffer
+                .as_ref()
+                .ok_or(GeometryError::NormalBuffer("normal buffer missing".into()))?;
+            write_bytes(queue, buffer, bytemuck::cast_slice(&v.data))?;
+        }
+
+        if let Some(v) = &upload.uvs {
+            let buffer = gm
+                .uv_buffer
+                .as_ref()
+                .ok_or(GeometryError::UvBuffer("UV buffer missing".into()))?;
+            write_bytes(queue, buffer, bytemuck::cast_slice(&v.data))?;
+        }
+
+        if let Some(v) = &upload.tangents {
+            let buffer = gm
+                .tangent_buffer
+                .as_ref()
+                .ok_or(GeometryError::TangentBuffer(
+                    "tangent buffer missing".into(),
+                ))?;
+            write_bytes(queue, buffer, bytemuck::cast_slice(&v.data))?;
+        }
+
+        if let Some(v) = &upload.indices {
+            let buffer = gm
+                .index_buffer
+                .as_ref()
+                .ok_or(GeometryError::IndexBuffer("index buffer missing".into()))?;
+            write_bytes(queue, buffer, bytemuck::cast_slice(&v.data))?;
+        }
+
+        Ok(())
+    }
+
+    pub fn mesh(&self, handle: MeshHandle) -> Option<&GMesh> {
+        self.gpu_meshes
+            .get(handle.0 as usize)
+            .and_then(|m| m.as_ref())
+    }
+
+    pub fn meshes(&self) -> &[Option<GMesh>] {
+        &self.gpu_meshes
+    }
+
+    pub fn mesh_indices_for_object(&self, object_handle: ObjectHandle) -> Vec<usize> {
+        self.mesh_to_object
+            .iter()
+            .filter_map(|(mesh_handle, &obj_handle)| {
+                if obj_handle == object_handle {
+                    Some(mesh_handle.0 as usize)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    fn ensure_gpu_mesh_capacity(
+        &mut self,
+        device: &GpuDevice,
+        queue: &GpuQueue,
+        mesh_handle: MeshHandle,
+        vertex_count: u32,
+        index_count: u32,
+    ) -> Result<(), GeometryError> {
+        let idx = mesh_handle.0 as usize;
+
+        if idx >= self.gpu_meshes.len() {
+            self.gpu_meshes.resize_with(idx + 1, || None);
+        }
+
+        let needs_allocation = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|mesh| mesh.as_ref())
+            .map(|gm| {
+                vertex_count > gm.vertex_capacity
+                    || index_count > gm.index_capacity
+                    || gm.position_buffer.is_none()
+                    || gm.normal_buffer.is_none()
+                    || gm.uv_buffer.is_none()
+                    || gm.tangent_buffer.is_none()
+                    || gm.index_buffer.is_none()
+            })
+            .unwrap_or(true);
+
+        if !needs_allocation {
+            if let Some(gm) = self.gpu_meshes[idx].as_mut() {
+                gm.vertex_count = vertex_count;
+                gm.index_count = index_count;
+            }
+
+            return Ok(());
+        }
+
+        let old_vertex_capacity = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|m| m.as_ref())
+            .map(|gm| gm.vertex_capacity)
+            .unwrap_or(0);
+
+        let old_index_capacity = self
+            .gpu_meshes
+            .get(idx)
+            .and_then(|m| m.as_ref())
+            .map(|gm| gm.index_capacity)
+            .unwrap_or(0);
+
+        let vertex_capacity = grow_capacity(old_vertex_capacity, vertex_count);
+        let index_capacity = grow_capacity(old_index_capacity, index_count);
+
+        self.allocate_gpu_mesh_buffers(
+            device,
+            queue,
+            mesh_handle,
+            vertex_capacity,
+            index_capacity,
+            vertex_count,
+            index_count,
+        )
+    }
+
+    fn allocate_gpu_mesh_buffers(
+        &mut self,
+        device: &GpuDevice,
+        queue: &GpuQueue,
+        mesh_handle: MeshHandle,
+        vertex_capacity: u32,
+        index_capacity: u32,
+        vertex_count: u32,
+        index_count: u32,
+    ) -> Result<(), GeometryError> {
+        let idx = mesh_handle.0 as usize;
+
+        let uv_usage = gpu_buffer_usage::VERTEX
+            | gpu_buffer_usage::COPY_DST
+            | gpu_buffer_usage::COPY_SRC
+            | gpu_buffer_usage::STORAGE;
+
+        let vert_usage =
+            gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::COPY_SRC;
+
+        let idx_usage = gpu_buffer_usage::INDEX
+            | gpu_buffer_usage::COPY_DST
+            | gpu_buffer_usage::COPY_SRC
+            | gpu_buffer_usage::STORAGE;
+
+        let tangent_usage =
+            gpu_buffer_usage::VERTEX | gpu_buffer_usage::COPY_DST | gpu_buffer_usage::COPY_SRC;
+
+        let vert_usage_ext = vert_usage | gpu_buffer_usage::STORAGE;
+
+        let pos_buf = device.create_buffer(&{
+            let desc = GpuBufferDescriptor::new(vertex_capacity * 12, vert_usage_ext);
+            desc.set_label(&format!("mesh_position_{}", mesh_handle.0));
+            desc
+        })?;
+
+        let norm_buf = device.create_buffer(&{
+            let desc = GpuBufferDescriptor::new(vertex_capacity * 12, vert_usage_ext);
+            desc.set_label(&format!("mesh_normal_{}", mesh_handle.0));
+            desc
+        })?;
+
+        let uv_buf = device.create_buffer(&{
+            let desc = GpuBufferDescriptor::new(vertex_capacity * 8, uv_usage);
+            desc.set_label(&format!("mesh_uv_{}", mesh_handle.0));
+            desc
+        })?;
+
+        let tangent_buf = device.create_buffer(&{
+            let desc = GpuBufferDescriptor::new(vertex_capacity * 12, tangent_usage);
+            desc.set_label(&format!("mesh_tangent_{}", mesh_handle.0));
+            desc
+        })?;
+
+        let index_buf = device.create_buffer(&{
+            let desc = GpuBufferDescriptor::new(index_capacity * 4, idx_usage);
+            desc.set_label(&format!("mesh_index_{}", mesh_handle.0));
+            desc
+        })?;
+
+        let old = self.gpu_meshes[idx].as_ref().and_then(|gm| {
+            Some((
+                gm.position_buffer.clone()?,
+                gm.normal_buffer.clone()?,
+                gm.uv_buffer.clone()?,
+                gm.tangent_buffer.clone()?,
+                gm.index_buffer.clone()?,
+                gm.vertex_capacity as f64,
+                gm.index_capacity as f64,
+            ))
+        });
+
+        let gm = self.gpu_meshes[idx].get_or_insert_with(GMesh::new);
+
+        gm.set_vertex_buffers(
+            Some(pos_buf.clone()),
+            Some(norm_buf.clone()),
+            Some(uv_buf.clone()),
+            Some(tangent_buf.clone()),
+            vertex_count,
+        );
+
+        gm.set_index_buffer(Some(index_buf.clone()), index_count);
+
+        gm.vertex_capacity = vertex_capacity;
+        gm.index_capacity = index_capacity;
+
+        // Attributes absent from a partial upload must survive the reallocation.
+        if let Some((old_pos, old_norm, old_uv, old_tan, old_idx, old_vc, old_ic)) = old {
+            let encoder =
+                device.create_command_encoder_with_descriptor(&GpuCommandEncoderDescriptor::new());
+
+            encoder.copy_buffer_to_buffer_with_f64_and_f64_and_f64(
+                &old_pos,
+                0.0,
+                &pos_buf,
+                0.0,
+                old_vc * 12.0,
+            )?;
+            encoder.copy_buffer_to_buffer_with_f64_and_f64_and_f64(
+                &old_norm,
+                0.0,
+                &norm_buf,
+                0.0,
+                old_vc * 12.0,
+            )?;
+            encoder.copy_buffer_to_buffer_with_f64_and_f64_and_f64(
+                &old_uv,
+                0.0,
+                &uv_buf,
+                0.0,
+                old_vc * 8.0,
+            )?;
+            encoder.copy_buffer_to_buffer_with_f64_and_f64_and_f64(
+                &old_tan,
+                0.0,
+                &tangent_buf,
+                0.0,
+                old_vc * 12.0,
+            )?;
+            encoder.copy_buffer_to_buffer_with_f64_and_f64_and_f64(
+                &old_idx,
+                0.0,
+                &index_buf,
+                0.0,
+                old_ic * 4.0,
+            )?;
+
+            queue.submit(&[encoder.finish()]);
+        }
+
+        let entries = [
+            GpuBindGroupEntry::new_with_gpu_buffer(0, &self.param_buffer),
+            GpuBindGroupEntry::new_with_gpu_buffer(1, &pos_buf),
+            GpuBindGroupEntry::new_with_gpu_buffer(2, &norm_buf),
+            GpuBindGroupEntry::new_with_gpu_buffer(3, &uv_buf),
+            GpuBindGroupEntry::new_with_gpu_buffer(4, &index_buf),
+        ];
+
+        let desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout);
+
+        desc.set_label(&format!("geometry_bg_{}", mesh_handle.0));
+
+        gm.bind_group = Some(device.create_bind_group(&desc));
+
+        let ro_desc = GpuBindGroupDescriptor::new(&entries, &self.geometry_layout_ro);
+
+        ro_desc.set_label(&format!("geometry_bg_ro_{}", mesh_handle.0));
+
+        gm.bind_group_ro = Some(device.create_bind_group(&ro_desc));
+
+        Ok(())
+    }
+}
+
+fn grow_capacity(current: u32, required: u32) -> u32 {
+    if current == 0 {
+        return required.max(1);
+    }
+
+    if required <= current {
+        return current;
+    }
+
+    let grown = ((current as f64) * 1.5).ceil() as u32;
+    grown.max(required)
+}
+
+fn write_bytes(queue: &GpuQueue, buffer: &GpuBuffer, bytes: &[u8]) -> Result<(), GeometryError> {
+    queue.write_buffer_with_f64_and_u8_array(buffer, 0.0, &Uint8Array::from(bytes))?;
+
+    Ok(())
+}

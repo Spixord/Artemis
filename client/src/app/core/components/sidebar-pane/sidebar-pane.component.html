@@ -1,0 +1,33 @@
+<div
+    class="relative flex h-full transition-all duration-100 ease-out"
+    [class.is-collapsed]="width() === 0"
+    [style.width.px]="width()">
+    <div
+        class="h-full flex-1 overflow-hidden rounded-lg border border-ui-border bg-ui-surface"
+        [class.border-transparent]="width() === 0"
+        [class.opacity-0]="width() === 0"
+        [class.pointer-events-none]="width() === 0">
+        <ng-content />
+    </div>
+
+    @if (width() > 0) {
+        <div
+            artemisLayoutResizer
+            class="absolute top-0 bottom-0 z-20 w-1 rounded-full bg-transparent transition-colors duration-200 hover:bg-ui-interactive-hover"
+            [class.handle-left]="side() === 'main-left'"
+            [class.handle-right]="side() === 'main-right'"
+            [side]="side()"></div>
+    }
+
+    @if (width() === 0) {
+        <button
+            class="absolute top-1/2 z-50 mx-2 flex -translate-y-1/2 items-center rounded-full border border-ui-border-subtle bg-ui-surface p-1 text-ui-text transition-colors duration-100 hover:border-ui-border hover:bg-ui-interactive-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-focus"
+            type="button"
+            [attr.aria-label]="side() === 'main-left' ? 'Expand left panel' : 'Expand right panel'"
+            [class.trigger-left]="side() === 'main-left'"
+            [class.trigger-right]="side() === 'main-right'"
+            (click)="layoutService.toggle(side())">
+            <ng-icon size="18" [name]="side() === 'main-left' ? 'lucideChevronRight' : 'lucideChevronLeft'" />
+        </button>
+    }
+</div>

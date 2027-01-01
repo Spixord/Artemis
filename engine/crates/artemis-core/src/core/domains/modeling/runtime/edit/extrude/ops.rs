@@ -1,0 +1,187 @@
+use crate::core::domains::modeling::runtime::edit::extrude::plans::{
+    apply_extrude_plan_full, apply_extrude_plan_positions_only, build_edge_extrude_plan,
+    build_individual_extrude_plan, build_region_extrude_plan, build_vertex_extrude_plan,
+};
+use crate::core::domains::modeling::runtime::edit::utils::make_key;
+use crate::core::nodes::types::OpPlan;
+use crate::core::runtime::executor::handler::OpFrame;
+use crate::core::runtime::types::{SelectionValue, Tape};
+use glam::Vec3A;
+
+pub fn extrude_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+    let ib = tape.input_base[op_idx] as usize;
+    let ob = tape.output_base[op_idx] as usize;
+    let node_id = tape.op_node_owner[op_idx];
+    let out_reg = tape.outputs.get(ob).copied().unwrap_or(0) as usize;
+
+    let sel_marker = tape.inputs.get(ib).copied().unwrap_or_default();
+    let distance = f32::from_bits(tape.inputs.get(ib + 1).copied().unwrap_or(0x3f800000));
+    let dir_mode = tape.inputs.get(ib + 2).copied().unwrap_or(0);
+    let ax = f32::from_bits(tape.inputs.get(ib + 3).copied().unwrap_or(0));
+    let ay = f32::from_bits(tape.inputs.get(ib + 4).copied().unwrap_or(0x3f800000));
+    let az = f32::from_bits(tape.inputs.get(ib + 5).copied().unwrap_or(0));
+    let custom_axis = Vec3A::new(ax, ay, az);
+    let create_caps = tape.inputs.get(ib + 6).copied().unwrap_or(1) != 0;
+    let individual_faces = tape.inputs.get(ib + 7).copied().unwrap_or(0) != 0;
+
+    let selection = match tape
+        .owner_of_reg(sel_marker)
+        .and_then(|producer_id| frame.runtime().node_selection(producer_id).cloned())
+    {
+        Some(s) => s,
+        None => return,
+    };
+
+    let elem_type = selection.element_type;
+    if elem_type > 2 {
+        return;
+    }
+
+    let src_handle = selection.owner_mesh;
+
+    let src_topology_version = {
+        let src_mesh = match frame.resources().mesh_pool().get(src_handle) {
+            Some(m) => m,
+            None => return,
+        };
+        if selection.topo_version != src_mesh.topology_version() {
+            return;
+        }
+        src_mesh.topology_version()
+    };
+
+    let selected_elements = selection.indices;
+    let out_handle = frame.ensure_output_mesh_for_node(node_id, out_reg);
+
+    if selected_elements.is_empty() {
+        let src_mesh = match frame.resources().mesh_pool().get(src_handle).cloned() {
+            Some(m) => m,
+            None => return,
+        };
+
+        let out_mesh = frame
+            .resources_mut()
+            .mesh_pool_mut()
+            .get_mut(out_handle)
+            .expect("out mesh missing");
+
+        out_mesh.copy_from(&src_mesh);
+
+        return;
+    }
+
+    let desired_key = make_key(
+        src_topology_version,
+        &selected_elements,
+        elem_type,
+        dir_mode,
+        individual_faces,
+        create_caps,
+        custom_axis,
+    );
+
+    let plan_valid = frame
+        .runtime()
+        .get_op_plan(node_id)
+        .and_then(|p| p.as_extrude())
+        .map(|p| p.key == desired_key)
+        .unwrap_or(false);
+
+    let src_positions: Vec<Vec3A> = frame
+        .resources()
+        .mesh_pool()
+        .get(src_handle)
+        .map(|m| m.positions().to_vec())
+        .unwrap_or_default();
+
+    if plan_valid {
+        let plan = frame.runtime_mut().take_op_plan(node_id);
+        if let Some(plan) = plan {
+            if let Some(extrude_plan) = plan.as_extrude() {
+                if let Some(out_mesh) = frame.resources_mut().mesh_pool_mut().get_mut(out_handle) {
+                    apply_extrude_plan_positions_only(
+                        extrude_plan,
+                        &src_positions,
+                        out_mesh,
+                        distance,
+                    );
+                }
+            }
+            frame.runtime_mut().set_op_plan(node_id, plan);
+        }
+    } else {
+        let plan = {
+            let src_mesh = frame
+                .resources_mut()
+                .mesh_pool_mut()
+                .get_mut(src_handle)
+                .unwrap();
+
+            src_mesh.with_topology(|topo| match elem_type {
+                0 => build_vertex_extrude_plan(
+                    desired_key,
+                    topo,
+                    &selected_elements,
+                    dir_mode,
+                    custom_axis,
+                ),
+                1 => build_edge_extrude_plan(
+                    desired_key,
+                    topo,
+                    &selected_elements,
+                    dir_mode,
+                    custom_axis,
+                ),
+                _ => {
+                    if individual_faces {
+                        build_individual_extrude_plan(
+                            desired_key,
+                            topo,
+                            &selected_elements,
+                            dir_mode,
+                            custom_axis,
+                            create_caps,
+                        )
+                    } else {
+                        build_region_extrude_plan(
+                            desired_key,
+                            topo,
+                            &selected_elements,
+                            dir_mode,
+                            custom_axis,
+                            create_caps,
+                        )
+                    }
+                }
+            })
+        };
+
+        let out_mesh = frame
+            .resources_mut()
+            .mesh_pool_mut()
+            .get_mut(out_handle)
+            .expect("out mesh missing");
+        apply_extrude_plan_full(&plan, &src_positions, out_mesh, distance);
+
+        frame
+            .runtime_mut()
+            .set_op_plan(node_id, OpPlan::Extrude(plan));
+    }
+
+    let out_topology_version = frame
+        .resources()
+        .mesh_pool()
+        .get(out_handle)
+        .map(|m| m.topology_version())
+        .unwrap_or(src_topology_version);
+
+    frame.runtime_mut().set_node_selection(
+        node_id,
+        SelectionValue {
+            owner_mesh: out_handle,
+            element_type: elem_type,
+            topo_version: out_topology_version,
+            indices: selected_elements,
+        },
+    );
+}

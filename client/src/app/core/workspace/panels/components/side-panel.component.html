@@ -1,0 +1,42 @@
+@if (open()) {
+    <aside
+        [class]="
+            'absolute z-40 flex flex-col ' +
+            (hasSurface()
+                ? 'overflow-hidden rounded-lg border border-ui-border bg-ui-surface-overlay/90 shadow-lg backdrop-blur-md ' +
+                  panelPos()
+                : contentPos())
+        "
+        [style.height.px]="hasSurface() && !vertical() ? currentSize() : null"
+        [style.width.px]="hasSurface() && vertical() ? currentSize() : null">
+        @if (hasSurface()) {
+            <header class="flex shrink-0 items-center justify-between border-b border-ui-border px-3 py-2">
+                <span class="text-xs font-medium text-ui-text">{{ title() }}</span>
+                <button class="cursor-pointer" title="Close" type="button" (click)="toggle()">
+                    <ng-icon name="lucideX" size="14" />
+                </button>
+            </header>
+        }
+
+        <div class="min-h-0 flex-1" [class.overflow-auto]="hasSurface()">
+            <ng-content />
+        </div>
+
+        <div
+            class="absolute z-50 touch-none select-none"
+            [class]="gripPos()"
+            (pointercancel)="endDrag()"
+            (pointerdown)="startDrag($event)"
+            (pointermove)="onDrag($event)"
+            (pointerup)="endDrag()"></div>
+    </aside>
+} @else {
+    <button
+        class="absolute z-40 inline-flex cursor-pointer items-center justify-center rounded-full border border-ui-border bg-ui-surface-overlay/80 p-2 leading-none backdrop-blur-sm hover:bg-ui-surface-raised"
+        type="button"
+        [class]="handlePos()"
+        [title]="title()"
+        (click)="toggle()">
+        <ng-icon class="block h-4 w-4" size="16" [class]="handleIcon().rotation" [name]="handleIcon().name" />
+    </button>
+}

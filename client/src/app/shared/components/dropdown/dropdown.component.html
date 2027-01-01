@@ -1,0 +1,22 @@
+<div
+    class="min-w-0 align-middle"
+    [class.w-full]="fullWidth()"
+>
+    <ng-content select="[artemisDropdownTrigger]"/>
+</div>
+
+<ng-template #overlayTemplate>
+    @if (panel(); as panelTemplate) {
+        <div
+            class="w-full overflow-hidden rounded-lg border border-ui-border bg-ui-surface-overlay shadow-lg backdrop-blur-xl"
+            [class.p-1]="panelPadding()"
+            [style.max-height]="maxHeight()"
+            (click)="onPanelClick($event)"
+            (keydown)="onPanelKeydown($event)"
+        >
+            <ng-container
+                [ngTemplateOutlet]="panelTemplate.templateRef"
+            />
+        </div>
+    }
+</ng-template>

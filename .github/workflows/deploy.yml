@@ -1,0 +1,91 @@
+name: Deploy Artemis
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  materialx:
+    runs-on: ubuntu-24.04
+    environment: production
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
+        with: { role-to-assume: "${{ vars.AWS_ROLE_ARN }}", aws-region: us-east-1 }
+      - run: |
+          source engine/third_party/materialx.env
+          aws s3 cp "s3://${{ vars.DEPS_BUCKET }}/materialx/$MATERIALX_VERSION/materialx.tar.gz" .
+          echo "$MATERIALX_SHA256  materialx.tar.gz" | sha256sum -c -
+      - uses: actions/upload-artifact@v7
+        with: { name: materialx, path: materialx.tar.gz }
+
+  build:
+    needs: materialx
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with: { submodules: recursive }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: client/package-lock.json }
+      - name: Toolchains
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          source engine/third_party/versions.env
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-pack --locked
+      - id: occt
+        uses: actions/cache/restore@v4
+        with:
+          path: engine/third_party/occt/install-wasm
+          key: occt-${{ hashFiles('engine/third_party/versions.env', 'scripts/build-occt.sh') }}
+      - if: steps.occt.outputs.cache-hit != 'true'
+        run: source "$RUNNER_TEMP/emsdk/emsdk_env.sh" && bash scripts/build-occt.sh
+      - if: steps.occt.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: engine/third_party/occt/install-wasm
+          key: ${{ steps.occt.outputs.cache-primary-key }}
+      - run: source "$RUNNER_TEMP/emsdk/emsdk_env.sh" && bash scripts/build-wasm.sh
+      - uses: actions/download-artifact@v8
+        with: { name: materialx }
+      - run: tar -xzf materialx.tar.gz -C client/src/assets/wasm
+      - run: |
+          npm ci
+          npm run build -- --configuration production --base-href /
+        working-directory: client
+      - uses: actions/upload-artifact@v7
+        with: { name: site, path: "client/dist/REPLACE-project/browser" }
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: production
+    permissions: { id-token: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: site, path: site }
+      - uses: aws-actions/configure-aws-credentials@v6
+        with: { role-to-assume: "${{ vars.AWS_ROLE_ARN }}", aws-region: us-east-1 }
+      - name: Upload
+        env:
+          BUCKET: ${{ vars.SITE_BUCKET }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y brotli
+          # CloudFront won't compress files over 10 MB, so precompress WASM
+          (cd site && find . -name '*.wasm' -printf '%P\n') | while read -r f; do
+            brotli -q 11 -c "site/$f" > wasm.br
+            aws s3 cp wasm.br "s3://$BUCKET/$f" --content-type application/wasm \
+              --content-encoding br --cache-control no-cache
+          done
+          aws s3 sync site "s3://$BUCKET" --delete --exclude '*.wasm' --exclude index.html --cache-control no-cache
+          aws s3 cp site/index.html "s3://$BUCKET/index.html" --cache-control no-cache
+      - run: aws cloudfront create-invalidation --distribution-id "${{ vars.DISTRIBUTION_ID }}" --paths '/*'

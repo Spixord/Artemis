@@ -1,0 +1,3 @@
+[submodule "engine/third_party/occt/source"]
+	path = engine/third_party/occt/source
+	url = https://github.com/Open-Cascade-SAS/OCCT.git

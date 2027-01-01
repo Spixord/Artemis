@@ -1,0 +1,17 @@
+<div class="grid gap-1 w-full h-full" [style.grid-template-columns]="gridColumns()">
+    <aside class="h-full">
+        <artemis-sidebar-pane side="main-left">
+            <artemis-workspace-container container="main-left"/>
+        </artemis-sidebar-pane>
+    </aside>
+
+    <main class="h-full rounded-lg border border-neutral-700">
+        <artemis-workspace-container container="main-center"/>
+    </main>
+
+    <aside class="h-full">
+        <artemis-sidebar-pane side="main-right">
+            <artemis-workspace-container container="main-right"/>
+        </artemis-sidebar-pane>
+    </aside>
+</div>

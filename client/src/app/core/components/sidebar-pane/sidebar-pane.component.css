@@ -1,0 +1,8 @@
+:host { display: block; height: 100%; }
+
+.handle-left { right: -2px; }
+.handle-right { left: -2px; }
+.trigger-left { left: 0; }
+.trigger-right { right: 0; }
+
+.is-collapsed { width: 0 !important; }

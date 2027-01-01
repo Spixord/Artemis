@@ -1,0 +1,52 @@
+<div
+    class="context-menu w-52 text-ui-text">
+
+    @if (title()) {
+        <div
+            class="context-menu-title bg-ui-surface/70 rounded-md px-2 py-1 backdrop-blur-3xl mb-1">
+            <artemis-text color="default" variant="label">
+                {{ title() }}
+            </artemis-text>
+        </div>
+    }
+
+    <div class="ml-2 rounded-lg border border-ui-border bg-ui-surface-overlay/80 p-2 backdrop-blur-3xl shadow-lg">
+        @for (item of items(); track $index; let isLast = $last) {
+
+            @if (item.separator) {
+                <div
+                    aria-hidden="true"
+                    class="context-menu-separator my-1 border-t border-ui-border-subtle"></div>
+            } @else {
+                <artemis-button
+                    align="start"
+                    size="sm"
+                    variant="ghost"
+                    [disabled]="!!item.disabled"
+                    [fullWidth]="true"
+                    (click)="onClick(item)"
+                    (mouseenter)="onMouseEnter(item, $event)"
+                >
+                    @if (item.icon) {
+                        <span class="context-menu-icon flex items-center justify-center w-4 h-4 shrink-0">
+                            <ng-icon name="{{ item.icon }}"/>
+                        </span>
+                    }
+
+                    <span class="context-menu-label min-w-0 flex-1 truncate">
+                        <artemis-text variant="body-sm">
+                            {{ item.label }}
+                        </artemis-text>
+                    </span>
+
+                    @if (item.submenu) {
+                        <span class="context-menu-arrow flex items-center justify-center w-4 h-4 shrink-0">
+                            <ng-icon name="lucideChevronRight"/>
+                        </span>
+                    }
+                </artemis-button>
+            }
+
+        }
+    </div>
+</div>

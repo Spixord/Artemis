@@ -1,0 +1,100 @@
+<div class="workspace-switcher min-w-0 w-full">
+    @if (currentWorkspace; as workspace) {
+        <artemis-dropdown
+            #workspaceDropdown
+            maxHeight="min(70vh, 32rem)"
+            maxWidth="min(90vw, 28rem)"
+            minWidth="14rem"
+            panelWidth="trigger"
+            [disabled]="availableWorkspaces.length <= 1"
+            [fullWidth]="true"
+        >
+            <artemis-button
+                aria-haspopup="menu"
+                artemisDropdownTrigger
+                size="sm"
+                variant="surface"
+                [aria-expanded]="workspaceDropdown.isOpen()"
+                [disabled]="availableWorkspaces.length <= 1"
+                [fullWidth]="true"
+            >
+                @if (workspace.iconName) {
+                    <ng-icon
+                        class="size-4 shrink-0"
+                        [name]="workspace.iconName"
+                    />
+                } @else {
+                    <ng-icon
+                        class="size-4 shrink-0 text-ui-text-subtle"
+                        name="lucideWorkflow"
+                    />
+                }
+
+                <ng-icon
+                    class="ml-auto size-4 shrink-0 transition-transform duration-200"
+                    name="lucideChevronDown"
+                    [class.rotate-180]="workspaceDropdown.isOpen()"
+                />
+            </artemis-button>
+
+            <ng-template artemisDropdownPanel>
+                <div
+                    aria-label="Available workspaces"
+                    class="flex min-w-0 flex-col gap-0.5 text-ui-text"
+                    role="menu"
+                >
+                    @for (item of availableWorkspaces; track item.id) {
+                        <artemis-button
+                            align="start"
+                            data-dropdown-item
+                            role="menuitemradio"
+                            size="sm"
+                            tabindex="-1"
+                            type="button"
+                            variant="ghost"
+                            [aria-checked]="item.id === workspace.id"
+                            [fullWidth]="true"
+                            (click)="selectWorkspace(item)"
+                        >
+                            @if (item.iconName) {
+                                <ng-icon
+                                    class="size-4 shrink-0"
+                                    [name]="item.iconName"
+                                />
+                            } @else {
+                                <ng-icon
+                                    class="size-4 shrink-0 text-ui-text-subtle"
+                                    name="lucideWorkflow"
+                                />
+                            }
+
+                            <span
+                                class="min-w-0 flex-1 truncate text-left"
+                                [title]="item.title"
+                            >
+                                {{ item.title }}
+                            </span>
+
+                            @if (item.id === workspace.id) {
+                                <ng-icon
+                                    class="ml-auto size-4 shrink-0 text-ui-text-muted"
+                                    name="lucideCheck"
+                                />
+                            }
+                        </artemis-button>
+                    }
+                </div>
+            </ng-template>
+        </artemis-dropdown>
+    } @else {
+        <div
+            class="flex min-w-0 items-center gap-2 rounded-md border border-ui-border-subtle bg-ui-surface/20 px-3 py-2 text-sm font-medium text-ui-text-muted"
+        >
+            <ng-icon
+                class="size-4 shrink-0"
+                name="lucideWorkflow"
+            />
+            <span>No workspace</span>
+        </div>
+    }
+</div>

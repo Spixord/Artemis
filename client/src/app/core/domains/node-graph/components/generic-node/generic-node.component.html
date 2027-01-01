@@ -1,0 +1,327 @@
+<div [ngClass]="nodeClasses" (click)="onNodeClick($event)" (dblclick)="onNodeDblClick($event)">
+    <div class="w-full flex justify-between items-start gap-4 rounded-t-lg overflow-hidden">
+        <div class="flex px-2 py-1 gap-1">
+            @for (action of headerActions; track action.id) {
+                <button
+                    class="p-1 flex items-center justify-center rounded-full duration-200 cursor-pointer hover:bg-purple-500/20"
+                    [disabled]="action.disabled"
+                    [title]="action.title"
+                    (click)="onHeaderActionClick($event, action)"
+                >
+                    @if (action.icon) {
+                        <ng-icon class="w-4 h-4" [name]="action.icon"/>
+                    } @else {
+                        <span class="text-xs">{{ action.label }}</span>
+                    }
+                </button>
+            }
+
+            <button
+                class="p-1 flex items-center justify-center rounded-full cursor-pointer hover:bg-red-500/20"
+                title="Delete node"
+                (click)="onDeleteClick($event)"
+            >
+                <ng-icon class="stroke-red-600" name="tablerX" size="16"/>
+            </button>
+        </div>
+        @if (customHeader) {
+            <div class="flex grow" [innerHTML]="customHeader"></div>
+        }
+    </div>
+    <div class="rounded-t-lg px-3 relative">
+        <div class="flex flex-col gap-2 py-2 mb-2">
+            <div class="flex justify-end">
+                <span class="px-2 py-1 text-xs rounded-full bg-neutral-500 border border-neutral-300">
+                  {{ formatName(node().category) }}
+                </span>
+            </div>
+        </div>
+
+        @if (node().outputs.length) {
+            <div class="py-3">
+                <div class="flex flex-col items-end min-h-6 gap-2">
+                    @for (output of node().outputs; track output.id) {
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs text-right">{{ formatName(output.name) }}</span>
+                            <div
+                                class="relative z-10 w-4 h-4 -mr-5 rounded-full cursor-pointer hover:scale-110 flex items-center justify-center shrink-0"
+                                [attr.data-node-id]="node().nodeId"
+                                [attr.data-socket-id]="output.id"
+                                [attr.data-socket-type]="'output'"
+                                [style.--tw-ring-color]="getSocketColor(output.type)"
+                                [style.backgroundColor]="getSocketColor(output.type)"
+                                [title]="output.name + ' (' + output.type + ')'"
+                                (mousedown)="onSocketMouseDown('output', output, $event)"
+                                (mouseenter)="onSocketMouseEnter('output', output, $event)"
+                                (mouseleave)="onSocketMouseLeave('output', output, $event)"
+                                (mouseup)="onSocketMouseUp('output', output, $event)"
+                            ></div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (node().inputs.length || customBody) {
+        <div class="px-3 pb-3 space-y-2">
+            @for (input of getOrderedScalarInputs(); track input.id) {
+                <div class="flex items-center justify-between min-h-6 gap-2">
+                    @if (!isDropdownInput(input)) {
+                        <div
+                            class="relative z-10 w-4 h-4 -ml-5 rounded-full cursor-pointer hover:scale-110 flex items-center justify-center shrink-0"
+                            [attr.data-node-id]="node().nodeId"
+                            [attr.data-socket-id]="input.id"
+                            [attr.data-socket-type]="'input'"
+                            [style.backgroundColor]="getSocketColor(input.type)"
+                            [title]="input.name + ' (' + input.type + ')'"
+                            (mousedown)="onSocketMouseDown('input', input, $event)"
+                            (mouseenter)="onSocketMouseEnter('input', input, $event)"
+                            (mouseleave)="onSocketMouseLeave('input', input, $event)"
+                            (mouseup)="onSocketMouseUp('input', input, $event)"
+                        ></div>
+                    }
+                    <!-- Input label & value -->
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-1">
+                            @if (!isDropdownInput(input)) {
+                                <span class="text-xs truncate shrink-0">{{ formatName(input.name) }}</span>
+                            }
+
+                            @if (!input.connected) {
+                                <div class="ml-2 flex-1">
+                                    @switch (inputKind(input)) {
+                                        @case ('boolean') {
+                                            <artemis-dropdown
+                                                #booleanDropdown
+                                                maxWidth="min(80vw, 16rem)"
+                                                minWidth="8rem"
+                                                panelWidth="trigger"
+                                                [fullWidth]="true"
+                                            >
+                                                <artemis-button
+                                                    align="start"
+                                                    aria-haspopup="menu"
+                                                    artemisDropdownTrigger
+                                                    size="xs"
+                                                    type="button"
+                                                    variant="surface"
+                                                    [aria-expanded]="booleanDropdown.isOpen()"
+                                                    [aria-label]="formatName(input.name) + ': ' + getBooleanLabel(input)"
+                                                    [fullWidth]="true"
+                                                >
+                                                <span class="min-w-0 flex-1 truncate text-left">
+                                                    {{ getBooleanLabel(input) }}
+                                                </span>
+
+                                                    <ng-icon
+                                                        class="size-3.5 shrink-0 transition-transform duration-200"
+                                                        name="lucideChevronDown"
+                                                        [class.rotate-180]="booleanDropdown.isOpen()"
+                                                    />
+                                                </artemis-button>
+
+                                                <ng-template artemisDropdownPanel>
+                                                    <div
+                                                        aria-label="Boolean value options"
+                                                        class="flex flex-col gap-0.5 text-ui-text"
+                                                        role="menu"
+                                                    >
+                                                        @for (value of [true, false]; track value) {
+                                                            <artemis-button
+                                                                align="start"
+                                                                data-dropdown-item
+                                                                role="menuitemradio"
+                                                                size="sm"
+                                                                type="button"
+                                                                variant="ghost"
+                                                                [aria-checked]="isBooleanOptionSelected(input, value)"
+                                                                [fullWidth]="true"
+                                                                [tabindex]="-1"
+                                                                (click)="onSelectValueChange(input.name, value, input.type)"
+                                                            >
+                                                            <span class="min-w-0 flex-1 text-left">
+                                                                {{ value ? 'True' : 'False' }}
+                                                            </span>
+
+                                                                @if (isBooleanOptionSelected(input, value)) {
+                                                                    <ng-icon
+                                                                        class="size-4 shrink-0 text-ui-text-muted"
+                                                                        name="lucideCheck"
+                                                                    />
+                                                                }
+                                                            </artemis-button>
+                                                        }
+                                                    </div>
+                                                </ng-template>
+                                            </artemis-dropdown>
+                                        }
+                                        @case ('dropdown') {
+                                            <artemis-dropdown
+                                                #valueDropdown
+                                                maxWidth="min(80vw, 16rem)"
+                                                minWidth="8rem"
+                                                panelWidth="trigger"
+                                                [fullWidth]="true"
+                                            >
+                                                <artemis-button
+                                                    align="start"
+                                                    aria-haspopup="menu"
+                                                    artemisDropdownTrigger
+                                                    size="xs"
+                                                    type="button"
+                                                    variant="surface"
+                                                    [aria-expanded]="valueDropdown.isOpen()"
+                                                    [aria-label]="formatName(input.name) + ': ' + getDropdownLabel(input)"
+                                                    [fullWidth]="true"
+                                                >
+                                                <span class="min-w-0 flex-1 truncate text-left">
+                                                    {{ getDropdownLabel(input) }}
+                                                </span>
+
+                                                    <ng-icon
+                                                        class="size-3.5 shrink-0 transition-transform duration-200"
+                                                        name="lucideChevronDown"
+                                                        [class.rotate-180]="valueDropdown.isOpen()"
+                                                    />
+                                                </artemis-button>
+
+                                                <ng-template artemisDropdownPanel>
+                                                    <div
+                                                        class="flex flex-col gap-0.5 text-ui-text"
+                                                        role="menu"
+                                                        [attr.aria-label]="formatName(input.name) + ' options'"
+                                                    >
+                                                        @for (option of input.options ?? []; track option.value) {
+                                                            <artemis-button
+                                                                align="start"
+                                                                data-dropdown-item
+                                                                role="menuitemradio"
+                                                                size="sm"
+                                                                type="button"
+                                                                variant="ghost"
+                                                                [aria-checked]="isDropdownOptionSelected(input, option.value)"
+                                                                [fullWidth]="true"
+                                                                [tabindex]="-1"
+                                                                (click)="onSelectValueChange(input.name, option.value, input.type)"
+                                                            >
+                                                            <span
+                                                                class="min-w-0 flex-1 truncate text-left"
+                                                                [title]="option.label"
+                                                            >
+                                                                {{ option.label }}
+                                                            </span>
+
+                                                                @if (isDropdownOptionSelected(input, option.value)) {
+                                                                    <ng-icon
+                                                                        class="size-4 shrink-0 text-ui-text-muted"
+                                                                        name="lucideCheck"
+                                                                    />
+                                                                }
+                                                            </artemis-button>
+                                                        } @empty {
+                                                            <div class="px-3 py-2 text-sm text-ui-text-muted">
+                                                                No options available
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                </ng-template>
+                                            </artemis-dropdown>
+                                        }
+                                        @case ('numeric') {
+                                            <artemis-draggable-number-input
+                                                [inputType]="isIntegerInput(input) ? 'integer' : 'float'"
+                                                [max]="getNumericBounds(input).max"
+                                                [min]="getNumericBounds(input).min"
+                                                [softmax]="getNumericBounds(input).softmax"
+                                                [softmin]="getNumericBounds(input).softmin"
+                                                [step]="getNumericStep(input)"
+                                                [value]="input.value ?? 0"
+                                                (valueChange)="onDraggableValueChange(input.name, $event, input.type)"
+                                            />
+                                        }
+                                        @case ('file') {
+                                            <div class="flex-1 min-w-0">
+                                                <div class="flex items-center gap-2">
+                                                    <input #fileInput class="hidden" type="file"
+                                                           (change)="onFileInputChange(input.name, $event, input.type)"/>
+                                                    <button
+                                                        class="h-6 px-2 text-xs rounded bg-neutral-700 text-neutral-100 ring-1 ring-neutral-500 hover:bg-neutral-600"
+                                                        type="button"
+                                                        (click)="fileInput.click()"
+                                                    >
+                                                        Browse
+                                                    </button>
+                                                    <span
+                                                        class="text-xs truncate">{{ displayFileName(input.value) }}</span>
+                                                </div>
+                                            </div>
+                                        }
+                                        @default {
+                                            <input
+                                                class="w-full h-6 px-1 text-xs ring-1 ring-neutral-500 rounded text-neutral-100 focus:outline-none bg-neutral-700"
+                                                type="text"
+                                                [value]="input.value ?? ''"
+                                                (blur)="onInputValueChange(input.name, $event, input.type)"
+                                                (keydown.enter)="onInputValueChange(input.name, $event, input.type)"
+                                            />
+                                        }
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <!-- Vector inputs -->
+            @for (input of getVectorInputs(); track input.id) {
+                <div class="flex items-start justify-between gap-2 p-2 bg-neutral-700/30 rounded">
+                    <div
+                        class="w-4 h-4 -ml-7 rounded-full cursor-pointer transition-all hover:scale-110 flex items-center justify-center shrink-0 mt-1"
+                        [attr.data-node-id]="node().nodeId"
+                        [attr.data-socket-id]="input.id"
+                        [attr.data-socket-type]="'input'"
+                        [ngClass]="{ 'ring-2': input.connected }"
+                        [style.--tw-ring-color]="getSocketColor(input.type)"
+                        [style.backgroundColor]="getSocketColor(input.type)"
+                        [title]="input.name + ' (' + input.type + ')'"
+                        (mousedown)="onSocketMouseDown('input', input, $event)"
+                        (mouseenter)="onSocketMouseEnter('input', input, $event)"
+                        (mouseleave)="onSocketMouseLeave('input', input, $event)"
+                        (mouseup)="onSocketMouseUp('input', input, $event)"
+                    ></div>
+
+                    <div class="flex-1 min-w-0 space-y-1">
+                        <span class="text-xs">{{ formatName(input.name) }}</span>
+
+                        @if (!input.connected) {
+                            <div class="grid gap-1">
+                                @for (axis of getVectorAxes(input); track axis) {
+                                    <div class="flex items-center gap-1">
+                                        <span class="w-3 text-[10px] text-neutral-400 uppercase">{{ axis }}</span>
+                                        <artemis-draggable-number-input
+                                            class="flex-1"
+                                            [inputType]="'float'"
+                                            [max]="getNumericBounds(input).max"
+                                            [min]="getNumericBounds(input).min"
+                                            [softmax]="getNumericBounds(input).softmax"
+                                            [softmin]="getNumericBounds(input).softmin"
+                                            [step]="getNumericStep(input)"
+                                            [value]="getVectorComponentValue(input, $index)"
+                                            (valueChange)="onVectorComponentChange(input, $index, $event)"
+                                        />
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (customBody) {
+                <div class="border-t border-purple-500/30 pt-2" [innerHTML]="customBody"></div>
+            }
+        </div>
+    }
+</div>

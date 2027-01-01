@@ -1,0 +1,20 @@
+<div
+    #canvasContainer
+    artemisInfiniteDrag
+    class="w-full h-full flex-1 self-center relative"
+
+    data-testid="canvas-container"
+    [appInfiniteDragButtons]="[0, 1, 2]"
+    [appInfiniteDragCanStart]="canStartCameraDrag"
+    [appInfiniteDragImmediateButtons]="[1]"
+    [appInfiniteDragThresholdPx]="5"
+
+    [artemisContextMenu]="'viewport'"
+    [menuTitle]="'Viewport Actions'"
+    (dragEnded)="onInfiniteDragEnded($event)"
+
+    (dragMoved)="onInfiniteDragMoved($event)"
+    (dragStarted)="onInfiniteDragStarted($event)"
+>
+    <artemis-viewport-gizmo [viewportId]="viewportId()"/>
+</div>

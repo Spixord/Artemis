@@ -1,0 +1,91 @@
+@let showShaderBall = isVisible$(workspace.nodeEditor.showShaderBall) | async;
+<artemis-side-panel
+    side="left"
+    title="Nodes"
+    [defaultOpen]="true"
+    [panelId]="workspace.nodeEditor.sideBar"
+    [size]="350"
+>
+    <div class="flex h-full flex-col">
+        @if (showShaderBall) {
+            <div class="h-[40%] min-h-[40%] max-h-[40%]">
+                <app-shader-ball/>
+            </div>
+        }
+        <div class="flex-1 overflow-y-auto">
+            <app-shader-node-palette [searchQuery]="searchQuery"/>
+        </div>
+    </div>
+</artemis-side-panel>
+<div
+    class="flex h-full w-full p-2 text-neutral-50 font-thin hide-scrollbar relative overflow-hidden"
+>
+    <div class="h-full w-full overflow-hidden">
+        <div
+            class="text-neutral-100 flex items-center p-4 space-x-4 justify-end"
+        >
+            <div class="flex items-center space-x-3">
+                <artemis-graph-status-bar ] [connectionCount]="graph?.connections?.size || 0"
+                                          [nodeCount]="graph?.nodes?.size || 0"
+                                          [viewport]="viewport"/>
+
+                <button
+                    class="cursor-pointer flex items-center justify-center"
+                    title="Expand all categories"
+                    (click)="toggleAllCategories()"
+                >
+                    <ng-icon name="tablerListTree" size="24"/>
+                </button>
+
+                @if (currentId && currentId !== "shaderball_default") {
+                    <button
+                        class="cursor-pointer flex items-center justify-center"
+                        title="Shader ball private graph"
+                        (click)="switchToShaderBall()"
+                    >
+                        <ng-icon name="tablerSphere" size="24"/>
+                    </button>
+                }
+                <button
+                    class="cursor-pointer flex items-center justify-center"
+                    title="Toggle shader ball"
+                    (click)="toggleVisibility(workspace.nodeEditor.showShaderBall)"
+                >
+                    <ng-icon name="tablerCrystalBall" size="24"/>
+                </button>
+                <button
+                    class="cursor-pointer flex items-center justify-center disabled:cursor-not-allowed"
+                    title="Auto arrange nodes"
+                    [disabled]="!graph || graph.nodes.size === 0"
+                    (click)="autoArrangeNodes()"
+                >
+                    <ng-icon name="tablerBrandStackshare" size="24"/>
+                </button>
+                <button
+                    class="cursor-pointer flex items-center justify-center disabled:cursor-not-allowed"
+                    title="Create custom node graph"
+                    [disabled]="isInSubgraph"
+                    (click)="createCustomNodeGraph()"
+                >
+                    <ng-icon name="tablerBinaryTree" size="24"/>
+                </button>
+                <button
+                    class="cursor-pointer flex items-center justify-center"
+                    title="Reset view"
+                    (click)="resetViewport()"
+                >
+                    <ng-icon name="tablerZoomReset" size="24"/>
+                </button>
+                <artemis-panel-tabs [tabs]="toolbarTabs"/>
+            </div>
+        </div>
+        <!-- Generic editor -->
+        <artemis-generic-node-editor
+            class="flex-1"
+            [onCanvasDropHandler]="handleCanvasDrop"
+            (customAction)="onCustomAction($event)"
+            (editorClosed)="onEditorClosed()"
+            (inputValueChange)="onInputValueChange($event)"
+        />
+    </div>
+</div>

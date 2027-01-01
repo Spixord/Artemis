@@ -1,0 +1,25 @@
+<div class="flex items-center justify-center">
+    <div
+        aria-label="Viewport shading mode"
+        class="z-40 flex items-center justify-center gap-1 rounded-lg border border-ui-border bg-ui-surface-overlay/80 p-1.5 shadow-lg backdrop-blur-sm"
+        role="group"
+    >
+        @for (b of buttons; track b.id) {
+            <artemis-button
+                size="sm"
+                type="button"
+                [aria-label]="b.title"
+                [aria-pressed]="currentMode() === b.mode"
+                [iconOnly]="true"
+                [title]="b.title"
+                [variant]="currentMode() === b.mode ? 'primary' : 'surface'"
+                (click)="setMode(b.mode)"
+            >
+                <ng-icon
+                    class="size-4 shrink-0"
+                    [name]="b.iconName"
+                />
+            </artemis-button>
+        }
+    </div>
+</div>

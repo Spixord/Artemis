@@ -1,0 +1,279 @@
+@layer ng-icon;
+@import 'tailwindcss';
+
+@font-face {
+    font-family: 'Inter';
+    src: url('assets/fonts/InterVariable.woff2') format('woff2');
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Montserrat';
+    src: url('assets/fonts/Montserrat-variable.woff2') format('woff2');
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+}
+
+:root {
+    color-scheme: dark;
+
+    --brand-artemis-primary-1: #ffd500;
+    --brand-artemis-primary-2: #efdb76;
+    --brand-artemis-accent-1: #003b99;
+    --brand-artemis-accent-2: #f4e8b1;
+    --brand-artemis-accent-3: #fffae1;
+
+    --font-ui-stack: 'Inter', 'Segoe UI', sans-serif;
+    --font-secondary-stack: 'Montserrat', 'Segoe UI', sans-serif;
+
+    --ui-canvas: var(--color-neutral-800);
+    --ui-surface: var(--color-neutral-900);
+    --ui-surface-raised: var(--color-neutral-700);
+    --ui-surface-overlay: #202020;
+
+    --ui-border: var(--color-neutral-700);
+    --ui-border-subtle: var(--color-neutral-800);
+
+    --ui-text: var(--color-neutral-100);
+    --ui-text-muted: var(--color-neutral-400);
+    --ui-text-subtle: var(--color-neutral-500);
+    --ui-text-accent: var(--brand-artemis-primary-1);
+
+    --ui-action-primary: var(--brand-artemis-primary-1);
+    --ui-action-primary-hover: var(--brand-artemis-primary-2);
+    --ui-action-primary-active: color-mix(in srgb, var(--ui-action-primary) 84%, black);
+    --ui-action-primary-foreground: #171717;
+
+    --ui-action-secondary: var(--brand-artemis-accent-1);
+    --ui-action-secondary-hover: color-mix(in srgb, var(--ui-action-secondary) 85%, black);
+    --ui-action-secondary-active: color-mix(in srgb, var(--ui-action-secondary) 75%, black);
+    --ui-action-secondary-foreground: #ffffff;
+
+    --ui-focus: var(--brand-artemis-primary-1);
+    --ui-selection: var(--brand-artemis-primary-1);
+    --ui-selection-hover: var(--brand-artemis-primary-2);
+
+    --ui-outline-default: var(--color-neutral-500);
+    --ui-outline-hover: var(--brand-artemis-primary-2);
+    --ui-outline-selected: var(--ui-selection);
+
+    --ui-link: var(--brand-artemis-primary-1);
+    --ui-link-hover: var(--brand-artemis-primary-2);
+
+    /* Destructive actions */
+    --ui-action-danger: #b91c1c;
+    --ui-action-danger-hover: #991b1b;
+    --ui-action-danger-active: #7f1d1d;
+    --ui-action-danger-foreground: #ffffff;
+
+    --ui-action-danger-subtle: color-mix(in srgb, var(--ui-status-danger) 14%, transparent);
+
+    /* Shared interactive surface states */
+    --ui-interactive-hover: var(--color-neutral-700);
+    --ui-interactive-active: var(--color-neutral-600);
+
+    /* Node graph */
+    --graph-node-surface: var(--color-neutral-800);
+    --graph-node-border: var(--color-neutral-600);
+
+    --ui-selection-bg: color-mix(in srgb, var(--brand-artemis-primary-1) 18%, transparent);
+
+    --ui-status-success: #4ade80;
+    --ui-status-warning: #fbbf24;
+    --ui-status-danger: #f87171;
+    --ui-status-info: #60a5fa;
+
+    --ui-marquee-color: #d4d4d4;
+    --ui-marquee-border-opacity: 0.9;
+    --ui-marquee-fill-opacity: 0.08;
+    --ui-marquee-border-width: 1px;
+}
+
+@theme inline {
+    --color-artemis-primary-1: var(--brand-artemis-primary-1);
+    --color-artemis-primary-2: var(--brand-artemis-primary-2);
+    --color-artemis-accent-1: var(--brand-artemis-accent-1);
+    --color-artemis-accent-2: var(--brand-artemis-accent-2);
+    --color-artemis-accent-3: var(--brand-artemis-accent-3);
+
+    /* Application surface utilities */
+    --color-ui-canvas: var(--ui-canvas);
+    --color-ui-surface: var(--ui-surface);
+    --color-ui-surface-raised: var(--ui-surface-raised);
+    --color-ui-surface-overlay: var(--ui-surface-overlay);
+
+    --color-ui-border: var(--ui-border);
+    --color-ui-border-subtle: var(--ui-border-subtle);
+
+    /* Text utilities */
+    --color-ui-text: var(--ui-text);
+    --color-ui-text-muted: var(--ui-text-muted);
+    --color-ui-text-subtle: var(--ui-text-subtle);
+
+    /* Interactive utilities */
+    --color-ui-action-primary: var(--ui-action-primary);
+    --color-ui-action-primary-hover: var(--ui-action-primary-hover);
+    --color-ui-action-primary-active: var(--ui-action-primary-active);
+    --color-ui-action-primary-foreground: var(--ui-action-primary-foreground);
+
+    --color-ui-action-secondary: var(--ui-action-secondary);
+    --color-ui-action-secondary-hover: var(--ui-action-secondary-hover);
+    --color-ui-action-secondary-active: var(--ui-action-secondary-active);
+    --color-ui-action-secondary-foreground: var(--ui-action-secondary-foreground);
+
+    --color-ui-action-danger: var(--ui-action-danger);
+    --color-ui-action-danger-hover: var(--ui-action-danger-hover);
+    --color-ui-action-danger-active: var(--ui-action-danger-active);
+    --color-ui-action-danger-foreground: var(--ui-action-danger-foreground);
+    --color-ui-action-danger-subtle: var(--ui-action-danger-subtle);
+
+    --color-ui-interactive-hover: var(--ui-interactive-hover);
+    --color-ui-interactive-active: var(--ui-interactive-active);
+
+    --color-ui-focus: var(--ui-focus);
+    --color-ui-selection: var(--ui-selection);
+    --color-ui-selection-hover: var(--ui-selection-hover);
+
+    --color-ui-outline-default: var(--ui-outline-default);
+    --color-ui-outline-hover: var(--ui-outline-hover);
+    --color-ui-outline-selected: var(--ui-outline-selected);
+
+    --color-ui-link: var(--ui-link);
+    --color-ui-link-hover: var(--ui-link-hover);
+    --color-ui-selection-bg: var(--ui-selection-bg);
+
+    /* Node graph */
+    --color-graph-node-surface: var(--graph-node-surface);
+    --color-graph-node-border: var(--graph-node-border);
+
+    /* Status utilities */
+    --color-ui-status-success: var(--ui-status-success);
+    --color-ui-status-warning: var(--ui-status-warning);
+    --color-ui-status-danger: var(--ui-status-danger);
+    --color-ui-status-info: var(--ui-status-info);
+
+    /* Typography utilities */
+    --font-sans: var(--font-ui-stack);
+    --font-montserrat: var(--font-secondary-stack);
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+}
+
+body {
+    font-family: var(--font-ui-stack), sans-serif;
+}
+
+.hide-scrollbar {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 100, 100, 0.5) transparent;
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+    width: 8px;
+}
+
+.hide-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.hide-scrollbar::-webkit-scrollbar-thumb {
+    background: rgba(100, 100, 100, 0.5);
+    border-radius: 4px;
+}
+
+.tabs-scroll-container {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #525252 transparent;
+}
+
+.tabs-scroll-container::-webkit-scrollbar {
+    height: 4px;
+}
+
+.tabs-scroll-container::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.tabs-scroll-container::-webkit-scrollbar-thumb {
+    background: #525252;
+    border-radius: 10px;
+}
+
+.tabs-scroll-container::-webkit-scrollbar-thumb:hover {
+    background: #737373;
+}
+
+.dropdown-overlay-panel {
+    z-index: 1000;
+}
+
+.cdk-overlay-backdrop {
+    background: transparent;
+}
+
+.cdk-overlay-transparent-backdrop {
+    background: transparent;
+    pointer-events: auto;
+}
+
+:root {
+    --left-sidebar-width: 0px;
+    --right-sidebar-width: 0px;
+}
+
+.sidebars-open .right-toggle {
+    display: none;
+}
+
+.sidebars-open .left-toggle {
+    display: none;
+}
+
+.main-container {
+    width: calc(100vw - var(--left-sidebar-width) - var(--right-sidebar-width));
+    margin-left: var(--left-sidebar-width);
+    margin-right: var(--right-sidebar-width);
+    position: relative;
+}
+
+.modeling-node--loading {
+    animation: node-loading 0.9s ease-in-out infinite;
+}
+
+@keyframes node-loading {
+    50% {
+        opacity: 0.55;
+    }
+}
+
+/* Ensure the main container doesn't get squeezed below minimum width */
+@media (max-width: 1200px) {
+    .main-container {
+        min-width: 400px;
+    }
+}
+
+@keyframes job-bar-slide {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(300%);
+    }
+}
+
+.job-bar-indeterminate {
+    animation: job-bar-slide 1.2s ease-in-out infinite;
+}

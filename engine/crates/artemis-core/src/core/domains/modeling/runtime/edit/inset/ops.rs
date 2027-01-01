@@ -1,0 +1,136 @@
+use crate::core::domains::modeling::runtime::edit::inset::plans::{
+    InsetPlanKey, apply_inset_plan_full, apply_inset_plan_positions_only, build_inset_plan,
+    fingerprint_selection,
+};
+use crate::core::nodes::types::OpPlan;
+use crate::core::runtime::executor::handler::OpFrame;
+use crate::core::runtime::types::{SelectionValue, Tape};
+use glam::Vec3A;
+
+pub fn inset_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
+    let ib = tape.input_base[op_idx] as usize;
+    let ob = tape.output_base[op_idx] as usize;
+    let node_id = tape.op_node_owner[op_idx];
+    let out_reg = tape.outputs.get(ob).copied().unwrap_or(0) as usize;
+
+    let sel_marker = tape.inputs.get(ib).copied().unwrap_or_default();
+    let distance = f32::from_bits(tape.inputs.get(ib + 1).copied().unwrap_or(0x3f800000));
+
+    let selection = match tape
+        .owner_of_reg(sel_marker)
+        .and_then(|producer_id| frame.runtime().node_selection(producer_id).cloned())
+    {
+        Some(s) => s,
+        None => return,
+    };
+
+    // Inset is face-only.
+    if selection.element_type != 2 {
+        return;
+    }
+
+    let src_handle = selection.owner_mesh;
+
+    let src_topology_version = {
+        let src_mesh = match frame.resources().mesh_pool().get(src_handle) {
+            Some(m) => m,
+            None => return,
+        };
+
+        if selection.topo_version != src_mesh.topology_version() {
+            return;
+        }
+
+        src_mesh.topology_version()
+    };
+
+    let selected_faces = selection.indices;
+    let out_handle = frame.ensure_output_mesh_for_node(node_id, out_reg);
+
+    if selected_faces.is_empty() {
+        let src_mesh = match frame.resources().mesh_pool().get(src_handle).cloned() {
+            Some(m) => m,
+            None => return,
+        };
+
+        let out_mesh = frame
+            .resources_mut()
+            .mesh_pool_mut()
+            .get_mut(out_handle)
+            .expect("out mesh missing");
+
+        out_mesh.copy_from(&src_mesh);
+
+        return;
+    }
+
+    let desired_key = InsetPlanKey {
+        src_topology_version,
+        selection_fingerprint: fingerprint_selection(&selected_faces),
+    };
+
+    let plan_valid = frame
+        .runtime()
+        .get_op_plan(node_id)
+        .and_then(|p| p.as_inset())
+        .map(|p| p.key == desired_key)
+        .unwrap_or(false);
+
+    let src_positions: Vec<Vec3A> = frame
+        .resources()
+        .mesh_pool()
+        .get(src_handle)
+        .map(|m| m.positions().to_vec())
+        .unwrap_or_default();
+
+    if plan_valid {
+        let plan = frame.runtime_mut().take_op_plan(node_id);
+        if let Some(plan) = plan {
+            if let Some(inset_plan) = plan.as_inset() {
+                if let Some(out_mesh) = frame.resources_mut().mesh_pool_mut().get_mut(out_handle) {
+                    apply_inset_plan_positions_only(inset_plan, &src_positions, out_mesh, distance);
+                }
+            }
+            frame.runtime_mut().set_op_plan(node_id, plan);
+        }
+    } else {
+        let plan = {
+            let src_mesh = frame
+                .resources_mut()
+                .mesh_pool_mut()
+                .get_mut(src_handle)
+                .unwrap();
+
+            src_mesh.with_topology(|topo| build_inset_plan(desired_key, topo, &selected_faces))
+        };
+
+        let out_mesh = frame
+            .resources_mut()
+            .mesh_pool_mut()
+            .get_mut(out_handle)
+            .expect("out mesh missing");
+
+        apply_inset_plan_full(&plan, &src_positions, out_mesh, distance);
+
+        frame
+            .runtime_mut()
+            .set_op_plan(node_id, OpPlan::Inset(plan));
+    }
+
+    let out_topology_version = frame
+        .resources()
+        .mesh_pool()
+        .get(out_handle)
+        .map(|m| m.topology_version())
+        .unwrap_or(src_topology_version);
+
+    frame.runtime_mut().set_node_selection(
+        node_id,
+        SelectionValue {
+            owner_mesh: out_handle,
+            element_type: 2,
+            topo_version: out_topology_version,
+            indices: selected_faces,
+        },
+    );
+}

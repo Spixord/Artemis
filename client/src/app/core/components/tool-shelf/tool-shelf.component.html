@@ -1,0 +1,72 @@
+<div
+    class="tool-shelf__container flex items-center justify-center gap-1.5 rounded-xl border border-ui-border bg-ui-surface-overlay/80 p-2 text-ui-text shadow-lg backdrop-blur-sm"
+    [class.flex-col]="vertical()">
+    @for (tool of tools(); track tool.id) {
+        <div class="relative flex flex-col items-center">
+            <artemis-button
+                #origin="cdkOverlayOrigin"
+                cdkOverlayOrigin
+                size="lg"
+                type="button"
+                [aria-expanded]="tool.children?.length ? openFlyout() === tool.id : null"
+                [aria-haspopup]="tool.children?.length ? 'menu' : null"
+                [aria-label]="tool.title"
+                [aria-pressed]="isToolActive(tool)"
+                [artemisTooltip]="tool.tooltip"
+                [attr.data-tool-id]="tool.id"
+                [iconOnly]="true"
+                [tooltipSide]="vertical() ? 'right' : 'top'"
+                [variant]="isToolActive(tool) ? 'primary' : 'surface'"
+                (click)="onToolClick($event, tool)"
+                (pointercancel)="onToolPointerCancel($event)"
+                (pointerdown)="onToolPointerDown($event, tool)"
+                (pointermove)="onToolPointerMove($event, tool)"
+                (pointerup)="onToolPointerUp($event)">
+                <ng-icon class="size-5 shrink-0" [name]="getEffectiveIcon(tool)" />
+
+                @if (tool.children?.length) {
+                    <ng-icon
+                        class="pointer-events-none absolute top-0.5 right-0.5 size-2 opacity-80"
+                        name="lucideChevronUp" />
+                }
+            </artemis-button>
+
+            @if (tool.children?.length) {
+                <ng-template
+                    cdkConnectedOverlay
+                    cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+                    [cdkConnectedOverlayHasBackdrop]="true"
+                    [cdkConnectedOverlayOpen]="openFlyout() === tool.id"
+                    [cdkConnectedOverlayOrigin]="origin"
+                    [cdkConnectedOverlayPositions]="vertical() ? sideFlyoutPositions : childFlyoutPositions"
+                    [cdkConnectedOverlayPush]="true"
+                    (backdropClick)="closeFlyout()"
+                    (overlayKeydown)="onFlyoutKeydown($event)">
+                    <div
+                        class="flex items-center gap-1 rounded-xl border border-ui-border bg-ui-surface-overlay/80 p-2 shadow-xl backdrop-blur-sm"
+                        [class.flex-col]="vertical()"
+                        [class.flex-row]="!vertical()">
+                        @for (child of getFlyoutTools(tool); track child.id) {
+                            <artemis-button
+                                size="lg"
+                                tooltipSide="bottom"
+                                type="button"
+                                [aria-label]="child.title"
+                                [aria-pressed]="activeMode() === child.id"
+                                [artemisTooltip]="child.tooltip"
+                                [iconOnly]="true"
+                                [variant]="activeMode() === child.id ? 'primary' : 'surface'"
+                                (click)="onChildClick(tool, child, $event)">
+                                <ng-icon class="size-5 shrink-0" [name]="child.iconName" />
+                            </artemis-button>
+                        }
+                    </div>
+                </ng-template>
+            }
+        </div>
+    }
+
+    @if (tools().length === 0) {
+        <div class="px-4 py-2 text-sm text-ui-text-muted">No tools available</div>
+    }
+</div>

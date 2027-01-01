@@ -1,0 +1,86 @@
+<input #fileInput class="hidden" multiple type="file" [accept]="accept" (change)="onFilesChosen($event)"/>
+
+<section class="flex h-full w-full min-h-0 min-w-0 flex-col gap-4 p-4 text-ui-text">
+    <header class="flex min-w-0 items-center justify-between gap-3">
+        <h2 class="truncate text-lg font-semibold">Assets</h2>
+
+        <div class="flex items-center gap-3">
+            @if (assetLibraryService.failedCount() > 0) {
+                <button
+                        class="text-xs text-ui-status-danger hover:underline"
+                        type="button"
+                        (click)="assetLibraryService.dismissFailed()"
+                >
+                    Clear failed ({{ assetLibraryService.failedCount() }})
+                </button>
+            }
+
+            <artemis-button size="sm" variant="surface" (click)="fileInput.click()">Upload</artemis-button>
+        </div>
+    </header>
+
+    @if (selectedFiles().length > 0) {
+        <div class="flex items-center gap-3 rounded-lg border border-ui-border bg-ui-surface px-3 py-2 text-sm">
+            <span class="text-ui-text-muted">{{ selectedFiles().length }} selected</span>
+
+            <button class="text-ui-text-muted hover:text-ui-text" type="button" (click)="clearSelection()">
+                Clear
+            </button>
+
+            @if (pickLabel(); as label) {
+                <artemis-button class="ml-auto" size="sm" variant="surface" (click)="confirmPick()">
+                    {{ label }}
+                </artemis-button>
+            }
+        </div>
+    }
+
+    <div class="hide-scrollbar min-h-0 flex-1 overflow-y-auto">
+        @if (assetLibraryService.error(); as message) {
+            <div class="mb-3 text-sm text-ui-status-danger">{{ message }}</div>
+        }
+
+        @if (assetLibraryService.files().length === 0 && assetLibraryService.uploads().length === 0) {
+            <div class="p-8 text-center text-sm text-ui-text-muted">
+                @if (assetLibraryService.loading()) {
+                    Loading...
+                } @else {
+                    No assets yet. Upload a STEP file to get started.
+                }
+            </div>
+        } @else {
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(min(10rem,100%),1fr))] gap-3">
+                @for (upload of assetLibraryService.uploads(); track upload.file.id) {
+                    <artemis-file-card
+                            [file]="upload.file"
+                            [status]="upload.status"
+                            [statusDetail]="upload.error ?? null"
+                    />
+                }
+
+                @for (file of assetLibraryService.files(); track file.id) {
+                    <artemis-file-card
+                            [file]="file"
+                            [selectable]="true"
+                            [selected]="selectedIds().has(file.id)"
+                            (activate)="toggle($event)"
+                            (selectedChange)="setSelected(file.id, $event)"
+                    />
+                }
+            </div>
+
+            @if (assetLibraryService.hasMore()) {
+                <div class="flex justify-center py-4">
+                    <artemis-button
+                            size="sm"
+                            variant="ghost"
+                            [disabled]="assetLibraryService.loading()"
+                            (click)="assetLibraryService.loadMore()"
+                    >
+                        Load more
+                    </artemis-button>
+                </div>
+            }
+        }
+    </div>
+</section>

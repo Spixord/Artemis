@@ -1,0 +1,49 @@
+<div #stage aria-hidden="true"
+     class="absolute top-4 right-4 w-40 z-40 pointer-events-none">
+    <svg
+        #svgRoot
+        viewBox="-100 -100 200 200"
+        xmlns="http://www.w3.org/2000/svg"
+    >
+        <g #gizmoRoot class="gizmo-root w-full h-full block" id="GizmoRoot">
+            <g
+                #zAxis
+                class="axis axis-z"
+                id="ZAxis"
+                (pointerdown)="onAxisClicked($event, 'z')"
+                (pointerenter)="onAxisEnter('z')"
+                (pointerleave)="onAxisLeave('z')"
+            >
+                <line class="axis-line cls-4" id="ZLine" x1="0" x2="0" y1="0" y2="0"/>
+                <circle class="axis-tip cls-4" cx="0" cy="0" id="ZCircle" r="9"/>
+                <text class="axis-label" id="ZLabel" x="0" y="0">Z</text>
+            </g>
+
+            <g
+                #yAxis
+                class="axis axis-y"
+                id="YAxis"
+                (pointerdown)="onAxisClicked($event, 'y')"
+                (pointerenter)="onAxisEnter('y')"
+                (pointerleave)="onAxisLeave('y')"
+            >
+                <line class="axis-line cls-1" id="YLine" x1="0" x2="0" y1="0" y2="0"/>
+                <circle class="axis-tip cls-1" cx="0" cy="0" id="YCircle" r="9"/>
+                <text class="axis-label" id="YLabel" x="0" y="0">Y</text>
+            </g>
+
+            <g
+                #xAxis
+                class="axis axis-x"
+                id="XAxis"
+                (pointerdown)="onAxisClicked($event, 'x')"
+                (pointerenter)="onAxisEnter('x')"
+                (pointerleave)="onAxisLeave('x')"
+            >
+                <line class="axis-line cls-2" id="XLine" x1="0" x2="0" y1="0" y2="0"/>
+                <circle class="axis-tip cls-2" cx="0" cy="0" id="XCircle" r="9"/>
+                <text class="axis-label" id="XLabel" x="0" y="0">X</text>
+            </g>
+        </g>
+    </svg>
+</div>
