@@ -8,6 +8,14 @@ terraform {
 
 provider "aws" { region = "us-east-1" }
 
+variable "dns_role_arn" { type = string }
+
+provider "aws" {
+  alias  = "dns"
+  region = "us-east-1"
+  assume_role { role_arn = var.dns_role_arn }
+}
+
 variable "domain" { default = "artemis.spixord.com" }
 variable "zone" { default = "spixord.com" }
 variable "api_origin" { default = "https://spixord.com" }
@@ -17,7 +25,10 @@ variable "github_sub" {
 }
 
 data "aws_caller_identity" "me" {}
-data "aws_route53_zone" "main" { name = var.zone }
+data "aws_route53_zone" "main" {
+  provider = aws.dns
+  name     = var.zone
+}
 data "aws_cloudfront_cache_policy" "optimized" { name = "Managed-CachingOptimized" }
 
 resource "aws_s3_bucket" "b" {
@@ -46,6 +57,7 @@ resource "aws_acm_certificate" "site" {
 }
 
 resource "aws_route53_record" "validation" {
+  provider = aws.dns
   for_each = { for o in aws_acm_certificate.site.domain_validation_options : o.domain_name => o }
   zone_id  = data.aws_route53_zone.main.zone_id
   name     = each.value.resource_record_name
@@ -55,6 +67,7 @@ resource "aws_route53_record" "validation" {
 }
 
 resource "aws_acm_certificate_validation" "site" {
+  provider = aws.dns
   certificate_arn         = aws_acm_certificate.site.arn
   validation_record_fqdns = [for r in aws_route53_record.validation : r.fqdn]
 }
