@@ -89,6 +89,8 @@ export class DesktopConnectionPanelComponent {
         description: this.meta().label,
     }));
 
+    protected readonly sending = signal(false);
+
     constructor() {
         this.connect();
     }
@@ -107,6 +109,17 @@ export class DesktopConnectionPanelComponent {
                 this.actionError.set(error instanceof Error ? error.message : 'Could not start Spixord Desktop.');
             })
             .finally(() => this.launching.set(false));
+    }
+
+    protected sendToMax(): void {
+        this.actionError.set(null);
+        this.sending.set(true);
+        void this.desktop
+            .sendSceneToMax()
+            .catch((error: unknown) => {
+                this.actionError.set(error instanceof Error ? error.message : 'Could not send the scene.');
+            })
+            .finally(() => this.sending.set(false));
     }
 
     protected disconnect(): void {

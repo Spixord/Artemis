@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import type { ArtemisEngineInstance } from './wasm-module.types';
+import { trace } from '@core/domains/node-graph/services/trace';
 
 type Method = Exclude<Extract<keyof ArtemisEngineInstance, string>, 'free'>;
 type Pending = { resolve(value: any): void; reject(error: unknown): void };
@@ -34,10 +35,13 @@ export class EngineClientService {
         args: Parameters<ArtemisEngineInstance[M]>,
         transfer: Transferable[] = [],
     ): Promise<ReturnType<ArtemisEngineInstance[M]>> {
-        return new Promise((resolve, reject) => {
-            const id = this.nextId++;
-            this.pending.set(id, { resolve, reject });
-            this.worker.postMessage({ id, method, args }, transfer);
-        });
+        return trace(
+            `worker:${method}`,
+            new Promise((resolve, reject) => {
+                const id = this.nextId++;
+                this.pending.set(id, { resolve, reject });
+                this.worker.postMessage({ id, method, args }, transfer);
+            }),
+        );
     }
 }

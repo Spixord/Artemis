@@ -359,7 +359,7 @@ pub fn register_modeling_nodes(builder: &mut CoreRegistryBuilder) {
     {
         static BEVEL_LOWERING: [OpTemplate; 1] = [OpTemplate {
             op: OpCode::Bevel,
-            inputs: &[0, 1, 2],
+            inputs: &[0, 1, 2, 3, 4],
             outputs: &[0],
         }];
 

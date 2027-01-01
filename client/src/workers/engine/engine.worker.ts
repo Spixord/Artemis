@@ -13,7 +13,10 @@ const engine = (async () => {
 scope.onmessage = async ({ data: { id, method, args } }) => {
     try {
         const target = (await engine) as any;
+        const log = method !== 'take_frame';
+        if (log) {console.log(`[worker] start #${id} ${method}`);}
         const result = target[method](...args);
+        if (log) {console.log(`[worker] done #${id} ${method}`);}
         scope.postMessage({ id, result }, ArrayBuffer.isView(result) ? [result.buffer] : []);
     } catch (error) {
         scope.postMessage({ id, error });

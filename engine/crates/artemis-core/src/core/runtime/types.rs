@@ -1,4 +1,4 @@
-use crate::core::nodes::types::{GeometryRequirements, OpCode, OpPlan};
+use crate::core::nodes::types::{GeometryRequirements, OpPlan};
 use crate::core::resources::mesh::SentMeshRevisions;
 use crate::core::resources::pools::MeshPool;
 use crate::core::resources::scene_object::{SceneEntityPool, SceneOutlinerNode};
@@ -7,16 +7,11 @@ use crate::core::runtime::graph::compiler::pack_node_port;
 use artemis_plugin_api::{
     DisplayBinding, ExecutionPolicy, MeshHandle, NodeHandle, PortRuntimeValue,
 };
-use artemis_plugin_api::{ObjectHandle, PortDataType, ViewSemantics};
+use artemis_plugin_api::{ObjectHandle, PortDataType};
+use artemis_shared::node::ViewSemantics;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum OpSource {
-    Core(OpCode),
-    Plugin { opcode: u32 },
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InputBindingKind {
@@ -25,31 +20,30 @@ pub enum InputBindingKind {
     InlineString,
 
     ConnectedValue,
-
-    CompileTimeConst,
-    RecompileNeeded,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ExecKind {
-    Cpu,
-    Gpu,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CompiledSegment {
-    pub node_id: u32,
-    pub kind: ExecKind,
-    pub op_range: Range<u32>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct PatchEntry {
     pub slot: usize,
-    pub width: usize,
     pub dtype: PortDataType,
-    pub kind: InputBindingKind,
-    pub needs_recompile: bool,
+}
+
+impl PatchEntry {
+    pub fn width(&self) -> usize {
+        match self.dtype {
+            PortDataType::Vec3 => 3,
+            PortDataType::String | PortDataType::File => 2,
+            _ => 1,
+        }
+    }
+
+    pub fn kind(&self) -> InputBindingKind {
+        match self.dtype {
+            PortDataType::Vec3 => InputBindingKind::InlineVec3,
+            PortDataType::String | PortDataType::File => InputBindingKind::InlineString,
+            _ => InputBindingKind::InlineScalar,
+        }
+    }
 }
 
 pub type PatchMap = HashMap<(u32, u32), PatchEntry>;
@@ -75,29 +69,41 @@ pub struct NodeExecState {
     pub revision: u64,
 }
 
+/// Per-node scheduling record.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeInfo {
+    pub id: u32,
+    /// Contiguous op range this node emitted; empty if it emitted none.
+    pub ops: Range<u32>,
+    pub policy: ExecutionPolicy,
+    pub view: ViewSemantics,
+    pub geometry: GeometryRequirements,
+    /// Hashing recipe per input port, used by the executor to build the node fingerprint.
+    pub fingerprint: Vec<NodeInputFingerprint>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Tape {
+    // per op
     pub opcodes: Vec<u32>,
-    pub op_sources: Vec<OpSource>,
-    pub input_base: Vec<u32>,
-    pub output_base: Vec<u32>,
-    pub inputs: Vec<u32>,
-    pub outputs: Vec<u32>,
-    pub segments: Vec<CompiledSegment>,
-    pub constants: Vec<u8>,
-    pub metadata: Vec<Option<serde_json::Value>>,
-    pub output_owner: Vec<u32>,
     pub op_node_owner: Vec<u32>,
-    pub node_op_ranges: BTreeMap<u32, Range<u32>>,
-    pub view_semantics: BTreeMap<u32, ViewSemantics>,
+    pub metadata: Vec<Option<serde_json::Value>>,
+    pub input_base: Vec<u32>,
+    pub output_base: Vec<u32>, // first register this op writes
+    // per input slot
+    pub inputs: Vec<u32>,
+    pub input_binding_kinds: Vec<InputBindingKind>,
+    // per output slot
+    pub outputs: Vec<u32>,
+    pub constants: Vec<u8>,
+    // per register
+    pub reg_owner: Vec<u32>,
+    // per node
+    pub nodes: Vec<NodeInfo>,
+    pub node_index: HashMap<u32, u32>,
+    // port lookups
     pub input_slots: BTreeMap<u64, u32>,
     pub output_slots: BTreeMap<u64, u32>,
-    pub node_order: Vec<u32>,
-    pub node_exec_policy: BTreeMap<u32, ExecutionPolicy>,
-    pub node_input_fingerprints: BTreeMap<u32, Vec<NodeInputFingerprint>>,
-    pub node_geometry_requirements: BTreeMap<u32, GeometryRequirements>,
-    pub output_reg_owner: BTreeMap<u32, u32>,
-    pub input_binding_kinds: Vec<InputBindingKind>,
 }
 
 pub struct ValueStore {
@@ -394,7 +400,7 @@ impl ExecutionRuntimeState {
         tape: &Tape,
         resources: &ExecutionResources,
     ) -> Option<MeshHandle> {
-        let semantics = tape.view_semantics.get(&node_id.0)?;
+        let semantics = tape.node(node_id.0)?.view;
 
         match semantics.display {
             DisplayBinding::None => None,

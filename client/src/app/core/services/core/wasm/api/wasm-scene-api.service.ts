@@ -45,4 +45,10 @@ export class WasmSceneApiService {
             this.engine.call('get_scene_outliner_snapshot', []),
         );
     }
+
+    exportSceneForHost(): Promise<Uint8Array> {
+        return this.wasmInvokerService.callAsync('scene.exportSceneForHost', () =>
+            this.engine.call('export_scene_for_host', []),
+        );
+    }
 }

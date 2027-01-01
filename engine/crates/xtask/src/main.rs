@@ -214,7 +214,11 @@ fn build_wasm() -> Result<()> {
             "--out-dir",
         ])
         .arg(pkg_dir.as_os_str())
-        .arg("--dev")
+        .arg(if env::args().any(|a| a == "--release") {
+            "--release"
+        } else {
+            "--dev"
+        })
         .env(
             "RUSTFLAGS",
             "--cfg=web_sys_unstable_apis --remap-path-prefix=/mnt/d/=D:/",

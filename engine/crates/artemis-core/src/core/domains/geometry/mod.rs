@@ -552,7 +552,7 @@ pub fn register_geometry_nodes(builder: &mut CoreRegistryBuilder) {
     {
         static TRANSFORM_LOWERING: [OpTemplate; 1] = [OpTemplate {
             op: OpCode::Transform,
-            inputs: &[0, 1, 2, 3, 4, 5, 6],
+            inputs: &[0, 1, 2, 3],
             outputs: &[0],
         }];
         builder.register_node(NodeDef {

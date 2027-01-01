@@ -11,7 +11,7 @@ use glam::Vec3A;
 pub fn extrude_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame) {
     let ib = tape.input_base[op_idx] as usize;
     let ob = tape.output_base[op_idx] as usize;
-    let node_id = tape.output_owner.get(ob).copied().unwrap_or(0);
+    let node_id = tape.op_node_owner[op_idx];
     let out_reg = tape.outputs.get(ob).copied().unwrap_or(0) as usize;
 
     let sel_marker = tape.inputs.get(ib).copied().unwrap_or_default();

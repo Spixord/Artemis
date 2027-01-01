@@ -4,11 +4,10 @@ use artemis_plugin_api::{NodeHandle, PortRuntimeValue};
 
 pub fn selection_group_handler(op_idx: usize, tape: &Tape, frame: &mut OpFrame<'_>) {
     let input_base = tape.input_base[op_idx] as usize;
-    let output_base = tape.output_base[op_idx] as usize;
 
-    let node_id = tape.output_owner.get(output_base).copied().unwrap_or(0);
+    let node_id = tape.op_node_owner[op_idx];
 
-    let view = match tape.view_semantics.get(&node_id).copied() {
+    let view = match tape.node(node_id).map(|node| node.view) {
         Some(view) => view,
         None => return,
     };

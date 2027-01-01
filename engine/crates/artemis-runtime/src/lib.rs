@@ -165,6 +165,10 @@ impl ArtemisEngine {
         artemis_core::core::api::scene::get_scene_outliner_snapshot(&self.core)
     }
 
+    pub fn export_scene_for_host(&self) -> Vec<u8> {
+        artemis_core::core::api::scene::export_scene_for_host(&self.core)
+    }
+
     pub fn plugin_command(
         &mut self,
         plugin_id: &str,

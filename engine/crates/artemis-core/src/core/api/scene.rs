@@ -49,3 +49,18 @@ pub fn get_scene_outliner_snapshot(engine: &ArtemisCore) -> String {
 pub fn get_scene_outliner_revision(engine: &ArtemisCore) -> u64 {
     engine.execution().runtime().scene_revision()
 }
+
+pub fn export_scene_for_host(engine: &ArtemisCore) -> Vec<u8> {
+    let execution = engine.execution();
+    let (header, body) = execution
+        .runtime()
+        .scene_entities()
+        .export_for_host(execution.resources().mesh_pool());
+    let header = serde_json::to_vec(&header).unwrap_or_default();
+
+    let mut out = Vec::with_capacity(4 + header.len() + body.len());
+    out.extend_from_slice(&(header.len() as u32).to_le_bytes());
+    out.extend_from_slice(&header);
+    out.extend_from_slice(&body);
+    out
+}

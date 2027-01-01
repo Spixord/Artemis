@@ -56,14 +56,14 @@ pub fn patch_node_value(
         None => return false,
     };
 
-    if entry.needs_recompile {
-        return false;
-    }
-
     let tape = match tape_slot.as_mut() {
         Some(t) => t,
         None => return false,
     };
+
+    if entry.slot + entry.width() > tape.inputs.len() {
+        return false;
+    }
 
     match entry.dtype {
         PortDataType::Float => {
@@ -79,23 +79,27 @@ pub fn patch_node_value(
             let Some(arr) = jv.as_array() else {
                 return false;
             };
-            if arr.len() < 3 || entry.slot + 2 >= tape.inputs.len() {
+            if arr.len() < 3 {
                 return false;
             }
-            tape.inputs[entry.slot] = (arr[0].as_f64().unwrap_or(0.0) as f32).to_bits();
-            tape.inputs[entry.slot + 1] = (arr[1].as_f64().unwrap_or(0.0) as f32).to_bits();
-            tape.inputs[entry.slot + 2] = (arr[2].as_f64().unwrap_or(0.0) as f32).to_bits();
+            for i in 0..3 {
+                tape.inputs[entry.slot + i] = (arr[i].as_f64().unwrap_or(0.0) as f32).to_bits();
+            }
         }
         PortDataType::String | PortDataType::File => {
-            let s = jv.as_str().unwrap_or("");
-            let bytes = s.as_bytes();
+            let bytes = jv.as_str().unwrap_or("").as_bytes();
+            let old_offset = tape.inputs[entry.slot] as usize;
+            let old_len = tape.inputs[entry.slot + 1] as usize;
 
-            let offset = tape.constants.len() as u32;
-            tape.constants.extend_from_slice(bytes);
-
-            if entry.slot + 1 >= tape.inputs.len() {
-                return false;
-            }
+            // Reuse the existing bytes when the new string fits, so typing does not grow `constants`.
+            let offset = if bytes.len() <= old_len && old_offset + old_len <= tape.constants.len() {
+                tape.constants[old_offset..old_offset + bytes.len()].copy_from_slice(bytes);
+                old_offset as u32
+            } else {
+                let offset = tape.constants.len() as u32;
+                tape.constants.extend_from_slice(bytes);
+                offset
+            };
 
             tape.inputs[entry.slot] = offset;
             tape.inputs[entry.slot + 1] = bytes.len() as u32;

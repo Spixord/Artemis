@@ -4,7 +4,7 @@ use crate::core::registry::CORE_REGISTRY;
 use crate::core::resources::scene_object::SceneEntityPool;
 use crate::core::runtime::executor::handler::OpFrame;
 use crate::core::runtime::graph::compiler::pack_node_port;
-use crate::core::runtime::types::{ExecutionResources, Tape};
+use crate::core::runtime::types::{ExecutionResources, InputBindingKind, Tape};
 use crate::core::schema::{
     CategorySchema, DomainSchema, LoweringSchema, NodeSchema, NodeSignatureSchema, PortSchema,
     data_type_schema, default_value_schema,
@@ -372,84 +372,50 @@ impl PluginRegistry {
                 .get(&pack_node_port(node_id, port_idx as u32))
                 .ok_or(ArtemisError::UnknownOpcode(opcode))? as usize;
 
+            let connected =
+                tape.input_binding_kinds.get(slot) == Some(&InputBindingKind::ConnectedValue);
+
             let value = match port.data_type {
+                PortDataType::Selection => PortRuntimeValue::Null,
+
+                _ if connected => {
+                    let reg = tape.inputs.get(slot).copied().unwrap_or(u32::MAX) as usize;
+                    frame.read_value(reg).unwrap_or(PortRuntimeValue::Null)
+                }
+
                 PortDataType::Bool => {
                     PortRuntimeValue::Bool(tape.inputs.get(slot).copied().unwrap_or(0) != 0)
                 }
 
                 PortDataType::Int => {
-                    let raw = tape.inputs.get(slot).copied().unwrap_or(0);
-
-                    PortRuntimeValue::Int(i32::try_from(raw).unwrap_or(0))
+                    PortRuntimeValue::Int(tape.inputs.get(slot).copied().unwrap_or(0) as i32)
                 }
 
-                PortDataType::Float => {
-                    let bits = tape.inputs.get(slot).copied().unwrap_or(0);
-
-                    PortRuntimeValue::Float(f32::from_bits(bits))
-                }
+                PortDataType::Float => PortRuntimeValue::Float(f32::from_bits(
+                    tape.inputs.get(slot).copied().unwrap_or(0),
+                )),
 
                 PortDataType::Vec3 => {
-                    let x = f32::from_bits(tape.inputs.get(slot).copied().unwrap_or(0));
-
-                    let y = f32::from_bits(tape.inputs.get(slot + 1).copied().unwrap_or(0));
-
-                    let z = f32::from_bits(tape.inputs.get(slot + 2).copied().unwrap_or(0));
-
-                    PortRuntimeValue::Vec3([x, y, z])
-                }
-
-                PortDataType::Mesh | PortDataType::Object | PortDataType::Collection => {
-                    let reg = tape.inputs.get(slot).copied().unwrap_or(u32::MAX) as usize;
-
-                    frame.read_value(reg).unwrap_or(PortRuntimeValue::Null)
+                    let component =
+                        |i: usize| f32::from_bits(tape.inputs.get(slot + i).copied().unwrap_or(0));
+                    PortRuntimeValue::Vec3([component(0), component(1), component(2)])
                 }
 
                 PortDataType::String | PortDataType::File => {
-                    /*
-                     * Connected String/File input:
-                     *   slot = source register
-                     *
-                     * Inline String/File input:
-                     *   slot     = constant byte offset
-                     *   slot + 1 = byte length
-                     */
-                    let next_slot = if port_idx + 1 < decl.inputs.len() {
-                        tape.input_slots
-                            .get(&pack_node_port(node_id, (port_idx + 1) as u32))
-                            .copied()
-                            .unwrap_or(0) as usize
-                    } else {
-                        tape.input_base
-                            .get(op_idx + 1)
-                            .copied()
-                            .map(|v| v as usize)
-                            .unwrap_or(tape.inputs.len())
-                    };
+                    let offset = tape.inputs.get(slot).copied().unwrap_or(0) as usize;
+                    let len = tape.inputs.get(slot + 1).copied().unwrap_or(0) as usize;
 
-                    if next_slot == slot + 1 {
-                        let reg = tape.inputs.get(slot).copied().unwrap_or(u32::MAX) as usize;
+                    let text = tape
+                        .constants
+                        .get(offset..offset.saturating_add(len))
+                        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                        .unwrap_or("")
+                        .to_string();
 
-                        frame.read_value(reg).unwrap_or(PortRuntimeValue::Null)
-                    } else {
-                        let byte_offset = tape.inputs.get(slot).copied().unwrap_or(0) as usize;
-
-                        let len = tape.inputs.get(slot + 1).copied().unwrap_or(0) as usize;
-
-                        let bytes = tape
-                            .constants
-                            .get(byte_offset..byte_offset.saturating_add(len));
-
-                        let value = bytes
-                            .and_then(|bytes| std::str::from_utf8(bytes).ok())
-                            .unwrap_or("")
-                            .to_string();
-
-                        PortRuntimeValue::String(value)
-                    }
+                    PortRuntimeValue::String(text)
                 }
 
-                PortDataType::Selection => PortRuntimeValue::Null,
+                _ => PortRuntimeValue::Null,
             };
 
             inputs.push(value);
@@ -492,14 +458,16 @@ impl PluginRegistry {
         let out_base = tape.output_base[op_idx] as usize;
 
         for (ordinal, value) in outputs.into_iter().enumerate() {
-            let Some(&reg) = tape.outputs.get(out_base + ordinal) else {
+            if ordinal >= decl.outputs.len() {
                 return Err(ArtemisError::PluginInvalidOutput {
                     opcode,
                     node_id,
                     plugin: rp.instance.manifest().id,
                     detail: format!("plugin produced unexpected output {}", ordinal),
                 });
-            };
+            }
+
+            let reg = tape.outputs[out_base + ordinal];
 
             match &value {
                 PortRuntimeValue::Mesh(mesh_handle) => {

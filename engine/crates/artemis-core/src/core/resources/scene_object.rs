@@ -4,6 +4,7 @@ use artemis_plugin_api::{CollectionHandle, EntityHandle, MeshHandle, NodeHandle,
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3A};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone)]
@@ -103,6 +104,39 @@ pub struct SceneEntityPool {
     node_scopes: HashMap<u32, Option<u32>>,
 }
 
+struct HostExport {
+    nodes: Vec<serde_json::Value>,
+    meshes: Vec<serde_json::Value>,
+    slots: HashMap<MeshHandle, usize>,
+    body: Vec<u8>,
+}
+
+impl HostExport {
+    fn mesh_slot(&mut self, pool: &MeshPool, handle: MeshHandle) -> Option<usize> {
+        if let Some(&slot) = self.slots.get(&handle) {
+            return Some(slot);
+        }
+        let mesh = pool.get(handle)?;
+        let indices = mesh.triangulate_loops(); // always valid; `indices()` can be stale until prepare_for_upload
+        if mesh.positions().is_empty() || indices.is_empty() {
+            return None;
+        }
+        let slot = self.meshes.len();
+        self.meshes.push(json!({
+            "vertex_count": mesh.positions().len(),
+            "index_count": indices.len(),
+        }));
+        for p in mesh.positions() {
+            for f in [p.x, p.y, p.z] {
+                self.body.extend_from_slice(&f.to_le_bytes());
+            }
+        }
+        self.body.extend_from_slice(bytemuck::cast_slice(&indices)); // &[u32] is Pod
+        self.slots.insert(handle, slot);
+        Some(slot)
+    }
+}
+
 impl SceneEntityPool {
     pub fn new() -> Self {
         let scene_root = CollectionHandle(1);
@@ -133,6 +167,78 @@ impl SceneEntityPool {
             node_bindings: HashMap::new(),
             scope_bindings: HashMap::new(),
             node_scopes: HashMap::new(),
+        }
+    }
+
+    /// Header JSON + binary body for the 3ds Max plugin. Nodes are pre-order, parents first.
+    pub fn export_for_host(&self, mesh_pool: &MeshPool) -> (serde_json::Value, Vec<u8>) {
+        let mut out = HostExport {
+            nodes: Vec::new(),
+            meshes: Vec::new(),
+            slots: HashMap::new(),
+            body: Vec::new(),
+        };
+        self.export_entity(
+            EntityHandle::Collection(self.scene_root),
+            None,
+            mesh_pool,
+            &mut out,
+        );
+        (
+            json!({ "nodes": out.nodes, "meshes": out.meshes }),
+            out.body,
+        )
+    }
+
+    fn export_entity(
+        &self,
+        handle: EntityHandle,
+        parent: Option<usize>,
+        mesh_pool: &MeshPool,
+        out: &mut HostExport,
+    ) {
+        let index = out.nodes.len();
+        match (handle, self.get(handle)) {
+            (
+                _,
+                Some(SceneEntity::Collection {
+                    name,
+                    visible,
+                    children,
+                    ..
+                }),
+            ) => {
+                out.nodes.push(json!({
+                    "kind": "collection", "name": name, "parent": parent, "visible": visible,
+                }));
+                for &child in children {
+                    self.export_entity(child, Some(index), mesh_pool, out);
+                }
+            }
+            (
+                EntityHandle::Object(object),
+                Some(SceneEntity::Object {
+                    name,
+                    visible,
+                    meshes,
+                    ..
+                }),
+            ) => {
+                out.nodes.push(json!({
+                    "kind": "object", "name": name, "parent": parent, "visible": visible,
+                    "matrix": self.world_matrix(object).to_cols_array(),
+                }));
+                for &mesh in meshes {
+                    let Some(slot) = out.mesh_slot(mesh_pool, mesh) else {
+                        continue;
+                    };
+                    out.nodes.push(json!({
+                        "kind": "mesh", "name": format!("{name}_mesh{}", mesh.0),
+                        "parent": index, "visible": visible, "mesh": slot,
+                    }));
+                }
+            }
+            _ => {}
         }
     }
 

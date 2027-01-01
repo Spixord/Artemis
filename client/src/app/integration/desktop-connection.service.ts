@@ -1,4 +1,4 @@
-import { computed, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 
 import {
@@ -12,6 +12,7 @@ import {
     encodeFrame,
     ServerMessage,
 } from './desktop-protocol';
+import { WasmSceneApiService } from '@services/core/wasm/api/wasm-scene-api.service';
 
 const RUNTIME_WS_URL = 'ws://127.0.0.1:43127/v1/session';
 const HANDSHAKE_TIMEOUT_MS = 10_000;
@@ -50,6 +51,8 @@ export class DesktopConnectionService {
     private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     private connectPromise: Promise<void> | null = null;
     private readonly pendingRequests = new Map<string, PendingRequest>();
+
+    private readonly sceneApiService = inject(WasmSceneApiService);
 
     /** Connects to the local runtime using the pairing token shown in its terminal. */
     connect(): Promise<void> {
@@ -411,6 +414,19 @@ export class DesktopConnectionService {
             throw new Error(`Could not authorize the desktop runtime (${response.status}).`);
         }
         return ((await response.json()) as { code: string }).code;
+    }
+
+    async sendSceneToMax(): Promise<{ node_count: number }> {
+        const frame = await this.sceneApiService.exportSceneForHost();
+        const buffer = frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer;
+        const { header, body } = decodeFrame(buffer);
+        const result = await this.requestBinary<{ node_count: number }>(
+            'peer.call',
+            { peer: 'max', command: 'scene.import', payload: header },
+            body,
+            300_000,
+        );
+        return result.payload;
     }
 
     private clearReconnectTimer(): void {

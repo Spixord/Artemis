@@ -5,36 +5,32 @@
     minWidth="18rem"
     panelPadding="false"
     panelWidth="auto"
-    [closeOnItemClick]="false"
->
+    [closeOnItemClick]="false">
     <artemis-button
-            aria-haspopup="dialog"
-            artemisDropdownTrigger
-            size="xs"
-            tooltipSide="top"
-            variant="ghost"
-            [aria-expanded]="dropdown.isOpen()"
-            [aria-label]="'Spixord Desktop: ' + meta().label"
-            [artemisTooltip]="tooltip()"
-            [iconOnly]="true"
-    >
+        aria-haspopup="dialog"
+        artemisDropdownTrigger
+        size="xs"
+        tooltipSide="top"
+        variant="ghost"
+        [aria-expanded]="dropdown.isOpen()"
+        [aria-label]="'Spixord Desktop: ' + meta().label"
+        [artemisTooltip]="tooltip()"
+        [iconOnly]="true">
         <ng-icon
-                class="size-4 shrink-0"
-                [class]="meta().tone"
-                [class.animate-spin]="meta().spin"
-                [name]="meta().icon"
-        />
+            class="size-4 shrink-0"
+            [class]="meta().tone"
+            [class.animate-spin]="meta().spin"
+            [name]="meta().icon" />
     </artemis-button>
 
     <ng-template artemisDropdownPanel>
         <div class="flex flex-col text-ui-text">
             <div class="flex items-start gap-3 p-4">
                 <ng-icon
-                        class="mt-0.5 size-5 shrink-0"
-                        [class]="meta().tone"
-                        [class.animate-spin]="meta().spin"
-                        [name]="meta().icon"
-                />
+                    class="mt-0.5 size-5 shrink-0"
+                    [class]="meta().tone"
+                    [class.animate-spin]="meta().spin"
+                    [name]="meta().icon" />
                 <div class="flex min-w-0 flex-col gap-0.5">
                     <span class="text-sm font-medium">{{ meta().label }}</span>
                     <p class="text-xs text-ui-text-muted">{{ description() }}</p>
@@ -42,7 +38,8 @@
             </div>
 
             @if (desktop.runtimeInfo(); as runtime) {
-                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-ui-border-subtle px-4 py-3 text-xs">
+                <dl
+                    class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-ui-border-subtle px-4 py-3 text-xs">
                     <dt class="text-ui-text-subtle">Version</dt>
                     <dd class="truncate text-right">{{ runtime.runtimeVersion }}</dd>
 
@@ -51,14 +48,14 @@
                 </dl>
 
                 <!--                @if (runtime.capabilities.length > 0) {-->
-                        <!--                    <div class="flex flex-wrap gap-1 border-t border-ui-border-subtle px-4 py-3">-->
-                        <!--                        @for (capability of runtime.capabilities; track capability) {-->
-                        <!--                            <span-->
-                        <!--                                    class="rounded border border-ui-border-subtle bg-ui-surface px-1.5 py-0.5 text-[11px] text-ui-text-muted"-->
-                        <!--                            >{{ capability }}</span>-->
-                        <!--                        }-->
-                        <!--                    </div>-->
-                        <!--                }-->
+                <!--                    <div class="flex flex-wrap gap-1 border-t border-ui-border-subtle px-4 py-3">-->
+                <!--                        @for (capability of runtime.capabilities; track capability) {-->
+                <!--                            <span-->
+                <!--                                    class="rounded border border-ui-border-subtle bg-ui-surface px-1.5 py-0.5 text-[11px] text-ui-text-muted"-->
+                <!--                            >{{ capability }}</span>-->
+                <!--                        }-->
+                <!--                    </div>-->
+                <!--                }-->
             }
 
             @if (error(); as message) {
@@ -71,21 +68,19 @@
                 @switch (desktop.state()) {
                     @case ('not_running') {
                         <artemis-button
-                                data-dropdown-item
-                                size="sm"
-                                variant="outline"
-                                [disabled]="launching()"
-                                (click)="connect()"
-                        >
+                            data-dropdown-item
+                            size="sm"
+                            variant="outline"
+                            [disabled]="launching()"
+                            (click)="connect()">
                             Retry
                         </artemis-button>
                         <artemis-button
-                                data-dropdown-item
-                                size="sm"
-                                variant="primary"
-                                [loading]="launching()"
-                                (click)="launch()"
-                        >
+                            data-dropdown-item
+                            size="sm"
+                            variant="primary"
+                            [loading]="launching()"
+                            (click)="launch()">
                             Open Runtime
                         </artemis-button>
                     }
@@ -95,6 +90,14 @@
                         </artemis-button>
                     }
                     @case ('connected') {
+                        <artemis-button
+                            data-dropdown-item
+                            size="sm"
+                            variant="primary"
+                            [loading]="sending()"
+                            (click)="sendToMax()">
+                            Send to 3ds Max
+                        </artemis-button>
                         <artemis-button data-dropdown-item size="sm" variant="outline" (click)="disconnect()">
                             Disconnect
                         </artemis-button>
