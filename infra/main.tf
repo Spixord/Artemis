@@ -31,6 +31,13 @@ data "aws_route53_zone" "main" {
 }
 data "aws_cloudfront_cache_policy" "optimized" { name = "Managed-CachingOptimized" }
 
+
+locals {
+  distribution_id  = "E1J0VAFMIX1PTP" # Spixord's
+  distribution_arn = "arn:aws:cloudfront::${data.aws_caller_identity.me.account_id}:distribution/${local.distribution_id}"
+}
+
+
 resource "aws_s3_bucket" "b" {
   for_each = toset(["site", "deps"])
   bucket   = "spixord-prod-artemis-${each.key}-${data.aws_caller_identity.me.account_id}"
@@ -138,45 +145,6 @@ resource "aws_cloudfront_response_headers_policy" "site" {
   }
 }
 
-resource "aws_cloudfront_distribution" "site" {
-  enabled             = true
-  is_ipv6_enabled     = true
-  http_version        = "http2and3"
-  price_class         = "PriceClass_200"
-  aliases             = [var.domain]
-  default_root_object = "index.html"
-
-  origin {
-    origin_id                = "site"
-    domain_name              = aws_s3_bucket.b["site"].bucket_regional_domain_name
-    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
-  }
-
-  default_cache_behavior {
-    target_origin_id           = "site"
-    viewer_protocol_policy     = "redirect-to-https"
-    allowed_methods            = ["GET", "HEAD"]
-    cached_methods             = ["GET", "HEAD"]
-    compress                   = true
-    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
-    response_headers_policy_id = aws_cloudfront_response_headers_policy.site.id
-    function_association {
-      event_type   = "viewer-request"
-      function_arn = aws_cloudfront_function.spa.arn
-    }
-  }
-
-  restrictions {
-    geo_restriction { restriction_type = "none" }
-  }
-
-  viewer_certificate {
-    acm_certificate_arn      = aws_acm_certificate_validation.site.certificate_arn
-    ssl_support_method       = "sni-only"
-    minimum_protocol_version = "TLSv1.2_2021"
-  }
-}
-
 resource "aws_s3_bucket_policy" "site" {
   bucket = aws_s3_bucket.b["site"].id
   policy = jsonencode({
@@ -186,22 +154,9 @@ resource "aws_s3_bucket_policy" "site" {
       Principal = { Service = "cloudfront.amazonaws.com" }
       Action    = "s3:GetObject"
       Resource  = "${aws_s3_bucket.b["site"].arn}/*"
-      Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.site.arn } }
+      Condition = { StringEquals = { "AWS:SourceArn" = local.distribution_arn } }
     }]
   })
-}
-
-resource "aws_route53_record" "site" {
-  provider = aws.dns
-  for_each = toset(["A", "AAAA"])
-  zone_id  = data.aws_route53_zone.main.zone_id
-  name     = var.domain
-  type     = each.key
-  alias {
-    name                   = aws_cloudfront_distribution.site.domain_name
-    zone_id                = aws_cloudfront_distribution.site.hosted_zone_id
-    evaluate_target_health = false
-  }
 }
 
 resource "aws_iam_role" "deploy" {
@@ -230,7 +185,7 @@ resource "aws_iam_role_policy" "deploy" {
       { Effect = "Allow", Action = "s3:ListBucket", Resource = aws_s3_bucket.b["site"].arn },
       { Effect = "Allow", Action = ["s3:PutObject", "s3:DeleteObject"], Resource = "${aws_s3_bucket.b["site"].arn}/*" },
       { Effect = "Allow", Action = "s3:GetObject", Resource = "${aws_s3_bucket.b["deps"].arn}/materialx/*" },
-      { Effect = "Allow", Action = "cloudfront:CreateInvalidation", Resource = aws_cloudfront_distribution.site.arn },
+      { Effect = "Allow", Action = "cloudfront:CreateInvalidation", Resource = local.distribution_arn },
     ]
   })
 }
@@ -238,4 +193,4 @@ resource "aws_iam_role_policy" "deploy" {
 output "role_arn" { value = aws_iam_role.deploy.arn }
 output "site_bucket" { value = aws_s3_bucket.b["site"].bucket }
 output "deps_bucket" { value = aws_s3_bucket.b["deps"].bucket }
-output "distribution_id" { value = aws_cloudfront_distribution.site.id }
+output "distribution_id" { value = local.distribution_id }

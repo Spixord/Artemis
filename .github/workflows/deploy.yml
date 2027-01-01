@@ -83,9 +83,9 @@ jobs:
           # CloudFront won't compress files over 10 MB, so precompress WASM
           (cd site && find . -name '*.wasm' -printf '%P\n') | while read -r f; do
             brotli -q 11 -c "site/$f" > wasm.br
-            aws s3 cp wasm.br "s3://$BUCKET/$f" --content-type application/wasm \
+            aws s3 cp wasm.br "s3://$BUCKET/editor/$f" --content-type application/wasm \
               --content-encoding br --cache-control no-cache
           done
-          aws s3 sync site "s3://$BUCKET" --delete --exclude '*.wasm' --exclude index.html --cache-control no-cache
-          aws s3 cp site/index.html "s3://$BUCKET/index.html" --cache-control no-cache
-      - run: aws cloudfront create-invalidation --distribution-id "${{ vars.DISTRIBUTION_ID }}" --paths '/*'
+          aws s3 sync site "s3://$BUCKET/editor" --delete --exclude '*.wasm' --exclude index.html --cache-control no-cache
+          aws s3 cp site/index.html "s3://$BUCKET/editor/index.html" --cache-control no-cache
+      - run: aws cloudfront create-invalidation --distribution-id "${{ vars.DISTRIBUTION_ID }}" --paths '/editor*'
