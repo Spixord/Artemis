@@ -1,0 +1,41 @@
+@switch (stage()) {
+    @case ('select') {
+        <div class="flex h-full w-full min-h-0 flex-col">
+            @if (importError(); as message) {
+                <div class="px-4 pt-2 text-xs text-ui-status-danger">{{ message }}</div>
+            }
+            <artemis-asset-manager class="min-h-0 flex-1" pickLabel="Import selected"
+                                   (picked)="importSelected($event)"/>
+        </div>
+    }
+    @case ('workspace') {
+        <div class="h-full flex flex-col items-center justify-center">
+            <div class="flex w-full items-center gap-3 px-2 py-1">
+                @if (importing()) {
+                    <span class="text-xs text-ui-text-muted">Importing...</span>
+                }
+                @if (importError(); as message) {
+                    <span class="text-xs text-ui-status-danger">{{ message }}</span>
+                }
+            </div>
+
+            <div class="grid gap-1 w-full h-full min-h-0" [style.grid-template-columns]="gridColumns()">
+                <aside class="min-h-0">
+                    <artemis-sidebar-pane side="main-left">
+                        <artemis-workspace-container container="main-left"/>
+                    </artemis-sidebar-pane>
+                </aside>
+
+                <main class="h-full min-h-0 overflow-hidden rounded-lg border border-ui-border">
+                    <artemis-workspace-container container="main-center"/>
+                </main>
+
+                <aside class="min-h-0">
+                    <artemis-sidebar-pane side="main-right">
+                        <artemis-workspace-container container="main-right"/>
+                    </artemis-sidebar-pane>
+                </aside>
+            </div>
+        </div>
+    }
+}

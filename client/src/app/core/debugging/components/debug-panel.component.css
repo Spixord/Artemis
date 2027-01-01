@@ -1,0 +1,111 @@
+.debug-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.debug-actions button,
+.debug-texture-controls button,
+.debug-tabs button {
+    border: 1px solid #444;
+    background: #1e1e26;
+    color: #ddd;
+    border-radius: 4px;
+    padding: 4px 8px;
+    cursor: pointer;
+}
+
+.debug-actions button:hover,
+.debug-texture-controls button:hover,
+.debug-tabs button:hover {
+    background: #2a2a36;
+}
+
+.debug-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px;
+    border-bottom: 1px solid #222;
+}
+
+.debug-chip {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid #444;
+    background: #1c1c24;
+    color: #aaa;
+    border-radius: 999px;
+    padding: 2px 8px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.debug-chip.active {
+    color: #fff;
+    background: #31508a;
+    border-color: #5674b5;
+}
+
+.debug-meta {
+    padding: 6px 8px;
+    color: #98a0b3;
+    border-bottom: 1px solid #222;
+}
+
+.debug-records {
+    flex: 1;
+    overflow: auto;
+    min-height: 0;
+}
+
+.debug-row {
+    display: grid;
+    grid-template-columns: 44px 90px 160px 1fr;
+    gap: 8px;
+    padding: 4px 8px;
+    border-bottom: 1px solid #1b1b1b;
+}
+
+.debug-row:hover {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.debug-seq {
+    color: #677;
+    text-align: right;
+}
+
+.debug-channel {
+    color: #8fb3ff;
+}
+
+.debug-stage {
+    color: #d6c27a;
+}
+
+.debug-value {
+    color: #cfd8c5;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.debug-empty {
+    padding: 16px;
+    color: #666;
+    text-align: center;
+}
+
+.debug-preview {
+    padding: 8px;
+    overflow: auto;
+    max-height: 360px;
+}
+
+.debug-preview img {
+    display: block;
+    max-width: 100%;
+    image-rendering: pixelated;
+    border: 1px solid #333;
+    border-radius: 4px;
+}

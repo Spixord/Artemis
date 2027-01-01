@@ -1,0 +1,31 @@
+<div
+    class="my-1 overflow-hidden rounded-lg border border-ui-border bg-ui-surface-overlay text-ui-text shadow-lg backdrop-blur-3xl"
+    role="tooltip">
+    @if (content().media; as media) {
+        <div class="aspect-video bg-ui-surface">
+            @if (media.type === 'video') {
+                <video
+                    autoplay
+                    class="size-full object-cover"
+                    loop
+                    playsinline
+                    [muted]="true"
+                    [src]="media.src"></video>
+            } @else {
+                <img class="size-full object-cover" [alt]="media.alt ?? ''" [src]="media.src" />
+            }
+        </div>
+    }
+
+    <div class="flex flex-col gap-1 p-2">
+        <div class="flex items-center justify-between gap-3">
+            <span class="text-xs font-medium">{{ content().title }}</span>
+            @if (content().shortcut; as chord) {
+                <artemis-shortcut-keys [chord]="chord" />
+            }
+        </div>
+        @if (content().description; as description) {
+            <p class="text-xs text-ui-text-muted">{{ description }}</p>
+        }
+    </div>
+</div>

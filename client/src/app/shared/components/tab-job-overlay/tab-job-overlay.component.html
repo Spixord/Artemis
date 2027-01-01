@@ -1,0 +1,18 @@
+@if (primaryJob(); as job) {
+    <button
+        class="absolute inset-x-0 top-0 block h-0.5 cursor-pointer before:absolute before:inset-x-0 before:-top-1 before:-bottom-2"
+        type="button"
+        [attr.aria-label]="job.label + ': click for details'"
+        (click)="openDetails($event, job)">
+        <span class="block h-full overflow-hidden bg-ui-border-subtle">
+            @if (job.progress?.percentage !== undefined) {
+                <span
+                    class="block h-full transition-[width] duration-150"
+                    [class]="barColor(job)"
+                    [style.width.%]="job.progress?.percentage"></span>
+            } @else {
+                <span class="job-bar-indeterminate block h-full w-1/3" [class]="barColor(job)"></span>
+            }
+        </span>
+    </button>
+}

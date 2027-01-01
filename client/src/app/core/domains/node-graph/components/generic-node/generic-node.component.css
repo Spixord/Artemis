@@ -1,0 +1,6 @@
+:host {
+    display: block;
+    width: max-content;
+    min-width: 240px;
+    box-sizing: border-box;
+}

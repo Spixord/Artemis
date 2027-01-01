@@ -1,0 +1,117 @@
+<div class="h-full flex flex-col">
+    <!-- Tab Bar -->
+    @if (containerTabs.tabs.length > 0) {
+        <div class="shrink-0 flex items-center gap-1 bg-ui-canvas border-b border-ui-border px-2 py-1">
+            <div class="flex-1 overflow-x-auto tabs-scroll-container flex items-center gap-1">
+                @for (tab of containerTabs.tabs; track tab.id) {
+                    <div
+                        class="group flex items-center rounded-md transition-colors"
+                        [class.bg-ui-surface-raised]="tab.id === containerTabs.activeTabId"
+                        [class.hover:bg-ui-interactive-hover]="tab.id !== containerTabs.activeTabId"
+                        [class.hover:text-ui-text]="tab.id !== containerTabs.activeTabId"
+                        [class.text-ui-text]="tab.id === containerTabs.activeTabId"
+                        [class.text-ui-text-muted]="tab.id !== containerTabs.activeTabId"
+                    >
+                        <artemis-button
+                            type="button"
+                            [buttonClass]="'flex items-center gap-2 px-1 py-1 rounded-md text-sm font-medium transition-colors' + (tab.isPinned ? ' pr-2' : '')"
+                            [unstyled]="true"
+                            (click)="selectTab(tab.id)"
+                        >
+                            @if (isTabBusy(tab.id)) {
+                                <ng-icon
+                                    class="size-3.5 shrink-0 animate-spin text-ui-action-primary"
+                                    name="lucideLoaderCircle"
+                                    [attr.aria-label]="'Loading ' + tab.title"
+                                />
+                            }
+
+                            @if (getWorkspaceForTab(tab)?.iconName) {
+                                <ng-icon
+                                    class="w-4 h-4 shrink-0"
+                                    [name]="getWorkspaceForTab(tab)!.iconName!"
+                                />
+                            }
+
+                            <span class="text-xs truncate max-w-[120px]">
+                                {{ tab.title }}
+                            </span>
+                        </artemis-button>
+
+                        @if (!tab.isPinned) {
+                            <artemis-button
+                                aria-label="Close tab"
+                                size="xs"
+                                type="button"
+                                variant="ghost"
+                                [buttonClass]="'flex justify-center mx-1 rounded-full hover:bg-ui-interactive-hover opacity-0 group-hover:opacity-100 transition-opacity'"
+                                [unstyled]="true"
+                                (click)="closeTab($event, tab.id)"
+                            >
+                                <ng-icon class="w-4 h-4" name="lucideX"/>
+                            </artemis-button>
+                        }
+                    </div>
+                }
+            </div>
+
+            <artemis-workspace-tab-selector
+                variant="icon"
+                [container]="container()"
+                (workspaceSelected)="addNewTab($event)"
+            />
+        </div>
+
+        @if (containerTabs.activeTabId; as activeId) {
+            <artemis-tab-job-overlay [tabId]="activeId"/>
+        }
+    }
+
+    <!-- Workspace Content -->
+    <div class="flex-1 overflow-hidden">
+        @for (tab of containerTabs.tabs; track tab.id) {
+            <div
+                class="relative isolate h-full w-full"
+                role="tabpanel"
+                [attr.aria-busy]="isTabBusy(tab.id)"
+                [class.hidden]="tab.id !== containerTabs.activeTabId"
+            >
+                @let workspace = getWorkspaceForTab(tab);
+
+                @if (workspace) {
+                    <ng-container
+                        *ngComponentOutlet="
+                        workspace.component;
+                        inputs: getTabInputs(tab);
+                        injector: getTabInjector(tab)
+                    "
+                    />
+                }
+            </div>
+        }
+
+        @if (containerTabs.tabs.length === 0) {
+            <div class="relative h-full w-full">
+                <div class="h-full flex items-center justify-center text-neutral-500">
+                    <div class="text-center">
+                        <div class="text-lg font-medium mb-2">
+                            No workspace active
+                        </div>
+
+                        <div class="text-sm">
+                            Select a workspace to get started
+                        </div>
+                    </div>
+                </div>
+
+                <div class="absolute bottom-2 right-2">
+                    <artemis-workspace-tab-selector
+                        variant="full"
+                        [container]="container()"
+                        (workspaceSelected)="addNewTab($event)"
+                    />
+                </div>
+            </div>
+        }
+    </div>
+</div>

@@ -1,0 +1,23 @@
+[package]
+name = "artemis-runtime"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+serde-wasm-bindgen.workspace = true
+web-sys.workspace = true
+wasm-bindgen-futures.workspace = true
+serde.workspace = true
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+
+artemis-core = { path = "../artemis-core" }
+artemis-plugin-cad = { path = "../artemis-plugin-cad" }
+artemis-plugin-gltf = { path = "../artemis-plugin-gltf" }
+
+[package.metadata.wasm-pack.profile.dev.wasm-bindgen]
+dwarf-debug-info = true

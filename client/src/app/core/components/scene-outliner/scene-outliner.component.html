@@ -1,0 +1,140 @@
+<div class="flex flex-col w-full h-full min-h-0">
+    <div class="flex-1 min-h-0 w-full">
+        @if (outliner.visibleNodes().length > 0) {
+            <cdk-virtual-scroll-viewport
+                cdkDropList
+                class="h-full w-full"
+                [cdkDropListSortingDisabled]="true"
+                [itemSize]="rowHeight"
+                [maxBufferPx]="maxBufferPx"
+                [minBufferPx]="minBufferPx"
+                (cdkDropListDropped)="onDrop($event)"
+            >
+                <div
+                    *cdkVirtualFor="let node of outliner.visibleNodes(); trackBy: trackNode"
+                    cdkDrag
+                    class="
+                        w-full flex items-center
+                        text-xs cursor-default select-none
+                        transition-colors duration-150
+                        hover:bg-ui-interactive-hover
+                    "
+                    [attr.data-key]="node.key"
+                    [cdkDragData]="node"
+                    [cdkDragDisabled]="node.kind === 'mesh'"
+                    [ngClass]="{
+                        'bg-ui-selection-bg hover:bg-ui-selection-bg': outliner.isSelected(node),
+                        'text-ui-text': outliner.isSelected(node) || (node.visible && (node.kind !== 'mesh' || node.active)),
+                        'text-ui-text-muted': !outliner.isSelected(node) && node.visible && node.kind === 'mesh' && !node.active,
+                        'text-ui-text-subtle': !outliner.isSelected(node) && !node.visible
+                    }"
+                    [style.padding-left.px]="8 + node.depth * 16"
+                    (click)="onNodeSelect(node, $event)"
+                >
+                    <!-- Expand / collapse -->
+                    @if (node.childCount > 0) {
+                        <button
+                            class="
+                                size-5 shrink-0 flex items-center justify-center
+                                rounded
+                                text-ui-text-muted
+                                hover:text-ui-text
+                                hover:bg-ui-interactive-hover
+                                focus-visible:outline-2
+                                focus-visible:outline-ui-focus
+                                focus-visible:outline-offset-1
+                            "
+                            type="button"
+                            [attr.aria-expanded]="outliner.isExpanded(node)"
+                            [attr.aria-label]="outliner.isExpanded(node) ? 'Collapse' : 'Expand'"
+                            (click)="toggleExpand(node, $event)"
+                        >
+                            <ng-icon
+                                size="14"
+                                [name]="outliner.isExpanded(node) ? 'lucideChevronDown' : 'lucideChevronRight'"
+                            />
+                        </button>
+                    } @else {
+                        <div class="size-5 shrink-0"></div>
+                    }
+
+                    <!-- Kind icon -->
+                    <div class="size-5 shrink-0 flex items-center justify-center">
+                        <ng-icon
+                            size="15"
+                            [name]="outliner.getNodeIcon(node)"
+                        />
+                    </div>
+
+                    <!-- Name -->
+                    <span
+                        class="min-w-0 flex-1 ml-1.5 truncate"
+                        [title]="node.name"
+                    >
+                        {{ node.name || 'Unnamed' }}
+                    </span>
+
+                    <!-- Visibility / displayed mesh -->
+                    @if (node.kind !== 'mesh') {
+                        <button
+                            class="
+                                size-6 shrink-0 flex items-center justify-center
+                                rounded
+                                text-ui-text-muted
+                                hover:text-ui-text
+                                hover:bg-ui-interactive-hover
+                                focus-visible:outline-2
+                                focus-visible:outline-ui-focus
+                                focus-visible:outline-offset-1
+                            "
+                            type="button"
+                            [attr.aria-label]="node.visible ? 'Hide ' + node.name : 'Show ' + node.name"
+                            [title]="node.visible ? 'Hide' : 'Show'"
+                            (click)="toggleVisibility(node, $event)"
+                        >
+                            <ng-icon
+                                size="16"
+                                [name]="node.visible ? 'lucideEye' : 'lucideEyeOff'"
+                            />
+                        </button>
+                    } @else if (node.active) {
+                        <span
+                            aria-label="Displayed mesh"
+                            class="size-6 shrink-0 flex items-center justify-center"
+                            title="Displayed mesh"
+                        >
+                            <span class="size-1.5 rounded-full bg-ui-status-info"></span>
+                        </span>
+                    }
+
+                    <!-- Drag preview -->
+                    <ng-template cdkDragPreview>
+                        <div
+                            class="
+                                px-3 py-1.5 rounded-md
+                                border border-ui-border
+                                bg-ui-surface-raised
+                                text-ui-text text-xs
+                                shadow-xl
+                            "
+                        >
+                            {{ node.name }}
+                        </div>
+                    </ng-template>
+                </div>
+            </cdk-virtual-scroll-viewport>
+        } @else {
+            <div class="
+                h-full flex items-center justify-center
+                text-xs text-ui-text-subtle
+                px-4 text-center
+            ">
+                @if (outliner.search()) {
+                    No matching scene objects.
+                } @else {
+                    Import or create an object to populate the scene.
+                }
+            </div>
+        }
+    </div>
+</div>

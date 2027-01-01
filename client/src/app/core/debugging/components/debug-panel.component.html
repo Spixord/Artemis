@@ -1,0 +1,160 @@
+<artemis-dropdown
+    #debugDropdown
+    maxHeight="480px"
+    minWidth="400px"
+    panelWidth="auto"
+>
+    <artemis-button aria-haspopup="menu" artemisDropdownTrigger size="sm" title="debug"
+                    variant="ghost"
+                    [aria-expanded]="debugDropdown.isOpen()" (click)="toggleDebug()">
+        <span class="min-w-0 flex-1 truncate">Debug</span>
+    </artemis-button>
+
+    <ng-template artemisDropdownPanel>
+        <section class="flex flex-col overflow-hidden text-sm">
+            <header class="flex justify-between p-2">
+                <artemis-text>Debug</artemis-text>
+                <div class="debug-actions">
+                    <artemis-button size="sm" variant="primary" (click)="flush()">Flush</artemis-button>
+                    <artemis-button size="sm" variant="ghost" (click)="clear()">Clear</artemis-button>
+                </div>
+            </header>
+
+            <nav class="flex gap-2 px-2">
+                <artemis-button size="xs" [variant]="activeTab === 'log' ? 'secondary' : 'surface'"
+                                (click)="activeTab = 'log'">
+                    Log
+                </artemis-button>
+                <artemis-button size="xs" [variant]="activeTab === 'texture' ? 'secondary' : 'surface'"
+                                (click)="activeTab = 'texture'">Texture
+                </artemis-button>
+            </nav>
+
+            @if (activeTab === 'log') {
+                <ng-container>
+                    <div class="debug-filter-row">
+                        <span class="debug-chip" [class.active]="!channelFilter"
+                              (click)="clearChannelFilter()">all</span>
+                        @for (channel of allChannels; track channel) {
+                            <span
+                                class="debug-chip"
+                                [class.active]="channelFilter === channel"
+                                (click)="setChannelFilter(channel)"
+                            >
+                                {{ channel }}
+                            </span>
+                        }
+                    </div>
+
+                    @if (frame) {
+                        <div class="debug-meta">
+                            frame {{ frame.frame_index }} · {{ filteredRecords.length }} records
+                        </div>
+                    }
+
+                    @if (frame) {
+                        <div class="debug-records">
+                            @for (rec of filteredRecords; track rec.seq) {
+                                <div class="debug-row">
+                                    <span class="debug-seq">{{ rec.seq }}</span>
+                                    <span class="debug-channel">{{ rec.channel }}</span>
+                                    <span class="debug-stage">{{ rec.stage }}</span>
+                                    <span class="debug-value">{{ formatValue(rec.value) }}</span>
+                                </div>
+                            }
+                        </div>
+                    } @else {
+                        <ng-template>
+                            <div class="debug-empty">no frame captured yet</div>
+                        </ng-template>
+                    }
+                </ng-container>
+            }
+
+            @if (activeTab === 'texture') {
+                <ng-container>
+                    <div class="flex gap-2 p-2">
+                        <artemis-dropdown
+                            #textureDropdown
+                            maxHeight="320px"
+                            maxWidth="min(80vw, 24rem)"
+                            minWidth="220px"
+                            panelWidth="auto"
+                        >
+                            <artemis-button
+                                align="start"
+                                aria-haspopup="menu"
+                                artemisDropdownTrigger
+                                size="sm"
+                                type="button"
+                                variant="surface"
+                                [aria-expanded]="textureDropdown.isOpen()"
+                                [aria-label]="selectedTexture ? 'Selected texture: ' + selectedTexture : 'Select texture'"
+                                [fullWidth]="true"
+                            >
+                                <span class="min-w-0 flex-1 truncate text-left">
+                                    {{ selectedTexture || 'Select texture' }}
+                                </span>
+                                <ng-icon
+                                    class="size-4 shrink-0 transition-transform duration-200"
+                                    name="lucideChevronDown"
+                                    [class.rotate-180]="textureDropdown.isOpen()"
+                                />
+                            </artemis-button>
+
+                            <ng-template artemisDropdownPanel>
+                                <div class="flex flex-col gap-0.5">
+                                    @for (tex of textureNames; track tex) {
+                                        <artemis-button
+                                            align="start"
+                                            data-dropdown-item
+                                            size="sm"
+                                            type="button"
+                                            [fullWidth]="true"
+                                            [tabindex]="-1"
+                                            [variant]="selectedTexture === tex ? 'secondary' : 'ghost'"
+                                            (click)="selectedTexture = tex"
+                                        >
+                                            <span class="min-w-0 flex-1 truncate text-left" [title]="tex">
+                                                {{ tex }}
+                                            </span>
+                                        </artemis-button>
+                                    } @empty {
+                                        <div class="px-3 py-2 text-sm text-ui-text-muted">
+                                            No registered textures
+                                        </div>
+                                    }
+                                </div>
+                            </ng-template>
+                        </artemis-dropdown>
+
+                        <artemis-button size="sm" variant="surface" (click)="refreshTextureNames()">Refresh
+                        </artemis-button>
+                        <artemis-button size="sm" variant="surface" [disabled]="capturingTexture"
+                                        (click)="captureTexture()">
+                            {{ capturingTexture ? 'Capturing…' : 'Capture' }}
+                        </artemis-button>
+                    </div>
+
+                    @if (textureNames.length === 0) {
+                        <div class="debug-empty">
+                            no registered textures
+                        </div>
+                    }
+
+                    @if (capturedImageUrl) {
+                        <div class="debug-preview">
+                            <img alt="debug texture preview" [src]="capturedImageUrl"/>
+                        </div>
+                    }
+
+                    @if (!capturedImageUrl && textureNames.length > 0 && !capturingTexture) {
+                        <div class="debug-empty">
+                            select a texture and press Capture
+                        </div>
+                    }
+                </ng-container>
+            }
+        </section>
+    </ng-template>
+</artemis-dropdown>

@@ -1,0 +1,25 @@
+[package]
+name = "artemis-core"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bytemuck.workspace = true
+glam.workspace = true
+inventory.workspace = true
+js-sys.workspace = true
+once_cell.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys.workspace = true
+
+console_error_panic_hook = "0.1"
+artemis-plugin-api = { path = "../artemis-plugin-api" }
+artemis-shared = { path = "../artemis-shared" }
+log = "0.4.35"

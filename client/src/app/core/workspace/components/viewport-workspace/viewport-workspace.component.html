@@ -1,0 +1,28 @@
+<artemis-base-workspace artemisShortcutScope class="flex-1" [container]="container()" [viewportId]="viewportId()">
+    <div class="relative flex h-full w-full flex-col overflow-hidden">
+        <div
+            class="pointer-events-none absolute top-4 right-0 left-0 z-50 grid grid-cols-[1fr_auto_1fr] items-start px-4">
+            <div class="flex items-center justify-self-start">
+                <div
+                    class="pointer-events-auto flex items-center rounded-lg border border-ui-border bg-ui-surface-overlay/80 p-1 shadow-lg backdrop-blur-sm">
+                    <artemis-workspace-switcher [container]="container()" />
+                    <div class="mx-1 h-4 w-px bg-ui-surface-raised"></div>
+                    <artemis-mode-switcher />
+                    <artemis-overlay-switcher />
+                </div>
+            </div>
+            <div class="pointer-events-auto flex shrink-0 items-center justify-self-center">
+                <artemis-viewport-shading />
+            </div>
+        </div>
+
+        <artemis-three-canvas class="block h-full w-full" [viewportId]="viewportId()" />
+        <artemis-side-panel side="bottom" variant="content" [defaultOpen]="true" [panelId]="panels.viewport.toolShelf">
+            <artemis-tool-shelf class="block" />
+        </artemis-side-panel>
+
+        <artemis-side-panel side="right" title="View" [defaultOpen]="false" [panelId]="panels.viewport.settings">
+            <artemis-viewport-settings-panel />
+        </artemis-side-panel>
+    </div>
+</artemis-base-workspace>

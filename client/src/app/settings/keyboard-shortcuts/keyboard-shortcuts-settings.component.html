@@ -1,0 +1,16 @@
+<h2 class="text-lg font-semibold">Keyboard Shortcuts</h2>
+<p class="mt-1 text-sm text-ui-text-muted">Shortcuts apply to the workspace under your mouse cursor.</p>
+
+@for (group of groups(); track group.scope) {
+    <section class="mt-8">
+        <h3 class="mb-2 text-xs font-medium tracking-wide text-ui-text-subtle uppercase">{{ group.label }}</h3>
+        <ul class="divide-y divide-ui-border-subtle rounded-lg border border-ui-border bg-ui-surface">
+            @for (row of group.rows; track row.id) {
+                <li class="flex items-center justify-between px-4 py-2.5">
+                    <span class="text-sm">{{ row.title }}</span>
+                    <artemis-shortcut-keys [chord]="row.chord" />
+                </li>
+            }
+        </ul>
+    </section>
+}
