@@ -65,7 +65,7 @@ jobs:
           npm run build -- --configuration production
         working-directory: client
       - uses: actions/upload-artifact@v7
-        with: { name: site, path: "client/dist/REPLACE-project/browser" }
+        with: { name: site, path: "client/dist/artemis/browser" }
 
   deploy:
     needs: build
