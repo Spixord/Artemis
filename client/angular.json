@@ -75,7 +75,7 @@
                             "outputHashing": "all",
                             "optimization": {
                                 "scripts": true,
-                                "styles": true,
+                                "styles": { "minify": true, "inlineCritical": false },
                                 "fonts": true
                             },
                             "fileReplacements": [
@@ -105,7 +105,7 @@
                         "allowedHosts": ["localhost", "127.0.0.1", "nginx-reverse-proxy"],
                         "hmr": true,
                         "headers": {
-                            "Cross-Origin-Embedder-Policy": "credentialless",
+                            "Cross-Origin-Embedder-Policy": "require-corp",
                             "Cross-Origin-Opener-Policy": "same-origin",
                             "Cross-Origin-Resource-Policy": "cross-origin"
                         }
