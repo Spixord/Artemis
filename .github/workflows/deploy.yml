@@ -62,7 +62,7 @@ jobs:
       - run: tar -xzf materialx.tar.gz -C client/src/assets/wasm
       - run: |
           npm ci
-          npm run build -- --configuration production --base-href /
+          npm run build -- --configuration production
         working-directory: client
       - uses: actions/upload-artifact@v7
         with: { name: site, path: "client/dist/REPLACE-project/browser" }
