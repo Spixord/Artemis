@@ -67,7 +67,6 @@ resource "aws_route53_record" "validation" {
 }
 
 resource "aws_acm_certificate_validation" "site" {
-  provider = aws.dns
   certificate_arn         = aws_acm_certificate.site.arn
   validation_record_fqdns = [for r in aws_route53_record.validation : r.fqdn]
 }
@@ -193,6 +192,7 @@ resource "aws_s3_bucket_policy" "site" {
 }
 
 resource "aws_route53_record" "site" {
+  provider = aws.dns
   for_each = toset(["A", "AAAA"])
   zone_id  = data.aws_route53_zone.main.zone_id
   name     = var.domain
